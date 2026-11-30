@@ -312,14 +312,25 @@ def pe_imports(path: Path) -> list:
 
 def fetch(url: str, sha256: str, dest: Path) -> Path:
     """A download, kept between builds, checked against its pinned hash."""
+    import urllib.error  # noqa: PLC0415
     import urllib.request  # noqa: PLC0415
     if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == sha256:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    say(f"   downloading {url}")
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bohemian-wind-build"}), timeout=600) as r, \
-            open(dest, "wb") as fh:
-        shutil.copyfileobj(r, fh)
+    import time  # noqa: PLC0415
+    tries = 5                                    # mirrors drop connections (a build of 0.3.5-dev failed on one): try again
+    for attempt in range(1, tries + 1):
+        say(f"   downloading {url}" + (f" (attempt {attempt} of {tries})" if attempt > 1 else ""))
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bohemian-wind-build"}), timeout=600) as r, \
+                    open(dest, "wb") as fh:
+                shutil.copyfileobj(r, fh)
+            break
+        except (OSError, urllib.error.URLError) as e:      # ConnectionResetError, timeouts and HTTP errors among them
+            if attempt == tries:
+                raise BuildError(f"{dest.name} could not be downloaded after {tries} attempts: {e}") from e
+            say(f"   the download failed ({e}); trying again in {15 * attempt} s")
+            time.sleep(15 * attempt)
     got = hashlib.sha256(dest.read_bytes()).hexdigest()
     if got != sha256:
         raise BuildError(f"{dest.name} is not the file this build was written for (SHA-256 {got}).")

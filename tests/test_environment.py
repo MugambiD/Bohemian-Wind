@@ -129,7 +129,9 @@ def test_noise_for_thousands_of_homes_matches_the_sum_pair_by_pair():
         assert row["loudest_single_dba"] == pytest.approx(max(each), abs=0.051)
         assert row["distance_m"] == round(min(dists)) and row["nearest_turbine"] == turbines[int(np.argmin(dists))]["id"]
     assert res["nearest_home_m"] == min(r["distance_m"] for r in res["receptors"])
-    assert res["over_limit"] == sum(r["level_dba"] > 40.0 for r in res["receptors"]) > 0
+    assert res["over_limit"] == sum(r["over_limit"] for r in res["receptors"]) > 0            # judged at full precision:
+    assert all(r["over_limit"] for r in res["receptors"] if r["level_dba_precise"] > 40.005)   # never by the rounded figure
+    assert not any(r["over_limit"] for r in res["receptors"] if r["level_dba_precise"] < 39.995)
 
 
 def test_homes_out_of_range_of_every_turbine_get_no_flicker_and_cost_nothing():
@@ -144,9 +146,10 @@ def test_homes_out_of_range_of_every_turbine_get_no_flicker_and_cost_nothing():
     assert alone["receptors"][0] == res["receptors"][0] and alone["per_turbine_hours"] == res["per_turbine_hours"]
 
 
-def test_the_flicker_verdict_goes_by_the_figures_as_shown():
+def test_the_flicker_verdict_goes_by_the_hours_as_calculated_not_as_shown():
     """One day at one-minute steps: the minutes of that day are the whole count, so the hours behind the rounded
-    figure are known. A home shown at exactly the limit is not over it."""
+    figure are known. Since 0.3.6-dev (outside review of 0.3.5-dev) a home whose hours round down to the limit is
+    over it: the verdict goes by the hours as calculated, so a marginal home is not hidden by the rounding."""
     g = flat()
     turb = [{"id": "T01", "x": 0.0, "y": 0.0}]
     tried = []
@@ -160,8 +163,10 @@ def test_the_flicker_verdict_goes_by_the_figures_as_shown():
         raise AssertionError(f"no case that rounds down among {tried}")
     at_limit = flicker.at_receptors(g, turb, home, 100.0, 100.0, 2027, days=[78], limit_hours_year=row["hours_per_year"],
                                     limit_min_day=row["max_minutes_per_day"])
-    assert not at_limit["receptors"][0]["over_hours_limit"] and not at_limit["receptors"][0]["over_day_limit"]
-    assert at_limit["over_limit"] == 0 and at_limit["over_hours_limit"] == 0
+    assert at_limit["receptors"][0]["over_hours_limit"] and at_limit["over_limit"] == 1          # shown at the limit, but over it
+    exact = flicker.at_receptors(g, turb, home, 100.0, 100.0, 2027, days=[78], limit_hours_year=row["max_minutes_per_day"] / 60.0,
+                                 limit_min_day=row["max_minutes_per_day"])
+    assert not exact["receptors"][0]["over_hours_limit"] and not exact["receptors"][0]["over_day_limit"] and exact["over_limit"] == 0
     below = flicker.at_receptors(g, turb, home, 100.0, 100.0, 2027, days=[78], limit_hours_year=row["hours_per_year"] - 0.1)
     assert below["receptors"][0]["over_hours_limit"] and below["over_limit"] == 1
     assert "midnight at UTC+0 h, the zone of the site's longitude" in at_limit["method"]

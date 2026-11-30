@@ -66,7 +66,7 @@ def test_quiet_modes_bring_the_homes_within_the_limit_at_the_least_energy():
     table = modes.read_modes([{"name": "M2", "sound_power_dba": 101, "energy_pct": 91}, {"name": "M1", "sound_power_dba": 104, "energy_pct": 97},
                               {"name": "M3", "sound_power_dba": 98, "energy_pct": 80}], 106.0)
     assert [m["name"] for m in table] == ["full", "M1", "M2", "M3"]
-    limit = by["near T1"] - 2.0
+    limit = by["near T1"] - 1.9                   # judged at full precision: at 2.0 below, turning all three down by 2 dB ties
     q = modes.strategy(prop, limit, table)
     assert q["within_limit"] and q["homes_over_before"] == 1 and q["homes_over_after"] == 0
     assert q["modes"][0] != "full" and q["modes"][2] == "full"                        # the turbine beside the home, not the far one

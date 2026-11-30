@@ -6,6 +6,16 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.3.6-dev] - 2026-12-01
+
+### Fixed
+- A permitting pack that lacks a file its results point to now says so. If a noise or flicker table, a map or the Google Earth file has been moved or deleted since the step that made it, or the reports cannot be written, the summary page opens with an **Incomplete pack** notice naming each missing file, where it was expected and why it is missing; the pack folder gets an `INCOMPLETE_PACK.txt`, the log says so, and the screen of step 6 shows it. Before, the file was left out without a word. A screening that was never run is still reported in its own section, as before. Found by an outside review of 0.3.5-dev.
+- Noise, shadow flicker and the quiet modes are judged against their limits at full precision, not after rounding for the tables. A home at 35.04 dB(A) against a limit of 35.0 showed as 35.0 and counted as within it; it now counts as over. A home within 0.05 dB of the limit is marked borderline, and the noise table gains its level to two decimals and a `borderline` column. The same holds for worst-case flicker hours and minutes, the flicker budget and the search for quiet modes. Found by the same review.
+
+### Changed
+- The Windows build tries a dropped download again, up to five times. One build of 0.3.5-dev failed when the OpenFOAM mirror cut the connection; the published setup program came from a second build of the same commit, which passed.
+
+
 ## [0.3.5-dev] - 2026-11-27
 
 ### Added
@@ -188,7 +198,8 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
-[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.5-dev...HEAD
+[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.6-dev...HEAD
+[0.3.6-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.5-dev...v0.3.6-dev
 [0.3.5-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.4-dev...v0.3.5-dev
 [0.3.4-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.3-dev...v0.3.4-dev
 [0.3.3-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.2-dev...v0.3.3-dev

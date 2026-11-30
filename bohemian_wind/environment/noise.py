@@ -91,21 +91,28 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, lw: 
         total = add_levels(each, axis=1)
         near = np.argmin(dp, axis=1)
         for k, rc in enumerate(receptors[i0:i0 + block]):
-            j, tot = int(near[k]), round(float(total[k]), 1)      # the verdict goes by the level as it is shown
-            rows.append({"name": rc["name"], "level_dba": tot, "level_plus_uncertainty_dba": round(tot + uncertainty_db, 1),
+            # the verdict goes by the level as calculated, not as rounded for the tables: 35.04 dB(A) against a limit
+            # of 35.0 is over it, though it shows as 35.0. Such a home is marked borderline, with two decimals.
+            j, full = int(near[k]), float(total[k])
+            tot = round(full, 1)
+            rows.append({"name": rc["name"], "level_dba": tot, "level_dba_precise": round(full, 2),
+                         "level_plus_uncertainty_dba": round(full + uncertainty_db, 1),
                          "nearest_turbine": turbines[j].get("id", str(j + 1)), "distance_m": round(float(dp[k, j]), 0),
-                         "loudest_single_dba": round(float(each[k].max()), 1), "over_limit": bool(tot > limit),
-                         "over_limit_with_uncertainty": bool(round(tot + uncertainty_db, 1) > limit),
+                         "loudest_single_dba": round(float(each[k].max()), 1), "over_limit": bool(full > limit),
+                         "borderline": bool(abs(full - limit) < 0.05 or abs(full + uncertainty_db - limit) < 0.05),
+                         "over_limit_with_uncertainty": bool(full + uncertainty_db > limit),
                          "lat": rc.get("lat"), "lon": rc.get("lon"), "x": rc["x"], "y": rc["y"]})
-    rows.sort(key=lambda r: -r["level_dba"])
+    rows.sort(key=lambda r: (-r["level_dba_precise"], -r["level_dba"]))
     return {"receptors": rows, "limit_dba": limit, "uncertainty_db": uncertainty_db,
             "sound_power_dba": float(lw.max()) if np.ndim(lw) else lw,
             "over_limit": sum(r["over_limit"] for r in rows),
             "over_limit_with_uncertainty": sum(r["over_limit_with_uncertainty"] for r in rows),
             "highest_dba": rows[0]["level_dba"] if rows else None, "n_receptors": len(rows),
             "nearest_home_m": min((r["distance_m"] for r in rows), default=None),
+            "borderline": sum(r["borderline"] for r in rows),
             "method": "ISO 9613-2 general method, A-weighted at 500 Hz, alternative ground attenuation; "
-                      f"air absorption {alpha:g} dB/km; receiver {receiver_height:g} m above ground; terrain screening ignored"}
+                      f"air absorption {alpha:g} dB/km; receiver {receiver_height:g} m above ground; terrain screening ignored; "
+                      "a home is over the limit when its calculated level exceeds it, before rounding for the tables"}
 
 
 def on_grid(grid: Grid, turbines: list, hub_m: float, lw: float, alpha: float = ALPHA_500HZ,

@@ -587,6 +587,7 @@
     },
     pack(r) {
       return `${card('The pack is ready', `<div class="links"><a class="btn primary" href="${fileUrl(r.index)}" target="_blank" rel="noopener">Open the summary page</a><button class="btn" type="button" data-act="reveal" data-path="${esc(r.folder)}">Open the pack folder</button></div>
+          ${r.incomplete ? `<p class="note">${ICON.warn}<strong>Incomplete pack.</strong> The results point to ${r.missing.length} file${r.missing.length === 1 ? '' : 's'} that could not be included: ${r.missing.map(m => `${esc(m.file)} (${esc(m.why)})`).join('; ')}. Do not send it on as it is: run the steps that made them again, then build the pack again.</p>` : ''}
           ${r.with_environment ? '' : `<p class="hint">Noise and shadow flicker are not in this pack: ${r.environment_out_of_date ? 'step 5 was out of date when it was built. Run step 5 again, then build the pack again.' : 'step 5 was not done.'}</p>`}`)}
         ${card(`Files <small>${r.files.length + 1}</small>`, table(['File', 'What it holds'], [[`<a href="${fileUrl(r.index)}" target="_blank" rel="noopener">index.html</a>`, 'Summary page to print or send']].concat(
           r.files.map(f => [`<a href="${fileUrl(f.file)}" target="_blank" rel="noopener">${esc(f.file.split('/').pop())}</a>`, `<span style="white-space:normal">${esc(f.what)}</span>`]))))}

@@ -1375,10 +1375,11 @@ class Project:
         with open(self.path("environment", "noise_at_homes.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "level_dba", "level_plus_uncertainty_dba", "limit_dba", "over_limit",
-                        "nearest_turbine", "distance_m"])
+                        "nearest_turbine", "distance_m", "level_dba_2_decimals", "borderline"])
             for r in nz["receptors"]:
                 w.writerow([r["name"], r["lat"], r["lon"], r["level_dba"], r["level_plus_uncertainty_dba"], limit,
-                            "yes" if r["over_limit"] else "no", r["nearest_turbine"], r["distance_m"]])
+                            "yes" if r["over_limit"] else "no", r["nearest_turbine"], r["distance_m"],
+                            r.get("level_dba_precise", ""), "yes" if r.get("borderline") else "no"])
         with open(self.path("environment", "flicker_at_homes.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "hours_per_year_worst_case", "max_minutes_per_day", "days_with_flicker",

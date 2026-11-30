@@ -134,7 +134,8 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
                     idx = np.flatnonzero(hit)
                     mine.append((j, idx, _through_disc(sun[idx], v[j], ex["normals"], R)))
         per_day = np.bincount(day_index, weights=shaded.astype(float), minlength=len(day_ids)) * step_min
-        hours = round(float(shaded.sum() * step_min / 60.0), 1)           # as shown: a home listed at the limit is not over it
+        full_hours = float(shaded.sum() * step_min / 60.0)               # judged at full precision, shown to 0.1 h
+        hours = round(full_hours, 1)
         worst_day = round(float(per_day.max()), 0) if len(per_day) else 0.0
         causes.sort(key=lambda c: -c[1])
         more = {}
@@ -145,7 +146,7 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
                 k = np.searchsorted(steps, idx)
                 chance[k] = np.maximum(chance[k], disc * ex["run"][j][None, :])
             exp_h = float((sun_share[steps] * (chance @ ex["freq"])).sum() * step_min / 60.0)
-            over_b = budget_hours is not None and round(exp_h, 1) > budget_hours
+            over_b = budget_hours is not None and exp_h > budget_hours
             for j, idx, disc in mine:
                 packed = (disc * bits[None, :]).sum(axis=1).astype(np.uint32)
                 seen[j, idx] |= packed
@@ -156,8 +157,8 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
                     "over_budget": bool(over_b) if budget_hours is not None else None}
         rows.append({"name": rc["name"], "hours_per_year": hours, "max_minutes_per_day": worst_day, **more,
                      "days_with_flicker": int((per_day > 0).sum()),
-                     "over_hours_limit": bool(hours > limit_hours_year), "over_day_limit": bool(worst_day > limit_min_day),
-                     "over_limit": bool(hours > limit_hours_year or worst_day > limit_min_day),
+                     "over_hours_limit": bool(full_hours > limit_hours_year), "over_day_limit": bool(per_day.max() > limit_min_day if len(per_day) else False),
+                     "over_limit": bool(full_hours > limit_hours_year or (len(per_day) and per_day.max() > limit_min_day)),
                      "turbines": [c[0] for c in causes[:4]],
                      "nearest_turbine_m": round(float(np.hypot(tx - rc["x"], ty - rc["y"]).min()), 0),
                      "lat": rc.get("lat"), "lon": rc.get("lon"), "x": rc["x"], "y": rc["y"]})

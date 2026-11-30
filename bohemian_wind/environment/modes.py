@@ -53,8 +53,8 @@ def _levels(prop: np.ndarray, lw: np.ndarray) -> np.ndarray:
 
 def strategy(prop: np.ndarray, limit: float, modes: list, energy=None, margin_db: float = 0.0) -> dict:
     """prop: [home, turbine] from noise.propagation. modes: from read_modes. energy: each turbine's energy in its full
-    mode (any unit; equal when not given). margin_db: an allowance kept below the limit. A home is over the limit as
-    the tables show it: its level, rounded to 0.1 dB, above the limit less the margin."""
+    mode (any unit; equal when not given). margin_db: an allowance kept below the limit. A home is over the limit when
+    its calculated level, not rounded, is above the limit less the margin."""
     n = prop.shape[1]
     w = np.ones(n) if energy is None else np.asarray(energy, dtype=float)
     lws = np.array([m["sound_power_dba"] for m in modes])
@@ -62,7 +62,7 @@ def strategy(prop: np.ndarray, limit: float, modes: list, energy=None, margin_db
     top = limit - margin_db
 
     def excess(state):
-        return np.maximum(np.round(_levels(prop, lws[state]), 1) - top, 0.0)
+        return np.maximum(_levels(prop, lws[state]) - top, 0.0)          # at full precision, as noise.at_receptors judges
 
     state = np.zeros(n, int)
     before = excess(state)

@@ -22,7 +22,7 @@ header{{display:flex;justify-content:space-between;align-items:flex-end;border-b
 header img{{height:44px}}header p{{margin:0;color:#4A5560;font-size:12px;text-align:right}}
 h1{{color:{NAVY};font-size:26px;margin:26px 0 4px}}h2{{color:{NAVY};font-size:17px;margin:34px 0 8px}}
 h3{{color:{TEAL};font-size:13.5px;margin:20px 0 6px}}p,li{{font-size:13px;line-height:1.5;max-width:74ch}}
-.lead{{font-size:14.5px;color:#4A5560}}.flag{{background:#FFF6DD;border-left:4px solid #EDA100;padding:10px 14px;font-size:12.5px;margin:16px 0}}
+.lead{{font-size:14.5px;color:#4A5560}}.flag{{background:#FFF6DD;border-left:4px solid #EDA100;padding:10px 14px;font-size:12.5px;margin:16px 0}}.flag.incomplete{{background:#FDECEA;border-left-color:#B3261E}}.flag.incomplete ul{{margin:6px 0 0;padding-left:18px}}
 .tiles{{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}}
 .tile{{background:{TINT};border-radius:6px;padding:11px 13px}}.tile b{{display:block;font-size:20px;color:{NAVY}}}
 .tile span{{font-size:11.5px;color:#4A5560}}
@@ -80,6 +80,17 @@ def _sources(bld: dict | None) -> str:
     return " and ".join(names) + (f", fetched {bld['fetched']}" if bld and bld.get("fetched") else "") if names else "open data"
 
 
+def _incomplete(missing: list) -> str:
+    """The flag at the top of the summary when the pack lacks a file its results point to. A screening never run
+    is a different thing, and is said in its own section."""
+    if not missing:
+        return ""
+    items = "".join(f"<li><b>{_e(m['file'])}</b>: {_e(m['what'])}. Expected at {_e(m['expected_at'])}; {_e(m['why'])}.</li>" for m in missing)
+    return (f"<div class='flag incomplete'><b>Incomplete pack.</b> The results this pack is built on point to "
+            f"{len(missing)} file{'s' if len(missing) != 1 else ''} that could not be included. Do not send it on as it is: run the "
+            f"steps that made them again, then build the pack again.<ul>{items}</ul></div>")
+
+
 def build(project, log=print) -> dict:
     """project: bohemian_wind.project.Project with a layout result. Returns the pack's files (paths relative to the
     project folder)."""
@@ -99,6 +110,8 @@ def build(project, log=print) -> dict:
     files = []
     origin = lay.get("receptor_origin") or {}                      # where the homes came from (project.receptors)
     bld = project.result("buildings") if origin.get("fetched") else None
+
+    missing = []                                 # files the results point to that could not be put in the pack
 
     def put(fname: str, what: str) -> Path:
         files.append({"file": project.rel(out_dir / fname), "what": what})
@@ -147,15 +160,24 @@ def build(project, log=print) -> dict:
                               "Homes outside the terrain of the wind map: not assessed for noise or shadow flicker")):
         if rel and (project.folder / rel).is_file():
             shutil.copyfile(project.folder / rel, put(fname, what))
+        elif rel:                                # the results say it was made: it has been moved or deleted since
+            missing.append({"file": fname, "what": what, "expected_at": rel, "why": "the file is no longer in the project folder"})
     for rel, fname, what in ((lay.get("kmz"), "wind_map_and_layout.kmz", "Wind map in its wind speed classes with the turbines, key and energy rose, for Google Earth"),):
         if rel and (project.folder / rel).is_file():
             shutil.copyfile(project.folder / rel, put(fname, what))
+        elif rel:
+            missing.append({"file": fname, "what": what, "expected_at": rel, "why": "the file is no longer in the project folder"})
     try:                                         # the Word reports, written afresh from the results the pack stands on
         from ..reports import build as _reports  # noqa: PLC0415
         for r in _reports.write_all(project, log=log)["files"]:
             shutil.copyfile(project.folder / r["file"], put(Path(r["file"]).name, f"{r['what']} ({'PDF' if r['file'].lower().endswith('.pdf') else 'Word'})"))
     except Exception as e:  # noqa: BLE001
         log(f"Reports not added to the pack: {e}")
+        missing.append({"file": "Word and PDF reports", "what": "The wind resource analysis and the other reports",
+                        "expected_at": "reports/", "why": f"they could not be written: {e}"})
+    if missing:
+        log(f"INCOMPLETE PACK: {len(missing)} expected file{'s' if len(missing) != 1 else ''} could not be included: "
+            + "; ".join(f"{m['file']} ({m['why']})" for m in missing) + ". Run the steps that made them again, then build the pack again.")
     if LOGO.is_file():
         shutil.copyfile(LOGO, out_dir / "logo.png")
 
@@ -175,6 +197,7 @@ authorities and consultants.</p>
 calculations. This pack does not replace the environmental and social impact assessment, accredited noise and
 flicker studies, aviation clearance or grid studies that a permit may need, and it makes no statement about what
 the law requires. Turbine positions are indicative and may change.</div>
+{_incomplete(missing)}
 <div class="tiles">{''.join(f"<div class='tile'><b>{_e(a)}</b><span>{_e(b)}</span></div>" for a, b in tiles)}</div>"""]
     sec.append(f"""<h2>1. Site and measurement</h2>
 <p>Met mast at {site['lat']:.6f}, {site['lon']:.6f} (WGS 84; UTM zone {mz['zone']}{mz['hemisphere']}, {mz['easting']:.0f} E,
@@ -292,5 +315,10 @@ sun, nothing in between). Real flicker is a fraction of this. Stopping turbines 
     index = out_dir / "index.html"
     index.write_text(page, encoding="utf-8")
     log(f"Permitting pack: {len(files) + 1} files in {project.rel(out_dir)}.")
+    if missing:
+        with open(out_dir / "INCOMPLETE_PACK.txt", "w", encoding="utf-8") as fh:
+            fh.write("This pack is incomplete. The results it is built on point to these files, which could not be included:\n\n")
+            fh.writelines(f"- {m['file']}: {m['what']}. Expected at {m['expected_at']}; {m['why']}.\n" for m in missing)
+            fh.write("\nRun the steps that made them again, then build the pack again.\n")
     return {"folder": project.rel(out_dir), "index": project.rel(index), "files": files, "with_environment": bool(env),
-            "environment_out_of_date": bool(env_old)}
+            "environment_out_of_date": bool(env_old), "incomplete": bool(missing), "missing": missing}
