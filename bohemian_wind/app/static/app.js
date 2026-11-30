@@ -232,7 +232,7 @@
       h += `<li class="${view === key ? 'current ' : ''}${running ? 'running' : st.status}"><button type="button" data-go="${key}"${p ? '' : ' aria-disabled="true"'}><span class="node"></span><span class="label"><b>${m.n}. ${m.title}</b><small>${m.short}</small></span></button></li>`;
     });
     h += '</ol></div>';
-    if (p) h += `<div class="project"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(p.folder.length > 34 ? '…' + p.folder.slice(-33) : p.folder)}</small><button class="btn quiet" type="button" data-act="close">Switch project</button></div>`;
+    if (p) h += `<div class="project"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(p.folder.length > 34 ? '…' + p.folder.slice(-33) : p.folder)}</small><div class="proj-acts"><button class="btn quiet" type="button" data-go="${(stepOf('layout') || {}).status === 'done' || (stepOf('layout') || {}).status === 'stale' ? 'layout' : 'map'}" title="The site map: the layout over the wind map, or the wind map">Site map</button><button class="btn quiet" type="button" data-act="close">Switch project</button></div></div>`;
     rail.innerHTML = h;
   }
 
@@ -241,27 +241,59 @@
   }
 
   // ---------- start (no project) ----------
+  // First launch: the demo is the way in. Returning: the last project takes the place of honour, with a map of the
+  // site when it has one, and opens where the user left it. Create and Open are one click away in both.
+  let startPanel = null;   // null, 'new' or 'open': the form shows only when it is chosen
+  const shortPath = (p, n = 60) => {
+    p = String(p || '');
+    if (p.length <= n) return p;
+    const sep = p.includes('\\') ? '\\' : '/', parts = p.split(sep);
+    let tail = parts.pop();
+    while (parts.length > 1 && (parts[0] + sep + '…' + sep + parts[parts.length - 1] + sep + tail).length <= n) tail = parts.pop() + sep + tail;
+    const head = parts[0] + sep + '…' + sep;
+    return (head + tail).length <= n + 8 ? head + tail : '…' + p.slice(-(n - 1));
+  };
+  const opened = t => { if (!t) return ''; const d = new Date(t.replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + t.slice(11, 16); };
+  const viewName = v => v === 'home' ? 'Overview' : `${STEP[v].n}. ${STEP[v].title}`;
+  function startPanelHtml() {
+    if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
+        <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
+        <div class="field"><label for="np-folder">Save in</label><div class="with-btn"><input id="np-folder" type="text" spellcheck="false" placeholder="${esc(S.app.projects_home)}" title="${esc(S.app.projects_home)}"><button class="btn" type="button" data-pick="folder" data-for="np-folder" data-title="Folder for the new project">Browse</button></div><small>Leave empty to save it in your Bohemian Wind projects folder.</small></div>
+        <details class="more"><summary>Site details <small>optional</small></summary>
+          <div class="row3"><div class="field"><label for="np-lat">Latitude</label><input id="np-lat" type="number" step="any"></div>
+          <div class="field"><label for="np-lon">Longitude</label><input id="np-lon" type="number" step="any"></div>
+          <div class="field"><label for="np-elev">Elevation, m</label><input id="np-elev" type="number" step="any"></div></div>
+          <p class="hint">Not needed if the logger files carry the mast's position: it is read from them.</p></details>
+        <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="new">Create project</button><button class="btn quiet" type="button" data-act="start-panel" data-panel="">Cancel</button></div>`) + '</div>';
+    if (startPanel === 'open') return '<div class="start-form">' + card('Open project', `
+        <div class="field"><label for="op-folder">Project folder</label><div class="with-btn"><input id="op-folder" type="text" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-pick="folder" data-for="op-folder" data-title="Project folder">Browse</button></div><small>The folder that holds project.json.</small></div>
+        <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="open">Open project</button><button class="btn quiet" type="button" data-act="start-panel" data-panel="">Cancel</button></div>`) + '</div>';
+    return '';
+  }
+  const startButtons = demoToo => `<button class="btn" type="button" data-act="start-panel" data-panel="new" aria-expanded="${startPanel === 'new'}">Create project</button>
+      <button class="btn" type="button" data-act="start-panel" data-panel="open" aria-expanded="${startPanel === 'open'}">Open project</button>
+      ${demoToo ? '<button class="btn quiet" type="button" data-act="demo">Try the demo project</button>' : ''}`;
   function viewStart() {
-    const recent = S.recent.length ? `<div class="recent">${S.recent.map(r => `<button type="button" data-act="open-recent" data-folder="${esc(r.folder)}"><b>${esc(r.name)}</b><small>${esc(r.folder)}</small></button>`).join('')}</div>` : '<p class="note">Projects you open will be listed here.</p>';
-    return `<div class="hero"><img src="/static/img/hero.jpg" alt=""><div class="in"><h1>From mast data to a permitting pack</h1>
-      <p>Six steps, in order: check the mast data, correct it to the long term, map the wind, place the turbines round your constraints, screen noise and shadow flicker, and build the pack.</p>
-      <div class="acts"><button class="btn primary" type="button" data-act="demo">Open the demo project</button></div></div></div>
-      <div class="page"><div class="start">
-      ${card('New project', `
-        <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill"></div>
-        <div class="field"><label for="np-folder">Folder for the project</label><div class="with-btn"><input id="np-folder" type="text" spellcheck="false" placeholder="${esc(S.app.projects_home)}"><button class="btn" type="button" data-pick="folder" data-for="np-folder" data-title="Folder for the new project">Browse</button></div><small>Leave empty to create it in ${esc(S.app.projects_home)}.</small></div>
-        <div class="row3"><div class="field"><label for="np-lat">Latitude</label><input id="np-lat" type="number" step="any" placeholder="optional"></div>
-        <div class="field"><label for="np-lon">Longitude</label><input id="np-lon" type="number" step="any" placeholder="optional"></div>
-        <div class="field"><label for="np-elev">Elevation, m</label><input id="np-elev" type="number" step="any" placeholder="optional"></div></div>
-        <p class="hint">The position is read from the logger files when they carry one.</p>
-        <button class="btn primary wide" type="button" data-act="new" style="margin-top:12px">Create the project</button>`)}
-      ${card('Open a project', `
-        <div class="field"><label for="op-folder">Project folder</label><div class="with-btn"><input id="op-folder" type="text" spellcheck="false"><button class="btn" type="button" data-pick="folder" data-for="op-folder" data-title="Project folder">Browse</button></div></div>
-        <button class="btn wide" type="button" data-act="open">Open the project</button>
-        <h2 style="margin-top:18px">Recent</h2>${recent}`)}
-      ${card('The demo project', `<p class="note">An invented site with everything filled in, so each step can be tried in a minute without any data or internet connection. The mast records, the terrain, the homes and the zones are all made up.</p>
-        <p class="note">Five faults are planted in the mast records for the checks to find.</p>`)}
-      </div><p class="photo-credit">Field photographs supplied by Bohemian Renewables.</p></div>`;
+    const R = S.recent || [];
+    if (!R.length) return `<div class="hero"><img src="/static/img/hero.jpg" alt=""><div class="in"><h1>From mast data to a permitting pack</h1>
+      <p>Free wind-project software that runs on your own laptop, offline: check a mast, carry its wind to the long term, map it over the site, place turbines, screen the homes and build a pack for the authorities.</p>
+      <div class="acts"><button class="btn primary" type="button" data-act="demo">Try the demo project</button>${startButtons(false)}</div>
+      <p class="demo-line">The demo is an invented site, ready in a minute: find five faults planted in its mast data, see the wind map, then move three turbines and compare. No data or internet needed.</p></div></div>
+      <div class="page">${startPanelHtml()}<p class="photo-credit">Field photograph supplied by Bohemian Renewables.</p></div>`;
+    const last = R[0], others = R.slice(1);
+    const pic = last.preview ? `<img src="/preview/${TOKEN}/0?v=${encodeURIComponent(last.opened || '')}" alt="Map of ${esc(last.name)}">` : '<img src="/static/img/hero.jpg" alt="">';
+    return `<div class="page start-page">
+      <section class="resume${last.preview ? ' has-map' : ''}"><div class="resume-pic">${pic}</div>
+        <div class="resume-in"><p class="when">${last.opened ? 'Last opened ' + esc(opened(last.opened)) : 'Last opened'}</p>
+          <h1 title="${esc(last.name)}">${esc(last.name)}</h1>
+          <p class="path" title="${esc(last.folder)}">${esc(shortPath(last.folder, 46))}</p>
+          <p class="where">${last.steps_done} of 6 steps done. Opens at ${esc(viewName(last.last_view))}.</p>
+          <button class="btn primary" type="button" data-act="resume" data-folder="${esc(last.folder)}" data-view="${esc(last.last_view)}">Resume project</button></div></section>
+      <div class="start-acts">${startButtons(true)}</div>
+      ${startPanelHtml()}
+      ${others.length ? `<h2 class="start-h">Other recent projects</h2><div class="recent">${others.map(r => `<button type="button" data-act="open-recent" data-folder="${esc(r.folder)}" data-view="${esc(r.last_view)}"><b>${esc(r.name)}</b><small title="${esc(r.folder)}">${esc(shortPath(r.folder, 90))}</small><span class="meta">${r.steps_done} of 6 steps${r.opened ? ', opened ' + esc(opened(r.opened)) : ''}</span></button>`).join('')}</div>` : ''}
+      ${last.preview ? '' : '<p class="photo-credit">Field photograph supplied by Bohemian Renewables.</p>'}
+      </div>`;
   }
 
   // ---------- overview ----------
@@ -644,7 +676,12 @@
     main.innerHTML = !S.project ? viewStart() : view === 'home' ? viewHome() : viewStep(view);
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
   }
-  function render(keepScroll) { renderRail(); renderFoot(); renderMain(keepScroll); document.title = (S.project ? S.project.name + ' – ' : '') + 'Bohemian Wind'; }
+  let sentView = '';
+  function render(keepScroll) {
+    renderRail(); renderFoot(); renderMain(keepScroll); document.title = (S.project ? S.project.name + ' – ' : '') + 'Bohemian Wind';
+    const here = S.project ? S.project.folder + '|' + view : '';     // remembered, so that the next opening lands here
+    if (here && here !== sentView) { sentView = here; api('/api/view', { view }).catch(() => {}); }
+  }
 
   // ---------- runs ----------
   async function runSteps(steps) {
@@ -749,13 +786,26 @@
     if (!a) return;
     const what = a.dataset.act;
     if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demo project.'); S = await api('/api/project', { action: 'demo' }); view = 'home'; lastError = null; render(); });
-    else if (what === 'new') act(async () => {
+    else if (what === 'new') act(async () => { startPanel = null;
       S = await api('/api/project', { action: 'new', name: $('#np-name').value, folder: $('#np-folder').value, lat: $('#np-lat').value, lon: $('#np-lon').value, elevation_m: $('#np-elev').value });
       view = 'data'; lastError = null; render();
     });
-    else if (what === 'open') act(async () => { S = await api('/api/project', { action: 'open', folder: $('#op-folder').value }); view = 'home'; lastError = null; render(); });
-    else if (what === 'open-recent') act(async () => { S = await api('/api/project', { action: 'open', folder: a.dataset.folder }); view = 'home'; lastError = null; render(); });
-    else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; lastError = null; render(); });
+    else if (what === 'open') act(async () => {
+      S = await api('/api/project', { action: 'open', folder: $('#op-folder').value });
+      const r = (S.recent || []).find(x => S.project && x.folder === S.project.folder);
+      view = r ? r.last_view : 'home'; startPanel = null; lastError = null; render();
+    });
+    else if (what === 'open-recent' || what === 'resume') act(async () => {
+      S = await api('/api/project', { action: 'open', folder: a.dataset.folder });
+      view = STEP[a.dataset.view] ? a.dataset.view : 'home'; startPanel = null; lastError = null; render();
+    });
+    else if (what === 'start-panel') {
+      startPanel = startPanel === a.dataset.panel ? null : (a.dataset.panel || null); render(true);
+      const form = $('.start-form'), first = $(startPanel === 'new' ? '#np-name' : '#op-folder');
+      if (form) form.scrollIntoView({ block: 'nearest' });
+      if (first) first.focus({ preventScroll: true });
+    }
+    else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; render(); });
     else if (what === 'runall') runSteps(ORDER);
     else if (what === 'halt') act(async () => { a.disabled = true; await api('/api/stop', {}); toast('Stopping the CFD run.'); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));

@@ -231,6 +231,25 @@ ul.findings li::before { background: var(--warning); }
 .recent b { display: block; font-size: 14px; }
 .recent small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .photo-credit { color: var(--muted); font-size: 12px; margin-top: 26px; }
+.hero .demo-line { font-size: 14px; color: var(--ink-2); margin-top: 14px; max-width: 64ch; }
+.start-page { display: grid; gap: 18px; align-content: start; }
+.resume { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.resume-pic { position: relative; min-height: 230px; max-height: 300px; background: var(--raised); }
+.resume-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.resume.has-map .resume-pic { background: #fff; }
+.resume.has-map .resume-pic img { object-fit: contain; }
+.resume-in { min-width: 0; padding: 26px 28px; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.resume-in .when { color: var(--muted); font-size: 13px; }
+.resume-in h1 { font-weight: 900; font-size: 32px; line-height: 1.1; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.resume-in .path { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume-in .where { color: var(--ink-2); font-size: 14px; margin-bottom: 12px; }
+.resume-in .btn.primary { align-self: flex-start; }
+.start-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.start-form { max-width: 760px; scroll-margin-bottom: calc(var(--foot) + 16px); }
+.start-h { font-size: 15px; margin-top: 6px; }
+.recent .meta { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+#rail .project .proj-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) { .resume { grid-template-columns: minmax(0, 1fr); } .resume-pic { min-height: 180px; max-height: 200px; } }
 
 /* footer: the compliance line is always on screen */
 #foot { position: fixed; left: 0; right: 0; bottom: 0; height: var(--foot); display: flex; align-items: center; gap: 14px; padding: 0 18px; background: #070D0B; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; z-index: 20; }

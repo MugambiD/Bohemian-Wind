@@ -116,23 +116,72 @@ class App:
 
     # ---------- recent projects ----------
 
-    def recent(self) -> list:
+    VIEWS = ("home", "data", "longterm", "map", "layout", "environment", "pack")
+
+    def _stored(self) -> list:
         try:
             items = json.loads(CONFIG.read_text(encoding="utf-8")).get("recent", [])
         except (OSError, json.JSONDecodeError):
             items = []
-        return [r for r in items if (Path(r["folder"]) / "project.json").is_file()][:8]
+        return [r for r in items if isinstance(r, dict) and r.get("folder") and (Path(r["folder"]) / "project.json").is_file()][:8]
 
-    def remember(self) -> None:
-        if not self.project:
-            return
-        items = [r for r in self.recent() if r["folder"] != str(self.project.folder)]
-        items.insert(0, {"folder": str(self.project.folder), "name": self.project.s["name"]})
+    def _store_recent(self, items: list) -> None:
         try:
             CONFIG.parent.mkdir(parents=True, exist_ok=True)
             CONFIG.write_text(json.dumps({"recent": items[:8]}, indent=1), encoding="utf-8")
         except OSError:
             pass
+
+    @staticmethod
+    def _preview(folder: str) -> str | None:
+        """The picture that helps a returning user recognise a site: the layout over the wind map, else the wind map.
+        Read from project.json; only a file inside the project folder."""
+        try:
+            res = json.loads((Path(folder) / "project.json").read_text(encoding="utf-8")).get("results") or {}
+        except (OSError, json.JSONDecodeError):
+            return None
+        for rel in ((res.get("layout") or {}).get("map_print"), (res.get("map") or {}).get("map_print")):
+            if rel:
+                f = (Path(folder) / rel).resolve()
+                if f.is_file() and Path(folder).resolve() in f.parents:
+                    return str(f)
+        return None
+
+    def recent(self) -> list:
+        """Recent projects, newest first: where the user left each one, how far it has got and whether there is a
+        map to show for it."""
+        from ..project import STEPS  # noqa: PLC0415
+        out = []
+        for i, r in enumerate(self._stored()):
+            try:
+                res = json.loads((Path(r["folder"]) / "project.json").read_text(encoding="utf-8")).get("results") or {}
+            except (OSError, json.JSONDecodeError):
+                res = {}
+            out.append({"folder": r["folder"], "name": r.get("name") or Path(r["folder"]).name, "index": i,
+                        "last_view": r.get("last_view") if r.get("last_view") in self.VIEWS else "home",
+                        "opened": r.get("opened"), "steps_done": sum(1 for s in STEPS if res.get(s)),
+                        "preview": self._preview(r["folder"]) is not None})
+        return out
+
+    def remember(self) -> None:
+        if not self.project:
+            return
+        old = next((r for r in self._stored() if r["folder"] == str(self.project.folder)), {})
+        items = [r for r in self._stored() if r["folder"] != str(self.project.folder)]
+        items.insert(0, {"folder": str(self.project.folder), "name": self.project.s["name"],
+                         "last_view": old.get("last_view", "home"), "opened": f"{datetime.now():%Y-%m-%d %H:%M}"})
+        self._store_recent(items)
+
+    def set_view(self, body: dict) -> dict:
+        """Where the user is in the open project, so that the next opening lands there."""
+        view = str(body.get("view") or "")
+        if self.project and view in self.VIEWS:
+            items = self._stored()
+            for r in items:
+                if r["folder"] == str(self.project.folder):
+                    r["last_view"] = view
+            self._store_recent(items)
+        return {"ok": True}
 
     # ---------- state ----------
 
@@ -420,6 +469,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._fail(403, "Not allowed.")
                 return
             self._file(self.app.project.folder / parts[3], self.app.project.folder)
+        elif path.startswith("/preview/"):     # the map of a recent project, for the opening window
+            parts = path.split("/")
+            if len(parts) != 4 or not secrets.compare_digest(parts[2], self.app.token) or not parts[3].isdigit():
+                self._fail(403, "Not allowed.")
+                return
+            items = self.app._stored()
+            pic = self.app._preview(items[int(parts[3])]["folder"]) if int(parts[3]) < len(items) else None
+            if not pic:
+                self._fail(404, "Not found.")
+                return
+            self._file(Path(pic), Path(pic).parent)
         elif path == "/ping":             # how a second start finds the copy that is running; it says nothing else
             self._json({"app": "bohemian-wind", "version": __version__})
         elif path == "/api/state":
@@ -463,6 +523,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/watch": lambda: app.set_watch(body),
             "/api/pick": lambda: app.pick(body),
             "/api/reveal": lambda: app.reveal(body),
+            "/api/view": lambda: app.set_view(body),
             "/api/quit": lambda: app.quit(),
         }
         fn = routes.get(urllib.parse.urlsplit(self.path).path)
