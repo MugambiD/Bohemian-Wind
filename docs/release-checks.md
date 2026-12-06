@@ -83,3 +83,8 @@ run in progress, the published 0.3.4-dev setup program (SHA-256 checked against 
 code 0; the installed copy then reported 0.3.4-dev and passed its 11 validation cases. This is check 2 (upgrade) and
 check 3 (the version that starts, from the command line). Still open: a fresh install under a standard user, and
 checks 4 to 10 in the installed window.
+
+**Upgrade recorded, 6 December 2026.** On the same PC, with 0.3.4-dev installed, no CFD run in progress and the
+program closed, the published 0.3.7-dev setup program (SHA-256 checked against the published one) ended with exit
+code 0 and no restart; the installed copy then reported 0.3.7-dev and passed its 23 validation cases. It is the
+first upgrade across three versions (0.3.5-dev and 0.3.6-dev were skipped on that PC).
