@@ -9,6 +9,11 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Changed
 - The opening window, after an outside design note. On first launch the demo leads, with one sentence on what it shows; Create project and Open project sit beside it. A returning user sees the last project first: a map of the site when there is one, its name, its folder, how many steps are done, and a **Resume project** button that opens it where it was left. Other recent projects follow, each with its progress. The create form appears only when chosen, asks for the name and the folder first, and keeps the coordinates under "Site details". A long folder path is shortened in the middle, with the whole path on hover, instead of running into the next column. Checked at 1366 × 768 with Windows scaling at 125 %.
 - A project remembers the screen it was left on, and the side rail gains a **Site map** button: the layout over the wind map, or the wind map until there is a layout.
+- Each step's screen puts the results first. A bar at the top says where the step stands (not run yet, waiting for an earlier step, up to date, out of date with the reason, or working) and holds the button that runs it; it stays in view while the page scrolls, so a changed setting and the way to act on it are never a screen away. The settings sit under it, open until the step has run, then folded into one line that says what the results were made with: **Change** opens them. The results take the full width of the window instead of a narrow column beside the settings. On a laptop at 1366 × 768 with 125 % scaling, the run button of step 4 was five and a half screens down; it is now at the top of every step.
+- Alternative layouts move from the settings of step 4 to the foot of its results.
+
+### Fixed
+- The side rail fits a short window. At 1366 × 768 with 125 % scaling, the project's **Site map** and **Switch project** buttons were hidden behind the notice at the foot of the window; the rail now draws its steps closer together on a short window, and below about 545 pixels drops the second line of every step but the current one.
 
 ## [0.3.6-dev] - 2026-12-01
 

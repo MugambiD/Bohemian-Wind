@@ -4,7 +4,9 @@ The aim is software a project developer can use without a wind analyst beside th
 
 ## One step per screen
 
-Six steps, always in the same order, always in the rail on the left. Each screen has two sides: what the step needs from you, and what it found. One button runs the step. A result that an earlier step has overtaken, or whose own settings have changed since it ran, is marked *out of date* with the reason, and is never silently reused: the button runs the out-of-date steps before it first.
+Six steps, always in the same order, always in the rail on the left. Each screen opens on a bar that says where the step stands and holds the one button that runs it; the bar stays at the top while the page scrolls. Below it, the settings: open until the step has run, then folded into one line that says what the results were made with. The results fill the rest of the page. A result that an earlier step has overtaken, or whose own settings have changed since it ran, is marked *out of date* with the reason, and is never silently reused: the button runs the out-of-date steps before it first.
+
+The whole rail, the project's own buttons included, fits a laptop window at 125 % scaling (about 550 pixels high). On a shorter window it gives up the second line of each step but the current one before it has to scroll.
 
 ## Rules
 

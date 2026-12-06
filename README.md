@@ -84,7 +84,7 @@ On the first screen choose **Open the demo project**, then **Run all six steps**
 
 ## What it does
 
-Six steps, in order. Each screen asks for what it needs on the left and shows what it found on the right.
+Six steps, in order. Each screen shows where the step stands and the button that runs it at the top, then its settings (folded into one line once it has run), then what it found.
 
 | Step | What you give it | What you get |
 |---|---|---|

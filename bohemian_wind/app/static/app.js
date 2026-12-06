@@ -1,5 +1,6 @@
 /* Bohemian Wind: the interface. Plain JavaScript, no libraries.
-   One step per screen: what to give it on the left, what it found on the right. */
+   One step per screen: where the step stands and its run button stay in view at the top, the settings are folded
+   into one line once the step has run, and what it found fills the page. */
 (() => {
   'use strict';
 
@@ -408,7 +409,6 @@
              <div class="row2">${fNum('layout', 'rules.receptor_setback_m', 'Setback from homes, m', { min: 0 })}${fNum('layout', 'rules.exclusion_buffer_m', 'Buffer round zones, m', { min: 0 })}</div>
              <div class="row2">${fNum('layout', 'rules.line_buffer_m', 'Buffer along lines, m', { min: 0 })}${fNum('layout', 'rules.slope_max_pct', 'Steepest ground, %', { min: 1, max: 60 })}</div>
              <div class="row2">${fNum('layout', 'rules.radius_km', 'Search within, km of mast', { min: 1, max: 30 })}${fNum('layout', 'rules.min_mean_ws', 'Lowest wind speed, m/s', { placeholder: 'no limit', min: 0 })}</div></details>`)
-        + layoutsCard()
         + card('Cost of energy <small>optional</small>', `<p class="hint">A first figure for comparing layouts, from costs you enter. It is not a financial model: no tax, debt, inflation or grid charges.</p>
             <div class="row2">${fNum('layout', 'costs.capex_per_mw', 'Capital cost, per MW installed', { min: 0, placeholder: 'not entered: no cost of energy' })}${fNum('layout', 'costs.opex_per_mw_year', 'Running cost, per MW and year', { min: 0, placeholder: '0' })}</div>
             <div class="row2">${fNum('layout', 'costs.link_per_m', 'Cables and roads, per metre', { min: 0, placeholder: '0', help: 'Costed along the shortest route linking the turbines.' })}${fText('layout', 'costs.currency', 'Currency', { placeholder: 'USD' })}</div>
@@ -465,16 +465,87 @@
       <p class="hint">For a period when the logger's clock was wrong, for example set to UTC+1 instead of UTC+2 at a site visit. The records written between the two times are moved by the minutes given before the checks run: 60 for a clock an hour behind. When the wrong clock came with a new logger program, name the program, so that two records the clock gave the same time are told apart. Campbell TOA5 files and the text exports. Empty both times to take a line out.</p></details>`;
   }
 
-  function runCard(key, st) {
+  // The run bar: where this step stands, why, and the button that runs it. It stays at the top of the page while
+  // the results scroll under it, so a changed setting and the way to act on it are always in view.
+  function runBarParts(key, st) {
     const m = STEP[key], running = job && job.status === 'running';
+    const now = running ? (job.current || job.steps[0]) : null;
     const blocked = st.status === 'blocked';
     const first = blocked ? [] : (st.redo || []);
     const ns = first.map(k => STEP[k].n);      // the steps' names hold "and" themselves: several are named by number
-    const hint = blocked ? `Run first: ${esc(st.needs.join(', ').toLowerCase())}.`
-      : first.length === 1 ? `Runs step ${ns[0]} (${esc(STEP[first[0]].title.toLowerCase())}) again first: it is out of date.`
-      : first.length ? `Runs steps ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]} again first: they are out of date.`
-      : st.result ? `Last run ${esc(when(st.result.at))}.` : '';
-    return `<div class="card" id="run-card"><button class="btn primary wide" type="button" data-run="${key}"${first.length ? ` data-first="${first.join(',')}"` : ''}${blocked || running ? ' disabled' : ''}>${m.verb}</button>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
+    const before = first.length === 1 ? `Runs step ${ns[0]} (${esc(STEP[first[0]].title.toLowerCase())}) again first: it is out of date.`
+      : first.length ? `Runs steps ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]} again first: they are out of date.` : '';
+    let kind, icon, head, detail;
+    if (running && pageOf(now) === key) {
+      kind = 'busy'; icon = ICON.cups; head = 'Working';
+      detail = job.steps.length > 1 ? `Step ${Math.min(job.done.length + 1, job.steps.length)} of ${job.steps.length} in this run. The working log is below.` : 'The working log is below.';
+    } else if (running) {
+      kind = 'busy'; icon = ICON.cups; head = 'Working on another step';
+      detail = `${STEP[now].n}. ${esc(STEP[now].title)}. This step can run once it has finished.`;
+    } else if (blocked) {
+      kind = 'wait'; icon = ICON.ring; head = 'Waiting for an earlier step';
+      detail = `Run first: ${esc(st.needs.join(', ').toLowerCase())}.`;
+    } else if (st.status === 'stale') {
+      kind = 'stale'; icon = ICON.warn; head = 'Out of date';
+      detail = `${esc(st.why || 'Something this step works from changed after it ran.')}${st.result ? ` The results below are from ${esc(when(st.result.at))}.` : ''} ${before}`;
+    } else if (st.status === 'done') {
+      kind = 'done'; icon = ICON.check; head = 'Up to date';
+      detail = `Last run ${esc(when(st.result.at))}.`;
+    } else {
+      kind = 'new'; icon = ICON.ring; head = 'Not run yet';
+      detail = before || (key === 'data' && !S.project.data.folder ? 'Choose the folder with the logger files in the settings below, then check the mast data.' : 'Check the settings, then run the step.');
+    }
+    const button = `<button class="btn${kind === 'done' ? '' : ' primary'}" type="button" data-run="${key}"${first.length ? ` data-first="${first.join(',')}"` : ''}${blocked || running ? ' disabled' : ''}>${m.verb}</button>`;
+    return { kind, text: `${icon}<p><b>${head}</b><span>${detail}</span></p>`, button };
+  }
+  function runBar(key, st) {
+    const b = runBarParts(key, st);
+    return `<section class="runbar ${b.kind}" id="runbar" aria-label="Where this step stands"><div class="rb"><div class="rb-text" role="status">${b.text}</div><div class="rb-act">${b.button}</div></div></section>`;
+  }
+
+  // The settings of a step fold into one line once it has run: that line says what the results were made with.
+  const settingsOpen = {};      // the user's choice, per step, for as long as the window is open
+  const fileName = p => String(p || '').split(/[\\/]/).pop();
+  function settingsSummary(key) {
+    const P = S.project, join = a => a.filter(Boolean).join('; ');
+    if (key === 'data') {
+      const d = P.data, ch = Object.keys(d.channels || {}).length, ck = (d.clock_corrections || []).length;
+      return join([d.folder ? `Logger files in ${shortPath(d.folder, 48)}` : 'No folder chosen yet',
+        Number(d.direction_offset_deg) ? `vane turned ${num(d.direction_offset_deg, 0)}°` : '', ok(d.shear_alpha) ? `shear exponent ${num(d.shear_alpha, 2)} entered` : '',
+        ch ? `${ch} sensor${ch > 1 ? 's' : ''} corrected` : '', ck ? `${ck} clock correction${ck > 1 ? 's' : ''}` : '', (P.intake || {}).watching ? 'daily intake on' : '']);
+    }
+    if (key === 'longterm') {
+      const l = P.longterm;
+      return join([l.source === 'file' ? `NASA POWER files of your own: ${fileName(l.monthly_file) || 'none chosen yet'}` : 'NASA POWER download (MERRA-2, 50 m)',
+        l.second_file ? `second reference ${fileName(l.second_file)}` : '']);
+    }
+    if (key === 'map') {
+      const m = P.map, e = (S.app.engines.find(x => x.key === m.engine) || { name: m.engine }).name;
+      return join([e + (m.engine === 'cfd' ? `, ${m.cfd_resolution} cells` : ''), `${num(m.height_m, 0)} m above ground`, `${num(m.half_km, 0)} km each way`, `${num(m.res_m, 0)} m cells`]);
+    }
+    if (key === 'layout') {
+      const L = P.layout, custom = !S.app.turbines.some(t => t.key === L.turbine);
+      const size = custom ? `${num(L.rated_kw / 1000, 1)} MW, ${num(L.rotor_m, 0)} m rotor` : L.turbine;
+      const given = [L.exclusions_file && 'zones', (L.receptors_file || P.buildings) && 'homes', L.boundary_file && 'boundary'].filter(Boolean);
+      const wake = (S.app.wake_models.find(w => w.key === L.wake) || { name: L.wake }).name;
+      return join([L.positions_file ? `Your turbine positions, ${size}` : `${num(L.n_turbines, 0)} turbines of ${size}`, `hub ${num(L.hub_m, 0)} m`,
+        `${num(L.rules.receptor_setback_m, 0)} m from homes`, given.length ? `${given.join(', ')} given` : 'no constraints given', wake,
+        ok((L.costs || {}).capex_per_mw) ? 'costs entered' : '']);
+    }
+    if (key === 'environment') {
+      const E = P.environment, modes = (E.noise_modes || []).length;
+      const db = v => num(v, Number.isInteger(Number(v)) ? 0 : 1);
+      return join([`${db(E.sound_power_dba)} dB(A) a turbine`, `limits ${db(E.noise_limit_dba)} dB(A), ${num(E.flicker_hours_limit, 0)} h a year, ${num(E.flicker_minutes_limit, 0)} min a day`,
+        E.sunshine_share != null && E.sunshine_share !== '' ? 'sunshine entered' : '', ok(E.flicker_budget_hours) ? `flicker budget ${num(E.flicker_budget_hours, 0)} h` : '',
+        modes ? `${modes} quiet mode${modes > 1 ? 's' : ''}` : '']);
+    }
+    return 'Coordinates, GIS files, the constraint record, the screening tables and a summary page';
+  }
+  function settingsFold(key, st) {
+    const open = settingsOpen[key] ?? !st.result, sum = settingsSummary(key);
+    return `<details class="settings" data-fold="${key}"${open ? ' open' : ''}><summary><span class="sf-t">${key === 'pack' ? 'What goes in' : 'Settings'}</span>
+        <span class="sf-sum" id="settings-sum" title="${esc(sum)}">${esc(sum)}</span><span class="sf-act" aria-hidden="true"></span></summary>
+      <div class="settings-grid">${INPUTS[key](st)}${key === 'data' ? intakeCard() : ''}</div></details>`;
   }
 
   function intakeCard() {
@@ -646,28 +717,26 @@
     const now = running ? (job.current || job.steps[0]) : null;
     let h = '';
     if (running && (pageOf(now) === key && (job.current || job.steps.length === 1))) return workingPanel();
-    if (running) h += card('', `<p class="note">Working on another step: ${esc(STEP[now].title.toLowerCase())}.</p>`);
     if (lastError && pageOf(lastError.step) === key) h += errorPanel();
     else if (lastError && (st.redo || []).includes(lastError.step)) {      // an earlier step, run first for this one, did not finish
       h += `<section class="card alert"><h2>${ICON.cross}${esc(STEP[lastError.step].title)} did not finish</h2><p class="note">${esc(lastError.message)}</p>
         <p class="hint">It is run before this step, so this step was not run. <a href="#" data-go="${lastError.step}">Open step ${STEP[lastError.step].n}</a> for the working log.</p></section>`;
     }
     if (key === 'layout') h += buildingsCard();
-    if (st.result) {
-      if (st.status === 'stale') h += card(`${ICON.warn}Out of date`, `<p class="note">${esc(st.why || 'Something this step works from changed after it ran.')} What is shown below is the earlier result. Run this step again to bring it in line.</p>`, 'warnbox');
-      h += RESULTS[key](st.result, st);
-    } else if (!(lastError && pageOf(lastError.step) === key) && !(key === 'layout' && S.project.buildings)) {
+    if (st.result) h += RESULTS[key](st.result, st);      // out of date: the run bar says so and why
+    else if (!(lastError && pageOf(lastError.step) === key) && !(key === 'layout' && S.project.buildings)) {
       const m = STEP[key];
       h += `<div class="empty"><img src="/static/img/${m.photo}" alt=""><div><h2>${m.empty[0]}</h2><p>${m.empty[1]}</p></div></div>`;
     }
+    if (key === 'layout') h += layoutsCard();
     return h;
   }
 
   function viewStep(key) {
     const st = stepOf(key), m = STEP[key];
-    return `<div class="page"><header><div><div class="step">Step ${m.n} of 6</div><h1>${m.title}</h1><p>${m.why}</p></div>${pill(st)}</header>
-      <div class="cols"><div class="inputs">${INPUTS[key](st)}${runCard(key, st)}${key === 'data' ? intakeCard() : ''}</div>
-      <div class="results" id="results">${resultsFor(key, st)}</div></div></div>`;
+    return `<div class="page step-page"><header><div class="step">Step ${m.n} of 6</div><h1>${m.title}</h1><p>${m.why}</p></header>
+      ${runBar(key, st)}${settingsFold(key, st)}
+      <div class="results" id="results">${resultsFor(key, st)}</div></div>`;
   }
 
   function renderMain(keepScroll) {
@@ -726,10 +795,15 @@
   // interrupted; the status, the run button and the results are drawn again.
   function refreshStatus() {
     renderRail();
-    if (!S.project || !STEP[view] || view === 'buildings') return;
-    const st = stepOf(view), old = main.querySelector('.page > header .pill'), runBox = $('#run-card'), res = $('#results');
-    if (old) old.outerHTML = pill(st);
-    if (runBox) runBox.outerHTML = runCard(view, st);
+    if (!S.project || !STEP[view] || view === 'buildings' || view === 'home') return;
+    const st = stepOf(view), bar = $('#runbar'), sum = $('#settings-sum'), res = $('#results');
+    if (bar) {      // the status line is updated in place, so that a screen reader announces the change
+      const b = runBarParts(view, st);
+      bar.className = 'runbar ' + b.kind;
+      bar.querySelector('.rb-text').innerHTML = b.text;
+      bar.querySelector('.rb-act').innerHTML = b.button;
+    }
+    if (sum) { const t = settingsSummary(view); sum.textContent = t; sum.title = t; }
     if (res && !(job && job.status === 'running')) res.innerHTML = resultsFor(view, st);
   }
 
@@ -740,6 +814,9 @@
   }
 
   document.addEventListener('click', e => {
+    // the settings fold keeps the user's choice; untouched, it is open until the step has run and folds after
+    const fold = e.target.closest('details.settings > summary');
+    if (fold) { settingsOpen[fold.parentElement.dataset.fold] = !fold.parentElement.open; return; }
     const go = e.target.closest('[data-go]');
     if (go) {
       e.preventDefault();
