@@ -6,6 +6,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.3.7-dev] - 2026-12-06
+
 ### Changed
 - The opening window, after an outside design note. On first launch the demo leads, with one sentence on what it shows; Create project and Open project sit beside it. A returning user sees the last project first: a map of the site when there is one, its name, its folder, how many steps are done, and a **Resume project** button that opens it where it was left. Other recent projects follow, each with its progress. The create form appears only when chosen, asks for the name and the folder first, and keeps the coordinates under "Site details". A long folder path is shortened in the middle, with the whole path on hover, instead of running into the next column. Checked at 1366 × 768 with Windows scaling at 125 %.
 - A project remembers the screen it was left on, and the side rail gains a **Site map** button: the layout over the wind map, or the wind map until there is a layout.
@@ -207,7 +209,8 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
-[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.6-dev...HEAD
+[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.7-dev...HEAD
+[0.3.7-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.6-dev...v0.3.7-dev
 [0.3.6-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.5-dev...v0.3.6-dev
 [0.3.5-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.4-dev...v0.3.5-dev
 [0.3.4-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.3-dev...v0.3.4-dev
