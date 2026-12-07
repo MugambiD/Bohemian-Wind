@@ -21,6 +21,7 @@ Open-source software for the wind developer's workflow, built for projects in Ea
 </p>
 <p align="center">Free. No account. Runs on your own computer; your measurements never leave it.<br>
 <a href="docs/media/bohemian-wind-demo.mp4">Watch the 2-minute demo</a> |
+<a href="docs/worked-example.md">Worked example</a> |
 <a href="#try-it-without-any-data">Try it without any data</a> |
 <a href="#what-it-does">What it does</a> |
 <a href="#where-each-part-stands">Status</a> |
@@ -135,6 +136,7 @@ Honest status of this version (0.3.7-dev). "Working" means it runs end to end an
 
 | Document | Contents |
 |---|---|
+| [Worked example](docs/worked-example.md) | One invented site through all six steps: what each step found and how to read it. A first read for students. |
 | [How each step works](docs/workflow.md) | Methods, defaults, uncertainty rules and the limits of every step |
 | [Daily intake](docs/daily-intake.md) | The folder watch and the scheduled morning check |
 | [Windows setup program](docs/windows-installer.md) | What is inside, how it is built and how it is tested |

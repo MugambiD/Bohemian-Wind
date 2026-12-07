@@ -6,6 +6,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- A worked example (`docs/worked-example.md`): the demo site through all six steps, with the figures and numbers each step gives, how to read them, and what a real assessment adds. Written for students and first-time users.
+
 ## [0.3.7-dev] - 2026-12-06
 
 ### Changed
