@@ -20,7 +20,7 @@ The whole rail, the project's own buttons included, fits a laptop window at 125 
 
 ## Look
 
-Dark green plane, one signal green for actions and finished steps, Bohemian teal as the second voice, Lato (the Bohemian house font) throughout. The rail is drawn as a met mast, a boom for each step; the anemometer at its top turns while the software works. Maps use one hue for magnitude; a home's state is shown by a shape and a label as well as a colour. Printed packs use the Bohemian house style: navy `#222952`, teal `#008781`, tint `#E6F3F2`.
+A light, calm look by default: a soft grey plane, white cards without outlines, frosted bars over the page, and one accent, Bohemian teal. When the computer is set to dark, the application follows it with the dark green plane and signal green it had before, and the maps switch to their dark versions. The application uses the computer's own typeface (Segoe UI on Windows, San Francisco on a Mac); Lato, the Bohemian house font, stays in the reports. The rail is drawn as a met mast, a boom for each step; the anemometer at its top turns while the software works. Maps use one hue for magnitude; a home's state is shown by a shape and a label as well as a colour. Printed packs use the Bohemian house style: navy `#222952`, teal `#008781`, tint `#E6F3F2`.
 
 ## Roadmap
 

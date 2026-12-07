@@ -50,3 +50,17 @@ def test_the_rail_fits_a_laptop_at_125_percent():
 def test_print_leaves_out_the_controls():
     printed = CSS[CSS.index("@media print"):]
     assert ".runbar" in printed[:printed.index("}")] and "details.settings" in printed[:printed.index("}")]
+
+
+def test_the_look_is_light_by_default_and_follows_the_computer_to_dark():
+    root = CSS[CSS.index(":root {"):CSS.index("}", CSS.index(":root {"))]
+    assert "color-scheme: light dark" in root and "--plane: #F5F5F7" in root
+    dark = CSS[CSS.index("@media (prefers-color-scheme: dark)"):]
+    assert "--plane: #0A1210" in dark[:dark.index("}\n}")]
+    assert "backdrop-filter" in CSS and "@font-face" not in CSS       # frosted bars; the computer's own typeface
+    # the logo and the maps have a light version by default and a dark one for a dark computer
+    assert 'media="(prefers-color-scheme: dark)" srcset="/static/img/bohemian-logo-white.png"' in JS
+    pic = JS[JS.index("function mapPic"):JS.index("function runBarParts")]
+    assert "prefers-color-scheme: dark" in pic
+    for key in ("r.map_print", "r.noise_map_print", "r.flicker_map_print"):
+        assert key in JS

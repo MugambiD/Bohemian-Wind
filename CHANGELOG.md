@@ -6,6 +6,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+- A new look. The application is light by default: a soft grey background, white cards with soft shadows and no outlines, rounder corners, frosted bars (the side rail, the run bar and the notice line), the current step shown as a soft pill, and one accent colour, Bohemian teal. It follows the computer: set to dark, it shows the dark look it had before. The maps on the screens follow too, light or dark. The application now uses the computer's own typeface; the reports keep Lato.
+
 ### Added
 - A worked example (`docs/worked-example.md`): the demo site through all six steps, with the figures and numbers each step gives, how to read them, and what a real assessment adds. Written for students and first-time users.
 

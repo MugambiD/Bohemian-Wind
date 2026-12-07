@@ -224,7 +224,7 @@
   // ---------- rail ----------
   function renderRail() {
     const p = S.project, working = !!(job && job.status === 'running');
-    let h = `<a class="brand" href="#" data-go="home"><img src="/static/img/bohemian-logo-white.png" alt="Bohemian Renewables"><span>Bohemian Wind ${esc(S.app.version)}</span></a>`;
+    let h = `<a class="brand" href="#" data-go="home"><picture><source media="(prefers-color-scheme: dark)" srcset="/static/img/bohemian-logo-white.png"><img src="/static/img/bohemian-logo.png" alt="Bohemian Renewables"></picture><span>Bohemian Wind ${esc(S.app.version)}</span></a>`;
     h += `<div class="mast${working ? ' busy' : ''}">${ICON.cups}<ol>`;
     h += `<li class="${view === 'home' ? 'current ' : ''}${p ? 'done' : 'ready'}"><button type="button" data-go="home"><span class="node"></span><span class="label"><b>Overview</b><small>${p ? 'Where the project stands' : 'Start here'}</small></span></button></li>`;
     ORDER.forEach(key => {
@@ -467,6 +467,10 @@
 
   // The run bar: where this step stands, why, and the button that runs it. It stays at the top of the page while
   // the results scroll under it, so a changed setting and the way to act on it are always in view.
+  function mapPic(dark, light, at, alt) {
+    const d = fileUrl(dark, at), l = light ? fileUrl(light, at) : d;
+    return `<a href="${l}" target="_blank" rel="noopener"><picture>${light ? `<source media="(prefers-color-scheme: dark)" srcset="${d}">` : ''}<img class="map" src="${l}" alt="${alt}"></picture></a>`;
+  }
   function runBarParts(key, st) {
     const m = STEP[key], running = job && job.status === 'running';
     const now = running ? (job.current || job.steps[0]) : null;
@@ -615,7 +619,7 @@
           ${tile('Steep ground', `${num(r.steep_share_pct, 1)} <small>%</small>`, r.steep_share_mast_pct == null ? 'of the area above 30 % slope' : `of the area above 30 % slope; ${num(r.steep_share_mast_pct, 0)} % within 3.5 km of the mast`)}
         </div>
         ${(r.warnings || []).length ? card(`${ICON.warn}Check before relying on this`, list(r.warnings), 'warnbox') : ''}
-        <a href="${fileUrl(r.map, st.result.at)}" target="_blank" rel="noopener"><img class="map" src="${fileUrl(r.map, st.result.at)}" alt="Map of mean wind speed around the mast"></a>
+        ${mapPic(r.map, r.map_print, st.result.at, 'Map of mean wind speed around the mast')}
         ${card('What the map rests on', list(r.notes) + (r.credits.length ? `<p class="hint">${r.credits.map(esc).join(' ')}</p>` : ''))}
         ${card('', `<div class="links"><a class="btn" href="${fileUrl(r.map_print)}" target="_blank" rel="noopener">Open the print version</a>${outputLinks(r)}</div>`)}`;
     },
@@ -637,7 +641,7 @@
         </div>
         ${(r.warnings || []).length ? card(`${ICON.warn}Check before relying on this`, list(r.warnings), 'warnbox') : ''}
         ${short ? card(`${ICON.warn}Fewer turbines than asked for`, `<p class="note">${r.n_placed} of ${r.n_requested} fit in the buildable area with this spacing. Loosen a buffer, widen the search, or ask for fewer.</p>`, 'warnbox') : ''}
-        <a href="${fileUrl(r.map, st.result.at)}" target="_blank" rel="noopener"><img class="map" src="${fileUrl(r.map, st.result.at)}" alt="Map of the turbine layout over the wind map, with the buildable area"></a>
+        ${mapPic(r.map, r.map_print, st.result.at, 'Map of the turbine layout over the wind map, with the buildable area')}
         ${card(`Buildable area <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, table(['Rule', 'Removed, km²', 'Left, km²'], r.constraints.steps.map(s => [esc(s.rule), num(s.removed_km2, 2), num(s.left_km2, 2)]), [1, 2]))}
         ${card('Turbines', table(['', 'Latitude', 'Longitude', 'Ground, m', 'From mast, km', 'Wind, m/s', 'Wake, %', 'Net, MWh/yr', 'CF, %', 'Uncertainty, %'],
           r.positions.map(p => [esc(p.id), num(p.lat, 5), num(p.lon, 5), num(p.ground_elev_m, 0), num(p.dist_mast_km, 1), num(p.free_ws, 2), num(p.wake_loss_pct, 1), num(p.p50_mwh, 0), num(100 * p.capacity_factor, 1), p.sigma_energy_pct == null ? '' : num(p.sigma_energy_pct, 1)]), [1, 2, 3, 4, 5, 6, 7, 8, 9])
@@ -677,8 +681,8 @@
           ${nz.quiet_modes ? tile('Quiet modes', `${num(nz.quiet_modes.energy_loss_pct, 2)} <small>% of energy</small>`, nz.quiet_modes.within_limit ? `${num(nz.quiet_modes.turbines_in_quiet_mode, 0)} turbines run quieter; every home within the level` : `${num(nz.quiet_modes.homes_over_after, 0)} homes stay over the level with these modes`) : ''}
         </div>
         <div class="maps2">
-          <a href="${fileUrl(r.noise_map, st.result.at)}" target="_blank" rel="noopener"><img class="map" src="${fileUrl(r.noise_map, st.result.at)}" alt="Map of turbine noise with the homes"></a>
-          <a href="${fileUrl(r.flicker_map, st.result.at)}" target="_blank" rel="noopener"><img class="map" src="${fileUrl(r.flicker_map, st.result.at)}" alt="Map of homes within range of shadow flicker"></a>
+          ${mapPic(r.noise_map, r.noise_map_print, st.result.at, 'Map of turbine noise with the homes')}
+          ${mapPic(r.flicker_map, r.flicker_map_print, st.result.at, 'Map of homes within range of shadow flicker')}
         </div>
         ${card(`Noise at homes <small>the ${nRows.length} highest of ${num(nz.n_receptors, 0)}</small>`, table(['Home', 'Level, dB(A)', 'With allowance', 'Nearest turbine', 'Distance, m', `Against ${num(nz.limit_dba, 0)} dB(A)`], nRows, [1, 2, 4])
           + `<div class="links" style="margin-top:12px"><a class="btn" href="${fileUrl(r.noise_csv)}">Download every home</a></div><p class="hint">${esc(nz.method)}.</p>`)}
