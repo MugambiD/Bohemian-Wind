@@ -6,6 +6,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.3.8-dev] - 2026-12-08
+
 ### Changed
 - A new look. The application is light by default: a soft grey background, white cards with soft shadows and no outlines, rounder corners, frosted bars (the side rail, the run bar and the notice line), the current step shown as a soft pill, and one accent colour, Bohemian teal. It follows the computer: set to dark, it shows the dark look it had before. The maps on the screens follow too, light or dark. The application now uses the computer's own typeface; the reports keep Lato.
 
@@ -215,7 +217,8 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
-[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.7-dev...HEAD
+[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.8-dev...HEAD
+[0.3.8-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.7-dev...v0.3.8-dev
 [0.3.7-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.6-dev...v0.3.7-dev
 [0.3.6-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.5-dev...v0.3.6-dev
 [0.3.5-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.4-dev...v0.3.5-dev
