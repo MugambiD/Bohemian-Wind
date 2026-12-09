@@ -386,12 +386,17 @@ def read_shapefile(parts: dict, name: str, source: str = "") -> Layer:
             off = 44 + 4 * nparts
             pts = np.frombuffer(content[off:off + 16 * npts], dtype="<f8").reshape(-1, 2)
             shapes.append((num, k, [pts[idx[i]:idx[i + 1]] for i in range(nparts)]))
+    shx_n = (len(parts[".shx"]) - 100) // 8 if parts.get(".shx") is not None else None
+    if shx_n is not None and shx_n < len(shapes) and (not rows or len(rows) == shx_n):
+        # shapes after the last one the index and the table know: GIS programs read the index and never show them
+        layer.problem("warning", "W22", f"the .shp holds {len(shapes) - shx_n} shapes beyond the {shx_n} its index and its "
+                                        "table hold: GIS programs do not show them, and they are left out. Save the layer "
+                                        "again to drop them, or draw them again if they are meant to be there")
+        shapes = shapes[:shx_n]
+    elif shx_n is not None and shx_n != len(shapes):
+        layer.problem("error", "E19", f"the .shx part indexes {shx_n} shapes and the .shp holds {len(shapes)}: the "
+                                      "parts come from different saves of the layer")
     layer.records = len(shapes)
-    if parts.get(".shx") is not None:
-        shx_n = (len(parts[".shx"]) - 100) // 8
-        if shx_n != len(shapes):
-            layer.problem("error", "E19", f"the .shx part indexes {shx_n} shapes and the .shp holds {len(shapes)}: the "
-                                          "parts come from different saves of the layer")
     if rows and len(rows) != len(shapes):
         layer.problem("error", "E19", f"the .dbf holds {len(rows)} records and the .shp {len(shapes)} shapes: the parts "
                                       "come from different saves of the layer")

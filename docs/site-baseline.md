@@ -522,6 +522,7 @@ It prints every finding and writes `baseline_check.md` and `baseline_check.csv` 
 | W19 | Warning | A Baseline 2 without a Status on any feature | Record the field status (§8.1) |
 | W20 | Warning | A record has no shape and is left out | Delete it or draw it |
 | W21 | Warning | NoBuild or Receptor is not yes or no: the category's value is used | Write yes or no |
+| W22 | Warning | The .shp holds shapes beyond those its index and table hold: GIS programs do not show them, and they are left out | Save the layer again |
 
 *Table 8. The check list's codes. Codes not listed are not used in version 1 of the format.*
 <!-- checks:end -->

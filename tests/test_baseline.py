@@ -369,3 +369,17 @@ def test_an_exclusion_field_of_distances_is_the_no_build_width(tmp_path):
     out = bl.export(b, tmp_path, "used", None, 200.0, 160.0, with_areas=True)
     again = bl.read(out["zip"], check_name=False)
     assert {i.id: i.nobuild_m for i in again.items if i.role == "point"}["Telecommunication Tower_001"] == 15.0
+
+
+def test_shapes_beyond_the_index_are_left_out(tmp_path):
+    fields = [("Category", "C", 20, 0), ("ID", "C", 10, 0), ("Source", "C", 20, 0)]
+    one = [feat("point", [(0, 0)], Category="Borehole", ID="B1", Source="Field visit")]
+    three = one + [feat("point", [(50, 0)], Category="Borehole", ID="B2", Source="Field visit"),
+                   feat("point", [(90, 0)], Category="Borehole", ID="B3", Source="Field visit")]
+    crs = gis.crs_for(LAT, LON)
+    gis.write_shapefile(tmp_path / "a" / "Point", "point", one, fields, crs)
+    gis.write_shapefile(tmp_path / "b" / "Point", "point", three, fields, crs)
+    shp = (tmp_path / "b" / "Point.shp").read_bytes()
+    (tmp_path / "a" / "Point.shp").write_bytes(shp)          # a .shp saved later than its index and table
+    lay = gis.read_layers(tmp_path / "a" / "Point.shp")[0]
+    assert len(lay.features) == 1 and [q["code"] for q in lay.problems] == ["W22"]

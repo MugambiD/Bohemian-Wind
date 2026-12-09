@@ -816,9 +816,13 @@ def _read_items(b: Baseline, lay, role: str) -> None:
         ex = ", ".join(dict.fromkeys(by_name[:3]))
         b.add("warning", "W01", f"{len(by_name)} categories are read from feature names (such as {ex}): the names are "
                                 "kept as IDs. Give the category alone in Category.", lay.name)
-    for raw, cat in dict.fromkeys(closes):
-        b.add("warning", "W02", f"'{raw}' is not a category of the list: it is read as {BY_KEY[cat].label}. Use the "
-                                "list's name, or Other with its buffer in Buffer_m.", lay.name)
+    seen: dict = {}
+    for raw, cat in closes:                       # one warning a word, however many features carry it
+        seen.setdefault((_strip_number(_norm(raw)), cat), []).append(raw)
+    for (_, cat), raws in seen.items():
+        many = f" ({len(raws)} features, such as {raws[0]})" if len(raws) > 1 else ""
+        b.add("warning", "W02", f"'{re.sub(r'[ _-]*[0-9]+$', '', raws[0]) or raws[0]}'{many} is not a category of the list: it is "
+                                f"read as {BY_KEY[cat].label}. Use the list's name, or Other with its buffer in Buffer_m.", lay.name)
     if gen_ids:
         b.add("warning", "W03", f"{gen_ids} features have no ID: they are numbered from their record.", lay.name)
     dup = {k: v for k, v in ids.items() if len(set(v)) > 1}
