@@ -9,6 +9,7 @@
     python -m bohemian_wind layout ...           keep alternative layouts and compare them (see: layout --help, layouts.py)
     python -m bohemian_wind mcp                  serve the project tools to an AI assistant on this computer (see mcp.py)
     python -m bohemian_wind validate             run the validation cases with known answers and print the table
+    python -m bohemian_wind baseline ...         check a site baseline file, or make an empty one (see: baseline --help)
     python -m bohemian_wind check FOLDER         daily intake, once: re-run step 1 if new logger files arrived
     python -m bohemian_wind watch FOLDER         daily intake, continuously (every --minutes, default 60)
     python -m bohemian_wind qc DATA_FOLDER ...   the data checks alone, on a folder of logger files (see: qc --help)
@@ -22,7 +23,7 @@ import sys
 
 from . import APP_NOTICE, __version__
 
-COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "check", "watch", "qc")
+COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc")
 
 
 def main(argv=None) -> int:
@@ -46,6 +47,9 @@ def main(argv=None) -> int:
     if argv[0] == "validate":
         from .validation import main as validation_main
         return validation_main(argv[1:])
+    if argv[0] == "baseline":
+        from .environment.baseline import main as baseline_main
+        return baseline_main(argv[1:])
     ap = argparse.ArgumentParser(prog="bohemian-wind", description=f"Bohemian Wind v{__version__}. {APP_NOTICE}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("app", help="open the application")

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -208,6 +209,76 @@ def constraints_files(grid: terrain.Grid) -> dict:
     return {"receptors.geojson": receptors, "exclusions.geojson": exclusions, "boundary.geojson": boundary}
 
 
+def baseline_example(folder, today: date | None = None) -> Path:
+    """An invented site baseline for the demo site, in the Bohemian Wind baseline format: a zip of shapefiles in
+    WGS 84 / UTM with the project and study areas and some forty features. Nothing in it is real."""
+    from . import gis  # noqa: PLC0415
+    from .environment import baseline  # noqa: PLC0415
+    today = today or date.today()
+    folder = Path(folder)
+    m_lat, m_lon = 110574.0, 111320.0 * math.cos(math.radians(LAT))
+
+    def ll(pts):
+        return [(round(LAT + y / m_lat, 7), round(LON + x / m_lon, 7)) for x, y in pts]
+
+    def ring(pts):
+        r = ll(pts)
+        return [r + r[:1]]
+
+    def f(kind, pts, cat, fid, source="Satellite imagery", notes="", **extra):
+        coords = ring(pts) if kind == "polygon" else ll(pts)
+        props = {"Category": cat, "ID": fid, "Source": source, "Buffer_m": extra.get("buffer"), "NoBuild": extra.get("nobuild", ""),
+                 "Receptor": extra.get("receptor", ""), "Status": "", "Photo": "", "Notes": notes}
+        return gis.GFeature(kind, coords, props)
+
+    area = [(-3400, -6600), (3300, -6800), (3600, 6500), (-3200, 6900)]
+    study = [(-6100, -9300), (6000, -9500), (6300, 9200), (-5900, 9600)]
+    points = [f("point", [(0, 0)], "Met mast", "MM01", "Field visit", "the demo mast"),
+              f("point", [(900, -500)], "Borehole", "BH01"),
+              f("point", [(-1800, 5200)], "Telecom tower", "TT01"),
+              f("point", [(2100, 3800)], "Grave", "GR01", "Field visit"),
+              f("point", [(-900, -4800)], "Trig point", "TP01", "Public data"),
+              f("point", [(1200, -3300)], "Cattle dip", "CD01"),
+              f("point", [(-2300, -3600)], "Store", "ST01", notes="a store, not lived in")]
+    lines = [f("line", [(-7800, -1900), (-2500, -2150), (0, -1850), (2600, -2300), (7800, -2000)], "Gravel road", "RD01", "Public data"),
+             f("line", [(-2700, -7800), (-2550, -2000), (-2900, 3000), (-2600, 7800)], "33 kV line", "PL01", "Satellite imagery"),
+             f("line", [(4300, -8800), (3000, -3000), (3300, 0), (2800, 4000), (3100, 8800)], "Seasonal stream", "SS01"),
+             f("line", [(-1000, 1500), (-500, 2200), (-200, 3000)], "Gully", "GU01"),
+             f("line", [(-2000, -1000), (0, -800), (1500, -600)], "Farm track", "TK01"),
+             f("line", [(-3400, -6600), (3300, -6800)], "Fence", "FE01")]
+    polys = [f("polygon", [(-700, 4700), (900, 4500), (1300, 6100), (200, 6900), (-900, 6200)], "Forest reserve", "PA01", "Public data"),
+             f("polygon", [(2500, 600), (3300, 300), (3500, 1300), (2700, 1600)], "Wetland", "WE01"),
+             f("polygon", [(-250, -3050), (150, -3100), (200, -2750), (-200, -2700)], "Shrine", "SH01", "Field visit",
+               "agreed with the elders as a sacred site"),
+             f("polygon", [(-2350, -650), (-2000, -700), (-1950, -350), (-2300, -300)], "Dam", "DA01"),
+             f("polygon", [(1500, 1800), (2300, 1700), (2400, 2600), (1600, 2700)], "Cropland", "CR01")]
+    for i, (cx, cy) in enumerate(((3600, -1500), (3900, 2600), (-3300, -4200), (-5600, 1500)), 1):
+        polys.append(f("polygon", [(cx - 700, cy - 600), (cx + 700, cy - 650), (cx + 750, cy + 600), (cx - 650, cy + 700)],
+                       "Village", f"VI{i:02d}"))
+    spots = [(640, 350), (-590, -650), (820, 1900), (1750, -3900), (1500, -1300), (1350, 900), (1900, 2700),
+             (-1500, -2800), (-1400, 300), (-1700, 3400), (2300, -200), (-2200, 1700), (1250, 4300)]
+    homes = [f("point", [p], "Home", f"H{i:02d}") for i, p in enumerate(spots, 1)]
+    crs = gis.crs_for(LAT, LON)
+    stem = f"{today:%Y%m%d}_DEMO_Baseline1_Rev00"
+    work = folder / f".{stem}"
+    written = []
+    for role, geom, feats, fields in (("ProjectArea", "polygon", [gis.GFeature("polygon", ring(area), {"ID": "PA", "Source": "Other", "Notes": "land under option (invented)"})], baseline.AREA_FIELDS),
+                                      ("StudyArea", "polygon", [gis.GFeature("polygon", ring(study), {"ID": "SA", "Source": "Other", "Notes": "about 2.5 km round the project area"})], baseline.AREA_FIELDS),
+                                      ("Point", "point", points, baseline.TEMPLATE_FIELDS), ("Line", "line", lines, baseline.TEMPLATE_FIELDS),
+                                      ("Polygon", "polygon", polys, baseline.TEMPLATE_FIELDS), ("Receptor", "point", homes, baseline.TEMPLATE_FIELDS)):
+        written += gis.write_shapefile(work / f"{stem}_{role}", geom, feats, fields, crs)
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{stem}.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for q in written:
+            z.write(q, q.name)
+        z.writestr("README.txt", "An invented site baseline for the Bohemian Wind demo. Nothing in it is real.\n")
+    for q in written:
+        q.unlink()
+    work.rmdir()
+    return out
+
+
 def create(folder, today: date | None = None, months: int = 14, log=lambda m: None) -> Project:
     """Build the demo project in folder (which must not hold a project yet). Works offline."""
     folder = Path(folder)
@@ -227,10 +298,13 @@ def create(folder, today: date | None = None, months: int = 14, log=lambda m: No
     project.path("longterm", "demo_reference_daily.json").write_text(json.dumps(daily), encoding="utf-8")
     for name, obj in constraints_files(grid).items():
         project.path("constraints", name).write_text(json.dumps(obj, indent=1), encoding="utf-8")
+    baseline_example(project.path("constraints"), today)
     project.path("README.txt").write_text(
         "Bohemian Wind demo project\n\nEverything here is invented so the software can be tried without data or internet:\n"
         "the mast records, the terrain, the long-term reference, the homes and the exclusion zones. The coordinates are\n"
         "arbitrary. Nothing comes from a real project, and no result means anything about a real site.\n\n"
+        "constraints\\ holds the same site as a site baseline in one file (YYYYMMDD_DEMO_Baseline1_Rev00.zip): choose it\n"
+        "under 'Site baseline' in step 4 to try the baseline rules.\n\n"
         "Faults planted in the mast records for the checks to find:\n" + "".join(f"  - {p}\n" for p in PLANTED), encoding="utf-8")
     s = project.s
     s["demo"] = True

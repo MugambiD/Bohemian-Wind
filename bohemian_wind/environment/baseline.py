@@ -1,0 +1,1456 @@
+"""The site baseline: every feature of a site that limits where a wind farm can go, in one file.
+
+A baseline holds the project area, the study area round it, the features of the site (homes, roads, rivers, power
+lines, protected areas and the rest), each with its category, its own buffer, whether nothing may be built on it,
+and whether it counts for noise and shadow flicker. Bohemian Wind reads it in step 4 (a buffer for each feature, the
+project area as the boundary, the rotor kept inside it) and step 5 (the receptors, by their IDs), and writes it back
+in the permitting pack with exclusion and buffer layers made from it.
+
+The rules of the file (docs/site-baseline.md has them in full, with the reasons):
+
+R1  One file: a zip of shapefiles, a GeoPackage, or a KMZ, named YYYYMMDD_CODE_Baseline1_RevNN (or Baseline2).
+R2  Layers by role, from their names: ProjectArea (required), StudyArea, Point, Line, Polygon, Receptor; optionally
+    Exclusion and Buffer (only compared with what Bohemian Wind makes) and Survey (GPS tracks, not used for siting).
+R3  A shapefile comes with its .shp, .shx, .dbf and .prj parts.
+R4  WGS 84 latitude and longitude, or WGS 84 / UTM. Nothing more than 50 km from the project area.
+R5  Fields: Category and ID (required), Source, Buffer_m, NoBuild, Receptor, Status, Photo, Notes.
+R6  Categories from the list below; each has a default buffer, set in metres or from the turbine (its tip height or
+    rotor diameter), that the project can change. A value the file gives for a feature (Buffer_m) comes before the
+    default; a value set in the project for a category comes before both.
+R7  Polygons closed, with an area, not crossing themselves; lines with a length; features inside the study area.
+R8  One receptor per ID: several points with one ID (corners of a building, for example) are one receptor, and step 5
+    uses its point nearest the turbines. A receptor drawn as an outline only gets one the same way.
+R9  Buffers are drawn from each feature's own value; the rotor is kept inside the project area by step 4.
+R10 A check list: an error stops the file being used, a warning does not. Each names the rule, layer and feature.
+
+The default buffers are screening values chosen for Bohemian Wind. They are not any country's rules: replace them
+with the setbacks that apply at the site, and with specialist advice where the list says so.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as _dt
+import difflib
+import io
+import json
+import math
+import re
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .. import gis
+
+FORMAT_VERSION = "1"
+MAX_KM = 50.0                # a feature farther than this from the project area: its coordinates are wrong
+STUDY_KM = 2.0               # the study area reaches at least this far round the project area
+MERGE_M = 10.0               # a receptor point this close to a receptor outline is the same receptor
+FEATURE_HALF_M = 7.5         # a no-build line or point, drawn as an area: this far each side of it
+NAME_RE = re.compile(r"^(?P<date>\d{8})_(?P<code>[A-Za-z0-9][A-Za-z0-9-]*)_Baseline[ _-]?(?P<n>[12])_Rev(?P<rev>\d{2,3})"
+                     r"(?:_[^.]*)?\.(?P<ext>zip|gpkg|kmz)$", re.IGNORECASE)
+FILE_TYPES = (".zip", ".gpkg", ".kmz")
+
+
+class BaselineError(RuntimeError):
+    pass
+
+
+# ---------- categories ----------
+
+@dataclass(frozen=True)
+class Category:
+    key: str
+    label: str
+    group: str
+    kinds: str                 # the geometries it may be drawn as: P point, L line, A area (polygon)
+    buffer: str                # "500" metres, "tip*1.1" times the tip height, "rotor*0.5" times the rotor diameter, "" none
+    nobuild: bool
+    receptor: bool
+    aliases: tuple = ()
+    note: str = ""
+
+
+def _c(key, label, group, kinds, buffer, nobuild, receptor, aliases=(), note=""):
+    return Category(key, label, group, kinds, buffer, nobuild, receptor, tuple(aliases), note)
+
+
+CATEGORIES = [
+    # people: homes and places where people spend long hours
+    _c("house", "Home, lived in", "People", "PA", "500", False, True,
+       ("home", "dwelling", "residence", "homestead", "hut", "houses inhabited", "house inhabited", "inhabited house",
+        "residential", "farmhouse", "farm house", "worker house", "workers house", "staff house", "staff houses"),
+       "Draw a home on its own as a point, or as its outline. A noise and shadow flicker receptor."),
+    _c("settlement", "Village or settlement", "People", "A", "500", False, True,
+       ("village", "town", "trading centre", "trading center", "commercial centre", "commercial center", "market",
+        "homesteads", "worker settlement", "workers settlement", "labour camp", "manyatta"),
+       "A group of homes as one outline. Add receptor points on its edge facing the site, or step 5 takes the nearest "
+       "point of the outline."),
+    _c("school", "School", "People", "PA", "500", False, True, ("college", "nursery", "kindergarten", "polytechnic")),
+    _c("health", "Clinic or hospital", "People", "PA", "500", False, True,
+       ("clinic", "hospital", "health centre", "health center", "dispensary", "health post")),
+    _c("worship", "Place of worship", "People", "PA", "500", False, True,
+       ("church", "mosque", "temple", "chapel", "place of worship", "holy place")),
+    _c("lodge", "Lodge, hotel or camp", "People", "PA", "500", False, True,
+       ("hotel", "camp", "guest house", "guesthouse", "tented camp", "campsite")),
+    _c("workplace", "Workplace with staff", "People", "PA", "300", False, True,
+       ("office", "shop", "workshop", "workspace", "factory", "mill", "school office", "police post", "police station",
+        "farm office"),
+       "Occupied by day. Whether it counts for noise and flicker depends on the local rules: set Receptor to no where "
+       "it does not."),
+    # buildings and structures that are not lived in
+    _c("building", "Building, not lived in", "Structures", "PA", "tip*1.0", False, False,
+       ("store", "storage house", "storage", "shed", "barn", "warehouse", "garage", "stores", "outbuilding"),
+       "Kept a tip height away, so that a turbine falling over cannot reach it."),
+    _c("ruin", "Ruin or abandoned building", "Structures", "PA", "rotor*0.5", False, False,
+       ("abandoned house", "abandoned building", "derelict building", "derelict", "ruins", "collapsed building"),
+       "Only the blades must not swing over it. Check in the field that nobody lives there."),
+    _c("farm_structure", "Farm structure", "Structures", "PA", "rotor*0.5", False, False,
+       ("kraal", "cattle dip", "dip", "trough", "watering trough", "molasses trough", "feeding trough", "pen",
+        "cattle pen", "boma", "stockyard", "crush", "cattle crush", "silo", "grain store"),
+       "Kraals, dips, troughs and pens."),
+    _c("water_point", "Borehole, well, spring or water tank", "Structures", "PA", "rotor*0.5", True, False,
+       ("borehole", "well", "spring", "water tank", "tank", "water reservoir", "reservoir tank", "water point",
+        "standpipe", "water kiosk")),
+    _c("tower", "Telecom or radio tower", "Structures", "PA", "tip*1.1", True, False,
+       ("telecommunication tower", "telecom tower", "communication tower", "radio mast", "cell tower", "antenna",
+        "mobile mast", "repeater"),
+       "Microwave links between towers need their own check with the operator."),
+    _c("met_mast", "Met mast or lidar", "Structures", "P", "rotor*2", True, False,
+       ("metmast", "meteorological mast", "measurement mast", "lidar", "sodar", "wind mast"),
+       "A mast kept for testing the turbines later must stay out of their wakes: agree the distance with the "
+       "assessor."),
+    _c("survey_beacon", "Survey beacon or trig point", "Structures", "P", "rotor*0.5", True, False,
+       ("trig point", "trigonometric station", "trignometric station", "beacon", "survey mark", "benchmark",
+        "boundary beacon", "survey pillar"),
+       "Protected by law in most countries."),
+    _c("small_windmill", "Water-pumping windmill or small turbine", "Structures", "P", "rotor*1.0", True, False,
+       ("windmill", "wind pump", "windpump", "small wind turbine")),
+    _c("existing_turbine", "Wind turbine, existing or approved", "Structures", "P", "rotor*3", True, False,
+       ("wind turbine", "wtg", "turbine", "existing turbine"),
+       "Three rotor diameters is a minimum for wakes: the neighbour's agreement may ask for more."),
+    _c("substation", "Substation", "Structures", "PA", "tip*1.1", True, False, ("sub station", "switching station")),
+    _c("cemetery", "Grave or cemetery", "Structures", "PA", "100", True, False,
+       ("graveyard", "grave", "graves", "burial site", "burial ground", "tomb")),
+    _c("sacred_site", "Sacred or cultural site", "Structures", "PA", "200", True, False,
+       ("sacred site", "shrine", "sacred forest", "sacred tree", "kaya", "cultural site", "initiation site"),
+       "Agree the area and its buffer with the community."),
+    _c("heritage", "Archaeological or heritage site", "Structures", "PA", "100", True, False,
+       ("archaeological site", "archaeological zone", "heritage site", "monument", "historic site", "rock art")),
+    # lines
+    _c("highway", "Highway or trunk road", "Roads and lines", "LA", "tip*1.1", True, False,
+       ("trunk road", "motorway", "expressway", "national road", "freeway", "dual carriageway")),
+    _c("main_road", "Paved road", "Roads and lines", "LA", "tip*1.0", True, False,
+       ("paved road", "tarmac road", "tarred road", "main road", "primary road", "secondary road", "asphalt road")),
+    _c("minor_road", "Unpaved public road", "Roads and lines", "L", "tip*1.0", True, False,
+       ("unpaved road", "gravel road", "murram road", "dirt road", "earth road", "district road", "feeder road",
+        "rural road", "public road"),
+       "A public road that people travel on. A farm track goes under Track."),
+    _c("track", "Track or farm road", "Roads and lines", "L", "rotor*0.5", False, False,
+       ("farm road", "farm track", "footpath", "path", "internal road", "internal access road", "access road", "trail",
+        "cattle track", "jeep track", "tracks"),
+       "Can be moved for a turbine, so only the blades are kept off it."),
+    _c("railway", "Railway", "Roads and lines", "LA", "tip*1.1", True, False,
+       ("railroad", "rail line", "railway line", "train line", "rail")),
+    _c("transmission_line", "Power line, 66 kV and above", "Roads and lines", "L", "tip*1.5", True, False,
+       ("transmission line", "hv line", "high voltage line", "overhead transmission line", "power line hv",
+        "330 kv line", "220 kv line", "132 kv line", "88 kv line", "66 kv line"),
+       "Grid owners often ask for more (three rotor diameters, for example) because of the wakes on the conductors."),
+    _c("distribution_line", "Power line below 66 kV", "Roads and lines", "L", "tip*1.1", False, False,
+       ("distribution line", "mv line", "lv line", "medium voltage line", "low voltage line", "33 kv line",
+        "11 kv line", "power line", "electricity line", "overhead line")),
+    _c("telecom_line", "Telephone or fibre line, overhead", "Roads and lines", "L", "tip*1.0", False, False,
+       ("telephone line", "telecom line", "fibre line", "fiber line", "communication line")),
+    _c("water_pipeline", "Water pipeline", "Roads and lines", "L", "rotor*0.5", False, False,
+       ("pipeline", "water pipe", "pipe", "aqueduct")),
+    _c("fuel_pipeline", "Oil or gas pipeline", "Roads and lines", "L", "tip*1.5", True, False,
+       ("oil pipeline", "gas pipeline", "fuel pipeline", "petroleum pipeline", "product pipeline")),
+    _c("fence", "Fence, wall or hedge", "Roads and lines", "L", "", False, False,
+       ("wall", "boundary fence", "hedge", "game fence", "electric fence"),
+       "Recorded for the record: no buffer."),
+    # water
+    _c("river", "River, flowing all year", "Water", "LA", "100", True, False,
+       ("perennial river", "perennial stream", "main river")),
+    _c("stream", "Seasonal river or stream", "Water", "LA", "50", True, False,
+       ("seasonal river", "seasonal stream", "ephemeral river", "ephemeral stream", "watercourse", "lugga", "drift",
+        "intermittent stream", "creek")),
+    _c("drainage", "Gully, runoff or drainage line", "Water", "LA", "30", True, False,
+       ("gully", "runoff", "run off", "drainage line", "drain", "erosion gully", "donga", "flood channel",
+        "runoffs", "drainage channel"),
+       "Kept clear for the water: a crossing for a road is designed later."),
+    _c("canal", "Canal or irrigation channel", "Water", "LA", "rotor*0.5", True, False,
+       ("irrigation canal", "irrigation channel", "furrow", "ditch")),
+    _c("water_body", "Lake, dam or pond", "Water", "PA", "100", True, False,
+       ("dam", "lake", "pond", "reservoir", "lagoon", "water body", "waterbody", "pan", "weir"),
+       "A dam's wall and spillway are part of it."),
+    _c("wetland", "Wetland, swamp or dambo", "Water", "A", "50", True, False,
+       ("swamp", "marsh", "dambo", "vlei", "floodplain", "flood plain", "mangrove", "bog")),
+    # nature and land
+    _c("protected_area", "Protected area", "Nature and land", "A", "500", True, False,
+       ("national park", "game reserve", "forest reserve", "nature reserve", "conservancy", "wildlife area",
+        "game management area", "gma", "marine park", "sanctuary", "ramsar site"),
+       "Use the gazetted boundary. The buffer follows the area's own rules and the ESIA."),
+    _c("biodiversity", "Sensitive habitat, nest or roost", "Nature and land", "PA", "500", True, False,
+       ("important bird area", "iba", "key biodiversity area", "kba", "nest", "raptor nest", "eagle nest", "roost",
+        "bat roost", "colony", "bird exclusion area", "critical habitat", "habitat"),
+       "The ecologist sets the buffer: for a large eagle's nest it can be several kilometres."),
+    _c("forest", "Natural forest or woodland", "Nature and land", "A", "", False, False,
+       ("woodland", "miombo", "bush", "thicket", "tree cover", "riverine forest", "vegetation", "thick vegetation"),
+       "Turbines may stand here, at the cost of clearing: it also slows the wind."),
+    _c("plantation", "Plantation or woodlot", "Nature and land", "A", "", False, False,
+       ("woodlot", "eucalyptus", "pine plantation", "orchard", "tea", "coffee", "timber plantation")),
+    _c("cropland", "Cropland or irrigated field", "Nature and land", "A", "", False, False,
+       ("crop", "crops", "field", "farmland", "irrigated field", "centre pivot", "center pivot", "pivot",
+        "sugarcane", "cultivation", "agriculture", "agricultural area", "arable land", "garden"),
+       "Turbines may stand here: the landowner's wishes go in the land agreement."),
+    _c("quarry", "Quarry or mine", "Nature and land", "PA", "300", True, False,
+       ("mine", "mining area", "borrow pit", "gravel pit", "sand pit", "open pit", "mining licence"),
+       "Blasting and a mining licence can ask for more."),
+    _c("military", "Military area", "Nature and land", "A", "500", True, False,
+       ("barracks", "army", "firing range", "military zone")),
+    _c("airfield", "Airport or airstrip", "Nature and land", "PAL", "3000", True, False,
+       ("airstrip", "airport", "landing strip", "runway", "aerodrome", "local landing strip", "helipad"),
+       "Ask the civil aviation authority: its obstacle surfaces can reach 15 km and more."),
+    _c("radar", "Radar or navigation aid", "Nature and land", "PA", "5000", True, False,
+       ("radar station", "vor", "ndb", "navigation aid", "weather radar"),
+       "Case by case with its owner."),
+    _c("public_facility", "Public facility", "Nature and land", "PA", "tip*1.0", False, False,
+       ("sports ground", "football pitch", "playing field", "stadium", "playground", "community hall",
+        "social hall", "sports facility")),
+    _c("land_unavailable", "Land not available", "Nature and land", "A", "", True, False,
+       ("excluded land", "no go area", "no-go area", "red zone", "landowner exclusion", "not available",
+        "land not available"),
+       "Land the project cannot use, for any reason: no buffer beyond it."),
+    _c("other", "Other", "Other", "PLA", "", False, False, (),
+       "Anything else: give its buffer in Buffer_m and say what it is in Notes."),
+]
+BY_KEY = {c.key: c for c in CATEGORIES}
+KIND_LETTER = {"point": "P", "line": "L", "polygon": "A"}
+KIND_WORD = {"P": "point", "L": "line", "A": "area"}
+
+
+def _norm(text) -> str:
+    t = str(text or "").lower()
+    t = re.sub(r"[_\-/\\.,;:()\[\]#]+", " ", t)
+    return " ".join(t.split())
+
+
+def _strip_number(t: str) -> str:
+    """'house 011 1 1' and 'dam02' to 'house' and 'dam'."""
+    words = t.split()
+    while words and re.fullmatch(r"\d+[a-z]?", words[-1]):
+        words.pop()
+    if words:
+        words[-1] = re.sub(r"\d+$", "", words[-1]) or words[-1]
+    return " ".join(words)
+
+
+_ALIASES: dict = {}
+for _cat in CATEGORIES:
+    for _a in (_cat.key.replace("_", " "), _cat.label.lower(), *_cat.aliases):
+        _ALIASES.setdefault(_norm(_a), _cat.key)
+for _k, _a in (("house", "house"), ("house", "houses"), ("track", "track")):
+    _ALIASES[_a] = _k
+
+
+def match_category(text) -> tuple:
+    """(category key or None, how): how is 'exact', 'name' (a feature's name such as House_011 or Dam02), 'ends'
+    (the last words name a category, as 'molasses trough'), 'close' (a misspelling such as Runofff), or 'none'."""
+    t = _norm(text)
+    if not t:
+        return None, "none"
+    if t in _ALIASES:
+        return _ALIASES[t], "exact"
+    base = _strip_number(t)
+    if base in _ALIASES:
+        return _ALIASES[base], "name"
+    words = base.split()
+    for i in range(1, len(words)):
+        tail = " ".join(words[i:])
+        if tail in _ALIASES:
+            return _ALIASES[tail], "ends"
+    close = difflib.get_close_matches(base, list(_ALIASES), n=1, cutoff=0.86)
+    if close:
+        return _ALIASES[close[0]], "close"
+    return None, "none"
+
+
+def buffer_rule_m(rule: str, tip_m: float, rotor_m: float) -> float | None:
+    if not rule:
+        return 0.0
+    m = re.fullmatch(r"(tip|rotor)\*([0-9.]+)", rule)
+    if m:
+        return float(m.group(2)) * (tip_m if m.group(1) == "tip" else rotor_m)
+    return float(rule)
+
+
+def buffer_rule_text(rule: str) -> str:
+    if not rule:
+        return "none"
+    m = re.fullmatch(r"(tip|rotor)\*([0-9.]+)", rule)
+    if m:
+        k = float(m.group(2))
+        if m.group(1) == "rotor" and k == 0.5:
+            return "rotor radius"
+        what = "tip height" if m.group(1) == "tip" else ("rotor diameter" if k == 1 else "rotor diameters")
+        return f"{k:g} × {what}" if k != 1 else f"1 × {what}"
+    return f"{float(rule):g} m"
+
+
+# ---------- fields ----------
+
+FIELDS = {     # role of a field: the names it is found under, lower case without spaces or underscores
+    "category": ("category", "categ", "cat", "featuretype", "featuretyp", "class", "type"),
+    "description": ("descriptio", "description", "desc"),
+    "id": ("id", "featid", "featureid", "fid_", "code", "ref", "name", "label"),
+    "source": ("source", "src", "datasource"),
+    "buffer": ("bufferm", "buffer", "buff", "bufm", "setback", "setbackm", "bufferdist"),
+    "nobuild": ("nobuild", "nobuilding", "noconstruction", "exclusion", "exclude", "excluded"),
+    "receptor": ("receptor", "immission", "imission", "emission", "sensitive", "noisereceptor"),
+    "notes": ("notes", "note", "addinfo", "remarks", "remark", "comment", "comments"),
+    "status": ("status", "verified", "fieldcheck", "checked"),
+    "photo": ("photo", "photos", "pic", "picture", "picname", "picsname", "image"),
+}
+TEMPLATE_FIELDS = [("Category", "C", 40, 0), ("ID", "C", 40, 0), ("Source", "C", 40, 0), ("Buffer_m", "N", 10, 1),
+                   ("NoBuild", "C", 3, 0), ("Receptor", "C", 3, 0), ("Status", "C", 16, 0), ("Photo", "C", 80, 0),
+                   ("Notes", "C", 200, 0)]
+AREA_FIELDS = [("ID", "C", 40, 0), ("Source", "C", 40, 0), ("Notes", "C", 200, 0)]
+SOURCES = (("Satellite imagery", ("google earth", "satellite", "satelite", "bing", "esri", "imagery", "sentinel",
+                                  "planet", "maxar", "aerial photo", "ortho photo")),
+           ("Field visit", ("site visit", "field", "gps", "ground", "visit", "community")),
+           ("Drone survey", ("drone", "uav", "orthomosaic", "lidar survey")),
+           ("Topographic survey", ("topo", "topographic", "surveyor", "survey")),
+           ("Public data", ("osm", "openstreetmap", "open street map", "government", "national", "cadastre", "census",
+                            "wdpa", "protected planet", "ministry", "authority", "public", "atlas", "open buildings")),
+           ("Other", ("other", "landowner", "client", "consultant")))
+STATUS = (("Verified", ("verified", "confirmed", "yes", "checked", "seen")), ("Changed", ("changed", "updated", "moved")),
+          ("Not found", ("not found", "gone", "removed", "absent")),
+          ("Not visited", ("not visited", "no access", "not reached", "desk", "unverified")))
+
+
+def _key(name: str) -> str:
+    return re.sub(r"[^a-z0-9_]", "", str(name).lower()).replace("_", "")
+
+
+def _field_map(fields: list) -> dict:
+    keys = {_key(f): f for f in fields}
+    out = {}
+    for role, names in FIELDS.items():
+        for n in names:
+            k = n.replace("_", "")
+            if k in keys and keys[k] not in out.values():
+                out[role] = keys[k]
+                break
+    return out
+
+
+def yes_no(v):
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return None if (isinstance(v, float) and math.isnan(v)) else bool(v) if v in (0, 1) else None
+    t = str(v).strip().lower()
+    if t in ("yes", "y", "true", "t", "1", "ja", "si", "sí", "oui", "ndiyo"):
+        return True
+    if t in ("no", "n", "false", "f", "0", "nein", "non", "hapana"):
+        return False
+    return None
+
+
+def _source(v) -> tuple:
+    """(the sources named, in the list's words; recognised?)."""
+    t = _norm(v)
+    if not t:
+        return "", False
+    found = [name for name, keys in SOURCES if any(k in t for k in keys)]
+    return "; ".join(found) if found else str(v).strip(), bool(found)
+
+
+def _status(v) -> str:
+    t = _norm(v)
+    for name, keys in STATUS:
+        if any(k == t or k in t for k in keys):
+            return name
+    return str(v).strip() if v not in (None, "") else ""
+
+
+# ---------- layers ----------
+
+ROLE_LABEL = {"project_area": "ProjectArea", "study_area": "StudyArea", "point": "Point", "line": "Line",
+              "polygon": "Polygon", "receptor": "Receptor", "exclusion": "Exclusion", "buffer": "Buffer",
+              "survey": "Survey"}
+ROLE_GEOMETRY = {"project_area": {"polygon"}, "study_area": {"polygon"}, "point": {"point"}, "line": {"line"},
+                 "polygon": {"polygon"}, "receptor": {"point"}, "exclusion": {"polygon", "line", "point"},
+                 "buffer": {"polygon"}, "survey": {"line", "point"}}
+
+
+def role_of(layer_name: str) -> str | None:
+    t = _norm(layer_name)
+    t = re.sub(r"\b\d{8}\b", " ", t)
+    t = re.sub(r"\brev\s*\d+\b", " ", t)
+    s = " " + " ".join(t.split()) + " "
+    compact = s.replace(" ", "")
+    if "studyarea" in compact or ("projectarea" in compact and re.search(r" buffer |\d\s?km ", s)):
+        return "study_area"
+    if "projectarea" in compact or " site boundary " in s or " boundary " in s or "projectboundary" in compact:
+        return "project_area"
+    if re.search(r" (immission|imission|receptor|receptors|emission points) ", s):
+        return "receptor"
+    if re.search(r" (exclusion|exclusions|no build|nobuild|no go) ", s):
+        return "exclusion"
+    if " buffer " in s or " buffers " in s:
+        return "buffer"
+    if re.search(r" (gps|survey track|survey tracks|tracklog|tracks log|survey) ", s):
+        return "survey"
+    if re.search(r" (polygon|polygons|areas|area features) ", s):
+        return "polygon"
+    if re.search(r" (line|lines|linear) ", s):
+        return "line"
+    if re.search(r" (point|points) ", s):
+        return "point"
+    return None
+
+
+# ---------- the baseline ----------
+
+@dataclass
+class Item:
+    role: str
+    layer: str
+    kind: str
+    coords: list
+    category: str | None
+    id: str
+    source: str = ""
+    buffer_file: float | None = None
+    nobuild: bool = False
+    receptor: bool = False
+    notes: str = ""
+    status: str = ""
+    photo: str = ""
+    record: int = 0
+
+
+@dataclass
+class Baseline:
+    path: Path
+    name: dict = field(default_factory=dict)      # date, code, n, rev from the file name
+    layers: list = field(default_factory=list)    # [{"name", "role", "geometry", "features", "crs", "source"}]
+    items: list = field(default_factory=list)     # site features (Point, Line, Polygon and Receptor layers)
+    project_area: list = field(default_factory=list)   # rings lists, as polygons
+    study_area: list = field(default_factory=list)
+    study_made: bool = False
+    given_exclusion: list = field(default_factory=list)
+    given_buffer: list = field(default_factory=list)
+    survey_km: float = 0.0
+    issues: list = field(default_factory=list)
+    origin: tuple = (0.0, 0.0)                    # lat, lon of the project area's centre (local metres)
+
+    # -- the check list
+    def add(self, level: str, code: str, text: str, layer: str = "", fid: str = "") -> None:
+        self.issues.append({"level": level, "code": code, "layer": layer, "id": fid, "text": text})
+
+    @property
+    def errors(self) -> list:
+        return [i for i in self.issues if i["level"] == "error"]
+
+    @property
+    def warnings(self) -> list:
+        return [i for i in self.issues if i["level"] == "warning"]
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+    # -- local metres round the project area
+    def xy(self, lat, lon) -> tuple:
+        lat0, lon0 = self.origin
+        lat, lon = np.asarray(lat, dtype=float), np.asarray(lon, dtype=float)
+        return (lon - lon0) * 111320.0 * math.cos(math.radians(lat0)), (lat - lat0) * 110574.0
+
+    def latlon(self, x, y) -> tuple:
+        lat0, lon0 = self.origin
+        return lat0 + np.asarray(y) / 110574.0, lon0 + np.asarray(x) / (111320.0 * math.cos(math.radians(lat0)))
+
+    def receptor_items(self) -> list:
+        return [i for i in self.items if i.receptor]
+
+    def in_study_area(self, lat, lon) -> np.ndarray:
+        """True where a point lies in the study area (as given, or within 2 km of the project area)."""
+        x, y = (np.atleast_1d(v) for v in self.xy(lat, lon))
+        out = np.zeros(len(x), bool)
+        if self.study_area and not self.study_made:
+            for poly in self.study_area:
+                out |= _in_poly(x, y, [np.column_stack(self.xy(*np.array(r).T)) for r in poly])
+            return out
+        return _dist_to_polys(x, y, [[np.column_stack(self.xy(*np.array(r).T)) for r in p] for p in self.project_area]) \
+            <= STUDY_KM * 1000.0
+
+
+def _in_poly(x: np.ndarray, y: np.ndarray, rings: list) -> np.ndarray:
+    from matplotlib.path import Path as MplPath
+    pts = np.column_stack([x, y])
+    inside = MplPath(rings[0]).contains_points(pts)
+    for h in rings[1:]:
+        inside &= ~MplPath(h).contains_points(pts)
+    return inside
+
+
+def _seg_dist(px: np.ndarray, py: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L2 = dx * dx + dy * dy
+    t = np.zeros_like(px) if L2 == 0 else np.clip(((px - a[0]) * dx + (py - a[1]) * dy) / L2, 0, 1)
+    return np.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy))
+
+
+def _dist_to_line(x, y, xy: np.ndarray) -> np.ndarray:
+    d = np.full(np.shape(x), np.inf)
+    for a, b in zip(xy[:-1], xy[1:]):
+        d = np.minimum(d, _seg_dist(x, y, a, b))
+    if len(xy) == 1:
+        d = np.hypot(x - xy[0, 0], y - xy[0, 1])
+    return d
+
+
+def _dist_to_polys(x, y, polys: list) -> np.ndarray:
+    """Distance to the nearest polygon (0 inside); polys: lists of rings as x, y arrays."""
+    d = np.full(np.shape(x), np.inf)
+    for rings in polys:
+        inside = _in_poly(x, y, rings)
+        e = np.full(np.shape(x), np.inf)
+        for r in rings:
+            e = np.minimum(e, _dist_to_line(x, y, r))
+        d = np.minimum(d, np.where(inside, 0.0, e))
+    return d
+
+
+def _self_crossing(xy: np.ndarray) -> bool:
+    """Whether a closed ring crosses itself (segments that are not neighbours intersect)."""
+    n = len(xy) - 1
+    if n < 4 or n > 4000:
+        return False
+    a, b = xy[:-1], xy[1:]
+    for i in range(n - 2):
+        j = np.arange(i + 2, n if i > 0 else n - 1)
+        if not len(j):
+            continue
+        p, r = a[i], b[i] - a[i]
+        q, s = a[j], b[j] - a[j]
+        den = r[0] * s[:, 1] - r[1] * s[:, 0]
+        qp = q - p
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = (qp[:, 0] * s[:, 1] - qp[:, 1] * s[:, 0]) / den
+            u = (qp[:, 0] * r[1] - qp[:, 1] * r[0]) / den
+        hit = (np.abs(den) > 1e-12) & (t > 1e-9) & (t < 1 - 1e-9) & (u > 1e-9) & (u < 1 - 1e-9)
+        if hit.any():
+            return True
+    return False
+
+
+def parse_name(name: str) -> dict | None:
+    m = NAME_RE.match(name)
+    if not m:
+        return None
+    return {"date": m.group("date"), "code": m.group("code"), "n": int(m.group("n")), "rev": int(m.group("rev")),
+            "ext": m.group("ext").lower()}
+
+
+def read(path, check_name: bool = True) -> Baseline:
+    """Read and check a baseline file. Never raises for a problem of the file: every problem is in the check list
+    (b.issues), and b.ok says whether it can be used. check_name=False for a copy the project has renamed."""
+    p = Path(path)
+    b = Baseline(path=p)
+    if p.suffix.lower() not in FILE_TYPES:
+        b.add("error", "E01", f"A baseline is one file: a zip of shapefiles, a GeoPackage (.gpkg) or a KMZ. {p.name} is "
+                              "not one of them." + (" Zip the .shp file with its .shx, .dbf and .prj parts and the other "
+                                                    "layers." if p.suffix.lower() == ".shp" else ""))
+        return b
+    if check_name:
+        nm = parse_name(p.name)
+        if nm is None:
+            b.add("error", "E02", f"The file name {p.name} does not follow the rule YYYYMMDD_CODE_Baseline1_RevNN "
+                                  "(or Baseline2), for example 20260610_ZM011_Baseline2_Rev03.zip: the date of the newest "
+                                  "change, the project code, the baseline and its revision.")
+        else:
+            try:
+                d = _dt.datetime.strptime(nm["date"], "%Y%m%d").date()
+                if d > _dt.date.today() + _dt.timedelta(days=1):
+                    b.add("error", "E02", f"The date in the file name, {d:%d %B %Y}, is in the future.")
+            except ValueError:
+                b.add("error", "E02", f"The date in the file name, {nm['date']}, is not a date (YYYYMMDD).")
+            b.name = nm
+    try:
+        layers = gis.read_layers(p)
+    except gis.GisError as e:
+        b.add("error", "E03", f"The file cannot be read: {e}.")
+        return b
+    if not layers:
+        b.add("error", "E03", "The file holds no layers (no shapefile, GeoPackage table or KML folder).")
+        return b
+    roles: dict = {}
+    for lay in layers:
+        role = role_of(lay.name)
+        info = {"name": lay.name, "role": role, "geometry": lay.geometry, "features": len(lay.features),
+                "records": lay.records, "crs": lay.crs.name if lay.crs else None, "source": lay.source}
+        b.layers.append(info)
+        for q in lay.problems:
+            b.add(q["level"], q["code"], q["text"], lay.name)
+        if role is None:
+            b.add("error", "E06", f"Layer {lay.name} is not one of the layers of a baseline. Name each layer after its "
+                                  "role: ProjectArea, StudyArea, Point, Line, Polygon or Receptor (and Exclusion, Buffer "
+                                  "or Survey). Contours, photos and other files are not part of the baseline file.",
+                  lay.name)
+            continue
+        if role in roles:
+            b.add("error", "E07", f"Layers {roles[role].name} and {lay.name} are both the {ROLE_LABEL[role]} layer. A "
+                                  "baseline file holds one revision of each layer: take the older one out.", lay.name)
+            continue
+        roles[role] = lay
+        if lay.records == 0 and not lay.features:
+            b.add("warning", "W13", "The layer is empty: leave it out of the file.", lay.name)
+            continue
+        bad = {f.kind for f in lay.features} - ROLE_GEOMETRY[role]
+        if bad:
+            b.add("error", "E09", f"Layer {lay.name} is the {ROLE_LABEL[role]} layer but holds "
+                                  f"{' and '.join(sorted(bad))} features: it takes "
+                                  f"{' or '.join(sorted(ROLE_GEOMETRY[role]))} features only.", lay.name)
+    if "project_area" not in roles or not any(f.kind == "polygon" for f in roles["project_area"].features):
+        b.add("error", "E08", "There is no project area: a ProjectArea layer with the outline of the land the project "
+                              "can use.")
+        return b
+    b.project_area = [f.coords for f in roles["project_area"].features if f.kind == "polygon"]
+    pts = np.array([pt for poly in b.project_area for pt in poly[0]])
+    b.origin = (float(pts[:, 0].mean()), float(pts[:, 1].mean()))
+    for i, poly in enumerate(b.project_area, 1):
+        _check_polygon(b, poly, roles["project_area"].name, f"outline {i}")
+    if "study_area" in roles and any(f.kind == "polygon" for f in roles["study_area"].features):
+        b.study_area = [f.coords for f in roles["study_area"].features if f.kind == "polygon"]
+        _check_study_area(b, roles["study_area"].name)
+    else:
+        b.study_made = True
+        b.add("warning", "W16", f"There is no study area: the area within {STUDY_KM:g} km of the project area is used.")
+    # features
+    for role in ("point", "line", "polygon", "receptor"):
+        if role in roles:
+            _read_items(b, roles[role], role)
+    for role, attr in (("exclusion", "given_exclusion"), ("buffer", "given_buffer")):
+        if role in roles:
+            setattr(b, attr, [f for f in roles[role].features])
+    if "survey" in roles:
+        km = 0.0
+        for f in roles["survey"].features:
+            if f.kind == "line" and len(f.coords) > 1:
+                x, y = b.xy(*np.array(f.coords).T)
+                km += float(np.hypot(np.diff(x), np.diff(y)).sum()) / 1000.0
+        b.survey_km = km
+        b.add("info", "W14", f"Survey layer {roles['survey'].name}: {km:.1f} km of tracks, kept as the record of the field "
+                             "work and not used for siting.", roles["survey"].name)
+    _check_items(b)
+    _check_given(b)
+    if not b.receptor_items():
+        b.add("warning", "W18", "No feature is a receptor (a home or other place where people live or work): step 5 will "
+                                "have nothing to assess. Add a Receptor layer, or set Receptor to yes where it applies.")
+    if b.name.get("n") == 2 and not any(i.status for i in b.items):
+        b.add("warning", "W19", "This is a Baseline 2 (checked in the field) but no feature has a Status: record for each "
+                                "whether it was verified, changed, not found or not visited.")
+    return b
+
+
+def _check_polygon(b: Baseline, rings: list, layer: str, fid: str) -> bool:
+    if not rings or len({tuple(p) for p in rings[0]}) < 3:
+        b.add("error", "E13", "The outline has fewer than three distinct corners.", layer, fid)
+        return False
+    xy = np.column_stack(b.xy(*np.array(rings[0]).T))
+    if abs(gis._signed_area(xy)) < 1.0:
+        b.add("error", "E13", "The outline has no area.", layer, fid)
+        return False
+    for r in rings:
+        rxy = np.column_stack(b.xy(*np.array(r).T))
+        if _self_crossing(rxy):
+            b.add("error", "E13", "The outline crosses itself. Redraw it, or run Fix Geometries in QGIS.", layer, fid)
+            return False
+    return True
+
+
+def _check_study_area(b: Baseline, layer: str) -> None:
+    sa = [[np.column_stack(b.xy(*np.array(r).T)) for r in p] for p in b.study_area]
+    pa_pts = np.vstack([np.column_stack(b.xy(*np.array(p[0]).T)) for p in b.project_area])
+    # it must hold the project area and reach about 2 km beyond it
+    inside = np.zeros(len(pa_pts), bool)
+    for rings in sa:
+        inside |= _in_poly(pa_pts[:, 0], pa_pts[:, 1], rings)
+    if not inside.all():
+        b.add("error", "E13", "The study area does not hold the whole project area.", layer)
+        return
+    edge = np.vstack([r for rings in sa for r in rings[:1]])
+    d = _dist_to_polys(edge[:, 0], edge[:, 1], [[np.column_stack(b.xy(*np.array(r).T)) for r in p] for p in b.project_area])
+    if d.min() < STUDY_KM * 1000.0 * 0.9:
+        b.add("warning", "W16", f"The study area comes within {d.min() / 1000:.1f} km of the project area: it should reach "
+                                f"at least {STUDY_KM:g} km round it, so that every home that could hear or see the turbines "
+                                "is in the baseline.", layer)
+
+
+def _read_items(b: Baseline, lay, role: str) -> None:
+    fm = _field_map(lay.fields)
+    used = set(fm.values())
+    extra = [f for f in lay.fields if f not in used and _key(f) not in ("fid", "ogcfid", "objectid", "shapelength",
+                                                                        "shapearea", "shapeleng", "area", "length")]
+    if extra:
+        b.add("info", "W15", f"Fields not used: {', '.join(extra[:8])}{' and more' if len(extra) > 8 else ''}.", lay.name)
+    cat_field = fm.get("category") or fm.get("description")
+    if not cat_field and role != "receptor":
+        b.add("error", "E10", "The layer has no Category field.", lay.name)
+        return
+    if not fm.get("category") and fm.get("description"):
+        b.add("warning", "W01", f"Categories are read from the {fm['description']} field. Give each feature a Category "
+                                "from the list, and its name in ID.", lay.name)
+    by_name, closes, gen_ids = [], [], 0
+    ids: dict = {}
+    for f in lay.features:
+        props = f.props
+        raw_cat = props.get(cat_field) if cat_field else None
+        raw_id = props.get(fm["id"]) if fm.get("id") else None
+        fid = str(raw_id).strip() if raw_id not in (None, "") else ""
+        cat, how = match_category(raw_cat)
+        if raw_cat in (None, "") and role == "receptor":
+            cat, how = "house", "exact"
+            b.add("info", "W01", "A receptor point without a category is taken as a home.", lay.name, fid)
+        if not fid:
+            if how == "name":
+                fid = str(raw_cat).strip()
+            else:
+                gen_ids += 1
+                fid = f"{ROLE_LABEL[role][:2].upper()}{f.record:03d}" + (f"-{f.part}" if f.part else "")
+        if how == "name":
+            by_name.append(str(raw_cat))
+        elif how in ("ends", "close"):
+            closes.append((str(raw_cat), cat))
+        if raw_cat in (None, "") and role != "receptor":
+            b.add("error", "E10", "The feature has no category.", lay.name, fid)
+            continue
+        if cat is None:
+            near = difflib.get_close_matches(_strip_number(_norm(raw_cat)), list(_ALIASES), n=3, cutoff=0.6)
+            hint = f" Nearest in the list: {', '.join(BY_KEY[_ALIASES[n]].label for n in dict.fromkeys(near))}." if near else ""
+            b.add("error", "E11", f"The category '{raw_cat}' is not in the list. Use one of the list, or Other with its "
+                                  f"buffer in Buffer_m.{hint}", lay.name, fid)
+            continue
+        c = BY_KEY[cat]
+        letter = KIND_LETTER[f.kind]
+        if letter not in c.kinds and role != "receptor":       # a receptor point may stand for any category
+            b.add("error", "E12", f"A {c.label.lower()} is drawn as a {KIND_WORD[letter]} here: it is drawn as "
+                                  f"{' or '.join('an area' if k == 'A' else 'a ' + KIND_WORD[k] for k in c.kinds)}.",
+                  lay.name, fid)
+            continue
+        if f.kind == "polygon" and not _check_polygon(b, f.coords, lay.name, fid):
+            continue
+        if f.kind == "line":
+            xy = np.column_stack(b.xy(*np.array(f.coords).T)) if len(f.coords) else np.zeros((0, 2))
+            if len(xy) < 2 or float(np.hypot(*np.diff(xy, axis=0).T).sum()) < 1.0:
+                b.add("error", "E14", "The line has no length.", lay.name, fid)
+                continue
+        if f.closed_by_reader:
+            b.add("warning", "W06", "The outline was not closed: it is closed from its last corner to its first.", lay.name, fid)
+        buf = None
+        if fm.get("buffer"):
+            v = props.get(fm["buffer"])
+            if v not in (None, ""):
+                try:
+                    buf = float(str(v).replace(",", "."))
+                    if not (0.0 <= buf <= 20000.0):
+                        raise ValueError
+                except ValueError:
+                    b.add("error", "E17", f"Buffer_m is '{v}': it takes a distance in metres from 0 to 20000.", lay.name, fid)
+                    continue
+        if cat == "other" and buf is None:
+            b.add("error", "E16", "A feature of category Other needs its buffer in Buffer_m.", lay.name, fid)
+            continue
+        nb = yes_no(props.get(fm["nobuild"])) if fm.get("nobuild") else None
+        rc = yes_no(props.get(fm["receptor"])) if fm.get("receptor") else None
+        for fld, val in (("nobuild", nb), ("receptor", rc)):
+            v = props.get(fm[fld]) if fm.get(fld) else None
+            if v not in (None, "") and val is None:
+                b.add("warning", "W21", f"{fm[fld]} is '{v}': it takes yes or no. The category's value is used.",
+                      lay.name, fid)
+        src, _known = _source(props.get(fm["source"]) if fm.get("source") else None)
+        b.items.append(Item(
+            role=role, layer=lay.name, kind=f.kind, coords=f.coords, category=cat, id=fid, source=src, buffer_file=buf,
+            nobuild=c.nobuild if nb is None else nb,
+            receptor=(True if role == "receptor" else c.receptor) if rc is None else rc,
+            notes=str(props.get(fm["notes"]) or "").strip() if fm.get("notes") else
+            (str(props.get(fm["description"]) or "").strip() if fm.get("description") and fm.get("category") else ""),
+            status=_status(props.get(fm["status"])) if fm.get("status") else "",
+            photo=str(props.get(fm["photo"]) or "").strip() if fm.get("photo") else "", record=f.record))
+        ids.setdefault(fid, []).append(f.record)
+    if by_name:
+        ex = ", ".join(dict.fromkeys(by_name[:3]))
+        b.add("warning", "W01", f"{len(by_name)} categories are read from feature names (such as {ex}): the names are "
+                                "kept as IDs. Give the category alone in Category.", lay.name)
+    for raw, cat in dict.fromkeys(closes):
+        b.add("warning", "W02", f"'{raw}' is not a category of the list: it is read as {BY_KEY[cat].label}. Use the "
+                                "list's name, or Other with its buffer in Buffer_m.", lay.name)
+    if gen_ids:
+        b.add("warning", "W03", f"{gen_ids} features have no ID: they are numbered from their record.", lay.name)
+    dup = {k: v for k, v in ids.items() if len(set(v)) > 1}
+    if dup and role != "receptor":
+        ex = ", ".join(list(dup)[:4])
+        b.add("warning", "W04", f"{len(dup)} IDs are used by more than one feature ({ex}): each feature needs its own ID. "
+                                "They are kept as parts of one feature.", lay.name)
+    if not fm.get("source"):
+        b.add("warning", "W05", "The layer has no Source field: say where each feature comes from (satellite imagery, "
+                                "field visit, drone survey, topographic survey or public data).", lay.name)
+    else:
+        missing = sum(1 for i in b.items if i.layer == lay.name and not i.source)
+        odd = sorted({i.source for i in b.items if i.layer == lay.name and i.source and not any(
+            i.source.startswith(n) for n, _ in SOURCES)})
+        if missing:
+            b.add("warning", "W05", f"{missing} features have no Source.", lay.name)
+        if odd:
+            b.add("warning", "W05", f"Sources not in the list: {', '.join(odd[:4])}.", lay.name)
+
+
+def _check_items(b: Baseline) -> None:
+    pa = [[np.column_stack(b.xy(*np.array(r).T)) for r in p] for p in b.project_area]
+    far = []
+    for it in b.items:
+        pts = it.coords[0] if it.kind == "polygon" else it.coords
+        x, y = b.xy(*np.array(pts).T)
+        d = float(np.min(_dist_to_polys(np.atleast_1d(x), np.atleast_1d(y), pa)))
+        if d > MAX_KM * 1000.0:
+            far.append(it)
+            b.add("error", "E15", f"The feature lies {d / 1000:.0f} km from the project area: its coordinates are wrong "
+                                  "(another coordinate system, or latitude and longitude swapped).", it.layer, it.id)
+    for it in far:
+        b.items.remove(it)
+    # outside the study area
+    outside = []
+    for it in b.items:
+        pts = it.coords[0] if it.kind == "polygon" else it.coords
+        lat, lon = np.array(pts).T
+        if not b.in_study_area(lat, lon).any():
+            outside.append(it)
+    if outside:
+        b.add("warning", "W07", f"{len(outside)} features lie wholly outside the study area (such as "
+                                f"{', '.join(i.id for i in outside[:3])}): they are used, but check them.")
+    # receptors: one per ID
+    groups: dict = {}
+    for it in b.items:
+        if it.role == "receptor":
+            groups.setdefault(base_id(it.id), []).append(it)
+    many = {k: v for k, v in groups.items() if len(v) > 1}
+    if many:
+        k, v = max(many.items(), key=lambda kv: len(kv[1]))
+        corners = len(v) >= 4             # four or more points to one ID: the corners of an outline, as a rule
+        b.add("warning" if corners else "info", "W08",
+              f"{sum(len(v) for v in many.values())} receptor points share {len(many)} IDs ({k} has {len(v)}): each ID is one "
+              "receptor, assessed at its point nearest the turbines."
+              + (" Points at the corners of outlines are not receptors: draw one point for each home, on the side facing the "
+                 "site." if corners else ""))
+    outlines = [i for i in b.items if i.receptor and i.kind == "polygon" and i.role != "receptor"]
+    pts_ids = set(groups)
+    lonely = [i for i in outlines if base_id(i.id) not in pts_ids]
+    if lonely:
+        b.add("info", "W09", f"{len(lonely)} receptor outlines have no receptor point (such as "
+                             f"{', '.join(i.id for i in lonely[:3])}): each is assessed at the point of its outline "
+                             "nearest the turbines.")
+    # buffers that differ inside a category
+    by_cat: dict = {}
+    for it in b.items:
+        if it.buffer_file is not None:
+            by_cat.setdefault(it.category, set()).add(round(it.buffer_file, 1))
+    for cat, vals in by_cat.items():
+        if len(vals) > 1:
+            b.add("warning", "W12", f"{BY_KEY[cat].label}: the file gives buffers of "
+                                    f"{', '.join(f'{v:g}' for v in sorted(vals))} m. If one rule applies, give one value.")
+
+
+def _check_given(b: Baseline) -> None:
+    """A given Buffer layer must hold every no-build feature and every receptor (the mistake the micrositing teams
+    meet most: a river or a power line left out of it)."""
+    if not b.given_buffer:
+        return
+    polys = [[np.column_stack(b.xy(*np.array(r).T)) for r in f.coords] for f in b.given_buffer if f.kind == "polygon"]
+    left = []
+    for it in b.items:
+        if not (it.nobuild or it.receptor):
+            continue
+        pts = np.array([p for r in (it.coords if it.kind == "polygon" else [it.coords]) for p in r])
+        x, y = b.xy(*pts.T)
+        inside = np.zeros(len(pts), bool)
+        for rings in polys:
+            inside |= _in_poly(np.atleast_1d(x), np.atleast_1d(y), rings)
+        if not inside.all():
+            left.append(it.id)
+    if left:
+        b.add("warning", "W11", f"The Buffer layer given leaves out all or part of {len(left)} no-build features or "
+                                f"receptors (such as {', '.join(left[:4])}). Bohemian Wind draws the buffers from each "
+                                "feature itself; the layer given is only compared.")
+
+
+def base_id(fid: str) -> str:
+    """The receptor an ID belongs to: 'House_011-3-3' belongs to 'House_011'."""
+    return re.sub(r"(?:[-–]\d+)+$", "", str(fid).strip()) or str(fid)
+
+
+# ---------- buffers, for step 4 ----------
+
+def buffer_of(it: Item, overrides: dict | None, tip_m: float, rotor_m: float) -> tuple:
+    """(buffer in metres, where it comes from: 'yours', 'file' or 'default')."""
+    ov = (overrides or {}).get(it.category)
+    if ov not in (None, ""):
+        return float(ov), "yours"
+    if it.buffer_file is not None:
+        return float(it.buffer_file), "file"
+    return float(buffer_rule_m(BY_KEY[it.category].buffer, tip_m, rotor_m) or 0.0), "default"
+
+
+def categories_used(b: Baseline, overrides: dict | None, tip_m: float, rotor_m: float) -> list:
+    """One row a category of the baseline: how many features, the buffers used and where they come from."""
+    rows = []
+    for c in CATEGORIES:
+        its = [i for i in b.items if i.category == c.key]
+        if not its:
+            continue
+        vals = [buffer_of(i, overrides, tip_m, rotor_m) for i in its]
+        bufs = sorted({round(v, 1) for v, _ in vals})
+        frm = sorted({s for _, s in vals})
+        rows.append({"key": c.key, "label": c.label, "group": c.group, "n": len(its),
+                     "receptors": sum(1 for i in its if i.receptor), "nobuild": sum(1 for i in its if i.nobuild),
+                     "buffers_m": bufs, "from": frm[0] if len(frm) == 1 else "mixed",
+                     "default": buffer_rule_text(c.buffer), "default_m": round(buffer_rule_m(c.buffer, tip_m, rotor_m) or 0.0, 1),
+                     "yours": (overrides or {}).get(c.key)})
+    return rows
+
+
+def siting_layers(b: Baseline, grid, tip_m: float, rotor_m: float, overrides: dict | None = None) -> list:
+    """The rules a baseline adds to step 4: one (label, mask of ruled-out cells) a category, in the list's order.
+    A feature rules out its own area when nothing may be built on it, and everything within its buffer."""
+    from .constraints import Feature, near_line, near_points, polygon_mask
+    out = []
+    small = max(5.0, 0.0)
+    for c in CATEGORIES:
+        its = [i for i in b.items if i.category == c.key]
+        if not its:
+            continue
+        mask = np.zeros(grid.shape, bool)
+        bufs, n_used = set(), 0
+        for it in its:
+            buf, _ = buffer_of(it, overrides, tip_m, rotor_m)
+            if buf <= 0 and not it.nobuild:
+                continue
+            n_used += 1
+            bufs.add(round(buf, 1))
+            if it.kind == "polygon":
+                f = Feature("polygon", it.coords)
+                mask |= polygon_mask(grid, f)
+                if buf > 0:
+                    for ring in it.coords:
+                        mask |= near_line(grid, Feature("line", list(ring)), buf)
+            elif it.kind == "line":
+                mask |= near_line(grid, Feature("line", it.coords), max(buf, small))
+            else:
+                x, y = grid.to_xy(*it.coords[0])
+                mask |= near_points(grid, np.array([[float(x), float(y)]]), max(buf, small))
+        if not n_used:
+            continue
+        bt = (f"{min(bufs):g} m" if len(bufs) == 1 else f"{min(bufs):g} to {max(bufs):g} m") if max(bufs) > 0 else "no buffer"
+        out.append((f"{c.label}: {bt} ({n_used})", mask))
+    return out
+
+
+# ---------- receptors, for step 5 ----------
+
+def _densify(xy: np.ndarray, step: float = 20.0) -> np.ndarray:
+    out = [xy[:1]]
+    for a, bb in zip(xy[:-1], xy[1:]):
+        n = max(1, int(np.ceil(np.hypot(*(bb - a)) / step)))
+        t = np.linspace(0, 1, n + 1)[1:, None]
+        out.append(a + t * (bb - a))
+    return np.vstack(out)
+
+
+def receptor_groups(b: Baseline) -> list:
+    """One entry a receptor: {"id", "category", "points": [(lat, lon), ...]} (an outline gives its edge)."""
+    groups: dict = {}
+    outlines = []
+    for it in b.items:
+        if not it.receptor:
+            continue
+        key = base_id(it.id) if it.role == "receptor" else it.id
+        g = groups.setdefault(key, {"id": key, "category": it.category, "points": [], "outline": None, "source": it.source})
+        if it.kind == "point":
+            g["points"].append(tuple(it.coords[0]))
+        elif it.kind == "polygon":
+            xy = np.column_stack(b.xy(*np.array(it.coords[0]).T))
+            lat, lon = b.latlon(*_densify(xy).T)
+            g["points"].extend(zip(lat.tolist(), lon.tolist()))
+            g["outline"] = xy
+            g["category"] = it.category
+            outlines.append(key)
+        else:
+            xy = np.column_stack(b.xy(*np.array(it.coords).T))
+            lat, lon = b.latlon(*_densify(xy).T)
+            g["points"].extend(zip(lat.tolist(), lon.tolist()))
+    # receptor points named differently but standing on an outline: the same receptor
+    for key in list(groups):
+        g = groups.get(key)
+        if g is None or g["outline"] is not None or not g["points"]:
+            continue
+        x, y = b.xy(*np.array(g["points"]).T)
+        for ok_ in outlines:
+            o = groups[ok_]["outline"]
+            d = np.where(_in_poly(np.atleast_1d(x), np.atleast_1d(y), [o]), 0.0, _dist_to_line(np.atleast_1d(x), np.atleast_1d(y), o))
+            if (d <= MERGE_M).all():
+                groups[ok_]["points"].extend(g["points"])
+                del groups[key]
+                break
+    return [g for g in groups.values() if g["points"]]
+
+
+def receptor_rows(b: Baseline, to_xy, turbines_xy=None) -> list:
+    """Receptors as step 4 and 5 take them (name, lat, lon, x, y, source, category): each at its point nearest the
+    turbines when they are given, else at the middle of its points."""
+    rows = []
+    T = None if turbines_xy is None or not len(turbines_xy) else np.asarray(turbines_xy, dtype=float).reshape(-1, 2)
+    for g in receptor_groups(b):
+        pts = np.array(g["points"], dtype=float)
+        x, y = to_xy(pts[:, 0], pts[:, 1])
+        x, y = np.atleast_1d(np.asarray(x, dtype=float)), np.atleast_1d(np.asarray(y, dtype=float))
+        if T is not None:
+            d = np.min(np.hypot(x[:, None] - T[None, :, 0], y[:, None] - T[None, :, 1]), axis=1)
+            k = int(np.argmin(d))
+            lat, lon, px, py = pts[k, 0], pts[k, 1], x[k], y[k]
+        else:
+            lat, lon = float(pts[:, 0].mean()), float(pts[:, 1].mean())
+            px, py = to_xy(lat, lon)
+        rows.append({"name": g["id"], "lat": float(lat), "lon": float(lon), "x": float(px), "y": float(py),
+                     "source": "baseline", "category": BY_KEY[g["category"]].label, "n_points": len(g["points"]),
+                     "feature_source": g.get("source", "")})
+    return rows
+
+
+# ---------- exclusion and buffer areas as polygons ----------
+
+def _field_slack(b: Baseline, overrides, tip_m, rotor_m, nobuild_only: bool, res: float, pad: float) -> tuple:
+    feats = []
+    for it in b.items:
+        buf, _ = buffer_of(it, overrides, tip_m, rotor_m)
+        if nobuild_only:
+            if not it.nobuild:
+                continue
+            buf = 0.0
+        elif buf <= 0 and not it.nobuild:
+            continue
+        feats.append((it, buf))
+    if not feats:
+        return None
+    allxy = []
+    for it, buf in feats:
+        pts = np.array([p for r in (it.coords if it.kind == "polygon" else [it.coords]) for p in r])
+        x, y = b.xy(*pts.T)
+        allxy.append((np.min(x) - buf, np.max(x) + buf, np.min(y) - buf, np.max(y) + buf))
+    a = np.array(allxy)
+    x0, x1, y0, y1 = a[:, 0].min() - pad, a[:, 1].max() + pad, a[:, 2].min() - pad, a[:, 3].max() + pad
+    while (x1 - x0) / res * (y1 - y0) / res > 9e6:
+        res *= 1.5
+    xs, ys = np.arange(x0, x1 + res, res), np.arange(y0, y1 + res, res)
+    S = np.full((len(ys), len(xs)), np.inf)
+    for it, buf in feats:
+        eff = buf if buf > 0 else (FEATURE_HALF_M if it.kind != "polygon" else 0.0)
+        rings = it.coords if it.kind == "polygon" else [it.coords]
+        xy = [np.column_stack(b.xy(*np.array(r).T)) for r in rings]
+        bx0, bx1 = min(r[:, 0].min() for r in xy) - eff - 2 * res, max(r[:, 0].max() for r in xy) + eff + 2 * res
+        by0, by1 = min(r[:, 1].min() for r in xy) - eff - 2 * res, max(r[:, 1].max() for r in xy) + eff + 2 * res
+        c0, c1 = np.searchsorted(xs, bx0), np.searchsorted(xs, bx1) + 1
+        r0, r1 = np.searchsorted(ys, by0), np.searchsorted(ys, by1) + 1
+        X, Y = np.meshgrid(xs[c0:c1], ys[r0:r1])
+        d = np.full(X.shape, np.inf)
+        for r in xy:
+            d = np.minimum(d, _dist_to_line(X, Y, r))
+        if it.kind == "polygon":
+            d = np.where(_in_poly(X.ravel(), Y.ravel(), xy).reshape(X.shape), -d, d)
+        S[r0:r1, c0:c1] = np.minimum(S[r0:r1, c0:c1], d - eff)
+    return xs, ys, S
+
+
+def area_polygons(b: Baseline, overrides=None, tip_m: float = 200.0, rotor_m: float = 160.0,
+                  nobuild_only: bool = False, res: float = 5.0) -> list:
+    """The buffer area (every feature with its buffer, united) or, with nobuild_only, the exclusion area (the
+    no-build features themselves), as polygons in latitude and longitude, traced on a grid of res metres."""
+    import contourpy
+    got = _field_slack(b, overrides, tip_m, rotor_m, nobuild_only, res, pad=4 * res)
+    if got is None:
+        return []
+    xs, ys, S = got
+    S = np.where(np.isfinite(S), S, 1e9)
+    gen = contourpy.contour_generator(xs, ys, S, fill_type=contourpy.FillType.OuterCode)
+    polys, codes = gen.filled(-1e12, 0.0)
+    out = []
+    for pts, cd in zip(polys, codes):
+        starts = list(np.nonzero(cd == 1)[0]) + [len(pts)]
+        rings = []
+        for s, e in zip(starts[:-1], starts[1:]):
+            r = pts[s:e]
+            if len(r) >= 4:
+                lat, lon = b.latlon(r[:, 0], r[:, 1])
+                ring = [(float(a), float(c)) for a, c in zip(lat, lon)]
+                if ring[0] != ring[-1]:
+                    ring.append(ring[0])
+                rings.append(ring)
+        if rings:
+            out.append(rings)
+    return out
+
+
+# ---------- the check list ----------
+
+LEVEL_WORD = {"error": "Error", "warning": "Warning", "info": "Note"}
+
+
+def summary(b: Baseline, overrides=None, tip_m: float = 200.0, rotor_m: float = 160.0) -> dict:
+    groups = receptor_groups(b) if b.items else []
+    return {"file": b.path.name, "format": FORMAT_VERSION, "name": b.name, "ok": b.ok,
+            "errors": len(b.errors), "warnings": len(b.warnings),
+            "notes": sum(1 for i in b.issues if i["level"] == "info"),
+            "layers": b.layers, "features": len(b.items), "receptors": len(groups),
+            "project_area_km2": round(sum(abs(gis._signed_area(np.column_stack(b.xy(*np.array(p[0]).T)))) for p in
+                                          b.project_area) / 1e6, 3) if b.project_area else None,
+            "study_area_made": b.study_made, "survey_km": round(b.survey_km, 1),
+            "categories": categories_used(b, overrides, tip_m, rotor_m) if b.items else [],
+            "issues": b.issues}
+
+
+def write_checklist(b: Baseline, folder, overrides=None, tip_m: float = 200.0, rotor_m: float = 160.0) -> dict:
+    """baseline_check.md and baseline_check.csv in folder. Returns their paths."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    s = summary(b, overrides, tip_m, rotor_m)
+    md = folder / "baseline_check.md"
+    lines = [f"# Site baseline check: {b.path.name}", "",
+             f"Checked {_dt.datetime.now():%d %B %Y %H:%M} by Bohemian Wind (baseline rules, version {FORMAT_VERSION}). "
+             f"{s['errors']} errors, {s['warnings']} warnings, {s['notes']} notes. "
+             + ("The file can be used." if b.ok else "**The file cannot be used until the errors are put right.**"), "",
+             "| Layer | Role | Geometry | Features | Coordinates |", "|---|---|---|---|---|"]
+    for L in b.layers:
+        lines.append(f"| {L['name']} | {ROLE_LABEL.get(L['role'], 'not recognised')} | {L['geometry']} | {L['features']} | "
+                     f"{L['crs'] or 'unknown'} |")
+    if s["categories"]:
+        lines += ["", "| Category | Features | Receptors | No-build | Buffer used, m | From | Default |", "|---|---|---|---|---|---|---|"]
+        for r in s["categories"]:
+            lines.append(f"| {r['label']} | {r['n']} | {r['receptors']} | {r['nobuild']} | "
+                         f"{', '.join(f'{v:g}' for v in r['buffers_m'])} | {r['from']} | {r['default']} |")
+    lines += ["", "| Level | Rule | Layer | Feature | What |", "|---|---|---|---|---|"]
+    order = {"error": 0, "warning": 1, "info": 2}
+    for i in sorted(b.issues, key=lambda q: (order[q["level"]], q["code"])):
+        lines.append(f"| {LEVEL_WORD[i['level']]} | {i['code']} | {i['layer']} | {i['id']} | {i['text'].replace('|', '/')} |")
+    from .. import APP_NOTICE  # noqa: PLC0415
+    lines += ["", "The default buffers are screening values chosen for Bohemian Wind, not any country's rules: the setbacks "
+                  "that apply at the site come first. " + APP_NOTICE]
+    md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    cs = folder / "baseline_check.csv"
+    with open(cs, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["level", "rule", "layer", "feature", "what"])
+        for i in sorted(b.issues, key=lambda q: (order[q["level"]], q["code"])):
+            w.writerow([i["level"], i["code"], i["layer"], i["id"], i["text"]])
+    return {"md": md, "csv": cs}
+
+
+def first_errors(b: Baseline, n: int = 5) -> str:
+    errs = b.errors
+    out = "; ".join(f"{e['code']}{' ' + e['layer'] if e['layer'] else ''}{' ' + e['id'] if e['id'] else ''}: {e['text']}"
+                    for e in errs[:n])
+    return out + (f"; and {len(errs) - n} more" if len(errs) > n else "")
+
+
+# ---------- writing a baseline ----------
+
+def _props(it: Item, buf: float) -> dict:
+    return {"Category": BY_KEY[it.category].label, "ID": it.id, "Source": it.source, "Buffer_m": round(buf, 1),
+            "NoBuild": "yes" if it.nobuild else "no", "Receptor": "yes" if it.receptor else "no", "Status": it.status,
+            "Photo": it.photo, "Notes": it.notes}
+
+
+def export(b: Baseline, folder, stem: str, overrides=None, tip_m: float = 200.0, rotor_m: float = 160.0,
+           turbines_latlon=None, crs: gis.Crs | None = None, with_areas: bool = True) -> dict:
+    """The baseline as Bohemian Wind used it: a zip of shapefiles (ProjectArea, StudyArea, Point, Line, Polygon,
+    Receptor with one point a receptor, and the Exclusion and Buffer areas drawn from the features) and a KMZ for
+    Google Earth, in folder, named stem. Returns {"zip", "kmz", "layers"}."""
+    folder = Path(folder)
+    work = folder / f"{stem}_layers"
+    work.mkdir(parents=True, exist_ok=True)
+    crs = crs or gis.crs_for(*b.origin)
+    written: list = []
+    layers_out: dict = {}
+
+    def put(role: str, geometry: str, feats: list, fields: list) -> None:
+        if feats:
+            written.extend(gis.write_shapefile(work / f"{stem}_{ROLE_LABEL[role] if role in ROLE_LABEL else role}",
+                                               geometry, feats, fields, crs))
+            layers_out[role] = feats
+
+    put("project_area", "polygon", [gis.GFeature("polygon", p, {"ID": f"PA{i}", "Source": "", "Notes": ""})
+                                    for i, p in enumerate(b.project_area, 1)], AREA_FIELDS)
+    study = _study_hull(b) if b.study_made else b.study_area
+    put("study_area", "polygon", [gis.GFeature("polygon", p, {"ID": f"SA{i}", "Source": "",
+                                                              "Notes": f"Made by Bohemian Wind: {STUDY_KM:g} km round the "
+                                                                       "project area" if b.study_made else ""})
+                                  for i, p in enumerate(study, 1)], AREA_FIELDS)
+    for role, geom in (("point", "point"), ("line", "line"), ("polygon", "polygon")):
+        feats = [gis.GFeature(it.kind, it.coords, _props(it, buffer_of(it, overrides, tip_m, rotor_m)[0]))
+                 for it in b.items if it.role != "receptor" and it.kind == geom]
+        put(role, geom, feats, TEMPLATE_FIELDS)
+    T = None
+    if turbines_latlon is not None and len(turbines_latlon):
+        tl = np.asarray(turbines_latlon, dtype=float)
+        T = np.column_stack(b.xy(tl[:, 0], tl[:, 1]))
+    rows = receptor_rows(b, b.xy, T)
+    put("receptor", "point", [gis.GFeature("point", [(r["lat"], r["lon"])],
+                                           {"Category": r["category"], "ID": r["name"], "Source": r["feature_source"], "Buffer_m": None,
+                                            "NoBuild": "no", "Receptor": "yes", "Status": "", "Photo": "",
+                                            "Notes": f"the point of {r['n_points']} nearest the turbines" if T is not None and
+                                            r["n_points"] > 1 else ""}) for r in rows], TEMPLATE_FIELDS)
+    if with_areas:
+        ex = area_polygons(b, overrides, tip_m, rotor_m, nobuild_only=True)
+        put("exclusion", "polygon", [gis.GFeature("polygon", p, {"ID": f"EX{i}", "Source": "Bohemian Wind",
+                                                                 "Notes": f"no-build features (lines and points {2 * FEATURE_HALF_M:g} m wide)"})
+                                     for i, p in enumerate(ex, 1)], AREA_FIELDS)
+        bf = area_polygons(b, overrides, tip_m, rotor_m)
+        put("buffer", "polygon", [gis.GFeature("polygon", p, {"ID": f"BU{i}", "Source": "Bohemian Wind",
+                                                              "Notes": "every feature with its buffer"})
+                                  for i, p in enumerate(bf, 1)], AREA_FIELDS)
+    zpath = folder / f"{stem}.zip"
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in written:
+            z.write(p, p.name)
+        z.writestr("categories.csv", categories_csv(tip_m, rotor_m))
+    for p in written:
+        p.unlink()
+    try:
+        work.rmdir()
+    except OSError:
+        pass
+    kmz = folder / f"{stem}.kmz"
+    write_kmz(kmz, stem, layers_out)
+    return {"zip": zpath, "kmz": kmz, "layers": {k: len(v) for k, v in layers_out.items()}}
+
+
+def _study_hull(b: Baseline) -> list:
+    """The study area made when none is given: the convex hull of the project area, widened by STUDY_KM."""
+    pts = np.vstack([np.column_stack(b.xy(*np.array(p[0]).T)) for p in b.project_area])
+    hull = _convex_hull(pts)
+    r = STUDY_KM * 1000.0
+    out = []
+    n = len(hull)
+    for i in range(n):
+        p, q, nx = hull[i - 1], hull[i], hull[(i + 1) % n]
+        a0 = math.atan2(q[1] - p[1], q[0] - p[0]) - math.pi / 2
+        a1 = math.atan2(nx[1] - q[1], nx[0] - q[0]) - math.pi / 2
+        while a1 > a0:
+            a1 -= 2 * math.pi
+        for a in np.linspace(a0, a1, max(2, int(abs(a1 - a0) / (math.pi / 36)) + 1)):
+            out.append((q[0] + r * math.cos(a), q[1] + r * math.sin(a)))
+    xy = np.array(out + out[:1])
+    lat, lon = b.latlon(xy[:, 0], xy[:, 1])
+    return [[[(float(a), float(c)) for a, c in zip(lat, lon)]]]
+
+
+def _convex_hull(pts: np.ndarray) -> np.ndarray:
+    """Clockwise hull (Andrew's monotone chain)."""
+    P = sorted(set(map(tuple, pts.round(3))))
+    if len(P) < 3:
+        return np.array(P)
+
+    def cross(o, a, c):
+        return (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0])
+    lower, upper = [], []
+    for p in P:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(P):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    ccw = lower[:-1] + upper[:-1]
+    return np.array(ccw[::-1])
+
+
+KML_STYLE = {"project_area": ("ff00a5ff", "00ffffff", 3), "study_area": ("ff999999", "00ffffff", 1),
+             "exclusion": ("ff0000c0", "660000c0", 1), "buffer": ("ff0080ff", "330080ff", 1),
+             "polygon": ("ff808000", "55808000", 1), "line": ("ff00ffff", "00ffffff", 2),
+             "point": ("ffffffff", "00ffffff", 1), "receptor": ("ff0000ff", "00ffffff", 1)}
+
+
+def write_kmz(path: Path, title: str, layers: dict) -> Path:
+    from xml.sax.saxutils import escape
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>',
+           f"<name>{escape(title)}</name>"]
+    for role, (line, fill, width) in KML_STYLE.items():
+        out.append(f'<Style id="{role}"><LineStyle><color>{line}</color><width>{width}</width></LineStyle>'
+                   f'<PolyStyle><color>{fill}</color></PolyStyle><IconStyle><scale>0.7</scale></IconStyle></Style>')
+    order = ("study_area", "project_area", "buffer", "exclusion", "polygon", "line", "point", "receptor")
+    for role in order:
+        feats = layers.get(role) or []
+        if not feats:
+            continue
+        out.append(f"<Folder><name>{ROLE_LABEL[role]}</name>")
+        for f in feats:
+            pr = f.props
+            data = "".join(f'<Data name="{escape(str(k))}"><value>{escape(str(v))}</value></Data>'
+                           for k, v in pr.items() if v not in (None, ""))
+            nm = escape(str(pr.get("ID") or ""))
+            if f.kind == "point":
+                g = f"<Point><coordinates>{f.coords[0][1]:.7f},{f.coords[0][0]:.7f}</coordinates></Point>"
+            elif f.kind == "line":
+                g = "<LineString><tessellate>1</tessellate><coordinates>" + " ".join(
+                    f"{b_:.7f},{a:.7f}" for a, b_ in f.coords) + "</coordinates></LineString>"
+            else:
+                rings = ["<outerBoundaryIs><LinearRing><coordinates>" + " ".join(f"{b_:.7f},{a:.7f}" for a, b_ in r)
+                         + "</coordinates></LinearRing></outerBoundaryIs>" if k == 0 else
+                         "<innerBoundaryIs><LinearRing><coordinates>" + " ".join(f"{b_:.7f},{a:.7f}" for a, b_ in r)
+                         + "</coordinates></LinearRing></innerBoundaryIs>" for k, r in enumerate(f.coords)]
+                g = "<Polygon><tessellate>1</tessellate>" + "".join(rings) + "</Polygon>"
+            out.append(f"<Placemark><name>{nm}</name><styleUrl>#{role}</styleUrl><ExtendedData>{data}</ExtendedData>{g}</Placemark>")
+        out.append("</Folder>")
+    out.append("</Document></kml>")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("doc.kml", "\n".join(out))
+    return path
+
+
+# ---------- the category list and an empty template ----------
+
+def categories_csv(tip_m: float | None = None, rotor_m: float | None = None) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    metres = tip_m is not None and rotor_m is not None
+    w.writerow(["category", "group", "drawn_as", "default_buffer"] + (["default_buffer_m"] if metres else [])
+               + ["no_build", "receptor", "also_read_as", "note"])
+    for c in CATEGORIES:
+        w.writerow([c.label, c.group, " or ".join("area" if k == "A" else KIND_WORD[k] for k in c.kinds),
+                    buffer_rule_text(c.buffer)] + ([f"{buffer_rule_m(c.buffer, tip_m, rotor_m):g}"] if metres else [])
+                   + ["yes" if c.nobuild else "no", "yes" if c.receptor else "no",
+                      "; ".join((c.key.replace('_', ' '),) + c.aliases), c.note])
+    return buf.getvalue()
+
+
+TEMPLATE_README = """Bohemian Wind site baseline, version {ver}
+
+This zip is an empty baseline: one shapefile for each layer, with the fields ready, in {crs}.
+Open the layers in QGIS (or ArcGIS), draw the features of the site, fill in the fields, save, and zip the
+layers again under a name of the same pattern: YYYYMMDD_CODE_Baseline1_RevNN.zip (Baseline2 once checked in the field;
+the date of the newest change; a new revision number for every change).
+
+Layers
+  ProjectArea   the land the project can use (required)
+  StudyArea     the area mapped: at least 2 km round the project area
+  Point         features drawn as points: single homes, boreholes, towers, graves
+  Line          roads, tracks, power lines, rivers, streams, drainage lines, fences
+  Polygon       areas: villages, dams, wetlands, protected areas, quarries, airstrips, fields
+  Receptor      one point for each home or other place that counts for noise and shadow flicker
+  Survey        GPS tracks of the field visit (Baseline 2; not used for siting)
+Delete a layer you do not need: an empty layer is reported.
+
+Fields
+  Category   one of categories.csv (required)
+  ID         the feature's own name, unique in its layer, e.g. House_012 (required)
+  Source     Satellite imagery, Field visit, Drone survey, Topographic survey, Public data or Other
+  Buffer_m   the buffer the local rules ask for, in metres; empty: the category's default
+  NoBuild    yes where nothing may be built (no turbine, road, cable or crane pad); empty: the category's value
+  Receptor   yes where the feature counts for noise and shadow flicker; empty: the category's value
+  Status     Baseline 2: Verified, Changed, Not found or Not visited
+  Photo      the file names of its photos
+  Notes      anything else
+
+Check the file before sending it:  bohemian-wind baseline check YOURFILE.zip
+The full guide: https://github.com/MugambiD/bohemian-wind/blob/main/docs/site-baseline.md
+
+The default buffers are screening values chosen for Bohemian Wind, not any country's rules: replace them with the
+setbacks that apply at the site.
+"""
+
+
+def template(folder, code: str, n: int = 1, crs: gis.Crs = gis.GEOGRAPHIC, date: _dt.date | None = None) -> Path:
+    """An empty baseline zip, named after today's date, the project code and revision 00."""
+    code = re.sub(r"[^A-Za-z0-9-]", "", str(code)) or "PROJECT"
+    d = date or _dt.date.today()
+    stem = f"{d:%Y%m%d}_{code}_Baseline{int(n)}_Rev00"
+    folder = Path(folder)
+    work = folder / f".{stem}_template"
+    work.mkdir(parents=True, exist_ok=True)
+    files = []
+    for role, geom, fields in (("project_area", "polygon", AREA_FIELDS), ("study_area", "polygon", AREA_FIELDS),
+                               ("point", "point", TEMPLATE_FIELDS), ("line", "line", TEMPLATE_FIELDS),
+                               ("polygon", "polygon", TEMPLATE_FIELDS), ("receptor", "point", TEMPLATE_FIELDS),
+                               ("survey", "line", [("ID", "C", 40, 0), ("Date", "C", 10, 0), ("Notes", "C", 200, 0)])):
+        files.extend(gis.write_shapefile(work / f"{stem}_{ROLE_LABEL[role]}", geom, [], fields, crs))
+    out = folder / f"{stem}.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in files:
+            z.write(p, p.name)
+        z.writestr("categories.csv", categories_csv())
+        z.writestr("README.txt", TEMPLATE_README.format(ver=FORMAT_VERSION, crs=crs.name))
+    for p in files:
+        p.unlink()
+    work.rmdir()
+    return out
+
+
+# ---------- command line ----------
+
+def main(argv=None) -> int:
+    """bohemian-wind baseline check FILE [--json] | template CODE [--utm 35S] [--baseline 2] [--out DIR] | categories |
+    example [--out DIR]"""
+    import argparse
+    ap = argparse.ArgumentParser(prog="bohemian-wind baseline", description="Check a site baseline file, or make an empty one.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="check a baseline file against the rules and write its check list beside it")
+    c.add_argument("file")
+    c.add_argument("--json", action="store_true", help="print the result as JSON")
+    c.add_argument("--no-write", action="store_true", help="do not write baseline_check.md and .csv")
+    t = sub.add_parser("template", help="make an empty baseline zip with the layers and fields ready")
+    t.add_argument("code", help="the project code, e.g. ZM011")
+    t.add_argument("--utm", help="a UTM zone such as 35S (default: latitude and longitude)")
+    t.add_argument("--baseline", type=int, choices=(1, 2), default=1)
+    t.add_argument("--out", default=".")
+    sub.add_parser("categories", help="print the categories with their default buffers, as CSV")
+    e = sub.add_parser("example", help="write the invented baseline of the demo site, to try the rules on")
+    e.add_argument("--out", default=".")
+    a = ap.parse_args(argv)
+    if a.cmd == "categories":
+        print(categories_csv(), end="")
+        return 0
+    if a.cmd == "example":
+        from ..demo import baseline_example  # noqa: PLC0415
+        print(f"Invented example baseline: {baseline_example(a.out)}")
+        return 0
+    if a.cmd == "template":
+        crs = gis.GEOGRAPHIC
+        if a.utm:
+            m = re.fullmatch(r"(\d{1,2})\s*([NSns])", a.utm.strip())
+            if not m or not 1 <= int(m.group(1)) <= 60:
+                print("--utm takes a zone such as 35S or 37N.")
+                return 2
+            crs = gis.utm_crs(int(m.group(1)), m.group(2).upper() == "S")
+        p = template(a.out, a.code, a.baseline, crs)
+        print(f"Empty baseline: {p}")
+        return 0
+    b = read(a.file)
+    if a.json:
+        print(json.dumps(summary(b), indent=1, default=str))
+    else:
+        print(f"{Path(a.file).name}: {len(b.errors)} errors, {len(b.warnings)} warnings.")
+        for i in sorted(b.issues, key=lambda q: ({"error": 0, "warning": 1, "info": 2}[q["level"]], q["code"])):
+            where = " ".join(x for x in (i["layer"], i["id"]) if x)
+            print(f"  {LEVEL_WORD[i['level']]:<7} {i['code']} {where + ': ' if where else ''}{i['text']}")
+    if not a.no_write:
+        try:
+            w = write_checklist(b, Path(a.file).resolve().parent)
+            if not a.json:
+                print(f"Check list: {w['md']}")
+        except OSError as e:
+            print(f"The check list could not be written: {e}")
+    return 0 if b.ok else 1

@@ -4,7 +4,9 @@ Inputs are plain map files a developer already has:
 - exclusion zones: polygons (protected areas, wetlands, land not available) and lines (roads, power lines);
 - homes and other receptors: points;
 - an optional site boundary: polygons the turbines must stay inside.
-GeoJSON, KML and KMZ are read; points can also come from a CSV with lat and lon columns.
+GeoJSON, KML and KMZ are read, and shapefiles (a .shp with its parts beside it, or zipped) and GeoPackages in
+WGS 84 or WGS 84 / UTM (bohemian_wind.gis); points can also come from a CSV with lat and lon columns.
+A whole site baseline in one file, with a buffer for each feature, is read by environment.baseline.
 
 Each rule removes cells from the buildable area and the report says how much, so the effect of every buffer is
 visible. Turbine positions are cell centres.
@@ -130,12 +132,48 @@ def _read_csv_points(text: str) -> list:
     return out
 
 
+NAME_FIELDS = ("name", "id", "label", "descriptio", "description", "category")
+
+
+def _from_layers(layers: list, fname: str) -> list:
+    """Features of GIS layers (bohemian_wind.gis), refusing a file whose layers cannot be placed."""
+    out = []
+    for lay in layers:
+        bad = [q for q in lay.problems if q["level"] == "error"]
+        if bad:
+            raise ConstraintError(f"{fname}: layer {lay.name}: {bad[0]['text']}.")
+        for g in lay.features:
+            low = {str(k).lower(): v for k, v in g.props.items()}
+            name = next((str(low[k]).strip() for k in NAME_FIELDS if low.get(k) not in (None, "")), "")
+            out.append(Feature(g.kind, g.coords, name, g.props))
+    return out
+
+
+def _check_degrees(feats: list, fname: str) -> list:
+    for f in feats:
+        rings = f.coords if f.kind == "polygon" else [f.coords]
+        for r in rings:
+            for lat, lon in r:
+                if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+                    raise ConstraintError(f"{fname}: coordinates such as {lon:g}, {lat:g} are not latitude and longitude. "
+                                          "GeoJSON, KML and CSV files are read in WGS 84 degrees: save the file again in "
+                                          "WGS 84 (EPSG:4326), or give the layer as a shapefile with its .prj part.")
+    return feats
+
+
 def read_features(path) -> list:
-    """Points, lines and polygons from a GeoJSON, KML, KMZ or (points only) CSV file, in latitude and longitude."""
+    """Points, lines and polygons from a GeoJSON, KML, KMZ, (points only) CSV file, shapefile (a .shp with its parts
+    beside it, or a zip of shapefiles) or GeoPackage, in latitude and longitude."""
     p = Path(path)
     if not p.is_file():
         raise ConstraintError(f"File not found: {p}")
     ext = p.suffix.lower()
+    if ext in (".shp", ".zip", ".gpkg"):
+        from .. import gis  # noqa: PLC0415
+        try:
+            return _from_layers(gis.read_layers(p), p.name)
+        except gis.GisError as e:
+            raise ConstraintError(f"Could not read {p.name}: {e}") from e
     try:
         if ext == ".kmz":
             with zipfile.ZipFile(p) as z:
@@ -147,12 +185,13 @@ def read_features(path) -> list:
         if ext == ".kml":
             return _read_kml(text)
         if ext == ".csv":
-            return _read_csv_points(text)
+            return _check_degrees(_read_csv_points(text), p.name)
         if ext in (".geojson", ".json"):
-            return _read_geojson(text)
+            return _check_degrees(_read_geojson(text), p.name)
     except (ValueError, ET.ParseError, zipfile.BadZipFile, KeyError) as e:
         raise ConstraintError(f"Could not read {p.name}: {e}") from e
-    raise ConstraintError(f"{p.name}: file type not read. Use GeoJSON, KML, KMZ, or a CSV of points.")
+    raise ConstraintError(f"{p.name}: file type not read. Use GeoJSON, KML, KMZ, a shapefile (zipped, or the .shp with its "
+                          ".shx, .dbf and .prj beside it), a GeoPackage, or a CSV of points.")
 
 
 def points_of(features: list, grid: Grid, prefix: str = "R") -> list:
@@ -249,11 +288,16 @@ class Rules:
     line_buffer_m: float = 250.0           # each side of roads and power lines
     receptor_setback_m: float = 500.0      # from homes and other receptors
     inside_boundary: bool = True           # with a boundary file: turbines stay inside it
+    boundary_setback_m: float = 0.0        # and this far inside its edge (a site baseline: the rotor radius)
+    boundary_label: str = "the site boundary"
 
 
 def buildable(grid: Grid, rules: Rules, exclusions: list | None = None, receptors: list | None = None,
-              boundary: list | None = None, mean_ws: np.ndarray | None = None, mast_xy=(0.0, 0.0)) -> tuple:
-    """(mask of buildable cells, report). exclusions and boundary: lists of Feature; receptors: from points_of."""
+              boundary: list | None = None, mean_ws: np.ndarray | None = None, mast_xy=(0.0, 0.0),
+              layers: list | None = None) -> tuple:
+    """(mask of buildable cells, report). exclusions and boundary: lists of Feature; receptors: from points_of;
+    layers: further rules as (label, mask of cells ruled out), applied in their order after the terrain rules (the
+    no-build areas and buffers of a site baseline, environment.baseline.siting_layers)."""
     X, Y = grid.mesh()
     cell_km2 = grid.res ** 2 / 1e6
     in_radius = np.hypot(X - mast_xy[0], Y - mast_xy[1]) <= rules.radius_km * 1000.0
@@ -272,12 +316,24 @@ def buildable(grid: Grid, rules: Rules, exclusions: list | None = None, receptor
         for f in boundary:
             if f.kind == "polygon":
                 inside |= polygon_mask(grid, f)
-        apply("Outside the site boundary", ~inside)
+        apply(f"Outside {rules.boundary_label}", ~inside)
+        if rules.boundary_setback_m > 0:
+            edge = np.zeros(grid.shape, bool)
+            for f in boundary:
+                if f.kind == "polygon":
+                    for ring in f.coords:
+                        if len(ring) >= 2:
+                            edge |= near_line(grid, Feature("line", list(ring)), rules.boundary_setback_m)
+            apply(f"Within {rules.boundary_setback_m:g} m of the edge of {rules.boundary_label} (the rotor radius)", edge)
     apply(f"Slope above {rules.slope_max_pct:g} %", grid.slope_pct > rules.slope_max_pct)
     if rules.elevation_max_m is not None:
         apply(f"Ground above {rules.elevation_max_m:g} m", grid.elev > rules.elevation_max_m)
     if rules.min_mean_ws is not None and mean_ws is not None:
         apply(f"Mean wind speed below {rules.min_mean_ws:g} m/s", mean_ws < rules.min_mean_ws)
+    ruled = np.zeros(grid.shape, bool)
+    for label, bad in layers or []:
+        ruled |= bad
+        apply(label, bad)
     zone = np.zeros(grid.shape, bool)
     lines = np.zeros(grid.shape, bool)
     n_poly = n_line = 0
@@ -302,5 +358,5 @@ def buildable(grid: Grid, rules: Rules, exclusions: list | None = None, receptor
         apply(f"Within {rules.receptor_setback_m:g} m of homes and other receptors ({len(receptors)})",
               near_points(grid, xy, rules.receptor_setback_m))
     report = {"steps": steps, "buildable_km2": round(float(ok.sum() * cell_km2), 3), "cells": int(ok.sum()),
-              "exclusion_mask_share": float((zone | lines).mean())}
+              "exclusion_mask_share": float((zone | lines | ruled).mean())}
     return ok, report

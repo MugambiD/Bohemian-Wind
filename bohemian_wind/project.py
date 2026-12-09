@@ -23,6 +23,7 @@ import hashlib
 import json
 import shutil
 import time
+import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -191,6 +192,9 @@ def defaults() -> dict:
                    # "discount_pct": 8, "currency": "USD", "connection": {"lat": .., "lon": ..}} (bohemian_wind.energy.cost)
                    "costs": {},
                    "exclusions_file": "", "receptors_file": "", "boundary_file": "",
+                   # a site baseline in one file (environment.baseline): it takes the place of the three files above, and
+                   # its buffers can be changed for each category here, {category key: metres}
+                   "baseline_file": "", "baseline_buffers": {},
                    # buildings fetched from open data (environment.buildings): the homes file above goes on top of them
                    "buildings_file": "",
                    # turbine positions of the user's own (one point per turbine): the layout is taken as given
@@ -361,6 +365,8 @@ class Project:
             self.s[section] = _merge(self.s[section], values)
             if section == "layout" and "buildings_file" in values and not values["buildings_file"]:
                 self.s["results"].pop("buildings", None)       # the fetched buildings were removed: so is their summary
+            if section == "layout" and "baseline_file" in values and not values["baseline_file"]:
+                self.s["results"].pop("baseline", None)        # the baseline was taken off: so is its check
             if channels is not None:            # replaced as a whole, so a sensor can be taken out again
                 self.s["data"]["channels"] = _channels(channels)
             if clock is not None:               # replaced as a whole too
@@ -370,13 +376,15 @@ class Project:
         self.save()
 
     def attach(self, kind: str, source) -> str:
-        """Copy a constraints file (exclusions, receptors or boundary) or a file of turbine positions into the
-        project. Returns the stored path."""
-        if kind not in ("exclusions", "receptors", "boundary", "positions"):
+        """Copy a constraints file (exclusions, receptors or boundary), a file of turbine positions or a site baseline
+        into the project. A shapefile given as its .shp is stored zipped with its other parts. Returns the stored path."""
+        if kind not in ("exclusions", "receptors", "boundary", "positions", "baseline"):
             raise ProjectError(f"Unknown file kind '{kind}'.")
         src = Path(source)
         if not src.is_file():
             raise ProjectError(f"File not found: {src}")
+        if kind == "baseline":
+            return self._attach_baseline(src)
         from .environment import constraints  # noqa: PLC0415
         try:
             feats = constraints.read_features(src)
@@ -392,12 +400,126 @@ class Project:
                                "point per turbine.")
         if kind == "boundary" and not any(f.kind == "polygon" for f in feats):
             raise ProjectError("The boundary file holds no polygon.")
-        dest = self.path("constraints", f"{kind}{src.suffix.lower()}")
-        if src.resolve() != dest.resolve():
-            shutil.copyfile(src, dest)
+        if src.suffix.lower() == ".shp":            # the parts beside it go with it, in one zip
+            from . import gis  # noqa: PLC0415
+            dest = self.path("constraints", f"{kind}.zip")
+            with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+                for part in gis.SHP_PARTS:
+                    q = src.with_suffix(part)
+                    if not q.is_file():
+                        q = src.with_suffix(part.upper())
+                    if q.is_file():
+                        z.write(q, src.stem + part)
+        else:
+            dest = self.path("constraints", f"{kind}{src.suffix.lower()}")
+            if src.resolve() != dest.resolve():
+                shutil.copyfile(src, dest)
+        for old in self.path("constraints").glob(f"{kind}.*"):      # the file it replaces, of another type
+            if old.resolve() != dest.resolve() and old.suffix.lower() in (".zip", ".geojson", ".json", ".kml", ".kmz", ".csv", ".gpkg"):
+                old.unlink(missing_ok=True)
         self.s["layout"][f"{kind}_file"] = self.rel(dest)
         self.save()
         return self.rel(dest)
+
+    def _attach_baseline(self, src: Path) -> str:
+        """Check a site baseline against the rules (environment.baseline) and, when it has no errors, keep it under its
+        own name in constraints/. The check list is written to constraints/baseline_check.md either way."""
+        from .environment import baseline  # noqa: PLC0415
+        b = baseline.read(src)
+        tip, rotor = self._tip_rotor()
+        overrides = self.s["layout"].get("baseline_buffers") or {}
+        baseline.write_checklist(b, self.path("constraints"), overrides, tip, rotor)
+        if not b.ok:
+            self.s["results"]["baseline_refused"] = {"file": src.name, "errors": len(b.errors), "warnings": len(b.warnings),
+                                                     "check": "constraints/baseline_check.md",
+                                                     "first": [{k: e[k] for k in ("code", "layer", "id", "text")} for e in b.errors[:8]]}
+            self.save()
+            raise ProjectError(f"The baseline {src.name} has {len(b.errors)} error{'s' if len(b.errors) != 1 else ''} and was not "
+                               f"taken: {baseline.first_errors(b, 3)} The whole check list is in constraints/baseline_check.md.")
+        dest = self.path("constraints", src.name)
+        if src.resolve() != dest.resolve():
+            shutil.copyfile(src, dest)
+        prev = self.s["layout"].get("baseline_file")
+        if prev and prev != self.rel(dest):
+            q = self.folder / prev
+            if q.is_file() and q.parent.resolve() == self.path("constraints").resolve():
+                q.unlink(missing_ok=True)
+        self.s["layout"]["baseline_file"] = self.rel(dest)
+        self.s["results"]["baseline"] = baseline.summary(b, overrides, tip, rotor)
+        self.s["results"].pop("baseline_refused", None)
+        self.save()
+        return self.rel(dest)
+
+    def _tip_rotor(self) -> tuple:
+        """(tip height, rotor diameter) in metres of the turbine in the settings, for the buffers set from them."""
+        try:
+            t = self.turbine()
+            return float(t.hub_m + t.rotor_m / 2.0), float(t.rotor_m)
+        except ProjectError:
+            return 200.0, 160.0
+
+    def baseline(self):
+        """The site baseline of the project (environment.baseline.Baseline), or None when there is none."""
+        rel = self.s["layout"].get("baseline_file")
+        if not rel:
+            return None
+        f = self.folder / rel
+        if not f.is_file():
+            raise ProjectError(f"The site baseline is missing from the project: {rel}. Choose it again.")
+        from .environment import baseline  # noqa: PLC0415
+        b = baseline.read(f, check_name=False)
+        if not b.ok:
+            raise ProjectError(f"The site baseline {f.name} no longer passes its check: {baseline.first_errors(b, 3)}")
+        return b
+
+    def baseline_template(self, example: bool = False) -> str:
+        """An empty site baseline (or, with example, the invented one of the demo site) in constraints/templates/, in
+        the UTM zone of the site when its position is known. Returns its path in the project."""
+        import re  # noqa: PLC0415
+
+        from . import gis  # noqa: PLC0415
+        from .environment import baseline  # noqa: PLC0415
+        folder = self.path("constraints", "templates", "x").parent
+        if example:
+            from .demo import baseline_example  # noqa: PLC0415
+            return self.rel(baseline_example(folder))
+        try:
+            site = self.site()
+            crs = gis.crs_for(site["lat"], site["lon"])
+        except ProjectError:
+            crs = gis.GEOGRAPHIC
+        code = re.sub(r"[^A-Za-z0-9]", "", str(self.s.get("name") or ""))[:10].upper() or "PROJECT"
+        return self.rel(baseline.template(folder, code, 1, crs))
+
+    def set_baseline_buffer(self, key: str, value) -> None:
+        """The buffer of one category of the site baseline, in metres, for this project; empty: the file's or the
+        category's own."""
+        from .environment import baseline  # noqa: PLC0415
+        if key not in baseline.BY_KEY:
+            raise ProjectError(f"Unknown baseline category '{key}'.")
+        d = dict(self.s["layout"].get("baseline_buffers") or {})
+        if value in (None, ""):
+            d.pop(key, None)
+        else:
+            d[key] = _num(value, f"Buffer of {baseline.BY_KEY[key].label.lower()}", 0, 20000)
+        self.s["layout"]["baseline_buffers"] = d
+        try:
+            self.baseline_check()
+        except ProjectError:
+            pass
+        self.save()
+
+    def baseline_check(self) -> dict | None:
+        """The check of the site baseline as it stands, with the buffers of the settings (for the screen)."""
+        b = self.baseline()
+        if b is None:
+            return None
+        from .environment import baseline  # noqa: PLC0415
+        tip, rotor = self._tip_rotor()
+        overrides = self.s["layout"].get("baseline_buffers") or {}
+        out = baseline.summary(b, overrides, tip, rotor)
+        self.s["results"]["baseline"] = out
+        return out
 
     # ---------- results and state ----------
 
@@ -497,6 +619,8 @@ class Project:
                          "needs": [STEP_NAMES[n] for n in NEEDS[k] if not self.result(n)],
                          "why": self.stale_reason(k, memo), "redo": self.redo(k, memo)} for k in STEPS]
         out["buildings"] = self.result("buildings")
+        out["baseline"] = self.result("baseline") if self.s["layout"].get("baseline_file") else None
+        out["baseline_refused"] = self.result("baseline_refused")
         try:
             out["buildings_half_km"] = self.buildings_half_km()       # how far out "Get buildings" would fetch now
         except ProjectError:
@@ -646,13 +770,18 @@ class Project:
         except constraints.ConstraintError as e:
             raise ProjectError(str(e)) from e
 
-    def receptors(self, grid, outside: list | None = None) -> tuple:
+    def receptors(self, grid, outside: list | None = None, turbines: list | None = None) -> tuple:
         """The homes the siting rules, the noise and the flicker work with: the buildings fetched from open data, if
         any, with the user's own file on top (environment.buildings.combine). Returns (rows inside the grid given,
         counts by origin). Homes beyond the grid are counted, and added to outside when a list is given: step 4
-        gives the grid of the wind map, step 5 the wider terrain round it."""
+        gives the grid of the wind map, step 5 the wider terrain round it.
+
+        With a site baseline, its receptors take the place of the homes file, one row a receptor at its point nearest
+        the turbines given (lat, lon); inside the baseline's study area only the baseline counts, and fetched
+        buildings are kept beyond it."""
         from .environment import buildings  # noqa: PLC0415
-        own = self.features("receptors")
+        bl = self.baseline()
+        own = [] if bl is not None else self.features("receptors")
         rel = self.s["layout"].get("buildings_file")
         fetched = []
         if rel:
@@ -664,7 +793,19 @@ class Project:
                 fetched = buildings.load(f)
             except buildings.BuildingsError as e:
                 raise ProjectError(str(e)) from e
+        if bl is not None and fetched:
+            keep = ~bl.in_study_area(np.array([r["lat"] for r in fetched]), np.array([r["lon"] for r in fetched]))
+            fetched = [r for r, k in zip(fetched, keep.tolist()) if k]
         rows, counts = buildings.combine(fetched, own, grid.to_xy)
+        if bl is not None:
+            from .environment import baseline  # noqa: PLC0415
+            txy = None
+            if turbines:
+                tx, ty = grid.to_xy(np.array([float(q["lat"]) for q in turbines]), np.array([float(q["lon"]) for q in turbines]))
+                txy = np.column_stack([np.atleast_1d(tx), np.atleast_1d(ty)])
+            mine = baseline.receptor_rows(bl, grid.to_xy, txy)
+            rows = mine + rows
+            counts["baseline"] = len(mine)
         inside = [r for r in rows if grid.inside(r["x"], r["y"])]
         counts["inside"], counts["outside"] = len(inside), len(rows) - len(inside)
         if outside is not None and len(inside) < len(rows):
@@ -1134,7 +1275,20 @@ class Project:
             exclusion_buffer_m=_num(R.get("exclusion_buffer_m"), "Buffer round exclusion zones", 0, 5000),
             line_buffer_m=_num(R.get("line_buffer_m"), "Buffer along roads and lines", 0, 5000),
             receptor_setback_m=_num(R.get("receptor_setback_m"), "Setback from homes", 0, 5000))
-        exclusions, boundary = self.features("exclusions"), self.features("boundary")
+        bl, layers = self.baseline(), None
+        if bl is not None:                      # the baseline takes the place of the zones, homes and boundary files
+            from .environment import baseline  # noqa: PLC0415
+            tip, rotor = turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m
+            overrides = L.get("baseline_buffers") or {}
+            exclusions = []
+            boundary = [constraints.Feature("polygon", p, "project area") for p in bl.project_area]
+            rules.boundary_label, rules.boundary_setback_m = "the project area", rotor / 2.0
+            layers = baseline.siting_layers(bl, grid, tip, rotor, overrides)
+            self.s["results"]["baseline"] = baseline.summary(bl, overrides, tip, rotor)
+            log(f"Site baseline {Path(L['baseline_file']).name}: {len(bl.items)} features in "
+                f"{len(layers)} categories with a buffer or no-build area; the rotor kept {rotor / 2.0:g} m inside the project area.")
+        else:
+            exclusions, boundary = self.features("exclusions"), self.features("boundary")
         outside: list = []
         receptors, origin = self.receptors(grid, outside)
         if origin["fetched"] or origin["taken_out"] or origin["replaced"]:
@@ -1146,8 +1300,10 @@ class Project:
             log(f"{_homes(len(receptors), 'is', 'are')} on the wind map and {len(outside):,} beyond its edge.")
         sb = rules.receptor_setback_m           # a home just beyond the wind map still keeps turbines away from its edge
         at_edge = [r for r in outside if grid.x[0] - sb <= r["x"] <= grid.x[-1] + sb and grid.y[0] - sb <= r["y"] <= grid.y[-1] + sb]
-        mask, rep = constraints.buildable(grid, rules, exclusions=exclusions, receptors=receptors + at_edge,
-                                          boundary=boundary, mean_ws=wf.mean_ws)
+        # a baseline's receptors are kept away by their own buffers; the setback rule is for the other homes
+        setback_rows = [r for r in receptors + at_edge if r.get("source") != "baseline"]
+        mask, rep = constraints.buildable(grid, rules, exclusions=exclusions, receptors=setback_rows,
+                                          boundary=boundary, mean_ws=wf.mean_ws, layers=layers)
         log(f"Buildable area: {rep['buildable_km2']:.1f} km2 after {len(rep['steps']) - 1} rules.")
         elev = site.get("elevation_m") if site.get("elevation_m") is not None else float(grid.sample(0.0, 0.0))
         d = clim.get("density") or {}
@@ -1264,6 +1420,11 @@ class Project:
                                                        "exclusion_buffer_m", "line_buffer_m", "receptor_setback_m")}
         res["receptors_in_area"] = len(receptors)
         res["receptor_origin"] = origin
+        if bl is not None:
+            bs = self.s["results"]["baseline"]
+            res["baseline"] = {"file": L["baseline_file"], "features": bs["features"], "receptors": bs["receptors"],
+                               "categories": bs["categories"], "boundary_setback_m": rules.boundary_setback_m,
+                               "warnings": bs["warnings"]}
         res["estimate_note"] = ESTIMATE_NOTE
         from .terrain import utm  # noqa: PLC0415
         for p in res["positions"]:
@@ -1322,7 +1483,8 @@ class Project:
         hub, rotor = float(t["hub_m"]), float(t["rotor_m"])
         grid = self.grid()                      # the whole terrain: it reaches a quarter farther out than the wind map,
         outside: list = []                      # and noise and flicker need its heights only, so homes out there count too
-        receptors, _ = self.receptors(grid, outside)
+        turbines = lay["positions"]
+        receptors, _ = self.receptors(grid, outside, turbines)
         if not receptors and outside:
             raise ProjectError(f"{'The only home lies' if len(outside) == 1 else f'All {len(outside):,} homes lie'} outside "
                                "the terrain of the wind map, so there is nothing to assess. Draw the wind map over a wider "
@@ -1330,8 +1492,8 @@ class Project:
         if not receptors:
             raise ProjectError("There are no homes in the project yet. Under 'Layout and energy', get the buildings from "
                                "open data, or choose a file with one "
-                               "point per home (GeoJSON, KML or CSV), run the layout again, then come back.")
-        turbines = lay["positions"]
+                               "point per home (GeoJSON, KML, CSV or a shapefile), or a site baseline with its receptors, run "
+                               "the layout again, then come back.")
         log(f"Noise at {len(receptors)} homes from {len(turbines)} turbines ...")
         nz = noise.at_receptors(grid, turbines, receptors, hub, lw, limit=limit)
         log(f"  Highest level {nz['highest_dba']:.1f} dB(A); {nz['over_limit']} homes over {limit:g} dB(A); the nearest "

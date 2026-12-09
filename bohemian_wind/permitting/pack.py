@@ -91,6 +91,46 @@ def _incomplete(missing: list) -> str:
             f"steps that made them again, then build the pack again.<ul>{items}</ul></div>")
 
 
+def _gis_files(project, lay: dict, t: dict, out_dir: Path, put, log) -> None:
+    import zipfile  # noqa: PLC0415
+
+    from .. import gis  # noqa: PLC0415
+    site = project.site()
+    crs = gis.crs_for(site["lat"], site["lon"])
+    fields = [("ID", "C", 20, 0), ("Hub_m", "N", 8, 1), ("Rotor_m", "N", 8, 1), ("Tip_m", "N", 8, 1), ("Ground_m", "N", 9, 1),
+              ("Easting", "N", 12, 1), ("Northing", "N", 12, 1)]
+    feats = [gis.GFeature("point", [(p["lat"], p["lon"])], {"ID": p["id"], "Hub_m": t["hub_m"], "Rotor_m": t["rotor_m"],
+                                                           "Tip_m": t["tip_height_m"], "Ground_m": round(p["ground_elev_m"], 1),
+                                                           "Easting": p["easting"], "Northing": p["northing"]})
+             for p in lay["positions"]]
+    tmp = out_dir / ".turbines"
+    parts = gis.write_shapefile(tmp / "turbines", "point", feats, fields, crs)
+    with zipfile.ZipFile(put("turbines_shapefile.zip", f"Turbine positions as a shapefile in {crs.name} (EPSG:{crs.epsg})"),
+                         "w", zipfile.ZIP_DEFLATED) as z:
+        for q in parts:
+            z.write(q, q.name)
+    for q in parts:
+        q.unlink()
+    tmp.rmdir()
+    used = lay.get("baseline")
+    if not used:
+        return
+    from ..environment import baseline  # noqa: PLC0415
+    b = project.baseline()
+    tip, rotor = float(t["tip_height_m"]), float(t["rotor_m"])
+    overrides = project.s["layout"].get("baseline_buffers") or {}
+    stem = Path(used["file"]).stem + "_as_used"
+    out = baseline.export(b, out_dir, stem, overrides, tip, rotor, turbines_latlon=[(p["lat"], p["lon"]) for p in lay["positions"]],
+                          crs=crs)
+    files_ = {"zip": out["zip"].name, "kmz": out["kmz"].name}
+    put(files_["zip"], "The site baseline as the layout used it: its layers, each feature's buffer, one point per receptor (the one "
+                       "nearest the turbines), and the exclusion and buffer areas drawn from the features (shapefiles)")
+    put(files_["kmz"], "The same site baseline, for Google Earth")
+    chk = baseline.write_checklist(b, out_dir, overrides, tip, rotor)
+    put(chk["md"].name, "The check of the site baseline against the baseline rules")
+    chk["csv"].unlink(missing_ok=True)
+
+
 def build(project, log=print) -> dict:
     """project: bohemian_wind.project.Project with a layout result. Returns the pack's files (paths relative to the
     project folder)."""
@@ -147,6 +187,11 @@ def build(project, log=print) -> dict:
         w.writerow(["rule", "area_removed_km2", "area_left_km2"])
         for s in lay["constraints"]["steps"]:
             w.writerow([s["rule"], s["removed_km2"], s["left_km2"]])
+    # turbines as a shapefile in the site's UTM zone, for the GIS team; the site baseline as the layout used it
+    try:
+        _gis_files(project, lay, t, out_dir, put, log)
+    except Exception as e:  # noqa: BLE001  (the pack stands without them)
+        log(f"GIS files not added to the pack: {e}")
     # 4 copies of tables and maps
     for rel, fname, what in ((lay.get("map_print"), "map_layout.png", "Layout over the wind map"),
                              (wmap.get("map_print"), "map_wind.png", "Wind map"),

@@ -385,10 +385,29 @@
     layout() {
       const L = S.project.layout, custom = !S.app.turbines.some(t => t.key === L.turbine);
       const opts = S.app.turbines.map(t => [t.key, t.key]).concat([['custom', 'Another size']]);
-      const fileRow = (kind, label, help) => {
+      const fileRow = (kind, label, help, ph = 'GeoJSON, KML, KMZ, CSV or shapefile') => {
         const cur = L[kind + '_file'];
-        return `<div class="field"><span class="lab">${label}</span>${cur ? `<div class="with-btn"><input type="text" value="${esc(cur)}" disabled aria-label="${label}"><button class="btn" type="button" data-act="detach" data-kind="${kind}">Remove</button></div>` : `<div class="with-btn"><input id="at-${kind}" type="text" spellcheck="false" placeholder="GeoJSON, KML, KMZ or CSV" aria-label="${label}"><button class="btn" type="button" data-pick="file" data-for="at-${kind}" data-attach="${kind}" data-title="${esc(label)}">Browse</button></div>`}<small>${help}</small></div>`;
+        return `<div class="field"><span class="lab">${label}</span>${cur ? `<div class="with-btn"><input type="text" value="${esc(cur)}" disabled aria-label="${label}"><button class="btn" type="button" data-act="detach" data-kind="${kind}">Remove</button></div>` : `<div class="with-btn"><input id="at-${kind}" type="text" spellcheck="false" placeholder="${ph}" aria-label="${label}"><button class="btn" type="button" data-pick="file" data-for="at-${kind}" data-attach="${kind}" data-title="${esc(label)}">Browse</button></div>`}<small>${help}</small></div>`;
       };
+      const BL = S.project.baseline, RF = S.project.baseline_refused, withBL = !!L.baseline_file;
+      const refused = RF && !withBL ? `<div class="note warnbox" role="alert"><p><strong>${esc(RF.file)} was not taken: ${num(RF.errors, 0)} error${RF.errors === 1 ? '' : 's'}.</strong></p>
+          ${list(RF.first.map(e => `${e.code}${e.layer ? ' · ' + e.layer : ''}${e.id ? ' · ' + e.id : ''}: ${e.text}`))}${RF.errors > RF.first.length ? `<p class="hint">And ${num(RF.errors - RF.first.length, 0)} more.</p>` : ''}
+          <div class="links"><button class="btn" type="button" data-act="reveal" data-path="${esc(RF.check)}">Open the check list</button></div></div>` : '';
+      const bufRows = BL ? BL.categories.map(c => {
+        const used = c.buffers_m.length === 1 ? num(c.buffers_m[0], 0) : `${num(c.buffers_m[0], 0)}–${num(c.buffers_m[c.buffers_m.length - 1], 0)}`;
+        const from = { yours: 'yours', file: 'the file', default: 'default', mixed: 'file and default' }[c.from] || c.from;
+        return [`${esc(c.label)}<br><small>${num(c.n, 0)} feature${c.n === 1 ? '' : 's'}; default ${esc(c.default)}</small>`, `${used}<br><small>${esc(from)}</small>`,
+          `<input type="number" min="0" max="20000" step="any" value="${c.yours == null ? '' : esc(c.yours)}" placeholder="–" data-blbuf="${esc(c.key)}" aria-label="Your buffer for ${esc(c.label)}, m" style="width:6.5em">`];
+      }) : [];
+      const baselineCard = card('Site baseline <small>one file for every constraint</small>',
+        fileRow('baseline', 'Site baseline', withBL
+          ? `${num(BL ? BL.features : 0, 0)} features and ${num(BL ? BL.receptors : 0, 0)} receptors${BL && BL.project_area_km2 ? `; project area ${num(BL.project_area_km2, 1)} km²` : ''}${BL && BL.warnings ? `; ${num(BL.warnings, 0)} warning${BL.warnings === 1 ? '' : 's'} in its check list` : ''}. Each feature keeps its own buffer, the turbines stay a rotor radius inside the project area, and steps 4 and 5 use its receptors.`
+          : 'Optional. The project area, the study area round it and every feature of the site, each with its category and buffer, in one file: a zip of shapefiles, a GeoPackage or a KMZ, named like 20260610_CODE_Baseline1_Rev01.zip. It is checked when chosen, and takes the place of the zones, homes and boundary files.',
+          'Zip of shapefiles, GeoPackage or KMZ')
+        + refused
+        + `<div class="links" style="margin:8px 0 4px"><button class="btn" type="button" data-bl="template">Make an empty baseline</button><button class="btn" type="button" data-bl="example">The demo site's example</button>${withBL ? '<button class="btn" type="button" data-act="reveal" data-path="constraints/baseline_check.md">Open the check list</button>' : ''}</div>`
+        + (BL && bufRows.length ? `<details class="more"><summary>Buffers by category</summary>${table(['Category', 'Used, m', 'Yours, m'], bufRows, [1])}
+            <p class="hint">A buffer of yours applies to every feature of its category. Without one, a feature keeps the buffer the file gives it (Buffer_m), and otherwise the category's default. The defaults are screening values, not any country's rules.</p></details>` : ''));
       const B = S.project.buildings, busy = job && job.status === 'running';
       const half = S.project.buildings_half_km;
       const reach = ok(half) ? `within ${num(half, Number.isInteger(Number(half)) ? 0 : 1)} km of the mast` : 'round the search area';
@@ -401,13 +420,16 @@
           + (custom ? `<div class="row2">${fNum('layout', 'rated_kw', 'Rated power, kW', { min: 500 })}${fNum('layout', 'rotor_m', 'Rotor diameter, m', { min: 40 })}</div>` : '')
           + `<div class="row2">${fNum('layout', 'hub_m', 'Hub height, m', { min: 40, max: 250 })}${fNum('layout', 'n_turbines', 'Number of turbines', { min: 1, max: 150, step: 1 })}</div>`
           + fileRow('positions', 'Turbine positions of your own', L.positions_file ? 'The layout is taken as given: the number of turbines, the spacing and the fine-tuning are not used. Remove the file to have a layout designed.' : 'Optional. One point per turbine, to work out the energy of a layout you already have.'))
-        + card('Your constraints', fileRow('exclusions', 'Exclusion zones, roads and lines', 'Polygons are kept clear; lines get a buffer each side.')
+        + baselineCard
+        + card(withBL ? 'Other constraints' : 'Your constraints', (withBL
+            ? `<p class="hint">The site baseline takes the place of the zones, homes and boundary files. Buildings from open data count only beyond its study area.</p>`
+            : fileRow('exclusions', 'Exclusion zones, roads and lines', 'Polygons are kept clear; lines get a buffer each side.'))
           + buildingsRow
-          + fileRow('receptors', B ? 'Homes of your own, on top' : 'Homes and other receptors', B ? 'One point per home, for example placemarks from Google Earth. Each counts, and stands for a fetched building within 30 m. A point or an outline named "not a home" takes fetched buildings out.' : 'One point per home. Also used for noise and shadow flicker.')
-          + fileRow('boundary', 'Site boundary', 'Turbines stay inside it.')
+          + (withBL ? '' : fileRow('receptors', B ? 'Homes of your own, on top' : 'Homes and other receptors', B ? 'One point per home, for example placemarks from Google Earth. Each counts, and stands for a fetched building within 30 m. A point or an outline named "not a home" takes fetched buildings out.' : 'One point per home. Also used for noise and shadow flicker.')
+            + fileRow('boundary', 'Site boundary', 'Turbines stay inside it.'))
           + `<details class="more" open><summary>Buffers and limits</summary>
-             <div class="row2">${fNum('layout', 'rules.receptor_setback_m', 'Setback from homes, m', { min: 0 })}${fNum('layout', 'rules.exclusion_buffer_m', 'Buffer round zones, m', { min: 0 })}</div>
-             <div class="row2">${fNum('layout', 'rules.line_buffer_m', 'Buffer along lines, m', { min: 0 })}${fNum('layout', 'rules.slope_max_pct', 'Steepest ground, %', { min: 1, max: 60 })}</div>
+             <div class="row2">${fNum('layout', 'rules.receptor_setback_m', withBL ? 'Setback from fetched buildings, m' : 'Setback from homes, m', { min: 0 })}${withBL ? '' : fNum('layout', 'rules.exclusion_buffer_m', 'Buffer round zones, m', { min: 0 })}</div>
+             <div class="row2">${withBL ? '' : fNum('layout', 'rules.line_buffer_m', 'Buffer along lines, m', { min: 0 })}${fNum('layout', 'rules.slope_max_pct', 'Steepest ground, %', { min: 1, max: 60 })}</div>
              <div class="row2">${fNum('layout', 'rules.radius_km', 'Search within, km of mast', { min: 1, max: 30 })}${fNum('layout', 'rules.min_mean_ws', 'Lowest wind speed, m/s', { placeholder: 'no limit', min: 0 })}</div></details>`)
         + card('Cost of energy <small>optional</small>', `<p class="hint">A first figure for comparing layouts, from costs you enter. It is not a financial model: no tax, debt, inflation or grid charges.</p>
             <div class="row2">${fNum('layout', 'costs.capex_per_mw', 'Capital cost, per MW installed', { min: 0, placeholder: 'not entered: no cost of energy' })}${fNum('layout', 'costs.opex_per_mw_year', 'Running cost, per MW and year', { min: 0, placeholder: '0' })}</div>
@@ -429,9 +451,9 @@
     },
     pack() {
       const env = stepOf('environment');
-      return card('What goes in', list(['Turbine coordinates in latitude and longitude and in UTM, with ground elevation and blade tip height', 'The layout as GeoJSON and as KML for Google Earth',
-        'The record of siting rules and the area each removed', env.status === 'done' ? 'Noise and shadow flicker tables and maps' : 'Noise and shadow flicker are left out until step 5 is done and up to date',
-        'A summary page to print or send']));
+      return card('What goes in', list(['Turbine coordinates in latitude and longitude and in UTM, with ground elevation and blade tip height', 'The layout as GeoJSON and as KML for Google Earth, and the turbines as a shapefile in UTM',
+        'The record of siting rules and the area each removed'].concat(S.project.layout.baseline_file ? ['The site baseline as the layout used it: shapefiles with each buffer, one point per receptor, the exclusion and buffer areas, a KMZ and its check list'] : []).concat([ env.status === 'done' ? 'Noise and shadow flicker tables and maps' : 'Noise and shadow flicker are left out until step 5 is done and up to date',
+        'A summary page to print or send'])));
     },
   };
 
@@ -530,10 +552,11 @@
     if (key === 'layout') {
       const L = P.layout, custom = !S.app.turbines.some(t => t.key === L.turbine);
       const size = custom ? `${num(L.rated_kw / 1000, 1)} MW, ${num(L.rotor_m, 0)} m rotor` : L.turbine;
-      const given = [L.exclusions_file && 'zones', (L.receptors_file || P.buildings) && 'homes', L.boundary_file && 'boundary'].filter(Boolean);
+      const given = L.baseline_file ? ['site baseline'].concat(P.buildings ? ['buildings beyond it'] : [])
+        : [L.exclusions_file && 'zones', (L.receptors_file || P.buildings) && 'homes', L.boundary_file && 'boundary'].filter(Boolean);
       const wake = (S.app.wake_models.find(w => w.key === L.wake) || { name: L.wake }).name;
       return join([L.positions_file ? `Your turbine positions, ${size}` : `${num(L.n_turbines, 0)} turbines of ${size}`, `hub ${num(L.hub_m, 0)} m`,
-        `${num(L.rules.receptor_setback_m, 0)} m from homes`, given.length ? `${given.join(', ')} given` : 'no constraints given', wake,
+        L.baseline_file ? 'buffers by feature' : `${num(L.rules.receptor_setback_m, 0)} m from homes`, given.length ? `${given.join(', ')} given` : 'no constraints given', wake,
         ok((L.costs || {}).capex_per_mw) ? 'costs entered' : '']);
     }
     if (key === 'environment') {
@@ -702,6 +725,17 @@
     },
   };
 
+  function baselineResult() {
+    const b = S.project.baseline;
+    if (!b || !S.project.layout.baseline_file) return '';
+    const issues = (b.issues || []).filter(i => i.level === 'warning');
+    return card(`Site baseline <small>${esc(b.file)}</small>`,
+      `<div class="tiles">${tile('Features', num(b.features, 0))}${tile('Receptors', num(b.receptors, 0), 'one a home or group')}${tile('Project area', b.project_area_km2 == null ? '–' : num(b.project_area_km2, 1) + ' km²')}${tile('Warnings', num(b.warnings, 0), b.errors ? `${num(b.errors, 0)} errors` : 'no errors')}</div>`
+      + (issues.length ? `<details class="more"><summary>What the check found</summary>${list(issues.slice(0, 12).map(i => `${i.code}${i.layer ? ' · ' + i.layer : ''}${i.id ? ' · ' + i.id : ''}: ${i.text}`))}${issues.length > 12 ? `<p class="hint">And ${num(issues.length - 12, 0)} more in the check list.</p>` : ''}</details>` : '')
+      + `<div class="links"><button class="btn" type="button" data-act="reveal" data-path="constraints/baseline_check.md">Open the check list</button></div>`
+      + `<p class="hint">The default buffers are screening values chosen for Bohemian Wind, not any country's rules: replace them with the setbacks that apply at the site.</p>`);
+  }
+
   function buildingsCard() {
     const b = S.project.buildings;
     if (!b) return '';
@@ -726,7 +760,7 @@
       h += `<section class="card alert"><h2>${ICON.cross}${esc(STEP[lastError.step].title)} did not finish</h2><p class="note">${esc(lastError.message)}</p>
         <p class="hint">It is run before this step, so this step was not run. <a href="#" data-go="${lastError.step}">Open step ${STEP[lastError.step].n}</a> for the working log.</p></section>`;
     }
-    if (key === 'layout') h += buildingsCard();
+    if (key === 'layout') h += baselineResult() + buildingsCard();
     if (st.result) h += RESULTS[key](st.result, st);      // out of date: the run bar says so and why
     else if (!(lastError && pageOf(lastError.step) === key) && !(key === 'layout' && S.project.buildings)) {
       const m = STEP[key];
@@ -863,6 +897,18 @@
       });
       return;
     }
+    const bl = e.target.closest('[data-bl]');
+    if (bl) {
+      act(async () => {
+        S = await api('/api/baseline', { action: bl.dataset.bl });
+        render(true);
+        if (S.made) {
+          toast(bl.dataset.bl === 'example' ? `The demo site's example baseline is in ${S.made}.` : `An empty baseline is in ${S.made}: open it in QGIS, draw the site, and zip it again under its new name.`);
+          await api('/api/reveal', { path: S.made.split('/').slice(0, -1).join('/') });
+        }
+      });
+      return;
+    }
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const what = a.dataset.act;
@@ -908,6 +954,10 @@
         finally { render(true); }
         if ($('#watch-on') && $('#watch-on').checked) toast('Daily intake is on: the folder is being watched.');
       });
+      return;
+    }
+    if (el.dataset.blbuf) {
+      act(async () => { S = await api('/api/baseline', { action: 'buffer', key: el.dataset.blbuf, value: el.value.trim() }); render(true); });
       return;
     }
     if (el.dataset.ch) {

@@ -360,3 +360,7 @@ ol.steps { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 10px; }
 ol.steps li { font-size: 14px; color: var(--ink-2); max-width: 86ch; line-height: 1.5; }
 ol.steps li strong { color: var(--ink); }
 .compare { margin-top: 16px; display: grid; gap: 14px; }
+
+/* site baseline: the check that refused a file */
+.card .note.warnbox { padding: 10px 14px; border-radius: var(--radius); margin: 10px 0; }
+.card .note.warnbox ul.plain { margin: 6px 0; font-size: 13.5px; }

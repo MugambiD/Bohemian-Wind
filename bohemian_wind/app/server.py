@@ -35,7 +35,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".log": "text/plain; charset=utf-8", ".kml": "application/vnd.google-earth.kml+xml",
          ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
          ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-         ".kmz": "application/vnd.google-earth.kmz", ".pdf": "application/pdf"}
+         ".kmz": "application/vnd.google-earth.kmz", ".pdf": "application/pdf", ".zip": "application/zip",
+         ".md": "text/markdown; charset=utf-8"}
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
 PICKER = r'''
 import sys, tkinter as tk
@@ -356,6 +357,23 @@ class App:
                 raise ProjectError(str(e)) from e
         return self.change(do)
 
+    def baseline_action(self, body: dict) -> dict:
+        """The site baseline: an empty one to fill in, the demo's example, or the buffer of a category."""
+        action = str(body.get("action") or "")
+        made = {}
+
+        def do(p):
+            if action in ("template", "example"):
+                made["file"] = p.baseline_template(example=action == "example")
+            elif action == "buffer":
+                p.set_baseline_buffer(str(body.get("key") or ""), body.get("value"))
+            else:
+                raise ProjectError(f"Unknown baseline action: {action}")
+        out = self.change(do)
+        if made:
+            out["made"] = made["file"]
+        return out
+
     def change(self, fn) -> dict:
         """A settings change: refused while a run or a data check holds the project."""
         if self.busy() or not self.lock.acquire(timeout=0.3):
@@ -518,6 +536,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/settings": lambda: app.change(lambda p: p.update(str(body.get("section")), body.get("values") or {})),
             "/api/layout": lambda: app.layout_action(body),
             "/api/attach": lambda: app.change(lambda p: p.attach(str(body.get("kind")), body.get("path") or "")),
+            "/api/baseline": lambda: app.baseline_action(body),
             "/api/run": lambda: app.start(body.get("steps") or [body.get("step")]),
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),

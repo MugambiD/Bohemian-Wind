@@ -92,7 +92,7 @@ Six steps, in order. Each screen shows where the step stands and the button that
 | 1. **Mast data** | The folder with the logger files, or with the archives they came in | Bad records flagged, wind speed, shear, turbulence, wind rose, a report |
 | 2. **Long-term correction** | Nothing (it downloads the reference) | The measured wind scaled to a 20-year average |
 | 3. **Wind map** | A height, an area and a method | Mean wind speed over the terrain round the mast |
-| 4. **Layout and energy** | Turbine size and number; your exclusion zones, homes and buffers | Turbine positions, wake loss, P50, P75 and P90 |
+| 4. **Layout and energy** | Turbine size and number; a site baseline in one file, or your exclusion zones, homes and buffers | Turbine positions, wake loss, P50, P75 and P90 |
 | 5. **Noise and shadow flicker** | Limits to screen against | Every home checked, with maps |
 | 6. **Permitting pack** | Nothing | Coordinates with tip heights, GIS files, maps, the Google Earth wind map, the three Word reports and a summary page |
 
@@ -126,7 +126,8 @@ Honest status of this version (0.3.8-dev). "Working" means it runs end to end an
 | Alternative layouts compared | **First version, new in 0.3.5-dev.** Keep a layout under a name, copy it, move turbines, run it and set the two side by side: energy, wake loss, cost of energy and homes affected, in amounts and percentages, turbine by turbine. On the screens of step 4, from the command line and for AI assistants. Turbines are moved by metres or in a GIS program: there is no map editor yet. |
 | Cost of energy | **First version, new in 0.3.3-dev.** A first cost of energy from costs you enter, with cables and roads along the shortest tree; the layout can be fine-tuned for it. A figure for comparing layouts, not a financial model and not a full optimiser. |
 | Use by AI assistants and scripts | **First version, new in 0.3.3-dev.** Every step runs from the command line; each project keeps a provenance record; a connector lets an AI assistant run steps and read results on your computer. No AI takes part in any calculation. See [AI and your data](docs/ai-and-data.md). |
-| Your own exclusion zones and buffers | **Working.** GeoJSON, KML, KMZ or CSV; buffers round zones, along lines and from homes; slope and elevation limits. |
+| Your own exclusion zones and buffers | **Working.** GeoJSON, KML, KMZ, CSV, shapefiles (zipped, or the .shp with its parts) and GeoPackages in WGS 84 or WGS 84 / UTM; buffers round zones, along lines and from homes; slope and elevation limits. |
+| Site baseline in one file | **First version, not yet released.** Every constraint of a site in one zip of shapefiles, GeoPackage or KMZ, under ten rules: 49 categories, each with its own default buffer, a buffer of the file's own for any feature, one receptor per ID, the project and study areas. The file is checked when chosen, with a check list of errors and warnings. See the [site baseline guide](docs/site-baseline.md). |
 | Homes | **Working, from open data and your own file.** Buildings from OpenStreetMap and from Microsoft's building footprints are downloaded for the site and merged, and the application says where the two disagree. Your own file of homes (placemarks from Google Earth, for example) goes on top. Every building counts as a home; none of it is a survey. |
 | Permitting support | **Working as a pack** of tables, maps and GIS files. It is not legal advice and replaces no study a permit needs. |
 
@@ -137,6 +138,7 @@ Honest status of this version (0.3.8-dev). "Working" means it runs end to end an
 | Document | Contents |
 |---|---|
 | [Worked example](docs/worked-example.md) | One invented site through all six steps: what each step found and how to read it. A first read for students. |
+| [Site baseline guide](docs/site-baseline.md) | How to map everything that limits a wind farm: desk study, field check, the categories and buffers, and the one-file format Bohemian Wind checks |
 | [How each step works](docs/workflow.md) | Methods, defaults, uncertainty rules and the limits of every step |
 | [Daily intake](docs/daily-intake.md) | The folder watch and the scheduled morning check |
 | [Windows setup program](docs/windows-installer.md) | What is inside, how it is built and how it is tested |

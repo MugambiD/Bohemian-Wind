@@ -6,6 +6,15 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **Site baseline in one file.** Step 4 takes a whole site baseline: a zip of shapefiles, a GeoPackage or a KMZ named `YYYYMMDD_CODE_Baseline1_RevNN`, with the project area, the study area round it, and every feature of the site in Point, Line, Polygon and Receptor layers. Each feature has one of 49 categories (homes, schools, boreholes, graves, roads, power lines, rivers, wetlands, protected areas, airstrips and more) with a default buffer in metres or from the turbine's tip height or rotor diameter; the file can give a buffer of its own for any feature, and the project can change the buffer of a category. Each category is a line in the record of siting rules, the turbines stay a rotor radius inside the project area, and buildings from open data count only beyond the study area.
+- The file is checked when it is chosen, under ten rules (R1 to R10): file name, layers, complete shapefiles, coordinate system, fields, categories, valid geometry, one receptor per ID. Errors stop it being used; warnings do not. The check list is written to `constraints/baseline_check.md` and shown on the screen.
+- Receptors: several points with one ID, or an outline, are one receptor, assessed in step 5 at its point nearest the turbines.
+- The permitting pack holds the baseline as the layout used it (shapefiles with each buffer, one point per receptor, the exclusion and buffer areas drawn from the features, and a KMZ), its check list, and the turbine positions as a shapefile in the site's UTM zone.
+- `bohemian-wind baseline check | template | example | categories` from the command line; "Make an empty baseline" and "The demo site's example" in step 4. The demo project carries an invented baseline of its site.
+- Shapefiles and GeoPackages are read everywhere a constraints file is taken: zipped, or a .shp with its .shx, .dbf and .prj beside it, in WGS 84 or WGS 84 / UTM. Other coordinate systems (Arc 1950, Arc 1960, local grids) are refused with the reason, and GeoJSON or CSV coordinates in metres are refused instead of being placed far from the site.
+- The [site baseline guide](docs/site-baseline.md): how to prepare a baseline, from desk study and field check to the one file, with the categories, default buffers, check codes, naming and revisions, and data protection.
+
 ## [0.3.8-dev] - 2026-12-08
 
 ### Changed
