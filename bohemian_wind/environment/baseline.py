@@ -735,8 +735,8 @@ def _read_items(b: Baseline, lay, role: str) -> None:
             cat, how = "house", "exact"
             b.add("info", "W01", "A receptor point without a category is taken as a home.", lay.name, fid)
         if not fid:
-            if how == "name":
-                fid = str(raw_cat).strip()
+            if how == "name" or (how == "close" and re.search(r"\d$", str(raw_cat).strip())):
+                fid = str(raw_cat).strip()          # a name such as House_011, or Runofff_015 misspelt
             else:
                 gen_ids += 1
                 fid = f"{ROLE_LABEL[role][:2].upper()}{f.record:03d}" + (f"-{f.part}" if f.part else "")
