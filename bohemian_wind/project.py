@@ -207,6 +207,9 @@ def defaults() -> dict:
                              "receptor_setback_m": 500.0, "min_mean_ws": None, "elevation_max_m": None},
                    "losses": budget.losses_table()},
         "environment": {"sound_power_dba": 105.0, "noise_limit_dba": 45.0, "flicker_hours_limit": 30.0,
+                        # the IOA Good Practice Guide's terrain corrections for noise: +3 dB across valleys, -2 dB where
+                        # the ground hides the blade tips (environment.noise)
+                        "terrain_corrections": False,
                         "flicker_minutes_limit": 30.0, "year": date.today().year + 1,
                         # expected flicker: the share of daylight with direct sun, one value or twelve (January first), 0 to 1;
                         # empty = the sun is taken to shine all day
@@ -873,7 +876,9 @@ class Project:
                 xy = [q for q in xy if np.hypot(*q) <= radius * 1000.0 + 1.0]
                 far = max((max(abs(a), abs(b)) for a, b in xy), default=0.0) / 1000.0
             n = len(given) or int(_num(L.get("n_turbines"), "Number of turbines", 1, 150))
-            reach = self.reach_m(_num(E.get("sound_power_dba"), "Sound power level", 85, 120),
+            from .environment import noise  # noqa: PLC0415
+            reach = self.reach_m(_num(E.get("sound_power_dba"), "Sound power level", 85, 120)
+                                 + (noise.CONCAVE_DB if E.get("terrain_corrections") else 0.0),     # a valley adds 3 dB
                                  _num(E.get("noise_limit_dba"), "Noise limit", 20, 80), n, self.turbine().rotor_m)
             setback = _num(R.get("receptor_setback_m"), "Setback from homes", 0, 5000)
             margin = max(margin, float(np.ceil(max(reach, setback) / 100.0)) / 10.0 + 0.2)
@@ -1514,7 +1519,11 @@ class Project:
                                "point per home (GeoJSON, KML, CSV or a shapefile), or a site baseline with its receptors, run "
                                "the layout again, then come back.")
         log(f"Noise at {len(receptors)} homes from {len(turbines)} turbines ...")
-        nz = noise.at_receptors(grid, turbines, receptors, hub, lw, limit=limit)
+        gpg = bool(E.get("terrain_corrections"))
+        nz = noise.at_receptors(grid, turbines, receptors, hub, lw, limit=limit, terrain_corrections_on=gpg, rotor_m=rotor)
+        if gpg:
+            log(f"  Terrain corrections of the IOA Good Practice Guide: {sum(1 for q in nz['receptors'] if q.get('concave_paths'))} homes "
+                f"with a path across concave ground, {sum(1 for q in nz['receptors'] if q.get('hidden_tips'))} with a blade tip hidden by the ground.")
         log(f"  Highest level {nz['highest_dba']:.1f} dB(A); {nz['over_limit']} homes over {limit:g} dB(A); the nearest "
             f"home is {nz['nearest_home_m']:.0f} m from a turbine.")
         log(f"Shadow flicker for {year}, every minute of daylight ...")
@@ -1536,7 +1545,8 @@ class Project:
                 table = modes.read_modes(E["noise_modes"], lw)
             except modes.ModesError as e:
                 raise ProjectError(str(e)) from e
-            nz["quiet_modes"] = modes.strategy(noise.propagation(grid, turbines, receptors, hub), limit, table,
+            nz["quiet_modes"] = modes.strategy(noise.propagation(grid, turbines, receptors, hub, terrain_corrections_on=gpg,
+                                                                 rotor_m=rotor), limit, table,
                                                energy=[q.get("p50_mwh", 1.0) for q in turbines])
             nz["quiet_modes"]["by_turbine"] = {q.get("id", str(i + 1)): m for i, (q, m) in enumerate(zip(turbines, nz["quiet_modes"]["modes"]))
                                                if m != "full"}
@@ -1556,11 +1566,13 @@ class Project:
         with open(self.path("environment", "noise_at_homes.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "level_dba", "level_plus_uncertainty_dba", "limit_dba", "over_limit",
-                        "nearest_turbine", "distance_m", "level_dba_2_decimals", "borderline"])
+                        "nearest_turbine", "distance_m", "level_dba_2_decimals", "borderline"]
+                       + (["terrain_correction_db", "paths_across_concave_ground", "blade_tips_hidden"] if gpg else []))
             for r in nz["receptors"]:
                 w.writerow([r["name"], r["lat"], r["lon"], r["level_dba"], r["level_plus_uncertainty_dba"], limit,
                             "yes" if r["over_limit"] else "no", r["nearest_turbine"], r["distance_m"],
-                            r.get("level_dba_precise", ""), "yes" if r.get("borderline") else "no"])
+                            r.get("level_dba_precise", ""), "yes" if r.get("borderline") else "no"]
+                           + ([r["terrain_correction_db"], r["concave_paths"], r["hidden_tips"]] if gpg else []))
         with open(self.path("environment", "flicker_at_homes.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "hours_per_year_worst_case", "max_minutes_per_day", "days_with_flicker",
@@ -1571,7 +1583,7 @@ class Project:
                             r.get("expected_hours_per_year", ""), {True: "yes", False: "no"}.get(r.get("over_budget"), "")])
         out["noise_csv"], out["flicker_csv"] = "environment/noise_at_homes.csv", "environment/flicker_at_homes.csv"
         tx, ty = np.array([q["x"] for q in turbines], dtype=float), np.array([q["y"] for q in turbines], dtype=float)
-        reach = self.reach_m(lw, limit, len(turbines), rotor)
+        reach = self.reach_m(lw + (noise.CONCAVE_DB if gpg else 0.0), limit, len(turbines), rotor)
         out["reach_m"] = round(reach, 0)
         cautions = []
         if outside:                             # supplied, but beyond the terrain: said, listed and weighed

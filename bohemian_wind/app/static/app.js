@@ -448,6 +448,7 @@
       return card('Limits to screen against', `<div class="row2">${fNum('environment', 'sound_power_dba', 'Sound power per turbine, dB(A)', { min: 85, max: 120 })}${fNum('environment', 'noise_limit_dba', 'Noise level at homes, dB(A)', { min: 20, max: 80 })}</div>
         <div class="row2">${fNum('environment', 'flicker_hours_limit', 'Flicker, hours a year', { min: 0 })}${fNum('environment', 'flicker_minutes_limit', 'Flicker, minutes a day', { min: 0 })}</div>
         ${fNum('environment', 'year', 'Year for the sun positions', { min: 1950, max: 2099, step: 1 })}
+        <label class="check"><input type="checkbox" data-s="environment" data-k="terrain_corrections"${S.project.environment.terrain_corrections ? ' checked' : ''}><span>Terrain corrections for noise, after the IOA Good Practice Guide: +3 dB across valleys, −2 dB where the ground hides the blade tips</span></label>
         <p class="hint">Set the limits to what applies at the site. The defaults are common screening values, not a statement of any country's rules.</p>`)
         + expectedCard() + modesCard();
     },
@@ -567,7 +568,7 @@
       const db = v => num(v, Number.isInteger(Number(v)) ? 0 : 1);
       return join([`${db(E.sound_power_dba)} dB(A) a turbine`, `limits ${db(E.noise_limit_dba)} dB(A), ${num(E.flicker_hours_limit, 0)} h a year, ${num(E.flicker_minutes_limit, 0)} min a day`,
         E.sunshine_share != null && E.sunshine_share !== '' ? 'sunshine entered' : '', ok(E.flicker_budget_hours) ? `flicker budget ${num(E.flicker_budget_hours, 0)} h` : '',
-        modes ? `${modes} quiet mode${modes > 1 ? 's' : ''}` : '']);
+        modes ? `${modes} quiet mode${modes > 1 ? 's' : ''}` : '', E.terrain_corrections ? 'IOA terrain corrections' : '']);
     }
     return 'Coordinates, GIS files, the constraint record, the screening tables and a summary page';
   }

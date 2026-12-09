@@ -110,7 +110,7 @@ This is a first view, and every output says so. No record is checked, so sensor 
 
 ## 5. Noise and shadow flicker
 
-**Noise.** ISO 9613-2 general method, A-weighted at 500 Hz, alternative ground attenuation, air absorption 1.9 dB/km, receiver 4 m above ground. Terrain sets heights and the mean path height; screening by hills and buildings is ignored.
+**Noise.** ISO 9613-2 general method, A-weighted at 500 Hz, alternative ground attenuation, air absorption 1.9 dB/km, receiver 4 m above ground. Terrain sets heights and the mean path height; screening by hills and buildings is ignored. With **terrain corrections** switched on in step 5, the corrections of the UK Institute of Acoustics' Good Practice Guide (2013) are added for each turbine and home: +3 dB where the path runs across concave ground (the guide's test: mean path height at least 1.5 × |hub height − receiver height| / 2), and −2 dB where the ground hides the blade tip from the home (line of sight tested on 200 points of the terrain profile). Both can apply to one path.
 
 **Shadow flicker.** Astronomical worst case, every minute of a year: the sun at least 3° above the horizon, homes within 10 rotor diameters, the rotor always turning and facing the sun, nothing in between. Reported as hours a year and the longest day, with an upper bound on the operating time lost if turbines stopped whenever a home could be affected. Days run from midnight in the zone of the site's longitude, which is not always the country's clock time; that changes no figure where the nights are dark. A home is over a limit when the figure shown for it is: one listed at exactly 30.0 hours is not over 30.
 
