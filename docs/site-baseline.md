@@ -191,7 +191,7 @@ Each category says:
 - whether it is a **no-build** area (§2.3);
 - whether it is a **receptor**: a place where people live or spend long hours, which the noise and shadow flicker screening counts.
 
-A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in its own record win over the category's values (§6.6).
+A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in its own record win over the category's values (§6.6). A no-build point or line can also say how wide its no-build area is (NoBuild_m): a pylon footing, say, or a pipeline's wayleave.
 
 ### 5.2 The list
 
@@ -333,12 +333,13 @@ Receptors are what the noise and shadow flicker screening counts, so they are dr
 | Source | text | Expected | Satellite imagery, Field visit, Drone survey, Topographic survey, Public data or Other | Field visit |
 | Buffer_m | number | No | The feature's own buffer in metres, 0 to 20,000. Empty: the category's default | 650 |
 | NoBuild | yes or no | No | Yes where nothing may be built on the feature. Empty: the category's value | yes |
+| NoBuild_m | number | No | For a no-build point or line: how far round it, or each side of it, nothing may be built, in metres. Empty: 7.5 m | 15 |
 | Receptor | yes or no | No | Yes where it counts for noise and shadow flicker. Empty: the category's value | no |
 | Status | text | Baseline 2 | Verified, Changed, Not found or Not visited (§8.1) | Verified |
 | Photo | text | No | File names or numbers of its photos | IMG_0412; IMG_0413 |
 | Notes | text | No | Anything else: the imagery date, the rule behind a buffer, what an Other is | County by-law, 2019 |
 
-*Table 5. The fields of the Point, Line, Polygon and Receptor layers. ProjectArea and StudyArea need ID, Source and Notes only. Field names are read without regard to case; older names are read too (Descriptio or Description for Category, Buffer for Buffer_m, Immission for Receptor, Add_Info for Notes), with a warning where the content needs it.*
+*Table 5. The fields of the Point, Line, Polygon and Receptor layers. ProjectArea and StudyArea need ID, Source and Notes only. Field names are read without regard to case; older names are read too (Descriptio or Description for Category, Buffer for Buffer_m, Immission for Receptor, Add_Info for Notes, and an Exclusion field of distances for NoBuild_m), with a warning where the content needs it.*
 <!-- fields:end -->
 
 > [!TIP]
@@ -438,7 +439,7 @@ A baseline travels as one file, with a name that says what it is and a set of ru
 > - **R2 Layers by role:** each recognised from its name. ProjectArea is required; StudyArea, Point, Line, Polygon and Receptor hold the site; Exclusion and Buffer are optional and only compared; Survey holds tracks, kept but not used for siting.
 > - **R3 Complete shapefiles:** each with its .shp, .shx, .dbf and .prj parts.
 > - **R4 Coordinates:** WGS 84 latitude and longitude, or WGS 84 / UTM. Nothing more than 50 km from the project area.
-> - **R5 Fields:** Category and ID required; Source, Buffer_m, NoBuild, Receptor, Status, Photo and Notes as they apply.
+> - **R5 Fields:** Category and ID required; Source, Buffer_m, NoBuild, NoBuild_m, Receptor, Status, Photo and Notes as they apply.
 > - **R6 Categories:** from the list of §5.2, each with a default buffer the project can change. A buffer set in the project for a category comes first, then a feature's own Buffer_m, then the default.
 > - **R7 Valid geometry:** areas closed, with an area, not crossing themselves; lines with a length; features inside the study area.
 > - **R8 One receptor per ID:** several points with one ID are one receptor, assessed at its point nearest the turbines; a receptor drawn only as an outline is assessed the same way.
@@ -516,6 +517,7 @@ It prints every finding and writes `baseline_check.md` and `baseline_check.csv` 
 | W14 | Note | The Survey layer: kilometres of tracks, kept as a record | Nothing |
 | W15 | Note | Fields the format does not use | Nothing, or tidy them up |
 | W16 | Warning | No study area (2 km is made), or one narrower than 2 km | Draw it (§3.2) |
+| W17 | Note | A NoBuild or Exclusion field holds distances: it is read as NoBuild_m | Nothing, or rename it NoBuild_m |
 | W18 | Warning | No feature is a receptor | Add the Receptor layer |
 | W19 | Warning | A Baseline 2 without a Status on any feature | Record the field status (§8.1) |
 | W20 | Warning | A record has no shape and is left out | Delete it or draw it |

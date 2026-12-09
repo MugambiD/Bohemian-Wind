@@ -354,3 +354,18 @@ def test_project_with_a_baseline(tmp_path):
         p.set_baseline_buffer("spaceport", 10)
     p.update("layout", {"baseline_file": ""})
     assert p.state()["baseline"] is None and p.baseline() is None
+
+
+def test_an_exclusion_field_of_distances_is_the_no_build_width(tmp_path):
+    fields = [("Descriptio", "C", 30, 0), ("Exclusion", "N", 6, 0), ("Buffer", "N", 6, 0), ("Source", "C", 20, 0)]
+    pts = [feat("point", [(0, 0)], Descriptio="Telecommunication Tower_001", Exclusion=15, Buffer=220, Source="Site Visit"),
+           feat("point", [(900, 0)], Descriptio="Watering Trough_001", Exclusion=3, Buffer=85, Source="Site Visit"),
+           feat("point", [(-900, 0)], Descriptio="Borehole_001", Exclusion=0, Buffer=85, Source="Site Visit")]
+    z = zip_layers(tmp_path, "20260519_ZZ03_Baseline1_Rev00.zip", {"ProjectArea": project_area(), "Point": ("point", pts, fields)})
+    b = bl.read(z)
+    assert b.ok and any(i["code"] == "W17" for i in b.issues)
+    got = {i.id: (i.nobuild, i.nobuild_m) for i in b.items}
+    assert got == {"Telecommunication Tower_001": (True, 15.0), "Watering Trough_001": (True, 3.0), "Borehole_001": (False, None)}
+    out = bl.export(b, tmp_path, "used", None, 200.0, 160.0, with_areas=True)
+    again = bl.read(out["zip"], check_name=False)
+    assert {i.id: i.nobuild_m for i in again.items if i.role == "point"}["Telecommunication Tower_001"] == 15.0

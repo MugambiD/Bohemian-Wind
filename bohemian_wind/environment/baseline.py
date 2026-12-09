@@ -13,7 +13,7 @@ R2  Layers by role, from their names: ProjectArea (required), StudyArea, Point, 
     Exclusion and Buffer (only compared with what Bohemian Wind makes) and Survey (GPS tracks, not used for siting).
 R3  A shapefile comes with its .shp, .shx, .dbf and .prj parts.
 R4  WGS 84 latitude and longitude, or WGS 84 / UTM. Nothing more than 50 km from the project area.
-R5  Fields: Category and ID (required), Source, Buffer_m, NoBuild, Receptor, Status, Photo, Notes.
+R5  Fields: Category and ID (required), Source, Buffer_m, NoBuild, NoBuild_m, Receptor, Status, Photo, Notes.
 R6  Categories from the list below; each has a default buffer, set in metres or from the turbine (its tip height or
     rotor diameter), that the project can change. A value the file gives for a feature (Buffer_m) comes before the
     default; a value set in the project for a category comes before both.
@@ -307,13 +307,14 @@ FIELDS = {     # role of a field: the names it is found under, lower case withou
     "source": ("source", "src", "datasource"),
     "buffer": ("bufferm", "buffer", "buff", "bufm", "setback", "setbackm", "bufferdist"),
     "nobuild": ("nobuild", "nobuilding", "noconstruction", "exclusion", "exclude", "excluded"),
+    "nobuild_m": ("nobuildm", "exclusionm", "nobuilddist", "exclusiondist", "exclusionwidth"),
     "receptor": ("receptor", "immission", "imission", "emission", "sensitive", "noisereceptor"),
     "notes": ("notes", "note", "addinfo", "remarks", "remark", "comment", "comments"),
     "status": ("status", "verified", "fieldcheck", "checked"),
     "photo": ("photo", "photos", "pic", "picture", "picname", "picsname", "image"),
 }
 TEMPLATE_FIELDS = [("Category", "C", 40, 0), ("ID", "C", 40, 0), ("Source", "C", 40, 0), ("Buffer_m", "N", 10, 1),
-                   ("NoBuild", "C", 3, 0), ("Receptor", "C", 3, 0), ("Status", "C", 16, 0), ("Photo", "C", 80, 0),
+                   ("NoBuild", "C", 3, 0), ("NoBuild_m", "N", 8, 1), ("Receptor", "C", 3, 0), ("Status", "C", 16, 0), ("Photo", "C", 80, 0),
                    ("Notes", "C", 200, 0)]
 AREA_FIELDS = [("ID", "C", 40, 0), ("Source", "C", 40, 0), ("Notes", "C", 200, 0)]
 SOURCES = (("Satellite imagery", ("google earth", "satellite", "satelite", "bing", "esri", "imagery", "sentinel",
@@ -427,6 +428,7 @@ class Item:
     source: str = ""
     buffer_file: float | None = None
     nobuild: bool = False
+    nobuild_m: float | None = None      # how far round a point or along a line nothing may be built (each side)
     receptor: bool = False
     notes: str = ""
     status: str = ""
@@ -700,6 +702,20 @@ def _read_items(b: Baseline, lay, role: str) -> None:
                                                                         "shapearea", "shapeleng", "area", "length")]
     if extra:
         b.add("info", "W15", f"Fields not used: {', '.join(extra[:8])}{' and more' if len(extra) > 8 else ''}.", lay.name)
+    nb_metres = False                  # a NoBuild (or Exclusion) field of distances: the width of the no-build area
+    if fm.get("nobuild") and not fm.get("nobuild_m"):
+        nums = set()
+        for f in lay.features:
+            v = f.props.get(fm["nobuild"])
+            try:
+                nums.add(float(str(v).replace(",", ".")))
+            except (TypeError, ValueError):
+                pass
+        if nums - {0.0, 1.0}:
+            nb_metres = True
+            fm["nobuild_m"] = fm.pop("nobuild")
+            b.add("info", "W17", f"{fm['nobuild_m']} holds distances (such as {max(nums):g}): it is read as NoBuild_m, the width "
+                                 "of the no-build area round each point or along each line, each side.", lay.name)
     cat_field = fm.get("category") or fm.get("description")
     if not cat_field and role != "receptor":
         b.add("error", "E10", "The layer has no Category field.", lay.name)
@@ -768,6 +784,18 @@ def _read_items(b: Baseline, lay, role: str) -> None:
             b.add("error", "E16", "A feature of category Other needs its buffer in Buffer_m.", lay.name, fid)
             continue
         nb = yes_no(props.get(fm["nobuild"])) if fm.get("nobuild") else None
+        nb_m = None
+        if fm.get("nobuild_m") and props.get(fm["nobuild_m"]) not in (None, ""):
+            try:
+                nb_m = float(str(props.get(fm["nobuild_m"])).replace(",", "."))
+                if not (0.0 <= nb_m <= 5000.0):
+                    raise ValueError
+            except ValueError:
+                b.add("warning", "W21", f"{fm['nobuild_m']} is '{props.get(fm['nobuild_m'])}': it takes a distance in metres from "
+                                        "0 to 5000. It is not used.", lay.name, fid)
+                nb_m = None
+            if nb_m is not None and nb is None:
+                nb = nb_m > 0 if nb_metres else (True if nb_m > 0 else None)
         rc = yes_no(props.get(fm["receptor"])) if fm.get("receptor") else None
         for fld, val in (("nobuild", nb), ("receptor", rc)):
             v = props.get(fm[fld]) if fm.get(fld) else None
@@ -777,7 +805,7 @@ def _read_items(b: Baseline, lay, role: str) -> None:
         src, _known = _source(props.get(fm["source"]) if fm.get("source") else None)
         b.items.append(Item(
             role=role, layer=lay.name, kind=f.kind, coords=f.coords, category=cat, id=fid, source=src, buffer_file=buf,
-            nobuild=c.nobuild if nb is None else nb,
+            nobuild=c.nobuild if nb is None else nb, nobuild_m=nb_m if nb_m else None,
             receptor=(True if role == "receptor" else c.receptor) if rc is None else rc,
             notes=str(props.get(fm["notes"]) or "").strip() if fm.get("notes") else
             (str(props.get(fm["description"]) or "").strip() if fm.get("description") and fm.get("category") else ""),
@@ -949,10 +977,10 @@ def siting_layers(b: Baseline, grid, tip_m: float, rotor_m: float, overrides: di
                     for ring in it.coords:
                         mask |= near_line(grid, Feature("line", list(ring)), buf)
             elif it.kind == "line":
-                mask |= near_line(grid, Feature("line", it.coords), max(buf, small))
+                mask |= near_line(grid, Feature("line", it.coords), max(buf, it.nobuild_m or small))
             else:
                 x, y = grid.to_xy(*it.coords[0])
-                mask |= near_points(grid, np.array([[float(x), float(y)]]), max(buf, small))
+                mask |= near_points(grid, np.array([[float(x), float(y)]]), max(buf, it.nobuild_m or small))
         if not n_used:
             continue
         bt = (f"{min(bufs):g} m" if len(bufs) == 1 else f"{min(bufs):g} to {max(bufs):g} m") if max(bufs) > 0 else "no buffer"
@@ -1058,7 +1086,7 @@ def _field_slack(b: Baseline, overrides, tip_m, rotor_m, nobuild_only: bool, res
     xs, ys = np.arange(x0, x1 + res, res), np.arange(y0, y1 + res, res)
     S = np.full((len(ys), len(xs)), np.inf)
     for it, buf in feats:
-        eff = buf if buf > 0 else (FEATURE_HALF_M if it.kind != "polygon" else 0.0)
+        eff = buf if buf > 0 else (it.nobuild_m or (FEATURE_HALF_M if it.kind != "polygon" else 0.0))
         rings = it.coords if it.kind == "polygon" else [it.coords]
         xy = [np.column_stack(b.xy(*np.array(r).T)) for r in rings]
         bx0, bx1 = min(r[:, 0].min() for r in xy) - eff - 2 * res, max(r[:, 0].max() for r in xy) + eff + 2 * res
@@ -1169,7 +1197,7 @@ def first_errors(b: Baseline, n: int = 5) -> str:
 
 def _props(it: Item, buf: float) -> dict:
     return {"Category": BY_KEY[it.category].label, "ID": it.id, "Source": it.source, "Buffer_m": round(buf, 1),
-            "NoBuild": "yes" if it.nobuild else "no", "Receptor": "yes" if it.receptor else "no", "Status": it.status,
+            "NoBuild": "yes" if it.nobuild else "no", "NoBuild_m": it.nobuild_m, "Receptor": "yes" if it.receptor else "no", "Status": it.status,
             "Photo": it.photo, "Notes": it.notes}
 
 
@@ -1215,7 +1243,7 @@ def export(b: Baseline, folder, stem: str, overrides=None, tip_m: float = 200.0,
     if with_areas:
         ex = area_polygons(b, overrides, tip_m, rotor_m, nobuild_only=True)
         put("exclusion", "polygon", [gis.GFeature("polygon", p, {"ID": f"EX{i}", "Source": "Bohemian Wind",
-                                                                 "Notes": f"no-build features (lines and points {2 * FEATURE_HALF_M:g} m wide)"})
+                                                                 "Notes": f"no-build features (lines and points {2 * FEATURE_HALF_M:g} m wide unless NoBuild_m says)"})
                                      for i, p in enumerate(ex, 1)], AREA_FIELDS)
         bf = area_polygons(b, overrides, tip_m, rotor_m)
         put("buffer", "polygon", [gis.GFeature("polygon", p, {"ID": f"BU{i}", "Source": "Bohemian Wind",
@@ -1360,6 +1388,7 @@ Fields
   Source     Satellite imagery, Field visit, Drone survey, Topographic survey, Public data or Other
   Buffer_m   the buffer the local rules ask for, in metres; empty: the category's default
   NoBuild    yes where nothing may be built (no turbine, road, cable or crane pad); empty: the category's value
+  NoBuild_m  for a no-build point or line: how far round it, or each side of it, nothing may be built, in metres
   Receptor   yes where the feature counts for noise and shadow flicker; empty: the category's value
   Status     Baseline 2: Verified, Changed, Not found or Not visited
   Photo      the file names of its photos
