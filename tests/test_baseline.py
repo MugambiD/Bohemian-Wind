@@ -73,8 +73,11 @@ def test_shapefile_round_trip_in_utm(tmp_path):
     assert lay.geometry == "polygon" and lay.crs == crs and not lay.problems
     f = lay.features[0]
     assert len(f.coords) == 2 and f.props["Name"] == "field" and f.props["Size"] == pytest.approx(4.0)
-    for got, want in zip(f.coords, holed.coords):
-        assert np.allclose(sorted(got), sorted(want), atol=1e-7)          # the writer may turn a ring round
+    for got, want in zip(f.coords, holed.coords):          # the writer may turn a ring round: compare as sets of corners
+        g, w = np.asarray(got, dtype=float), np.asarray(want, dtype=float)
+        assert len(g) == len(w)
+        assert np.abs(g[:, None, :] - w[None, :, :]).max(axis=2).min(axis=0).max() < 1e-7
+        assert np.abs(g[:, None, :] - w[None, :, :]).max(axis=2).min(axis=1).max() < 1e-7
     pts = gis.read_layers(tmp_path / "pts.shp")[0]
     assert [p.props["Name"] for p in pts.features] == ["a", "b"]
     assert np.allclose(pts.features[0].coords[0], ll([(10, 20)])[0], atol=1e-8)
