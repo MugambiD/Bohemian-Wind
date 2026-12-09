@@ -309,8 +309,8 @@ def create(folder, today: date | None = None, months: int = 14, log=lambda m: No
     s = project.s
     s["demo"] = True
     s["data"]["folder"] = "data"
-    s["longterm"] = {"source": "file", "monthly_file": "longterm/demo_reference_monthly.json",
-                     "daily_file": "longterm/demo_reference_daily.json"}
+    s["longterm"].update(source="file", monthly_file="longterm/demo_reference_monthly.json",
+                         daily_file="longterm/demo_reference_daily.json")
     s["map"].update(engine="linear", height_m=120.0, half_km=8.0, res_m=100.0)
     s["layout"].update(n_turbines=10, exclusions_file="constraints/exclusions.geojson",
                        receptors_file="constraints/receptors.geojson", boundary_file="constraints/boundary.geojson")

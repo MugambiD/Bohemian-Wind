@@ -68,7 +68,9 @@ def _feed_longterm(s: dict) -> dict:
     return {"source": "file" if by_file else "download", "monthly_file": cfg.get("monthly_file") if by_file else None,
             "daily_file": cfg.get("daily_file") if by_file else None, "second_file": cfg.get("second_file") or None,
             **({"second_name": cfg["second_name"]} if cfg.get("second_name") else {}),
-            **({"carry": "second"} if cfg.get("carry") == "second" else {})}       # named only when it is not the usual first
+            # named only when they change anything: which reference is carried matters only with a second one
+            **({"carry": cfg["carry"]} if cfg.get("carry") in ("second", "best") and cfg.get("second_file") else {}),
+            **({"min_r2": cfg["min_r2"]} if cfg.get("min_r2") not in (None, "", 0.8, "0.8") else {})}
 
 
 def _feed_map(s: dict) -> dict:
@@ -179,7 +181,9 @@ def defaults() -> dict:
                  # periods a logger's clock was wrong, as written: [{"from": "2025-03-10 14:40", "to": "2025-04-02 09:10",
                  # "minutes": 60, "program": "<logger program, optional>", "note": "why"}]
                  "clock_corrections": []},
-        "longterm": {"source": "power", "monthly_file": "", "daily_file": "", "second_file": "", "carry": "first"},
+        # carry: the reference carried forward when there are two: "first", "second", or "best" (the one whose monthly
+        # means follow the mast more closely). min_r2: below this monthly r squared a reference's factor is not applied
+        "longterm": {"source": "power", "monthly_file": "", "daily_file": "", "second_file": "", "carry": "best", "min_r2": 0.8},
         # 50 m cells: on a real ridge the crests were narrower than 100 m cells, and a layout lost several per cent of its energy
         "map": {"engine": "linear", "height_m": 120.0, "half_km": 8.0, "res_m": 50.0, "z0_m": 0.05, "gwa_dir": "",
                 # CFD cell size over the map: quick 200 m, standard 100 m, fine 50 m (bohemian_wind.flow.cfd)
@@ -723,7 +727,7 @@ class Project:
         months it covers."""
         from .energy import budget  # noqa: PLC0415
         lt = self.result("longterm") or {}
-        corrected = bool(lt.get("long_term"))
+        corrected = bool(lt.get("long_term")) and lt.get("applied") is not False     # a loose reference corrects nothing
         if corrected:
             cal, months = lt.get("calendar_months"), lt.get("months")
         else:
@@ -1112,10 +1116,12 @@ class Project:
             except longterm.ReferenceError_ as e:
                 raise ProjectError(str(e)) from e
         carry = str(cfg.get("carry") or "first")
-        if carry not in ("first", "second"):
-            raise ProjectError(f"Which reference is carried forward must be 'first' or 'second', not {carry!r}.")
+        if carry not in longterm.CARRY:
+            raise ProjectError(f"Which reference is carried forward must be 'first', 'second' or 'best', not {carry!r}.")
         if carry == "second" and not cfg.get("second_file"):
             raise ProjectError("To carry the second reference forward, give its file; or set the first to be carried.")
+        min_r2 = _num(cfg.get("min_r2") if cfg.get("min_r2") not in (None, "") else longterm.MIN_R2,
+                      "Least monthly r squared for a reference to correct the mast", 0, 1)
         try:
             ref = longterm.read_power(files["monthly"], files.get("daily"))
             res = longterm.correct(clim, ref)
@@ -1127,7 +1133,10 @@ class Project:
                 ref2, what = longterm.read_reference_file(self.resolve(cfg["second_file"]))
                 if str(cfg.get("second_name") or "").strip():      # what the file is, in the reader's words: named first
                     what = f"{str(cfg['second_name']).strip().rstrip('.:')}: {what}"
-                if carry == "second":              # the file's reference is the one carried; the download stands beside it
+                use, why = carry, ""
+                if carry == "best":                # the reference that follows the mast more closely is carried
+                    use, why = longterm.pick(res, longterm.correct(clim, ref2))
+                if use == "second":                # the file's reference is the one carried; the download stands beside it
                     res = longterm.correct(clim, ref2)
                     res["credit"] = "Long-term index: " + what.split(": ")[0] + "."
                     res["reference_file"] = what
@@ -1137,17 +1146,27 @@ class Project:
                     res["carried"] = "second"
                 else:
                     res["second"] = longterm.second_reference(clim, ref2, res, what)
+                if why:
+                    res["carried"], res["carried_why"] = use, why
             except (ValueError, KeyError) as e:
                 raise ProjectError(f"The second long-term reference could not be used: {e}. Take the file out of the "
                                    "settings to run without it.") from e
+        res = longterm.weak_reference(res, min_r2)   # after the second reference: the two are set side by side as they came
         res["measured_height_m"] = clim["height_m"]
         res["vane_check"] = longterm.vane_check(clim, files.get("measured"), self.vane_offset()[0])
         res["reference_air"] = longterm.reference_air(files["monthly"], *(res.get("lt_years") or (None, None)))
         if res["vane_check"] and res["vane_check"]["caution"]:
             res["cautions"].append(res["vane_check"]["caution"])
         self.path("longterm", "longterm.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
-        log(f"Long-term factor {res['factor']:.3f}: {res['measured']:.2f} m/s measured becomes {res['long_term']:.2f} m/s "
-            f"at {clim['height_m']:g} m (monthly correlation r = {res['r']:.2f}, {res['months']} months).")
+        if res.get("carried_why"):
+            log(f"Carried forward: the {res['carried']} reference; {res['carried_why']}.")
+        if res["applied"]:
+            log(f"Long-term factor {res['factor']:.3f}: {res['measured']:.2f} m/s measured becomes {res['long_term']:.2f} m/s "
+                f"at {clim['height_m']:g} m (monthly correlation r = {res['r']:.2f}, {res['months']} months).")
+        else:
+            log(f"Long-term factor {res['reference_factor']:.3f} not applied: the reference follows the mast too loosely "
+                f"(monthly r squared {res['r2']:.2f}, below {res['min_r2']:.2f}); {res['measured']:.2f} m/s at "
+                f"{clim['height_m']:g} m stands for the long term.")
         if res.get("second"):
             s2 = res["second"]
             res["cautions"] += s2["cautions"]

@@ -267,7 +267,9 @@ def mast_facts(name: str, site: dict, clim: dict, longterm: dict | None, height_
     u = utm(site["lat"], site["lon"])
     period = f"{str(clim['period'][0])[:10]} to {str(clim['period'][1])[:10]}"
     lt = longterm or {}
-    mean = (f"{lt['long_term']:.2f} m/s at {clim['height_m']:g} m, long-term corrected (factor {lt['factor']:.3f})" if lt.get("long_term")
+    mean = (f"{lt['long_term']:.2f} m/s at {clim['height_m']:g} m, mean of monthly means (long-term factor not applied: "
+            f"the reference follows the mast too loosely)" if lt.get("long_term") and lt.get("applied") is False else
+            f"{lt['long_term']:.2f} m/s at {clim['height_m']:g} m, long-term corrected (factor {lt['factor']:.3f})" if lt.get("long_term")
             else f"{(clim.get('momm_ws') or clim['mean_ws']):.2f} m/s at {clim['height_m']:g} m, measured period")
     how = {"linear": "own linear flow model", "atlas": "Global Wind Atlas pattern scaled to the mast",
            "cfd": "CFD screening run (OpenFOAM, steady RANS)"}.get(engine, engine)

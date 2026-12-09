@@ -123,6 +123,8 @@ class Source:
     def lt_mean(self):
         """(mean at the measurement height, what it is)."""
         c = self.clim
+        if self.lt and self.lt.get("applied") is False:
+            return float(self.lt["long_term"]), "mean of monthly means; the reference's long-term factor was not applied"
         if self.lt:
             return float(self.lt["long_term"]), "long-term corrected"
         if c.get("momm_ws") and c.get("calendar_months") == 12:
@@ -165,7 +167,8 @@ def _meas(src: Source) -> tuple:
 
 def _second_rows(lt: dict) -> list:
     s = lt["second"]
-    return [["First (carried forward): " + lt.get("credit", "").split(": ", 1)[-1].rstrip("."), f"{lt['factor']:.3f}", f"{lt['long_term']:.2f}", f"{lt['r']:.2f}",
+    f, m = (lt["reference_factor"], lt["reference_long_term"]) if lt.get("applied") is False else (lt["factor"], lt["long_term"])
+    return [["First (carried forward): " + lt.get("credit", "").split(": ", 1)[-1].rstrip("."), f"{f:.3f}", f"{m:.2f}", f"{lt['r']:.2f}",
              f"{lt['lt_years'][0]} to {lt['lt_years'][1]}"],
             ["Second: " + s["what"].split(":")[0], f"{s['factor']:.3f}", f"{s['long_term']:.2f}", f"{s['r']:.2f}", f"{s['lt_years'][0]} to {s['lt_years'][1]}"]]
 
@@ -180,11 +183,12 @@ def _hub_table(src: Source) -> list:
         return []
     top = c["height_m"]
     clean = not (c.get("shear") or {}).get("warning")
-    ltp, _ = budget.long_term_pct(c.get("calendar_months"), corrected=bool(src.lt), months=len(c.get("monthly") or {}))
+    corrected = bool(src.lt) and src.lt.get("applied") is not False
+    ltp, _ = budget.long_term_pct(c.get("calendar_months"), corrected=corrected, months=len(c.get("monthly") or {}))
     rows = []
     for h in sorted(set(HUB_HEIGHTS) | {top}):
         v = budget.vertical_pct(h, top, clean)
-        terms = [_meas(src)[0], ltp, v] + ([_ref_pct(src)] if src.lt else [])
+        terms = [_meas(src)[0], ltp, v] + ([_ref_pct(src)] if corrected else [])
         total = sum(t * t for t in terms) ** 0.5
         rows.append([f"{h:g} m" + (" (top anemometer)" if h == top else ""), f"{mean * (h / top) ** alpha:.2f}", f"{v:.1f}", f"{total:.1f}"])
     return rows
@@ -238,18 +242,22 @@ def _long_term(doc, src: Source) -> None:
                 ("Reference record", f"{lt.get('reference_first', '')[:7]} to {lt.get('reference_last', '')[:7]}"),
                 ("Long-term years", f"{lt['lt_years'][0]} to {lt['lt_years'][1]}"),
                 ("Months used", f"{lt['months']} ({lt['first_month']} to {lt['last_month']}); {lt['calendar_months']} of the twelve calendar months"),
-                ("Monthly correlation", f"r = {lt['r']:.2f}"),
+                ("Monthly correlation", f"r = {lt['r']:.2f} (r squared {lt['r'] ** 2:.2f})"),
                 ("Reference, same months / long term", f"{lt['reference_concurrent']:.2f} / {lt['reference_long_term']:.2f} m/s (at the reference's own height)"),
                 (f"Mast at {lt['height_m']:g} m, same months", f"{lt['measured']:.2f} m/s"),
-                ("Long-term factor", f"{lt['factor']:.3f}"), (f"Long-term mean at {lt['height_m']:g} m", f"{lt['long_term']:.2f} m/s")],
+                *([("Long-term factor from the reference", f"{lt['reference_factor']:.3f}, not applied: r squared below {lt['min_r2']:.2f}"),
+                   (f"Mean carried forward at {lt['height_m']:g} m", f"{lt['long_term']:.2f} m/s, the measured mean of monthly means")]
+                  if lt.get("applied") is False else
+                  [("Long-term factor", f"{lt['factor']:.3f}"), (f"Long-term mean at {lt['height_m']:g} m", f"{lt['long_term']:.2f} m/s")])],
                caption="Long-term correction")
         doc.figure(fg.correlation(lt.get("monthly"), lt.get("r")), "Monthly means of the mast against the reference", 10.5)
         if lt.get("second"):
             s2 = lt["second"]
+            because = f", because {lt['carried_why']}" if lt.get("carried_why") else ""
             doc.h2("A second reference")
             doc.p(f"The correction was made again with a second, independent reanalysis series ({s2['what']}). It puts the long-term mean at "
                   f"{s2['long_term']:.2f} m/s, {s2['difference_pct']:+.1f} % from the first. The first reference's mean is the one carried "
-                  f"forward{' (here the reference read from a file was chosen to be carried, and the downloaded one is set beside it)' if lt.get('carried') == 'second' else ''}"
+                  f"forward{' (here the reference read from a file was carried, and the downloaded one is set beside it)' if lt.get('carried') == 'second' else ''}{because}"
                   f"; the mean of the two would be {s2['mean_of_two']:.2f} m/s. The distance between them sets the reference term of "
                   f"the uncertainty: {_ref_pct(src):.1f} % of the wind speed.")
             doc.table(["Reference", "Long-term factor", f"Long-term mean at {lt['height_m']:g} m, m/s", "Monthly r", "Long-term years"],
@@ -306,7 +314,8 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
         (f"Mean wind speed at {top:g} m, long term", f"{mean:.2f} m/s ({mean_what})"),
     ]
     if lt:
-        rows += [("Long-term factor", f"{lt['factor']:.3f} ({100 * (lt['factor'] - 1):+.1f} %), from {lt['months']} months"),
+        rows += [("Long-term factor", f"{lt['reference_factor']:.3f} from the reference, not applied (monthly r squared {lt['r2']:.2f} below {lt['min_r2']:.2f})"
+                  if lt.get("applied") is False else f"{lt['factor']:.3f} ({100 * (lt['factor'] - 1):+.1f} %), from {lt['months']} months"),
                  ("Correlation with the reference", f"monthly r = {lt['r']:.2f}; reference years {lt['lt_years'][0]} to {lt['lt_years'][1]}")]
     rows += [("Weibull fit at the top height", f"A = {c['weibull_A']:.2f} m/s, k = {c['weibull_k']:.2f}"),
              ("Shear exponent", f"{alpha:.3f} ({(c.get('shear') or {}).get('basis') or alpha_note})" if alpha is not None else "not measured"),
@@ -492,13 +501,14 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
     # 10 uncertainty
     doc.h1(titles[9])
     from ..energy import budget  # noqa: PLC0415
-    ltp, why = budget.long_term_pct(c.get("calendar_months"), corrected=bool(lt), months=len(c.get("monthly") or {}))
+    ltp, why = budget.long_term_pct(c.get("calendar_months"), corrected=bool(lt) and lt.get("applied") is not False,
+                                   months=len(c.get("monthly") or {}))
     doc.p("The uncertainty of the long-term mean wind speed is built from independent terms, each one standard deviation in per cent "
           "of the wind speed. They are the developer's working assumptions, each with its reason; they are not derived from "
           "calibration certificates or from a standard's procedure.")
     urows = [["Measurement", f"{_meas(src)[0]:.1f}", _meas(src)[1]],
              ["Long-term correction", f"{ltp:.1f}", why]]
-    if lt:
+    if lt and lt.get("applied") is not False:          # a factor not applied leaves no reference to doubt
         urows.append(["Long-term reference", f"{_ref_pct(src):.1f}", "half the distance between the two references' long-term means, at least "
                       f"{budget.REFERENCE_TWO_FLOOR_PCT:g} %" if lt.get("second") else "one reanalysis, not checked against a second"])
     urows.append(["Vertical extrapolation", "by height", f"{budget.V_BASE_PCT:g} % within the measured heights, more for every 10 m above the top anemometer"])
@@ -661,7 +671,8 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
         (f"Mean wind speed at {top:g} m, long term", f"{mean:.2f} m/s ({mean_what})"),
     ]
     if lt:
-        rows += [("Long-term factor", f"{lt['factor']:.3f} ({100 * (lt['factor'] - 1):+.1f} %), from {lt['months']} months"),
+        rows += [("Long-term factor", f"{lt['reference_factor']:.3f} from the reference, not applied (monthly r squared {lt['r2']:.2f} below {lt['min_r2']:.2f})"
+                  if lt.get("applied") is False else f"{lt['factor']:.3f} ({100 * (lt['factor'] - 1):+.1f} %), from {lt['months']} months"),
                  ("Correlation with the reference", f"monthly r = {lt['r']:.2f}; reference years {lt['lt_years'][0]} to {lt['lt_years'][1]}")]
         if lt.get("second"):
             rows.append(("Second reference", f"{lt['second']['long_term']:.2f} m/s ({lt['second']['difference_pct']:+.1f} % from the first)"))
@@ -773,12 +784,13 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
 
     # 9 uncertainty
     doc.h1(titles[9])
-    ltp, why = budget.long_term_pct(c.get("calendar_months"), corrected=bool(lt), months=len(c.get("monthly") or {}))
+    ltp, why = budget.long_term_pct(c.get("calendar_months"), corrected=bool(lt) and lt.get("applied") is not False,
+                                   months=len(c.get("monthly") or {}))
     doc.p("The uncertainty of the long-term mean wind speed is built from independent terms, each one standard deviation in per cent "
           "of the wind speed. They are the developer's working assumptions. The measurement term is larger than for a mast analysed "
           "from its records, because nothing behind the monthly means could be checked.")
     urows = [["Measurement", f"{_meas(src)[0]:.1f}", _meas(src)[1]], ["Long-term correction", f"{ltp:.1f}", why]]
-    if lt:
+    if lt and lt.get("applied") is not False:          # a factor not applied leaves no reference to doubt
         urows.append(["Long-term reference", f"{_ref_pct(src):.1f}", "half the distance between the two references' long-term means, at least "
                       f"{budget.REFERENCE_TWO_FLOOR_PCT:g} %" if lt.get("second") else "one reanalysis, not checked against a second"])
     urows.append(["Vertical extrapolation", "by height", f"{budget.V_BASE_PCT:g} % within the reported heights, more for every 10 m above the top anemometer"])
@@ -1030,7 +1042,13 @@ def summary(project, path, date: datetime | None = None) -> Path:
         doc.flag([x for x in (d.get("findings") or [])[:3]], label="Check:")
 
     doc.h1(titles[2])
-    if lt:
+    if lt and lt.get("applied") is False:
+        doc.p(f"Set against {lt.get('credit', 'a reanalysis reference').split(': ', 1)[-1].rstrip('.')}, the mast's monthly means follow the reference "
+              f"only loosely (monthly r squared {lt['r2']:.2f}, below {lt['min_r2']:.2f}). Its long-term factor, {lt['reference_factor']:.3f}, was "
+              f"therefore not applied, and the measured mean of monthly means, {lt['long_term']:.2f} m/s at {lt['height_m']:g} m, stands for the long term.")
+        if lt.get("cautions"):
+            doc.flag(lt["cautions"], label="Check:")
+    elif lt:
         doc.p(f"Set against {lt.get('credit', 'a reanalysis reference').split(': ', 1)[-1].rstrip('.')} for {lt['lt_years'][0]} to {lt['lt_years'][1]}, the measured months "
               f"were {abs(100 * (1 / lt['factor'] - 1)):.1f} % {'windier' if lt['factor'] < 1 else 'calmer'} than the long term. The long-term factor is "
               f"{lt['factor']:.3f} (monthly correlation r = {lt['r']:.2f}, {lt['months']} months), giving {lt['long_term']:.2f} m/s at {lt['height_m']:g} m.")

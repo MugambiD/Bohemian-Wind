@@ -4,7 +4,7 @@ Prototype for Bohemian Wind QC v0.2. The v0.1.3 program (.exe) reads NRG Symphon
 script reads Campbell Scientific TOA5 files and runs the same checks and statistics from the source code.
 Three text formats are read into the same shape and take the same run: SecondWind Nomad2 Multi-Track exports
 (loggers/nomad2.py), NRG Symphonie text exports from Symphonie Data Retriever (loggers/nrg_sdr.py) and WindPRO
-time series exports (loggers/windpro.py).
+time series exports (loggers/windpro.py) and the ESMAP wind measurement CSVs of ENERGYDATA.info (loggers/esmap.py).
 
   python tools/toa5_mast.py <data folder> [<data folder> ...] --out "<Bohemian Wind QC outputs>" --name "My mast"
          [--settings <site settings .json>] [--extract] [--power-daily <.json> --power-monthly <.json>]
@@ -68,13 +68,13 @@ from ..pipeline import new_run_folder, safe_name, write_inventory
 from ..points import Sensor
 from ..qc import FLAG_ORDER, _runs, flag_periods, flag_summary, recovery_by_month, run_qc
 from ..sympro import Dataset, distance_m, merge_duplicates
-from . import nomad2, nrg_sdr, windpro  # text exports of other loggers and tools, read into the same shape as TOA5
+from . import esmap, nomad2, nrg_sdr, windpro  # text exports of other loggers and tools, read into the same shape as TOA5
 
 # formats told apart by their first lines; anything else with a .dat name is taken as TOA5
 TEXT_READERS = ((nomad2.looks_like_nomad2, nomad2.read_nomad2), (nrg_sdr.looks_like_sdr, nrg_sdr.read_sdr),
-                (windpro.looks_like_windpro, windpro.read_windpro))
+                (windpro.looks_like_windpro, windpro.read_windpro), (esmap.looks_like_esmap, esmap.read_esmap))
 FORMATS_READ = ("Campbell Scientific TOA5, SecondWind Nomad2 Multi-Track export, NRG Symphonie text export, "
-                "WindPRO time series export")
+                "WindPRO time series export, ESMAP wind measurement CSV")
 
 
 def text_reader(path):
@@ -354,7 +354,8 @@ def configurations(infos: list, programs: list) -> pd.DataFrame:
 
 
 def header_site(infos: list) -> dict:
-    """Position, elevation and clock offset written in the file headers (NRG Symphonie text exports): the median
+    """Position, elevation and clock offset written in the file headers (NRG Symphonie text exports, the header
+    sheets beside ESMAP files): the median
     over the files, how far the files disagree, and a sentence for the findings. Empty when no header gives any."""
     sites = [i["site"] for i in infos if isinstance(i.get("site"), dict)]
     out, bits = {}, []
@@ -369,7 +370,8 @@ def header_site(infos: list) -> dict:
         out["elevation_m"] = float(np.median(el))
         bits.append(f"elevation {out['elevation_m']:g} m"
                     + (f" ({min(el):g} to {max(el):g} m in the files)" if max(el) - min(el) >= 1.0 else "")
-                    + ", taken as metres (the files give no unit)")
+                    + ("" if all(s.get("elevation_in_m") for s in sites if s.get("elevation_m")) else
+                       ", taken as metres (the files give no unit)"))
     off = [float(s["utc_offset_h"]) for s in sites if s.get("utc_offset_h") is not None]
     if off:
         v = max(set(off), key=off.count)

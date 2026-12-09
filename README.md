@@ -55,7 +55,7 @@ It is not for the energy yield assessment a lender relies on. That comes later, 
 ## Highlights
 
 - **One application, six steps.** Mast data, long-term correction, wind map, layout and energy, noise and shadow flicker, permitting pack. One project folder, and results that are marked out of date when a setting they rest on changes.
-- **Reads what the loggers send.** NRG SymphoniePRO and Symphonie, Campbell Scientific TOA5, SecondWind Nomad2 and WindPRO exports, from the folder or from the ZIP, RAR, 7z or tar archives they arrive in.
+- **Reads what the loggers send.** NRG SymphoniePRO and Symphonie, Campbell Scientific TOA5, SecondWind Nomad2 and WindPRO exports, and the World Bank's public ESMAP mast data, from the folder or from the ZIP, RAR, 7z or tar archives they arrive in.
 - **Three ways to map the wind.** Its own linear flow model, the Global Wind Atlas pattern scaled to the mast, or a CFD screening run with OpenFOAM for steeper ground.
 - **Energy with its uncertainty.** Layouts that keep to your exclusion zones and buffers, wake losses through PyWake, and P50, P75 and P90 from an uncertainty budget that follows where each turbine stands.
 - **Homes screened.** Buildings from OpenStreetMap and Microsoft's footprints, merged with your own file, each screened for noise and worst-case shadow flicker.
@@ -113,7 +113,7 @@ Honest status of this version (0.3.8-dev). "Working" means it runs end to end an
 | Capability | State |
 |---|---|
 | Daily mast data arriving automatically | **Working as a folder watch.** It re-runs the checks when logger files appear and warns when data stops. It does not fetch from the logger, its email or its cloud service: point those at the folder. |
-| Data quality checks and analysis | **Working** for NRG SymphoniePRO, NRG Symphonie text exports (Symphonie Data Retriever), Campbell Scientific TOA5, SecondWind Nomad2 and WindPRO time series exports. RLD files need NRG's free SymPRO Desktop (Windows) to convert them, raw RWD files NRG's free Symphonie Data Retriever. ZIP, RAR, 7z and tar archives of logger files are opened as they are; RAR and 7z with the archive program the computer already has. A period when the logger's clock was wrong can be corrected in the project. |
+| Data quality checks and analysis | **Working** for NRG SymphoniePRO, NRG Symphonie text exports (Symphonie Data Retriever), Campbell Scientific TOA5, SecondWind Nomad2, WindPRO time series exports and ESMAP wind measurement CSVs (ENERGYDATA.info). RLD files need NRG's free SymPRO Desktop (Windows) to convert them, raw RWD files NRG's free Symphonie Data Retriever. ZIP, RAR, 7z and tar archives of logger files are opened as they are; RAR and 7z with the archive program the computer already has. A period when the logger's clock was wrong can be corrected in the project. |
 | Long-term correction | **Working, one method:** a monthly index against NASA POWER (MERRA-2 at 50 m), with a check of the vane's north against the reanalysis wind direction. A second reference from a file of your own (for example ERA5 from the Copernicus Climate Data Store) can be set beside it. No hourly method yet. |
 | Wind resource maps | **Working, three methods:** the own flow model over SRTM terrain, the Global Wind Atlas pattern scaled to the mast, or CFD with OpenFOAM. |
 | Own flow model | **First version.** Terrain speed-up from linear theory (Jackson and Hunt). Tested against theory and, in house, against measured masts: sound on gentle ground, wrong at an escarpment. Not for steep terrain; the application says when the ground is too steep. |
@@ -162,7 +162,7 @@ python -m pytest tests -q
 
 | Where | What |
 |---|---|
-| `bohemian_wind/loggers/`, `intake/` | Logger readers (TOA5, Nomad2, Symphonie, WindPRO); format detection, archives, folder watch |
+| `bohemian_wind/loggers/`, `intake/` | Logger readers (TOA5, Nomad2, Symphonie, WindPRO, ESMAP); format detection, archives, folder watch |
 | `bohemian_wind/qc.py`, `analysis.py`, `report.py` | Step 1: checks, statistics, report |
 | `bohemian_wind/longterm/` | Step 2: the long-term index |
 | `bohemian_wind/terrain.py`, `flow/` | Step 3: SRTM terrain and local grid; linear model, atlas pattern, CFD with OpenFOAM |

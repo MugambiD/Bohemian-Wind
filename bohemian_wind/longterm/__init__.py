@@ -12,6 +12,14 @@ Method (one method, on purpose; more will follow):
   surface pressure. Their long-term means, with the elevation of the reanalysis cell, go to the energy step, which
   carries them to the site for the air density. On masts with a measured density this estimate came within 2 % of
   it; the standard atmosphere, the fallback before, was 3 to 7 % too dense at warm sites.
+- A reference that follows the mast too loosely is not used to correct it: when the monthly means of the two share
+  less than MIN_R2 of their variance (r squared), the factor is shown but not applied, the measured mean of monthly
+  means stands for the long term and the uncertainty is that of an uncorrected campaign. On the eight public masts
+  of the Zambia wind measurement campaign, NASA POWER (MERRA-2) reached r squared 0.88 to 0.95 at seven and 0.44 at
+  Choma, where its factor moved the long-term mean 4.3 % above the measured one; the campaign's own report found
+  MERRA-2 at 0.47 there and used ERA5 (0.94) instead, with a 0.4 % adjustment (docs/validation/zambia-esmap.md).
+- With a second reference, the one carried forward can be the one whose monthly means follow the mast more closely
+  ("carry": "best"), rather than always the first or always the second.
 - Vane north check: the mast's daily wind direction is set against the reanalysis direction at 50 m on days when
   both read 5 m/s or more. Terrain turns the wind, so some tens of degrees are normal; a large, steady difference
   points to a vane whose north offset is not what the settings say.
@@ -42,6 +50,9 @@ VANE_MIN_WS, VANE_MIN_DAYS = 5.0, 20   # the vane check: days with this wind on 
 VANE_LIMIT_DEG = 45.0  # mast against reanalysis direction: beyond this, the vane's north is worth a look
 VANE_SPREAD_DEG = 90.0  # the middle half of the days spread wider than this: the comparison says nothing
 PARTIAL_SHARE = 0.40   # a month with this share of valid data may stand in for a calendar month that is otherwise missing
+MIN_R2 = 0.80          # a reference whose monthly r squared with the mast is below this corrects nothing (see the notes)
+CARRY = ("first", "second", "best")
+PICK_MARGIN = 0.01     # "best" carries the second reference only when its monthly r squared is higher by this much
 
 
 class ReferenceError_(RuntimeError):
@@ -349,6 +360,49 @@ def second_reference(clim: dict, ref2: pd.Series, primary: dict, what: str) -> d
         out["cautions"].append(f"The two long-term references disagree by {abs(diff):.1f} % on the long-term mean wind speed. "
                                "Find out why (a station change, a trend in one of them) before relying on either.")
     return out
+
+
+def pick(first: dict, second: dict) -> tuple:
+    """("first" or "second", why): the reference whose monthly means follow the mast more closely. The second is
+    carried only when its monthly r squared is higher by PICK_MARGIN or more, and when it covers as many calendar
+    months as the first: a near tie keeps the first, so that rounding cannot switch the reference."""
+    r1, r2 = float(first.get("r") or 0.0), float(second.get("r") or 0.0)
+    if second.get("calendar_months", 0) < first.get("calendar_months", 0):
+        return "first", "the second reference covers fewer of the calendar months measured"
+    if r2 * r2 < r1 * r1 + PICK_MARGIN:
+        return "first", (f"the second reference does not follow the mast more closely by {PICK_MARGIN:g} or more in monthly "
+                         f"r squared ({r2 * r2:.2f} against {r1 * r1:.2f} for the first)")
+    return "second", f"the second reference follows the mast more closely (monthly r squared {r2 * r2:.2f} against {r1 * r1:.2f})"
+
+
+def weak_reference(res: dict, min_r2: float = MIN_R2) -> dict:
+    """Leaves the factor unapplied when the reference explains less than min_r2 of the month-to-month changes at the
+    mast: a loose reference moves the long-term mean by its own errors. With all twelve calendar months measured,
+    the measured mean of monthly means then stands for the long term; the reference's factor and long-term mean are
+    kept beside it (reference_factor, reference_long_term). With fewer calendar months the factor is still needed to
+    stand in for the seasons not measured, so it is applied and a caution says the reference is loose."""
+    r2 = float(res.get("r") or 0.0) ** 2
+    res["r2"], res["min_r2"] = r2, float(min_r2)
+    if not r2 < min_r2:
+        res["applied"] = True
+        return res
+    loose = (f"The monthly means of the mast follow the reference only loosely (r squared {r2:.2f}, below the "
+             f"{min_r2:.2f} the project asks for)")
+    if res.get("indicative"):
+        res["applied"] = True
+        res["cautions"].append(loose + ". With fewer than twelve calendar months measured its factor is applied all "
+                               "the same, to stand in for the seasons not measured; treat the long-term mean as a rough guide.")
+        return res
+    res["applied"] = False
+    res["reference_factor"], res["reference_long_term"] = float(res["factor"]), float(res["long_term"])
+    res["factor"], res["long_term"] = 1.0, float(res["measured"])
+    res["cautions"].append(
+        loose + f", so its factor ({res['reference_factor']:.3f}, which would give {res['reference_long_term']:.2f} m/s) "
+        f"was not applied: the measured mean of monthly means, {res['measured']:.2f} m/s, stands for the long term, and "
+        "the uncertainty is that of a campaign without long-term correction. A reference that follows this mast "
+        "better (ERA5 for its cell, or a nearby long-term station) can be given as the second reference, to be "
+        "carried when it follows the mast more closely.")
+    return res
 
 
 def default_years(ref: pd.Series, n: int = LT_YEARS) -> tuple:

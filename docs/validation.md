@@ -29,10 +29,17 @@ turbulence intensity 10 %, Weibull A 8.5 m/s and k 2.2 in every sector. What is 
 round). The sizes of the wake losses themselves are the models' figures as PyWake computes them: reference
 figures to set another calculation against, not answers proved here.
 
-## 2. Comparisons with measurements and other programs (not public yet)
+## 2. Comparisons with measurements and other programs
 
 How close the program comes on a real site can only be shown with real data. Such comparisons are published only
-with the written agreement of the data's owner. None is published yet, so none is claimed here.
+when the data are public or their owner agrees in writing.
+
+- [**Eight public masts in Zambia**](validation/zambia-esmap.md): steps 1 and 2 on the World Bank's 80 m masts,
+  set against the campaign's own 24-month report by DNV GL. The measured mean at 80 m comes within 0.074 m/s at every
+  mast; the long-term mean within 0.17 m/s, the rest being the difference between two reanalyses. It led to the rule
+  that a reference that follows the mast too loosely does not correct it. Repeatable from the public files with
+  [`tools/zambia_benchmark/`](../tools/zambia_benchmark/). It tests no wind map: the masts are too far apart.
 
 To add one: a mast data set and, where there is one, an independent study of the same site, with written
-permission to publish the comparison. Open an issue to offer a case.
+permission to publish the comparison. A site with two or more masts a few kilometres apart would test the wind maps
+as well. Open an issue to offer a case.

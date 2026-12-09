@@ -201,7 +201,12 @@ def speed_scale(climate: dict, longterm: dict | None = None) -> dict:
     base = mean_speed(f, A, k)
     h = climate["height_m"]
     lt = longterm or {}
-    if lt.get("long_term"):
+    if lt.get("long_term") and lt.get("applied") is False:     # a loose reference: its factor was not applied
+        target = float(lt["long_term"])
+        short = f"measured mean of monthly means {target:.2f} m/s at {h:g} m, long-term factor not applied"
+        basis = (f"no long-term correction applied: the reference follows the mast too loosely (monthly r squared "
+                 f"{lt['r2']:.2f}), so the measured mean of monthly means, {target:.2f} m/s at {h:g} m, is taken as the annual mean")
+    elif lt.get("long_term"):
         target = float(lt["long_term"])
         short = f"long-term mean {target:.2f} m/s at {h:g} m"
         basis = (f"{short} (measured {lt['measured']:.2f} m/s x long-term factor {lt['factor']:.3f})")

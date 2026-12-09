@@ -1,0 +1,119 @@
+[
+ {
+  "file": "Zambia-Wind-Measurements-24-month-report-May20191.pdf",
+  "bytes": 5625798,
+  "sha256": "1ae51f3fb79cc76de92a1ba313961b66537ce0c4af823ded6388d73b20d179be",
+  "url": "https://www.moe.gov.zm/wp-content/uploads/2022/06/Zambia-Wind-Measurements-24-month-report-May20191.pdf"
+ },
+ {
+  "file": "renewable-energy-wind-mapping-for-zambia-12-month-site-resource-report.pdf",
+  "bytes": 8212051,
+  "sha256": "9a685ca4051a06c4c8499de49128d13b25c49bb3583f94e9664c4fc06d9b9143",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/10b51a7c-c082-46e4-8546-fea369ae1eef/download/renewable-energy-wind-mapping-for-zambia-12-month-site-resource-report.pdf"
+ },
+ {
+  "file": "wind-measurements_zambia_chanka_wb-esmap_header.xlsx",
+  "bytes": 23132,
+  "sha256": "87f169454efd721ad3d79a7c98661b191bd635edb0c6ef5f2cd808f634ed31ab",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/d9d3dc5d-ae68-4331-81d1-b665e0d8d108/download/wind-measurements_zambia_chanka_wb-esmap_header.xlsx",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_chanka_wb-esmap_qc.csv",
+  "bytes": 41013829,
+  "sha256": "08321b5d563d74096119ecba68f61da597805dd8c01bb43468af8ce5ba671954",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/1e462610-ed0e-424b-8347-9c5205c85add/download/wind-measurements_zambia_chanka_wb-esmap_qc.csv",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_choma_wb-esmap_header.xlsx",
+  "bytes": 22546,
+  "sha256": "72ad05af36d7ec07d648a1eed169a06fb96dad388317d752f81172fec4b3a68a",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/ac652b05-1539-46c6-95c6-89d9321481ce/download/wind-measurements_zambia_choma_wb-esmap_header.xlsx",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_choma_wb-esmap_qc.csv",
+  "bytes": 42150547,
+  "sha256": "e6fcfa53267ca1e621f241d176a609e6429523f7c20380164de64e425af566f0",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/9d0cab5f-1008-4ed1-b9f9-ab5ceec17e62/download/wind-measurements_zambia_choma_wb-esmap_qc.csv",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_lusaka_wb-esmap_header.xlsx",
+  "bytes": 23733,
+  "sha256": "ba79b2a1587b9856d791aa067a5b0d8ad747efd71ce28e3ca137d8b43621fba6",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/fa2103a5-7341-4b1f-907a-5900ba23f790/download/wind-measurements_zambia_lusaka_wb-esmap_header.xlsx",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_lusaka_wb-esmap_qc.csv",
+  "bytes": 41000530,
+  "sha256": "44627e49687f987163d3bc5b5fed7b218ece98b678f972ffac7e929b2c8664ea",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/df0450d3-0723-4c00-820e-49008c5fe409/download/wind-measurements_zambia_lusaka_wb-esmap_qc.csv",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_malawi_wb-esmap_raw.zip",
+  "bytes": 22908219,
+  "sha256": "d5440872f17489c8238b6d34e48adefdb343c87f030c9d4153a6303333d280ba",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/d27158b9-afc5-45c7-9e96-e192f4cfcc05/download/wind-measurements_zambia_malawi_wb-esmap_raw.zip",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_mansa_wb-esmap_header.xlsx",
+  "bytes": 23440,
+  "sha256": "3a3508181d69e0377bcdf3f19f058ab6d9bc85e341593f72a5268c8f94b07f57",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/ad79e01f-dcf9-4e9a-a1ec-0dcc51ca80f3/download/wind-measurements_zambia_mansa_wb-esmap_header.xlsx",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_mansa_wb-esmap_qc.csv",
+  "bytes": 40856086,
+  "sha256": "302c966cb56312ced3a07b0daa3a6bc71d845058cf1098c611c462dd72c75f9c",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/24590e1d-0bec-4226-86ef-dc85a0adc807/download/wind-measurements_zambia_mansa_wb-esmap_qc.csv",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_mpika_wb-esmap_header.xlsx",
+  "bytes": 22873,
+  "sha256": "fc76e9ee42c76a67ac37c0501273d696b9cb79ca60454692b260e7f57d395d4c",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/f6744771-4deb-4fe4-90d3-e196e69d774e/download/wind-measurements_zambia_mpika_wb-esmap_header.xlsx",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_mpika_wb-esmap_qc.csv",
+  "bytes": 41418772,
+  "sha256": "73471a60c683446244c38ef0f46955b3213898963422fd16ce971c90abaaeddc",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/7a1726f8-154c-4307-a009-a412dfbfc61b/download/wind-measurements_zambia_mpika_wb-esmap_qc.csv",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_mwinilunga_wb-esmap_header.xlsx",
+  "bytes": 22231,
+  "sha256": "1e45d63b7862684647df79f6ddb9bf2fee0039e44cc2c5c7c128af24ca25336d",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/12a30ef4-4a00-42f1-b6de-128d2b4de938/download/wind-measurements_zambia_mwinilunga_wb-esmap_header.xlsx",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_mwinilunga_wb-esmap_qc.csv",
+  "bytes": 40384623,
+  "sha256": "daad289a5dc6a15f739f109dd9a2cffc4cd2490f5188964eeb8780f60ead479c",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/9e69618f-c0c0-4ae3-a169-361731ec98f7/download/wind-measurements_zambia_mwinilunga_wb-esmap_qc.csv",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_petauke_wb-esmap_header.xlsx",
+  "bytes": 21701,
+  "sha256": "08a69abfbe66c4423cee20305201a7671a15161109b59adc786ed05c2c32e9b7",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/259f491d-c7ea-425e-9909-492f1f78d9d7/download/wind-measurements_zambia_petauke_wb-esmap_header.xlsx",
+  "license": "CC BY 4.0"
+ },
+ {
+  "file": "wind-measurements_zambia_petauke_wb-esmap_qc.csv",
+  "bytes": 40174823,
+  "sha256": "07378b3d019034ac4f940bc1f79f0c8575096dc9b26e62e5a026871ed7e6b50d",
+  "url": "https://energydata.info/dataset/872905db-fded-4c08-8cc0-1a520092bac7/resource/616b8847-a6f8-44d3-aad8-4bd64471b9bf/download/wind-measurements_zambia_petauke_wb-esmap_qc.csv",
+  "license": "CC BY 4.0"
+ }
+]

@@ -109,7 +109,7 @@
   }
   function fText(section, key, label, o = {}) {
     const v = section === 'name' ? S.project.name : get(S.project[section], key), id = 'f' + (++uid);
-    const input = `<input id="${id}" type="text" value="${esc(v || '')}" data-s="${section}" data-k="${key}"${o.placeholder ? ` placeholder="${esc(o.placeholder)}"` : ''} spellcheck="false" autocomplete="off">`;
+    const input = `<input id="${id}" type="text" value="${esc(v || '')}" data-s="${section}" data-k="${key}"${o.placeholder ? ` placeholder="${esc(o.placeholder)}"` : ''}${o.rerender ? ' data-rerender="1"' : ''} spellcheck="false" autocomplete="off">`;
     const body = o.pick ? `<div class="with-btn">${input}<button class="btn" type="button" data-pick="${o.pick}" data-for="${id}" data-title="${esc(o.title || label)}">Browse</button></div>` : input;
     return `<div class="field"><label for="${id}">${label}</label>${body}${o.help ? `<small>${o.help}</small>` : ''}</div>`;
   }
@@ -371,7 +371,9 @@
           <label><input type="radio" name="lt-src" value="power" data-s="longterm" data-k="source" data-rerender="1"${src !== 'file' ? ' checked' : ''}><span><b>Download from NASA POWER</b><br><small style="color:var(--muted)">MERRA-2 wind speed at 50 m for the mast's position. Needs the internet.</small></span></label>
           <label><input type="radio" name="lt-src" value="file" data-s="longterm" data-k="source" data-rerender="1"${src === 'file' ? ' checked' : ''}><span><b>Use files I already have</b><br><small style="color:var(--muted)">NASA POWER point files in JSON.</small></span></label></div>
           ${src === 'file' ? fText('longterm', 'monthly_file', 'Monthly file', { pick: 'file' }) + fText('longterm', 'daily_file', 'Daily file for the current year', { pick: 'file', help: 'Optional.' }) : ''}
-          ${fText('longterm', 'second_file', 'Second reference, to set beside the first', { pick: 'file', help: 'Optional. A point time series of another reanalysis as CSV, for example the ERA5 hourly time series of the Copernicus Climate Data Store with the 100 m wind components (its zip is read as it comes). The step then shows both long-term means, and the uncertainty uses how far apart they are.' })}`);
+          ${fText('longterm', 'second_file', 'Second reference, to set beside the first', { pick: 'file', help: 'Optional. A point time series of another reanalysis as CSV, for example the ERA5 hourly time series of the Copernicus Climate Data Store with the 100 m wind components (its zip is read as it comes). The step then shows both long-term means, and the uncertainty uses how far apart they are.', rerender: true })}
+          ${S.project.longterm.second_file ? fSelect('longterm', 'carry', 'Reference carried forward', [['best', 'The one that follows the mast more closely'], ['first', 'Always the first'], ['second', 'Always the second (the file)']]) : ''}
+          ${fNum('longterm', 'min_r2', 'Least monthly r² for a reference to correct the mast', { min: 0, max: 1, step: 0.05, placeholder: '0.8', help: 'Below this, the reference\'s long-term factor is shown but not applied, and the measured mean of monthly means stands for the long term.' })}`);
     },
     map() {
       const m = S.project.map;
@@ -543,7 +545,8 @@
     if (key === 'longterm') {
       const l = P.longterm;
       return join([l.source === 'file' ? `NASA POWER files of your own: ${fileName(l.monthly_file) || 'none chosen yet'}` : 'NASA POWER download (MERRA-2, 50 m)',
-        l.second_file ? `second reference ${fileName(l.second_file)}` : '']);
+        l.second_file ? `second reference ${fileName(l.second_file)}` + (l.carry === 'best' ? ', the closer one carried' : l.carry === 'second' ? ', carried' : '') : '',
+        ok(l.min_r2) && Number(l.min_r2) !== 0.8 ? `factor applied from r² ${num(l.min_r2, 2)}` : '']);
     }
     if (key === 'map') {
       const m = P.map, e = (S.app.engines.find(x => x.key === m.engine) || { name: m.engine }).name;

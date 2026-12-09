@@ -19,10 +19,12 @@ from .. import paths
 from . import unpack
 
 FORMATS = {"sympro": "NRG SymphoniePRO", "toa5": "Campbell Scientific TOA5", "nomad2": "SecondWind Nomad2 export",
-           "sdr": "NRG Symphonie text export", "windpro": "WindPRO time series export"}
-FILE_LISTED = ("nomad2", "sdr", "windpro")       # formats read from the files found, not from the folder as a whole
+           "sdr": "NRG Symphonie text export", "windpro": "WindPRO time series export",
+           "esmap": "ESMAP wind measurement CSV (ENERGYDATA.info)"}
+FILE_LISTED = ("nomad2", "sdr", "windpro", "esmap")       # formats read from the files found, not from the folder as a whole
 ACCEPTED = ("NRG SymphoniePRO (.rld or exported .txt), Campbell Scientific TOA5 (.dat), a SecondWind Nomad2 export, "
-            "NRG Symphonie text exports (.txt from Symphonie Data Retriever) or a WindPRO time series export")
+            "NRG Symphonie text exports (.txt from Symphonie Data Retriever), a WindPRO time series export or an ESMAP "
+            "wind measurement CSV (ENERGYDATA.info)")
 DATA_SUFFIXES = (".rld", ".txt", ".dat", ".csv", ".rwd") + unpack.SUFFIXES       # archives count: they are opened
 SCAN_LIMIT = 20000
 
@@ -33,12 +35,12 @@ class IntakeError(RuntimeError):
 
 def _logger_text(path) -> bool:
     """A .txt or .csv taken out of an archive: one of the logger exports that are read, or something else?"""
-    from ..loggers import nomad2, nrg_sdr, windpro  # noqa: PLC0415
+    from ..loggers import esmap, nomad2, nrg_sdr, windpro  # noqa: PLC0415
     from ..sympro import looks_like_export  # noqa: PLC0415
     p = Path(path)
     try:
         return bool((p.suffix.lower() == ".txt" and looks_like_export(p)) or nomad2.looks_like_nomad2(p)
-                    or nrg_sdr.looks_like_sdr(p) or windpro.looks_like_windpro(p))
+                    or nrg_sdr.looks_like_sdr(p) or windpro.looks_like_windpro(p) or esmap.looks_like_esmap(p))
     except Exception:  # noqa: BLE001
         return False
 
@@ -57,7 +59,7 @@ def detect(path, also=None) -> dict:
     for the formats that are read file by file, and 'mixed': the formats found when there is more than one.
     also: a second folder to look in, where the logger files of the data folder's archives were unpacked. Archives
     themselves are only counted here; run_checks opens them (unpack.py)."""
-    from ..loggers import nomad2, nrg_sdr, windpro  # noqa: PLC0415
+    from ..loggers import esmap, nomad2, nrg_sdr, windpro  # noqa: PLC0415
     from ..sympro import looks_like_export  # noqa: PLC0415
     p = paths.tidy(path)
     if not p.exists():
@@ -72,7 +74,7 @@ def detect(path, also=None) -> dict:
     if also is not None and Path(also).is_dir():
         files += sorted(f for f in Path(also).rglob("*") if f.is_file() and f.name.lower().endswith(DATA_SUFFIXES)
                         and not any(part.startswith(".") for part in f.relative_to(also).parts))
-    counts = {"rld": 0, "sympro_txt": 0, "toa5": 0, "nomad2": 0, "sdr": 0, "windpro": 0, "archives": 0, "rwd": 0}
+    counts = {"rld": 0, "sympro_txt": 0, "toa5": 0, "nomad2": 0, "sdr": 0, "windpro": 0, "esmap": 0, "archives": 0, "rwd": 0}
     listed = {k: [] for k in FILE_LISTED}
     unread = {}                                # files with a data-like name that no reader recognised, by suffix
     blocked, why_blocked = 0, ""               # files that are there but cannot be opened, and why the first cannot
@@ -108,6 +110,9 @@ def detect(path, also=None) -> dict:
                 elif windpro.looks_like_windpro(f):
                     counts["windpro"] += 1
                     listed["windpro"].append(f)
+                elif esmap.looks_like_esmap(f):
+                    counts["esmap"] += 1
+                    listed["esmap"].append(f)
                 else:
                     unread[suf] = unread.get(suf, 0) + 1
             except Exception:  # noqa: BLE001, S112  (an unreadable file is simply not counted)
@@ -123,10 +128,13 @@ def detect(path, also=None) -> dict:
         fmt = "sdr"
     elif counts["windpro"]:
         fmt = "windpro"
+    elif counts["esmap"]:
+        fmt = "esmap"
     parts = [f"{counts['rld']:,} RLD" if counts["rld"] else "", f"{counts['sympro_txt']:,} SymphoniePRO TXT" if counts["sympro_txt"] else "",
              f"{counts['toa5']:,} TOA5 .dat" if counts["toa5"] else "", f"{counts['nomad2']:,} Nomad2 export" if counts["nomad2"] else "",
              f"{counts['sdr']:,} NRG Symphonie text export" if counts["sdr"] else "",
              f"{counts['windpro']:,} WindPRO export" if counts["windpro"] else "",
+             f"{counts['esmap']:,} ESMAP CSV" if counts["esmap"] else "",
              f"{counts['archives']:,} archive{'s' if counts['archives'] != 1 else ''}" if counts["archives"] else "",
              f"{counts['rwd']:,} NRG Symphonie raw .RWD (not read)" if counts["rwd"] else ""]
     found = ", ".join(x for x in parts if x)
@@ -138,7 +146,8 @@ def detect(path, also=None) -> dict:
                                                     f"({'the first: ' if blocked != 1 else ''}{why_blocked})")
     families = [name for name, n in (("NRG SymphoniePRO", counts["rld"] + counts["sympro_txt"]),
                                      ("Campbell Scientific TOA5", counts["toa5"]), ("Nomad2 export", counts["nomad2"]),
-                                     ("NRG Symphonie text export", counts["sdr"]), ("WindPRO export", counts["windpro"])) if n]
+                                     ("NRG Symphonie text export", counts["sdr"]), ("WindPRO export", counts["windpro"]),
+                                     ("ESMAP CSV", counts["esmap"])) if n]
     return {"format": fmt, "label": FORMATS.get(fmt, "not recognised"), "counts": counts, "nomad2_files": listed["nomad2"],
             "read_files": listed.get(fmt, []), "mixed": families if len(families) > 1 else [],
             "found": found or "no data files at all", "files": len(files), "unread": unread, "blocked": blocked}

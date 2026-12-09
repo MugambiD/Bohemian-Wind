@@ -12,6 +12,8 @@ dist/
 *.rwd
 *.dat
 *.csv
+# the one exception: figures transcribed from a published report, with their pages; no measurement data
+!tools/zambia_benchmark/report_values.csv
 *.xlsx
 *.xls
 *.rar
