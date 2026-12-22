@@ -321,7 +321,7 @@
   const modState = m => ((S.project || {}).modules || {})[m.key] || { state: 'none', text: '', ran: {} };
   // what a menu or the panel lists for a module: inside a project, a tool that repeats a calculation on its own files is left to the module's page
   const itemsOf = m => m.items.filter(i => S.project ? !i.alone && !(m.key === 'economics' && i.key === 'costs') && !(m.key === 'land' && i.key === 'land') : i.kind === 'tool');
-  const shortName = i => ({ environment: 'Noise and flicker', 'tool:site_check': 'Site check', 'tool:wind_climate': 'Wind without a mast', 'tool:baseline_compare': 'Baseline 1 against 2',
+  const shortName = i => ({ environment: 'Noise and flicker', 'tool:site_check': 'Site check', 'tool:wind_climate': 'Wind without a mast', 'tool:baseline_compare': 'Studies compared',
     'tool:scenarios': 'Layouts and parcels', 'tool:instrument_diagnostics': 'Instrument diagnostics', 'tool:data_rights': 'Data rights', 'tool:map_correction': 'Correct with masts',
     'tool:flow_compare': 'Two wind maps', 'tool:wake_compare': 'Two wake models', 'tool:lengths': 'Lengths', 'tool:generation_vs_demand': 'Against demand', 'tool:storage': 'Battery',
     'tool:project_economics': 'Break-even tariff', 'tool:project_report': 'Consolidated report', 'tool:decision_record': 'Decision record', 'tool:compare_sites': 'Several sites' })[i.key] || i.title;

@@ -75,9 +75,11 @@ Six kinds of callout run through the text. Each marks a place where time, money 
 <!-- lead -->
 A baseline records what is on the ground and what the ground is for. It holds the land the project can use, the area studied round it, and every feature that limits a turbine, a road or a cable: homes and schools, roads and power lines, rivers and wetlands, graves and sacred sites, protected areas and airstrips.
 
-### 2.1 Baseline 1 and Baseline 2
+### 2.1 Baseline studies and environmental studies
 
-| | Baseline 1: desk study | Baseline 2: field check |
+The screens speak of the **baseline studies** (made from a desk) and the **environmental studies** (which confirm them on the ground). In file names, and in the rest of this guide, the first is Baseline 1 and the second Baseline 2.
+
+| | Baseline 1: the baseline studies | Baseline 2: the environmental studies |
 |---|---|---|
 | When | Before anyone visits, as soon as a project area is sketched | Before the first layout is shown to anyone outside the team |
 | Made from | Recent satellite imagery, open data, official maps and registers | Baseline 1, checked on the ground, with GPS tracks, photos and conversations |

@@ -1,4 +1,5 @@
-"""Baseline 1 against Baseline 2: which features came, went or changed, and what each does to the land and the capacity."""
+"""The baseline studies against the environmental studies that confirm them: which features came, went or changed, and what
+each does to the land and the capacity. (File names keep the numbers: Baseline1 is the desk study, Baseline2 the field check.)"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,6 +12,9 @@ from ..environment.constraints import Feature, near_line, near_points, polygon_m
 from . import Param, Tool, ToolError, common, register
 
 MOVED_M = 5.0
+
+
+STUDY = {1: "Baseline studies", 2: "Environmental studies"}
 
 
 def _mask(it, grid, buf: float) -> np.ndarray:
@@ -132,7 +136,7 @@ def run(a: dict, out: Path, log) -> dict:
     history = []
     for b in (b1, b2):
         nm = b.name or bl.parse_name(b.path.name) or {}
-        history.append([b.path.name, nm.get("date", ""), f"Baseline {nm.get('n', '?')} Rev {nm.get('rev', '?')}" if nm else "name not in the standard form",
+        history.append([b.path.name, nm.get("date", ""), f"{STUDY.get(nm.get('n'), 'Baseline')}, Rev {nm.get('rev', '?')}" if nm else "name not in the standard form",
                         round(r["area_1_km2" if b is b1 else "area_2_km2"], 2), round(r["left_1_km2" if b is b1 else "left_2_km2"], 2)])
     cautions = []
     if r["area_changed"]:
@@ -158,10 +162,10 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 register(Tool(
-    "baseline_compare", "Baseline 1 against Baseline 2", "Explore",
-    "Two site baselines of one site set side by side: the features added, removed and changed, and the land and capacity each change takes or gives.",
-    [Param("first", "The earlier baseline", "file", required=True, help="A site baseline file (zip of shapefiles, GeoPackage or KMZ)."),
-     Param("second", "The later baseline", "file", required=True),
+    "baseline_compare", "Baseline and environmental studies compared", "Explore",
+    "The baseline studies of a site and the environmental studies that confirm them, side by side: the features added, removed and changed, and the land and capacity each change takes or gives.",
+    [Param("first", "The earlier studies", "file", required=True, help="A site baseline file (zip of shapefiles, GeoPackage or KMZ)."),
+     Param("second", "The later studies", "file", required=True),
      Param("tip_m", "Tip height of the turbine", "number", default=200.0, unit="m", low=50, high=350),
      Param("rotor_m", "Rotor diameter", "number", default=160.0, unit="m", low=40, high=300),
      Param("density_mw_km2", "Capacity for each km² of land", "number", default=5.0, unit="MW/km²", low=0.5, high=20, advanced=True)],

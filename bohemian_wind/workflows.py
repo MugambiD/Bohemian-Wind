@@ -313,6 +313,7 @@ def prefill(project, tool_key: str) -> dict:
     if homes:
         found["homes"] = homes
     found["boundary"] = _file(project, s["layout"].get("boundary_file"))
+    found["baseline"] = _file(project, s["layout"].get("baseline_file"))
     L, E = s.get("layout") or {}, s.get("environment") or {}
     found.update({"hub_m": L.get("hub_m"), "rotor_m": L.get("rotor_m"), "sound_power_dba": E.get("sound_power_dba"),
                   "limit_dba": E.get("noise_limit_dba"), "limit_hours_year": E.get("flicker_hours_limit"),

@@ -48,7 +48,7 @@ MODULES = (
      "question": "How does the wind change across the site?",
      "items": ("map", "compare", "tool:model_lineup", "tool:flow_compare", "tool:map_correction"), "reports": ("flow",),
      "outside": "An independent flow study, which steep ground needs."},
-    {"key": "turbines", "title": "Turbines, layouts and energy", "short": "Turbines and energy", "workspace": "Design",
+    {"key": "turbines", "title": "Micrositing and energy", "short": "Micrositing and energy", "workspace": "Design",
      "question": "How many turbines, where, and how much energy?",
      "items": ("layout", "scenarios", "tool:wake_compare"), "reports": ("layout_energy", "scenarios"),
      "outside": "Turbine suitability and loads, and any manufacturer's power curve."},

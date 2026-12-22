@@ -23,7 +23,7 @@ quiet = lambda m: None  # noqa: E731
 
 PLAN = {"Explore": ["Wind site prospecting", "Land and constraints"],
         "Measure": ["Measurement campaign design", "Measurement analysis and monitoring"],
-        "Design": ["Wind flow modelling", "Turbines, layouts and energy", "Environmental and social screening", "Preliminary civil and electrical works"],
+        "Design": ["Wind flow modelling", "Micrositing and energy", "Environmental and social screening", "Preliminary civil and electrical works"],
         "Decide": ["Grid, storage and offtake", "Project economics", "Development stage reviews", "Reporting and handover"]}
 
 

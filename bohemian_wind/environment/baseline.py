@@ -656,7 +656,7 @@ def read(path, check_name: bool = True) -> Baseline:
         b.add("warning", "W18", "No feature is a receptor (a home or other place where people live or work): the noise and flicker screening will "
                                 "have nothing to assess. Add a Receptor layer, or set Receptor to yes where it applies.")
     if b.name.get("n") == 2 and not any(i.status for i in b.items):
-        b.add("warning", "W19", "This is a Baseline 2 (checked in the field) but no feature has a Status: record for each "
+        b.add("warning", "W19", "These are environmental studies (Baseline2, checked in the field) but no feature has a Status: record for each "
                                 "whether it was verified, changed, not found or not visited.")
     return b
 
@@ -1383,7 +1383,7 @@ Layers
   Line          roads, tracks, power lines, rivers, streams, drainage lines, fences
   Polygon       areas: villages, dams, wetlands, protected areas, quarries, airstrips, fields
   Receptor      one point for each home or other place that counts for noise and shadow flicker
-  Survey        GPS tracks of the field visit (Baseline 2; not used for siting)
+  Survey        GPS tracks of the field visit (environmental studies; not used for siting)
 Delete a layer you do not need: an empty layer is reported.
 
 Fields
@@ -1394,7 +1394,7 @@ Fields
   NoBuild    yes where nothing may be built (no turbine, road, cable or crane pad); empty: the category's value
   NoBuild_m  for a no-build point or line: how far round it, or each side of it, nothing may be built, in metres
   Receptor   yes where the feature counts for noise and shadow flicker; empty: the category's value
-  Status     Baseline 2: Verified, Changed, Not found or Not visited
+  Status     Environmental studies: Verified, Changed, Not found or Not visited
   Photo      the file names of its photos
   Notes      anything else
 

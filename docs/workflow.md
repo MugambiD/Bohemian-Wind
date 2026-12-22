@@ -23,7 +23,7 @@ Every data check and every permitting pack is written to a folder of its own. A 
 | Measure | Measurement campaign design | Where should the mast go, and what must it carry? | Candidate mast positions and a field checklist |
 | Measure | Measurement analysis and monitoring | What did the mast really record, and is it typical? | Mast data, long-term correction, instrument diagnostics, rights register |
 | Design | Wind flow modelling | How does the wind change across the site? | Wind map, every model side by side, two maps compared, a map corrected with masts |
-| Design | Turbines, layouts and energy | How many turbines, where, and how much energy? | Layout and energy, scenarios, two wake models compared |
+| Design | Micrositing and energy | How many turbines, where, and how much energy? | Layout and energy, scenarios, two wake models compared |
 | Design | Environmental and social screening | Who would hear or see the turbines? | Noise and shadow flicker at every home |
 | Design | Preliminary civil and electrical works | How much road, cable and line would it take? | Road, cable and grid line lengths |
 | Decide | Grid, storage and offtake | Who takes the energy, and when? | Generation against demand, a battery beside the wind farm |

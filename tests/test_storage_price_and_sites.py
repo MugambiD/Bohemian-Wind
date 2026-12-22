@@ -88,6 +88,21 @@ def test_the_price_tool_uses_only_the_users_costs_and_is_no_financial_model(tmp_
         toolbox.run("project_economics", {"capacity_mw": 10, "energy_gwh": 30}, out=tmp_path / "r2", log=quiet)
 
 
+def test_a_second_turbine_changes_only_the_turbines_price(tmp_path):
+    a = {"capacity_mw": 100, "energy_gwh": 300, "capex_per_mw": 1_500_000, "turbine_per_mw": 1_000_000, "second_per_mw": 500_000, "opex_per_mw_year": 45_000,
+         "return_pct": 8, "years": 25, "turbine_name": "Make A", "second_name": "Make B"}
+    r = toolbox.run("project_economics", a, out=tmp_path / "run", log=quiet)["result"]
+    # by hand: factor 0.0936788; A: 150 M x factor + 4.5 M = 18.5518 M over 300 GWh; B: 100 M x factor + 4.5 M = 13.8679 M
+    assert r["data"]["cost_per_mwh"] == pytest.approx(61.8394, abs=1e-3)
+    assert r["data"]["second"]["cost_per_mwh"] == pytest.approx(46.2263, abs=1e-3) and r["data"]["second"]["capital"] == pytest.approx(100e6)
+    assert "Make B" in r["headline"] and any("same energy" in c for c in r["cautions"]) and any("same running cost" in c for c in r["cautions"])
+    alone = toolbox.run("project_economics", {k: v for k, v in a.items() if k not in ("turbine_per_mw", "second_per_mw")}, out=tmp_path / "alone", log=quiet)["result"]
+    assert alone["data"]["second"] is None and alone["data"]["cost_per_mwh"] == r["data"]["cost_per_mwh"]      # the first turbine's figures do not move
+    for bad, word in (({"turbine_per_mw": None}, "first turbine's own price"), ({"turbine_per_mw": 2_000_000}, "more than the capital cost")):
+        with pytest.raises(toolbox.ToolError, match=word):
+            toolbox.run("project_economics", {**a, **bad}, out=tmp_path / "bad", log=quiet)
+
+
 # ---------- several sites ----------
 
 def test_several_sites_get_exactly_the_single_site_check_and_no_rank(tmp_path):

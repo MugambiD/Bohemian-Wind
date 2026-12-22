@@ -6,9 +6,17 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **A central substation, with a road and a cable to every turbine.** The road and cable tool finds the spot with the easiest ways to all the turbines and links each of them to it over the ground. With your baseline and environmental studies, roads and cables go round nests, sacred sites, wetlands and the like, and the substation stays out of every buffer. It can use the terrain a project already holds, so it works offline.
+- **Two turbine prices side by side.** Give the turbine's own price and a second maker's price: the economics show the capital cost and the break-even tariff of both, with everything else unchanged. Both prices are yours: the program holds no price list.
+
+### Changed
+- **Baseline studies** and **environmental studies** in place of "Baseline 1" and "Baseline 2" on the screens. The names of the files stay as they were.
+- **Micrositing and energy** is the new name of the module "Turbines, layouts and energy".
+
 ### Fixed
 - **Every model on this site** can be printed from the command line again: it stopped after the calculation, while listing its pictures.
-- **Baseline 1 against Baseline 2** shows the date and revision of each file named in the standard form. It called every file wrongly named.
+- **Baseline and environmental studies compared** shows the date and revision of each file named in the standard form. It called every file wrongly named.
 
 ## [0.5.0-dev] - 2026-12-22
 

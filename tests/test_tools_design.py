@@ -1,7 +1,9 @@
 """Lengths, generation against demand, and mast positions: each against a case worked by hand.
 Run: python -m pytest tests/test_tools_design.py -q"""
 import csv
+import json
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +38,58 @@ def test_lengths_square_by_hand_and_a_route_round_a_wall(tmp_path):
     closed = terrain.from_function(lambda x, y: 300.0 * np.exp(-(x / 120.0) ** 2), -5.0, 35.0, half_km=3.0, res=50.0, source="invented")
     assert infrastructure.Router(closed, 20.0).path((-1000.0, 0.0), (1000.0, 0.0))[0] is None
     assert len(infrastructure.tree_edges([0, 10, 10, 0], [0, 0, 10, 10], root=0)) == 3
+
+
+def test_a_central_substation_links_every_turbine_by_hand(tmp_path):
+    # four turbines on the corners of a 1 km square, flat ground: the easiest spot is the middle, 707 m from each corner
+    a = infrastructure._example(tmp_path / "in")
+    rec = toolbox.run("lengths", {**a, "substation": "central", "cell_m": 50}, out=tmp_path / "run")
+    d = rec["result"]["data"]
+    assert d["between_straight_m"] == pytest.approx(4 * np.hypot(500, 500), rel=0.02)
+    assert sorted(e[1] for e in d["edges"]) == ["T01", "T02", "T03", "T04"] and {e[0] for e in d["edges"]} == {"Substation"}
+    assert d["substation"]["lat"] == pytest.approx(-5.0, abs=0.0006) and d["substation"]["lon"] == pytest.approx(35.0, abs=0.0006)
+    assert d["export_straight_m"] == pytest.approx(2500.0, rel=0.03)                 # the line to the grid starts at the substation
+    kinds = [f["geometry"]["type"] for f in json.loads((tmp_path / "run" / "routes.geojson").read_text(encoding="utf-8"))["features"]]
+    assert kinds.count("Point") == 1 and kinds.count("LineString") == 5
+    plain = toolbox.run("lengths", a, out=tmp_path / "plain")["result"]["data"]      # without it, nothing has changed
+    assert plain["substation"] is None and plain["between_straight_m"] == pytest.approx(3000.0, abs=3)
+    # a point no way leads to is linked straight to the root, and the others by the least effort
+    inf = float("inf")
+    assert infrastructure.tree_over([[0, 1, 5, inf], [1, 0, 1, inf], [5, 1, 0, inf], [inf, inf, inf, 0]]) == [(0, 1), (1, 2), (0, 3)]
+
+
+def test_roads_and_the_substation_keep_out_of_what_the_studies_found(tmp_path):
+    from bohemian_wind import gis
+    from bohemian_wind.environment import baseline as bl
+    lat0, lon0 = -5.0, 35.0
+    mlon, mlat = terrain.metres_per_degree(lat0)
+    ll = lambda pts: [(lat0 + y / mlat, lon0 + x / mlon) for x, y in pts]            # noqa: E731
+    area = ll([(-2000, -2000), (2000, -2000), (2000, 2000), (-2000, 2000), (-2000, -2000)])
+    rec = lambda cat, i: dict(Category=cat, ID=i, Source="Field visit", Buffer_m=None, NoBuild="", Receptor="", Status="", Photo="", Notes="")  # noqa: E731
+    f = tmp_path / "20261222_TEST_Baseline2_Rev00.zip"
+    work = tmp_path / "w"
+    with zipfile.ZipFile(f, "w") as z:
+        for name, kind, feats, fields in (("ProjectArea", "polygon", [gis.GFeature("polygon", [area], dict(ID="PA", Source="Other", Notes=""))], bl.AREA_FIELDS),
+                                          ("Point", "point", [gis.GFeature("point", ll([(0, 0)]), rec("Sensitive habitat, nest or roost", "B01"))], bl.TEMPLATE_FIELDS)):
+            for q in gis.write_shapefile(work / name, kind, feats, fields, gis.crs_for(lat0, lon0)):
+                z.write(q, q.name)
+    base = bl.read(f)
+    assert base.ok, base.issues
+    grid = terrain.from_function(lambda x, y: np.zeros_like(x, dtype=float), lat0, lon0, half_km=3.0, res=50.0, source="flat")
+    road, anything, inside, named = infrastructure.constraint_masks(base, grid, 170.0, 140.0)
+    assert named and "500 m" in named[0] and road[60, 60] and not road[60, 72] and inside[60, 60] and not inside[60, 110]
+    # straight through is 1,600 m; round a circle of 500 m it is two tangents and the arc between them
+    free, _ = infrastructure.Router(grid, 20.0, cell_m=50).path((-800.0, 0.0), (800.0, 0.0))
+    round_it, path = infrastructure.Router(grid, 20.0, road, 50).path((-800.0, 0.0), (800.0, 0.0))
+    by_hand = 2 * np.sqrt(800.0 ** 2 - 500.0 ** 2) + 500.0 * (np.pi - 2 * np.arccos(500.0 / 800.0))
+    assert free == pytest.approx(1600.0, rel=0.01) and round_it == pytest.approx(by_hand, rel=0.06)
+    assert min(np.hypot(*p) for p in path) >= 480.0
+    # and the substation, which would stand in the middle, stands outside the buffer
+    t = tmp_path / "t.csv"
+    t.write_text("name,latitude,longitude\n" + "".join(f"T{i + 1:02d},{la:.7f},{lo:.7f}\n" for i, (la, lo) in enumerate(ll([(-900, -900), (900, -900), (900, 900), (-900, 900)]))), encoding="utf-8")
+    d = toolbox.run("lengths", {"turbines": str(t), "terrain": "flat", "substation": "central", "baseline": str(f), "cell_m": 50}, out=tmp_path / "run")["result"]["data"]
+    s = d["substation"]
+    assert np.hypot((s["lon"] - lon0) * mlon, (s["lat"] - lat0) * mlat) >= 480.0 and d["kept_out_of"] == named and not d["blocked"]
 
 
 def test_generation_against_demand_balances_every_hour_and_aligns_the_clocks(tmp_path):
@@ -127,7 +181,7 @@ def test_the_baseline_history_reads_date_and_revision_from_a_well_named_file(tmp
     z = demo.baseline_example(tmp_path, date(2026, 6, 10))
     rec = toolbox.run("baseline_compare", {"first": str(z), "second": str(z)}, out=tmp_path / "cmp", log=lambda m: None)
     history = rec["result"]["tables"][0]["rows"]
-    assert history[0][:3] == [z.name, "20260610", "Baseline 1 Rev 0"] and "not in the standard form" not in str(history)
+    assert history[0][:3] == [z.name, "20260610", "Baseline studies, Rev 0"] and "not in the standard form" not in str(history)
 
 
 def test_land_rights_by_hand_and_the_scenario_table_matches_the_kept_layouts(tmp_path):

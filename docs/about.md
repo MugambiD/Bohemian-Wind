@@ -22,7 +22,7 @@ Commercial wind software costs a licence fee and months of learning. The open-so
 | Explore | Measure | Design | Decide |
 |---|---|---|---|
 | Wind site prospecting | Measurement campaign design | Wind flow modelling | Grid, storage and offtake |
-| Land and constraints | Measurement analysis and monitoring | Turbines, layouts and energy | Project economics |
+| Land and constraints | Measurement analysis and monitoring | Micrositing and energy | Project economics |
 | | | Environmental and social screening | Development stage reviews |
 | | | Preliminary civil and electrical works | Reporting and handover |
 
@@ -51,7 +51,7 @@ New in this version:
 </tr>
 </table>
 
-**Also inside:** hourly output for hybrid solar and battery tools · Baseline 1 against Baseline 2 · a field checklist · a one-page decision record · Word and PDF reports · Google Earth (KMZ) and GIS files that open in QGIS · environmental and permitting evidence, one of ten reports · light and dark themes · every tool from the command line and from AI assistants.
+**Also inside:** hourly output for hybrid solar and battery tools · baseline and environmental studies compared · a field checklist · a one-page decision record · Word and PDF reports · Google Earth (KMZ) and GIS files that open in QGIS · environmental and permitting evidence, one of ten reports · light and dark themes · every tool from the command line and from AI assistants.
 
 **Reads what your loggers send:** NRG SymphoniePRO and Symphonie, Campbell Scientific TOA5, SecondWind Nomad2, WindPRO exports, and the World Bank's public mast and LiDAR data, straight from the folder or from ZIP, RAR, 7z and tar archives.
 
