@@ -670,6 +670,7 @@ class Project:
             summary["based_on"]["environment"] = (self.result("environment") or {}).get("at") if self.status("environment") == "done" else None
         if step in FEEDS:
             summary["inputs"] = self.inputs(step)
+            summary["settings_used"] = copy.deepcopy(FEEDS[step](self.s))       # kept with the result: the settings may change after it
         self.s["results"][step] = summary
         self.save()
         if step in STEPS:
@@ -2037,8 +2038,10 @@ class Project:
     def run(self, step: str, log=print) -> dict:
         if step not in self.RUNNERS:
             raise ProjectError(f"Unknown step '{step}'.")
+        from . import earlier  # noqa: PLC0415
         try:
-            return getattr(self, self.RUNNERS[step])(log=log)
+            with earlier.keeping(self, step, log):          # the completed result it has is not destroyed
+                return getattr(self, self.RUNNERS[step])(log=log)
         except OSError as e:
             # Windows reports a file whose path is too long as missing: say what the trouble really is
             name = getattr(e, "filename", None)
