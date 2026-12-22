@@ -41,6 +41,12 @@ when the data are public or their owner agrees in writing.
   that a reference that follows the mast too loosely does not correct it. Repeatable from the public files with
   [`tools/zambia_benchmark/`](../tools/zambia_benchmark/). It tests no wind map: the masts are too far apart.
 
+- [**47 public masts, and five pairs of masts**](validation/public-masts.md): how well the measured shear carries the
+  wind from 60 to 80 m, and how well the default wind map carries it from one mast to another. The pass marks were
+  written before any figure was seen. The first run failed and is published with what it found, beside the method, the
+  datasets, every mast's result and what the tests do not show. Repeatable with
+  [`tools/public_mast_tests/`](../tools/public_mast_tests/).
+
 To add one: a mast data set and, where there is one, an independent study of the same site, with written
 permission to publish the comparison. A site with two or more masts a few kilometres apart would test the wind maps
 as well. Open an issue to offer a case.
