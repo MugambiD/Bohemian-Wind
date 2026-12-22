@@ -466,7 +466,7 @@ class App:
         except toolbox.ToolError as e:
             raise ProjectError(str(e)) from e
         out = None
-        if self.project:
+        if self.project and not example:              # a run on invented data is kept with the tools' own runs, never in the project
             out = self.project.folder / "tools" / f"{tool.key}_{time.strftime('%Y%m%d-%H%M%S')}"
         job = Job([f"tool:{tool.key}"])
         job.tool = tool.key
@@ -494,15 +494,8 @@ class App:
 
     def latest_tool_run(self, key: str) -> dict | None:
         """The newest record of a tool run inside the open project (the model comparison view shows it)."""
-        folder = self.project.folder / "tools" if self.project else None
-        if not folder or not folder.is_dir():
-            return None
-        for d in sorted(folder.glob(f"{key}_*"), reverse=True):
-            try:
-                return json.loads((d / "run.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-        return None
+        from .. import workflows  # noqa: PLC0415
+        return workflows.latest_tool_run(self.project, key) if self.project else None
 
     def tool_record(self, body: dict) -> dict:
         """The record of an earlier run, from its folder."""

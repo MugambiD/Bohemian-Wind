@@ -458,7 +458,7 @@
   }
   function applyUI() {
     const bare = !S || !S.project;
-    shell.classList.toggle('no-left', !UI.left || bare); shell.classList.toggle('no-right', !UI.right || (bare && view === 'home'));
+    shell.classList.toggle('no-left', !UI.left || bare); shell.classList.toggle('no-right', !UI.right || (bare && !(S && evidenceFor(view))));
     if (UI.lw) shell.style.setProperty('--rail', UI.lw + 'px'); else shell.style.removeProperty('--rail');
     if (UI.rw) shell.style.setProperty('--side', UI.rw + 'px'); else shell.style.removeProperty('--side');
     placeToasts();
@@ -583,7 +583,7 @@
     return `${pick}<p class="gw-intro">${esc(g.text)}. Close this panel at any time and carry on from the menus.</p>${own}<ol class="gw">${rows}</ol>${next}${main}${then}`;
   }
   function renderInspector() {
-    shell.classList.toggle('no-right', !UI.right || ((!S || !S.project) && view === 'home')); placeToasts();
+    shell.classList.toggle('no-right', !UI.right || ((!S || !S.project) && !(S && evidenceFor(view)))); placeToasts();
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
     const tabs = S.project ? `<div class="itabs" role="tablist" aria-label="Right panel"><button type="button" role="tab" data-tab="inspect" aria-selected="${UI.tab !== 'guide'}">Inspector</button><button type="button" role="tab" data-tab="guide" aria-selected="${UI.tab === 'guide'}">Guided workflow</button></div>` : '';
     if (S.project && UI.tab === 'guide') { side.innerHTML = tabs + guidePanel(); return; }
@@ -606,12 +606,8 @@
         ${f ? row('Shadow flicker, worst case', `${num(f.hours_per_year, 1)} <small>h a year</small>`) + row('Longest day', `${num(f.max_minutes_per_day, 0)} <small>min</small>`) : ''}</dl>
         <div class="links"><button class="btn" type="button" data-show="environment:map">Show on the map</button><button class="btn" type="button" data-show="environment:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
     } else if (S.project && (CANVAS[view] || view === 'sitemap')) h += '<h2>Selected</h2><p>Nothing selected. Choose a turbine or a home on the map, in the chart or in the table: it stays selected in all of them, and when you move to another workspace.</p>';
-    const tool = view.startsWith('tool:') && TB ? TB.tools.find(t => t.key === view.slice(5)) : null;
-    const title = tool ? tool.title : STEP[view] ? STEP[view].title : view === 'sitemap' ? 'Site map' : view === 'scenarios' ? 'Scenarios' : view === 'compare' ? 'Model comparison' : view === 'reports' ? 'Reports' : view === 'toolbox' ? 'All modules' : view.startsWith('mod:') ? (modOf(view.slice(4)) || {}).title || '' : view.startsWith('ws:') ? view.slice(3) : S.project ? 'Overview' : 'Home';
-    const why = tool ? tool.summary : STEP[view] ? STEP[view].why : view === 'scenarios' ? 'Every layout kept in this project, with the one it was made from, side by side; restore any of them without running it again.' : view === 'compare' ? 'The wind maps and wake models of this project side by side. Agreement between models is not accuracy.' : view === 'reports' ? 'Every report the project can have, with what it holds, whether its calculations are up to date and the points still open. A report is never a step: creating one runs no calculation.' : view.startsWith('ws:') ? WS_WHY[view.slice(3)] : view === 'toolbox' ? 'The twelve modules and every tool in them, with or without a project.' : view.startsWith('mod:') ? (modOf(view.slice(4)) || {}).question || '' : view === 'sitemap' ? 'Terrain, wind, boundary, zones, homes and turbines on one map that works with no connection.' : S.project ? 'Where the project stands.' : 'Pick a task. It asks only for what that task needs.';
     const mod = inModule(view);
     if (S.project && view.startsWith('mod:') && mod) { const st = modState(mod); h += `<h2>Where it stands</h2><h3>${esc(st.fact || st.text)}</h3>${st.fact ? `<p>${esc(st.text)}</p>` : ''}`; }
-    else if (!(S.project && view === 'home')) h += `<h2>This screen</h2><h3>${esc(title)}</h3><p>${esc(why)}</p>`;
     const e = evidenceFor(view);
     if (e) h += `<h2>Evidence</h2><div class="ev">${e.models.map(m => `<div class="row">${labelChip(m.label)}<b>${esc(m.name)}</b></div>`).join('')}
         <div class="row">${stateHtml(e.state)}${e.source ? `<span>${esc(e.source)}</span>` : ''}</div></div>
@@ -850,7 +846,7 @@
         <td><button class="btn${r.key === mine ? ' primary' : ''}" type="button" data-rep="${esc(r.key)}"${!r.can_create ? ` disabled title="${esc(r.why_not)}"` : busy ? ' disabled title="A calculation is running: reports can be written once it has finished"' : ''}>Create</button></td></tr>
         ${repOpen === r.key && r.open ? `<tr class="rep-points"><td colspan="4">${list(r.open_points)}</td></tr>` : ''}`;
     };
-    return `<div class="page step-page reports-page"><header><div class="step">Reports</div><h1>${esc(p.name)}</h1>
+    return `<div class="page step-page reports-page"><header><div class="step"><a href="#" data-ws="Decide">Decide</a></div><h1>${esc(modOf('reporting').title)}</h1>
         <p>Write a report from the results as they stand. Creating one runs no calculation, and a report whose calculations are out of date is held back until they run again. Every report lists the points still open on its first page.</p></header>
       ${rows ? detailsCard(REP.by) : ''}
       ${rows ? card('', `<div class="tablewrap"><table class="reports"><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup><thead><tr><th>Report</th><th>Calculations</th><th>Open points</th><th><span class="sr">Action</span></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`)
@@ -889,7 +885,7 @@
     const ids = lay && lay.result ? lay.result.positions.map(q => q.id) : [];
     const fromOpts = R.map(r => `<option${r.current ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
     const c = (p.layouts || {}).compare;
-    return `<div class="page"><header><div class="step">Decide</div><h1>Scenarios</h1>
+    return `<div class="page"><header>${crumb('scenarios')}<h1>Scenarios</h1>
         <p>Each scenario is a layout kept with its completed run. A new one is made from a kept one, which stays as it was; restoring brings a scenario's results back without running anything again.</p></header>
       ${!lay || !lay.result ? card('No layout yet', '<p class="note">Run Layout and energy to have a first layout. Keep it here as a scenario, then try changes from it.</p><div class="links"><button class="btn" type="button" data-go="layout">Go to Layout and energy</button></div>') : ''}
       ${notKept ? card('Keep the layout you have now', `<p class="note">The completed layout (${num(lay.result.n_placed, 0)} turbines, ${num(lay.result.p50_gwh, 1)} GWh a year) is not kept yet.${env && env.status === 'done' ? '' : ' Run Noise and shadow flicker first if you want its screening kept with it.'}</p>
@@ -925,7 +921,7 @@
     const running = job && job.tool === 'model_lineup' && job.status === 'running';
     const stale = rec && ((map.result || {}).at > rec.at || (lay.result || {}).at > rec.at);
     const go = `<div class="links"><button class="btn${rec ? '' : ' primary'}" type="button" data-act="lineup"${running || !map.result ? ' disabled' : ''}>${rec ? 'Run the comparison again' : 'Run the comparison'}</button></div>`;
-    let h = `<div class="page"><header><div class="step">Design</div><h1>Model comparison</h1>
+    let h = `<div class="page"><header>${crumb('compare')}<h1>Model comparison</h1>
       <p>Every wind flow model that can run on this site, and every wake model on its layout, side by side. Agreement between models is not accuracy: only a measurement neither was tied to can say which is closer.</p></header>`;
     if (!map.result) return h + card('Nothing to compare yet', '<p class="note">The comparison runs on a project with a wind map; with a layout it adds energy and wakes.</p><div class="links"><button class="btn" type="button" data-go="map">Go to Wind map</button></div>') + '</div>';
     if (running) h += `<section class="card working" aria-live="polite"><h2>Working: every model on this site</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>`;
@@ -1733,7 +1729,7 @@
     // the canvas of the layout and of the noise screening draws its map in an element of the same name: only the site map's own page is kept
     if (!document.querySelector('.sitemap-page #sitemap')) {
       if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
-      main.innerHTML = `<div class="page step-page sitemap-page"><header><div class="step">Site map</div><h1>${esc(S.project.name)}</h1>
+      main.innerHTML = `<div class="page step-page sitemap-page"><header>${crumb('sitemap')}<h1>Site map</h1>
         <p>Terrain, wind, boundary, zones, homes and turbines on one map, with no connection needed. Drag a turbine and a preliminary estimate shows at once; the full calculation runs when you ask, and only its result is kept.</p></header>
         <div class="card smbar"><div class="links">
           <button class="btn primary small" type="button" data-sm="save" disabled>Run updated layout</button>
@@ -2043,6 +2039,7 @@
   function toolResultHtml(rec) {
     const r = rec.result || {};
     let h = r.headline ? `<p class="headline" role="status">${esc(r.headline)}</p>` : '';
+    if (rec.example) h = '<p class="note"><span class="chip">Invented data</span> An example run, to show what the tool gives. It is not part of any project.</p>' + h;
     if ((r.tiles || []).length) h += `<div class="tiles">${r.tiles.map((t, i) => tile(esc(t.k), esc(t.v), esc(t.s || ''), i === 0)).join('')}</div>`;
     if ((r.cautions || []).length) h += card(`${ICON.warn}Check before relying on this`, list(r.cautions), 'warnbox');
     if ((r.findings || []).length) h += card('What the checks found', list(r.findings));
@@ -2075,10 +2072,14 @@
     const vals = toolValues[key] || (toolValues[key] = {});
     const running = !!(job && job.status === 'running' && job.tool === key), busy = !!(job && job.status === 'running');
     const basic = t.params.filter(p => !p.advanced), adv = t.params.filter(p => p.advanced);
-    const form = `<section class="card toolform" data-toolform="${esc(key)}">${basic.map(p => toolField(t, p, vals)).join('')}
+    const shown = !!(toolResult && toolResult.tool === key) && !running && !(toolError && toolError.tool === key), fold = 'tool:' + key;
+    const given = shown ? toolResult.example ? 'the invented data of the example' : t.params.filter(p => !['', null, undefined, false].includes(toolResult.inputs[p.key])).slice(0, 4).map(p => ['file', 'folder', 'project'].includes(p.kind) ? fileName(String(toolResult.inputs[p.key])) : `${p.label} ${toolResult.inputs[p.key]}${p.unit ? ' ' + p.unit : ''}`).join('; ') : '';
+    const fields = `<section class="card toolform" data-toolform="${esc(key)}">${basic.map(p => toolField(t, p, vals)).join('')}
       ${adv.length ? `<details class="more"${adv.some(p => vals[p.key] !== undefined && vals[p.key] !== '') ? ' open' : ''}><summary>More settings</summary>${adv.map(p => toolField(t, p, vals)).join('')}</details>` : ''}
       <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>${running ? 'Working ...' : 'Run'}</button>
       ${t.has_example ? `<button class="btn" type="button" data-act="tool-example" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>Try it with invented data</button>` : ''}</div></section>`;
+    // once it has run, the result comes first and what it ran with folds to one line
+    const form = shown ? `<details class="settings" data-fold="${esc(fold)}"${settingsOpen[fold] ? ' open' : ''}><summary><span class="sf-t">Ran with</span><span class="sf-sum">${esc(given)}</span><span class="sf-act" aria-hidden="true"></span></summary>${fields}</details>` : fields;
     const err = !(toolError && toolError.tool === key) ? '' : toolError.kind === 'import'
       ? `<section class="card alert recover" role="alert"><h2>${ICON.warn}We couldn’t read this file. Check the supported formats or choose another file.</h2><p class="note"><b>Tried:</b> ${esc(vals.data || 'no folder chosen')}</p><p class="note">${esc(toolError.message)}</p>
           <p class="note">Nothing was changed: earlier runs of this tool are still under Latest runs in the toolbox.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="${esc(key)}">Choose another file</button><button class="btn" type="button" data-act="tool-example" data-tool="${esc(key)}">Try demo data</button></div></section>`
@@ -2088,7 +2089,7 @@
         <p>One mast per folder. Nothing leaves this computer, and no project is needed.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="mast">Choose file</button><button class="btn" type="button" data-act="tool-example" data-tool="mast">Try demo data</button></div></div>` : '';
     const work = running ? `<section class="card working" aria-live="polite"><h2>Working</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>` : '';
     const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
-    return `<div class="page step-page tool-page"><header><div class="step"><a href="#" data-go="toolbox">Toolbox</a> · ${esc(t.workspace)}</div><h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
+    return `<div class="page step-page tool-page"><header>${crumb('tool:' + t.key)}<h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
       ${form}${err}${work}<div class="results" id="results">${blank}${res}</div></div>`;
   }
   function readToolForm(key) {
@@ -2098,7 +2099,7 @@
   }
   async function runTool(key, example) {
     const values = example ? {} : readToolForm(key);
-    toolError = null;
+    toolError = null; delete settingsOpen['tool:' + key];
     try { job = await api('/api/tool', { key, values, example }); } catch (e) { toolError = { tool: key, message: e.message }; render(true); return; }
     logLines = []; toolResult = null; render(true); poll();
   }
@@ -2134,7 +2135,9 @@
     if (j.tool) {
       if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast('The tool did not finish.', true); }
       else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.`); try { TB = await api('/api/tools'); } catch (e) { /* the list of runs is refreshed next time */ } }
-      job = null; render(true); return;
+      job = null; render(true);
+      if (view === 'tool:' + j.tool) main.scrollTop = 0;      // the result stands at the top now
+      return;
     }
     if (j.status === 'error') {
       const failed = j.steps[j.done.length] || j.steps[0];

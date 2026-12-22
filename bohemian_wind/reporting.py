@@ -156,10 +156,17 @@ def _at(run_json) -> str:
 
 def _site_check(project):
     """The folder of the newest site check run in the project that wrote its one page, or None."""
+    import json  # noqa: PLC0415
+    from .toolbox import is_example  # noqa: PLC0415
     folder = project.folder / "tools"
     for d in sorted(folder.glob("site_check_*"), reverse=True) if folder.is_dir() else ():
         if (d / "decision_record.html").is_file() and (d / "run.json").is_file():
-            return d
+            try:
+                rec = json.loads((d / "run.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not is_example(rec):               # invented data is no record of this site
+                return d
     return None
 
 

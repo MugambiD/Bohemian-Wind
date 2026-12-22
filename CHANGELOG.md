@@ -17,6 +17,11 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Changed
 - The overview shows one figure for each module, then what to look into next and what is still open. Where each figure comes from is folded below it.
 - The maps drawn for print are folded under the live map.
+- Once a tool has run, its result comes first and what it ran with folds to one line.
+
+### Fixed
+- "Try it with invented data" inside a project could be taken for the project's own site check or model comparison, in a workflow and in a report. Example runs are now marked, kept out of the project and never read as yours.
+- The list of tools given to an AI assistant was cut short, so the assistant could not read it.
 
 ## [0.4.0-dev] - 2026-12-22
 

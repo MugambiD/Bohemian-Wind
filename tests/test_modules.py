@@ -118,3 +118,38 @@ def test_the_drawn_maps_are_folded_under_the_live_one():
         i = JS.index(alt)
         assert "drawn(" in JS[i - 260:i], alt
     assert ".modboard" in CSS and ".modgrid" in CSS
+
+
+def test_every_screen_says_where_it_belongs_and_the_right_panel_does_not_repeat_it():
+    assert "${crumb('scenarios')}" in JS and "${crumb('compare')}" in JS and "${crumb('sitemap')}" in JS and "${crumb('tool:' + t.key)}" in JS
+    assert "Toolbox</a>" not in JS                                       # the toolbox is the twelve modules now
+    side = JS[JS.index("function renderInspector()"):JS.index("// ---------- Ask Bohemian")]
+    assert "This screen" not in side and "Where it stands" in side
+
+
+def test_a_header_that_says_none_names_no_time_zone():
+    from bohemian_wind.loggers import esmap
+    src = Path(esmap.__file__).read_text("utf-8")
+    assert '"none", "nan"' in src
+
+
+def test_a_run_on_invented_data_is_never_taken_for_the_projects_own(project, tmp_path):
+    """"Try it with invented data" inside a project: no module, workflow or report may read it as this site."""
+    from bohemian_wind import reporting, workflows
+    for key in ("site_check", "storage"):
+        rec = toolbox.run(key, example=True, out=project.folder / "tools" / f"{key}_20261222-120000", log=quiet)
+        assert rec["example"] is True and toolbox.is_example(rec)
+    assert workflows.latest_tool_run(project, "site_check") is None and reporting._site_check(project) is None
+    st = modules.states(project)
+    assert st["prospecting"]["state"] == "none" and st["grid"]["state"] == "none" and not st["grid"]["ran"]
+    old = json.loads((project.folder / "tools" / "storage_20261222-120000" / "run.json").read_text("utf-8"))
+    del old["example"]                                                   # a record from before it was written down
+    assert toolbox.is_example(old) and not toolbox.is_example({"inputs": {"generation": "/home/someone/hourly.csv", "power_mw": 10}})
+    # the program itself keeps such a run out of the project folder
+    src = (Path(server.__file__)).read_text("utf-8")
+    assert "if self.project and not example:" in src and "Invented data" in JS
+
+
+def test_a_tools_result_comes_before_its_inputs_once_it_has_run():
+    tool = JS[JS.index("function viewTool("):JS.index("function readToolForm(")]
+    assert "Ran with" in tool and "settingsOpen[fold] ? ' open' : ''" in tool

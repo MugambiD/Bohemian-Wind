@@ -239,11 +239,17 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     from .. import models  # noqa: PLC0415
     used = result.pop("models_used", None)
     record = {"tool": tool.key, "title": tool.title, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-              "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "inputs": inputs, "input_files": marks,
+              "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "example": bool(example), "inputs": inputs, "input_files": marks,
               "versions": _versions(), "models": {m: models.versions().get(m, "") for m in used} if used else {},
               "label": tool.label, "notice": APP_NOTICE, "result": _jsonable(result)}
     (out / "run.json").write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
     return record
+
+
+def is_example(record: dict) -> bool:
+    """Whether a run was made on a tool's invented data: it is never taken for a project's own run. A record from
+    before this was written down is known by where its inputs stand."""
+    return bool(record.get("example")) or any("example inputs" in str(v).replace("\\", "/").split("/") for v in (record.get("inputs") or {}).values())
 
 
 def text(record: dict) -> str:

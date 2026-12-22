@@ -134,15 +134,19 @@ def choose(project, key: str, steps: list | None = None) -> dict:
 # ---------- what has been run ----------
 
 def latest_tool_run(project, tool_key: str) -> dict | None:
-    """The newest record of a tool run inside the project folder (tools/<tool>_<time>/run.json)."""
+    """The newest record of a tool run inside the project folder (tools/<tool>_<time>/run.json). A run on a tool's
+    invented data says nothing about the project and is passed over."""
+    from .toolbox import is_example  # noqa: PLC0415
     folder = project.folder / "tools"
     if not folder.is_dir():
         return None
     for d in sorted(folder.glob(f"{tool_key}_*"), reverse=True):
         try:
-            return json.loads((d / "run.json").read_text(encoding="utf-8"))
+            rec = json.loads((d / "run.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        if not is_example(rec):
+            return rec
     return None
 
 

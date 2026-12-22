@@ -240,6 +240,8 @@ def read_header(xlsx) -> dict:
             f"between {first:%d %b %Y} and {last:%d %b %Y}" for key, (n, days, first, last) in by.items()))
     if out.get("time_zone"):
         out["time_zone"] = out["time_zone"].strip("() ")
+        if out["time_zone"].lower() in ("none", "nan", "n/a", "-", ""):      # the word stands in some published files
+            del out["time_zone"]
     return out
 
 
