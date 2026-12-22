@@ -6,6 +6,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Fixed
+- **Every model on this site** can be printed from the command line again: it stopped after the calculation, while listing its pictures.
+- **Baseline 1 against Baseline 2** shows the date and revision of each file named in the standard form. It called every file wrongly named.
+
 ## [0.5.0-dev] - 2026-12-22
 
 ### In short

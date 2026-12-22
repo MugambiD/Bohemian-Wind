@@ -412,7 +412,7 @@ def run_lineup(a: dict, out: Path, log) -> dict:
                          "from the slopes, the atlas pattern carries the Global Wind Atlas's own variation, CFD solves the flow. "
                          "Where they part most, a second mast would settle it."],
             "notes": [f"Not run: {s['model']} ({s['why']})." for s in skipped],
-            "images": images, "files": [{"file": "flow_at_turbines.csv", "what": "Every method's wind at every turbine"}] + images,
+            "images": images, "files": [{"file": "flow_at_turbines.csv", "what": "Every method's wind at every turbine"}] + [{"file": q["file"], "what": q["alt"]} for q in images],
             "models_used": [f"flow:{r['key']}" for r in flow_rows] + [f"wake:{r['key']}" for r in wake_rows],
             "data": {"height_m": height, "reference": ref_key, "flow": flow_rows, "wake": wake_rows, "skipped": skipped,
                      "turbines": per_turbine, "withheld": withheld, "ranked": False}}

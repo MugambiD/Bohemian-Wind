@@ -120,6 +120,16 @@ def test_baseline_two_against_one_each_change_with_its_land_by_hand():
     assert bc.compare(one, smaller, res=20.0)["area_changed"]
 
 
+def test_the_baseline_history_reads_date_and_revision_from_a_well_named_file(tmp_path):
+    from datetime import date
+
+    from bohemian_wind import demo, toolbox
+    z = demo.baseline_example(tmp_path, date(2026, 6, 10))
+    rec = toolbox.run("baseline_compare", {"first": str(z), "second": str(z)}, out=tmp_path / "cmp", log=lambda m: None)
+    history = rec["result"]["tables"][0]["rows"]
+    assert history[0][:3] == [z.name, "20260610", "Baseline 1 Rev 0"] and "not in the standard form" not in str(history)
+
+
 def test_land_rights_by_hand_and_the_scenario_table_matches_the_kept_layouts(tmp_path):
     pytest.importorskip("py_wake")
     from bohemian_wind import layouts

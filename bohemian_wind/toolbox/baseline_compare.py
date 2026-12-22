@@ -131,7 +131,7 @@ def run(a: dict, out: Path, log) -> dict:
     n = {k: sum(1 for x in rows if x["change"].startswith(k)) for k in ("added", "removed", "changed")}
     history = []
     for b in (b1, b2):
-        nm = b.name or {}
+        nm = b.name or bl.parse_name(b.path.name) or {}
         history.append([b.path.name, nm.get("date", ""), f"Baseline {nm.get('n', '?')} Rev {nm.get('rev', '?')}" if nm else "name not in the standard form",
                         round(r["area_1_km2" if b is b1 else "area_2_km2"], 2), round(r["left_1_km2" if b is b1 else "left_2_km2"], 2)])
     cautions = []

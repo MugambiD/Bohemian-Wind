@@ -90,3 +90,4 @@ def test_every_model_on_this_site_never_ranks_and_the_method_in_use_matches_itse
     assert {"niayifar", "turbopark"} <= set(keys) and any("jensen" in k for k in keys)
     assert all(0.0 <= r["wake_loss_pct"] < 10.0 for r in d["wake"])
     assert (tmp_path / "lineup" / "maps_side_by_side.png").is_file() and (tmp_path / "lineup" / "flow_at_turbines.csv").is_file()
+    assert "maps_side_by_side.png: The wind maps of every method" in toolbox.text(rec)          # the command line can print it

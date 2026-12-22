@@ -2,6 +2,7 @@
 
 | Document | Read it to |
 |---|---|
+| [Bohemian Wind in full](about.md) | See everything the front page leaves out: each module, the models inside, how they are tested, what the program does not do |
 | [How each step works](workflow.md) | Know the method, the defaults and the limits of every calculation, the uncertainty rules among them |
 | [Site baseline guide](site-baseline.md) | Prepare a site baseline that Bohemian Wind (and any GIS team) can read in one file, from desk study to field check |
 | [Daily intake](daily-intake.md) | Have new logger files checked on their own, and get a warning when data stops |
