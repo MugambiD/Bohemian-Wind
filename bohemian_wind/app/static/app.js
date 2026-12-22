@@ -1373,9 +1373,10 @@
     if (!c.warning) return '';
     const h = `${+Number(c.recommended_m).toFixed(1)}`, pct = v => (v === null || v === undefined ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v), 1)}`);
     return card(`${ICON.warn}Check the height before going on`, `<p class="note">${esc(c.warning)}</p>`
-      + table(['Height, m', 'Valid, %', 'Calendar months covered', 'Season kept, against the year, %', 'Lost to faults, %', 'Follows another height, daily r', 'Longest gap, days'],
+      + table(['Height, m', 'Valid, %', 'Months', 'Season, %', 'Faults, %', 'Daily r', 'Gap, days'],
         c.heights.map(x => [`${+Number(x.height_m).toFixed(1)}${x.height_m === c.in_use_m ? ' (in use)' : ''}`, num(x.recovery_pct, 1), `${x.calendar_months} of 12`,
-          x.height_m === c.judged_by_m ? 'judged by this one' : pct(x.season_effect_pct), num(x.lost_to_faults_pct, 1), num(x.daily_r, 2), num(x.longest_gap_days, 1)]), [1, 2, 3, 4, 5, 6])
+          x.height_m === c.judged_by_m ? '0' : pct(x.season_effect_pct), num(x.lost_to_faults_pct, 1), num(x.daily_r, 2), num(x.longest_gap_days, 1)]), [1, 2, 3, 4, 5, 6])
+      + `<p class="hint">Months: calendar months covered. Season: how much windier (+) or calmer (−) the records it kept are than the whole campaign, judged by the ${num(c.judged_by_m, 0)} m wind. Faults: logged, then taken out by the checks. Daily r: how closely it follows another height; 0.90 or more is usual. Gap: the longest one.</p>`
       + (c.agrees ? '' : `<div class="links"><button class="btn primary" type="button" data-act="work-height" data-h="${esc(h)}">Work from ${esc(h)} m</button></div>`
         + '<p class="hint">Runs this step again from that height. The later steps are then out of date until you run them.</p>')
       + (c.not_weighed ? `<p class="hint">${esc(c.not_weighed)}</p>` : ''), 'warnbox');
