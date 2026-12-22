@@ -4,6 +4,8 @@
 |---|---|
 | [Bohemian Wind in full](about.md) | See everything the front page leaves out: each module, the models inside, how they are tested, what the program does not do |
 | [How each step works](workflow.md) | Know the method, the defaults and the limits of every calculation, the uncertainty rules among them |
+| [Validation](validation.md) and [the tests on public masts](validation/public-masts.md) | See what was tested, what failed, and every result |
+| [The two turbine prices](turbine-cost-scenarios.md) | Know what the example in the film assumes, and where its prices come from |
 | [Site baseline guide](site-baseline.md) | Prepare a site baseline that Bohemian Wind (and any GIS team) can read in one file, from desk study to field check |
 | [Daily intake](daily-intake.md) | Have new logger files checked on their own, and get a warning when data stops |
 | [Windows setup program](windows-installer.md) | See what is inside the setup program and the Microsoft Store package, and how they are built and tested |
@@ -12,7 +14,7 @@
 | [Design rules](design.md) | Know how the interface is meant to work |
 | [Images](images/README.md) | Know where each picture comes from, and what may be reused |
 
-Elsewhere in the repository: the [changelog](../CHANGELOG.md), the [third-party notices](../THIRD_PARTY_NOTICES.md), [how to contribute](../CONTRIBUTING.md) and the [security policy](../.github/SECURITY.md).
+Elsewhere in the repository: the [changelog](../CHANGELOG.md) of the program, the [history of the page and the film](page-history.md), the [third-party notices](../THIRD_PARTY_NOTICES.md), [how to contribute](../CONTRIBUTING.md) and the [security policy](../.github/SECURITY.md).
 
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.

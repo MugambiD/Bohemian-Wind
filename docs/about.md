@@ -83,9 +83,9 @@ Every model carries one of four labels: **Experimental**, **Calculation-verified
 - **Public measurements.** Tested on public World Bank mast and LiDAR data from eight countries:
   - Measured means at eight Zambian masts within **0.074 m/s** of the campaign's 24-month independent report ([the comparison](validation/zambia-esmap.md)).
   - Vertical extrapolation from 60 to 80 m: mean error **1.1 %** on 47 masts, against 2.4 % for the usual fixed exponent of 0.14.
-  - The default wind map, one mast predicting another 5 to 15 km away: mean error **2.2 %**, against 3.6 % with no model, on five pairs. It was better on two of them and worse on three.
+  - The default wind map, one mast predicting another 5 to 15 km away: mean error **2.3 %**, against 3.5 % with no model, on five pairs. It was better on two of them and worse on three.
   - The Global Wind Atlas stood within ±15 % at 16 of 21 public masts; the largest miss was 28 %.
-  - The pass marks for the extrapolation and wind-map tests were written before any result was seen.
+  - The pass marks for the extrapolation and wind-map tests were written before any result was seen. The first run of the extrapolation test failed, on a fault in the program. [Method, datasets, every result, the failed run and the limits](validation/public-masts.md).
 - **Every test can fail, and some did.** Faults found this way are fixed in the program and kept as tests.
 
 No model has been independently reviewed yet. When one is, it will be listed here with the reviewer's agreement.
