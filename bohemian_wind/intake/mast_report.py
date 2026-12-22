@@ -31,8 +31,8 @@ def write_report(run_dir) -> Path:
     top = clim.get("height_m")
     cards = [
         (html.escape(str(stats.get("period") or " – ".join(str(x)[:10] for x in clim.get("period", [])))), "Period covered"),
-        (f"{clim.get('records', 0):,}", "Valid records at the top height"),
-        (_f(clim.get("recovery_pct"), 1, "%"), "Valid data at the top height"),
+        (f"{clim.get('records', 0):,}", f"Valid records at {clim.get('height_m', 0):g} m"),
+        (_f(clim.get("recovery_pct"), 1, "%"), f"Valid data at {clim.get('height_m', 0):g} m"),
         (_f(clim.get("mean_ws"), 2, " m/s"), f"Mean wind speed at {top:g} m" if top else "Mean wind speed"),
         (_f((clim.get("shear") or {}).get("alpha"), 3), "Shear exponent (power law)"),
         (_f((clim.get("ti") or {}).get("representative_15"), 3), "Representative TI at 15 m/s"),

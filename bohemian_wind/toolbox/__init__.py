@@ -15,7 +15,6 @@ not for financing decisions. The notice travels with every result.
 from __future__ import annotations
 
 import hashlib
-import json
 import platform
 import re
 import sys
@@ -25,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from .. import APP_NOTICE, __version__
+from .. import APP_NOTICE, __version__, jsonout
 
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
 KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")
@@ -242,7 +241,7 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
               "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "example": bool(example), "inputs": inputs, "input_files": marks,
               "versions": _versions(), "models": {m: models.versions().get(m, "") for m in used} if used else {},
               "label": tool.label, "notice": APP_NOTICE, "result": _jsonable(result)}
-    (out / "run.json").write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+    (out / "run.json").write_text(jsonout.dumps(record, indent=1, default=str), encoding="utf-8")
     return record
 
 
@@ -336,7 +335,7 @@ def main(argv=None) -> int:
             out = vals.pop("out", None)
             rec = run(key, vals, out=out, log=(lambda m: print(m, file=sys.stderr, flush=True)) if as_json else
                       (lambda m: print(m, flush=True)), example=example)
-            print(json.dumps(rec, indent=1, default=str) if as_json else "\n" + text(rec))
+            print(jsonout.dumps(rec, indent=1, default=str) if as_json else "\n" + text(rec))
             return 0
         raise ToolError(f"Unknown command {cmd!r}: use list, describe or run.")
     except (ToolError, RuntimeError, ValueError, OSError) as e:

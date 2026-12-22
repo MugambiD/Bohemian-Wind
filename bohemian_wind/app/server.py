@@ -24,7 +24,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-from .. import APP_NOTICE, __version__, earlier, modules
+from .. import APP_NOTICE, __version__, earlier, jsonout, modules
 from ..project import STEPS, Project, ProjectError, describe
 from .early import Server, bind
 
@@ -777,7 +777,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, obj, code: int = 200) -> None:
-        self._send(code, json.dumps(obj, default=str).encode("utf-8"), TYPES[".json"])
+        self._send(code, jsonout.dumps(obj, default=str).encode("utf-8"), TYPES[".json"])
 
     def _fail(self, code: int, message: str) -> None:
         self._json({"error": message}, code)

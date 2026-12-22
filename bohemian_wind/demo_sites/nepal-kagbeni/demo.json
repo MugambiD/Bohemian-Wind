@@ -24,7 +24,8 @@
  },
  "settings": {
   "data": {
-   "folder": "data"
+   "folder": "data",
+   "work_height_m": 60
   },
   "longterm": {
    "source": "file",

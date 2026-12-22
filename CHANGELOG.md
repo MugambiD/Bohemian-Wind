@@ -10,11 +10,18 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A central substation, with a road and a cable to every turbine.** The road and cable tool finds the spot with the easiest ways to all the turbines and links each of them to it over the ground. With your baseline and environmental studies, roads and cables go round nests, sacred sites, wetlands and the like, and the substation stays out of every buffer. It can use the terrain a project already holds, so it works offline.
 - **Two turbine prices side by side.** Give the turbine's own price and a second maker's price: the economics show the capital cost and the break-even tariff of both, with everything else unchanged. Both prices are yours: the program holds no price list.
 
+- **The right height to work from.** When the highest cup was dead for part of the campaign and a lower one has the whole year, the mast check says so beside the mean wind speed: what each height covers, how much windier or calmer the remaining months were, and one button to work from the other height. The later steps follow your choice.
+- **The campaign's own remarks beside the checks.** Remarks published with World Bank mast data are kept as they are and set against the program's flags, sensor by sensor. Neither changes the other.
+
 ### Changed
+- The Kagbeni demonstration works from the 60 m cup, which has the whole year. Its 80 m cup was dead for four months.
 - **Baseline studies** and **environmental studies** in place of "Baseline 1" and "Baseline 2" on the screens. The names of the files stay as they were.
 - **Micrositing and energy** is the new name of the module "Turbines, layouts and energy".
 
 ### Fixed
+- **The fingerprint of a run counts every input.** The header sheet beside a measurement file, the settings and the reference files are listed with their own hash. Changing the mast's elevation in a header sheet left the fingerprint as it was.
+- **A long-term reference that moves against the mast is never used.** With fewer than twelve calendar months measured its factor was applied all the same, and could put the long-term wind far off.
+- **Result files are strict JSON.** A figure that cannot be given is `null` with its reason, where some files said `NaN`, which other programs refuse.
 - **Every model on this site** can be printed from the command line again: it stopped after the calculation, while listing its pictures.
 - **Baseline and environmental studies compared** shows the date and revision of each file named in the standard form. It called every file wrongly named.
 

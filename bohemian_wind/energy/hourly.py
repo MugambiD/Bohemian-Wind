@@ -3,8 +3,8 @@ layout, as a file for hybrid design tools (wind with solar and batteries) and fo
 shape over the day and the year rather than one annual figure.
 
 Method
-1. The mast's checked records at the top anemometer (step 1's time series) are averaged to hours; an hour needs
-   two thirds of its records. The direction is the speed-weighted vector mean of the vane nearest that height,
+1. The mast's checked records at the height the project works from (step 1's time series) are averaged to hours;
+   an hour needs two thirds of its records. The direction is the speed-weighted vector mean of the vane nearest that height,
    its gaps filled from the other vanes as step 1 does, turned by the project's vane correction.
 2. Each hour's speed is carried to the hub height with the step's shear exponent and multiplied by the step's
    speed scale (the long-term correction), the same factors the annual energy rests on.

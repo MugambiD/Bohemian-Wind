@@ -39,6 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import jsonout
 from ..terrain import Grid
 
 KAPPA, CMU = 0.41, 0.09
@@ -745,10 +746,10 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
             "grid": {"lat0": grid.lat0, "lon0": grid.lon0, "res": cg.res, "shape": list(cg.shape)}}
     np.savez_compressed(out_dir / "cfd.npz", speeds=speeds.astype("float32"), heights=np.array(heights, dtype=float),
                         centres=np.array(centres))
-    (out_dir / "cfd.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    (out_dir / "cfd.json").write_text(jsonout.dumps(meta, indent=1), encoding="utf-8")
     if keep_cases:
         meta["cases"] = str(work)
-        (out_dir / "cfd.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+        (out_dir / "cfd.json").write_text(jsonout.dumps(meta, indent=1), encoding="utf-8")
     else:
         shutil.rmtree(work, ignore_errors=True)
     return meta

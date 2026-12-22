@@ -33,7 +33,7 @@ import numpy as np
 
 from . import APP_NOTICE, DISCLAIMER, __version__
 from . import climate as _climate
-from . import notices, paths
+from . import jsonout, notices, paths
 from .notices import ESTIMATE_NOTE
 
 FILE = "project.json"
@@ -92,6 +92,7 @@ def _feed_map(s: dict) -> dict:
 FEEDS = {
     "data": lambda s: {"site": s["site"], "folder": s["data"].get("folder"), "channels": s["data"].get("channels") or {},
                        "clock": s["data"].get("clock_corrections") or [],
+                       **({"work_height_m": s["data"]["work_height_m"]} if s["data"].get("work_height_m") not in (None, "") else {}),
                        **({"source": {k: s["data"].get(k) for k in ("source", "atlas_dir", "atlas_height_m", "rose",
                                                                      "rose_file", "table_file")}}
                           if (s["data"].get("source") or "mast") != "mast" else {})},
@@ -188,6 +189,8 @@ def defaults() -> dict:
                  "direction_offset_deg": 0.0,
                  # shear exponent to use instead of the measured one (empty = measured)
                  "shear_alpha": None,
+                 # the measurement height every later step works from (empty = the highest; heights.py says what the record favours)
+                 "work_height_m": None,
                  # for loggers whose files carry no sensor heights (Nomad2): {"A4": {"height_m": 78, "direction_offset_deg": -28}}
                  "channels": {},
                  # periods a logger's clock was wrong, as written: [{"from": "2025-03-10 14:40", "to": "2025-04-02 09:10",
@@ -359,7 +362,7 @@ class Project:
 
     def save(self) -> None:
         tmp = self.folder / (FILE + ".tmp")
-        tmp.write_text(json.dumps(self.s, indent=1, default=str), encoding="utf-8")
+        tmp.write_text(jsonout.dumps(self.s, indent=1, default=str), encoding="utf-8")
         tmp.replace(self.folder / FILE)
         try:
             self.seen = (self.folder / FILE).stat().st_mtime_ns
@@ -826,6 +829,9 @@ class Project:
                        f" and may stand {src['speed_uncertainty_pct']:g} % or more from what a mast would measure: an "
                        "indication for choosing where to measure, not an estimate to plan on.")
             out += list(src.get("cautions") or [])
+        w = (clim.get("height_choice") or {}).get("warning")
+        if w:
+            out.append(w)
         w = (clim.get("shear") or {}).get("warning")
         if w and self.s["data"].get("shear_alpha") in (None, ""):
             out.append(w)
@@ -1303,7 +1309,8 @@ class Project:
         try:
             out = intake.run_checks(src, self.folder, site_name=self.s["name"] or None, settings_path=settings_path, log=log,
                                     channels=self.s["data"].get("channels") or None,
-                                    clock=self.s["data"].get("clock_corrections") or None)
+                                    clock=self.s["data"].get("clock_corrections") or None,
+                                    work_height=_num(self.s["data"].get("work_height_m"), "Height to work from", 1, 300, True))
         except intake.IntakeError as e:
             raise ProjectError(str(e)) from e
         if not out.get("climate"):
@@ -1446,15 +1453,16 @@ class Project:
         res["reference_air"] = longterm.reference_air(files["monthly"], *(res.get("lt_years") or (None, None)))
         if res["vane_check"] and res["vane_check"]["caution"]:
             res["cautions"].append(res["vane_check"]["caution"])
-        self.path("longterm", "longterm.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+        self.path("longterm", "longterm.json").write_text(jsonout.dumps(res, indent=1), encoding="utf-8")
         if res.get("carried_why"):
             log(f"Carried forward: the {res['carried']} reference; {res['carried_why']}.")
         if res["applied"]:
             log(f"Long-term factor {res['factor']:.3f}: {res['measured']:.2f} m/s measured becomes {res['long_term']:.2f} m/s "
                 f"at {clim['height_m']:g} m (monthly correlation r = {res['r']:.2f}, {res['months']} months).")
         else:
-            log(f"Long-term factor {res['reference_factor']:.3f} not applied: the reference follows the mast too loosely "
-                f"(monthly r squared {res['r2']:.2f}, below {res['min_r2']:.2f}); {res['measured']:.2f} m/s at "
+            log(f"Long-term factor {res['reference_factor']:.3f} not applied: the reference "
+                + (f"does not follow the mast (monthly r {res['r']:.2f})" if res["against"] else
+                   f"follows the mast too loosely (monthly r squared {res['r2']:.2f}, below {res['min_r2']:.2f})") + f"; {res['measured']:.2f} m/s at "
                 f"{clim['height_m']:g} m stands for the long term.")
         if res.get("second"):
             s2 = res["second"]
@@ -1776,7 +1784,7 @@ class Project:
         res["csv"] = "layout/turbines.csv"
         res["hourly"] = self._hourly(table, other_factor, res, clim, turbine, alpha, scale["scale"], log)
         res["kmz"] = self._kmz("layout/layout.kmz", wf, turbine.hub_m, turbines=res["positions"], log=log)
-        self.path("layout", "layout.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+        self.path("layout", "layout.json").write_text(jsonout.dumps(res, indent=1), encoding="utf-8")
         u = res["uncertainty"]
         head = (f"{res['n_placed']} turbines, {res['capacity_mw']:.1f} MW: gross {res['gross_gwh']:.0f} GWh, wake loss "
                 f"{res['wake_loss_pct']:.1f} %, other losses {res['other_loss_pct']:.1f} %, ")
@@ -1974,7 +1982,7 @@ class Project:
             nz["receptors_listed"] = fl["receptors_listed"] = LISTED_HOMES
             log(f"  The project keeps the {LISTED_HOMES} most affected of the {len(receptors):,} homes; every home is in "
                 "noise_at_homes.csv and flicker_at_homes.csv.")
-        self.path("environment", "environment.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+        self.path("environment", "environment.json").write_text(jsonout.dumps(out, indent=1), encoding="utf-8")
         out = self._store("environment", out)
         self._reports("environment", log)
         if self.s.get("demo") or self.s.get("demo_site"):

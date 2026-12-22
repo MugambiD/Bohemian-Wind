@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import sys
 
-from . import APP_NOTICE, __version__
+from . import APP_NOTICE, __version__, jsonout
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_TEXT = 60_000          # characters of a result handed to the assistant at once
@@ -147,25 +147,25 @@ def call(name: str, args: dict) -> str:
         from . import toolbox  # noqa: PLC0415
         # what a setting does not have is left out: the whole list then fits in one answer, whole
         tools = [{**t, "params": [{k: v for k, v in q.items() if v not in (None, "", [], (), False)} for q in t["params"]]} for t in toolbox.listing()]
-        return json.dumps({"tools": tools, "notice": APP_NOTICE}, separators=(",", ":"), default=str)[:MAX_TEXT]
+        return jsonout.dumps({"tools": tools, "notice": APP_NOTICE}, separators=(",", ":"), default=str)[:MAX_TEXT]
     if name == "run_tool":
         from . import toolbox  # noqa: PLC0415
         lines: list = []
         rec = toolbox.run(str(args.get("tool") or ""), args.get("inputs") or {}, out=args.get("out") or None,
                           log=lines.append, example=bool(args.get("example")))
-        return json.dumps(_short(rec), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps(_short(rec), indent=1, default=str)[:MAX_TEXT]
     if name == "list_modules":
         from . import modules  # noqa: PLC0415
         st = modules.states(Project.open(str(args["folder"]))) if args.get("folder") else {}
-        return json.dumps({"modules": [{**r, **({"project": st[r["key"]]} if st else {})} for r in modules.listing()], "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps({"modules": [{**r, **({"project": st[r["key"]]} if st else {})} for r in modules.listing()], "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "list_workflows":
         from . import workflows  # noqa: PLC0415
         if args.get("folder"):
-            return json.dumps(_short(workflows.guide(Project.open(str(args["folder"])))), indent=1, default=str)[:MAX_TEXT]
-        return json.dumps({"workflows": workflows.listing(), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
+            return jsonout.dumps(_short(workflows.guide(Project.open(str(args["folder"])))), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps({"workflows": workflows.listing(), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "list_models":
         from . import models  # noqa: PLC0415
-        return json.dumps({"models": models.catalogue(args.get("family") or None), "notice": APP_NOTICE}, indent=1)[:MAX_TEXT]
+        return jsonout.dumps({"models": models.catalogue(args.get("family") or None), "notice": APP_NOTICE}, indent=1)[:MAX_TEXT]
     folder = str(args.get("folder") or "").strip()
     if not folder:
         raise ValueError("Give the project folder.")
@@ -182,7 +182,7 @@ def call(name: str, args: dict) -> str:
         memo: dict = {}
         steps = [{"step": s, "status": project.status(s, memo), "ran_at": (project.result(s) or {}).get("at"),
                   "out_of_date_because": project.stale_reason(s, memo)} for s in STEPS]
-        return json.dumps({"name": project.s.get("name"), "folder": str(project.folder), "program_version": __version__,
+        return jsonout.dumps({"name": project.s.get("name"), "folder": str(project.folder), "program_version": __version__,
                            "steps": steps, "notice": APP_NOTICE}, indent=1, default=str)
     if name == "run_steps":
         steps = [str(s) for s in (args.get("steps") or STEPS)]
@@ -202,7 +202,7 @@ def call(name: str, args: dict) -> str:
         if not res:
             return f"{STEP_NAMES[step]} has not been run in this project."
         memo = {}
-        return json.dumps({"step": step, "status": project.status(step, memo), "result": _short(res), "notice": APP_NOTICE},
+        return jsonout.dumps({"step": step, "status": project.status(step, memo), "result": _short(res), "notice": APP_NOTICE},
                           indent=1, default=str)[:MAX_TEXT]
     if name in ("list_layouts", "save_layout", "compare_layouts"):
         from . import layouts  # noqa: PLC0415
@@ -212,7 +212,7 @@ def call(name: str, args: dict) -> str:
             got = {k: v for k, v in layouts.save(project, str(args.get("name") or "")).items() if k != "positions"}
         else:
             got = layouts.compare(project, str(args.get("a") or ""), str(args.get("b") or ""))
-        return json.dumps(_short(got), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps(_short(got), indent=1, default=str)[:MAX_TEXT]
     if name in ("scenarios", "new_scenario", "restore_scenario"):
         from . import layouts  # noqa: PLC0415
         if name == "scenarios":
@@ -223,21 +223,21 @@ def call(name: str, args: dict) -> str:
                                        [(str(m["id"]), float(m["east"]), float(m["north"])) for m in args.get("moves") or []])
         else:
             got = layouts.restore(project, str(args.get("name") or ""))
-        return json.dumps(_short(got), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps(_short(got), indent=1, default=str)[:MAX_TEXT]
     if name == "project_overview":
         from . import review  # noqa: PLC0415
-        return json.dumps(_short(review.overview(project)), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps(_short(review.overview(project)), indent=1, default=str)[:MAX_TEXT]
     if name == "project_assumptions":
         from . import assumptions  # noqa: PLC0415
         if args.get("mark"):
-            return json.dumps(assumptions.mark(project, str(args["mark"]), str(args.get("kind") or ""), str(args.get("source") or "")),
+            return jsonout.dumps(assumptions.mark(project, str(args["mark"]), str(args.get("kind") or ""), str(args.get("source") or "")),
                               indent=1, default=str)[:MAX_TEXT]
         rows = assumptions.project_rows(project)
-        return json.dumps({"summary": assumptions.count_text(len(rows), sum(r["provisional"] for r in rows)), "rows": rows},
+        return jsonout.dumps({"summary": assumptions.count_text(len(rows), sum(r["provisional"] for r in rows)), "rows": rows},
                           indent=1, default=str)[:MAX_TEXT]
     if name == "ask_bohemian":
         from . import assistant  # noqa: PLC0415
-        return json.dumps(assistant.ask(project, str(args.get("question") or "")), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps(assistant.ask(project, str(args.get("question") or "")), indent=1, default=str)[:MAX_TEXT]
     if name == "reports":
         from . import issuer, reporting  # noqa: PLC0415
         if isinstance(args.get("details"), dict):
@@ -247,9 +247,9 @@ def call(name: str, args: dict) -> str:
             got = reporting.create(project, str(args["create"]), log=lines.append)
         else:
             got = reporting.status(project)
-        return json.dumps({"reports": _short(got), "prepared_by": issuer.who(issuer.details(project)), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps({"reports": _short(got), "prepared_by": issuer.who(issuer.details(project)), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "get_provenance":
-        return json.dumps(provenance.record(project), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps(provenance.record(project), indent=1, default=str)[:MAX_TEXT]
     raise ValueError(f"Unknown tool {name!r}.")
 
 
@@ -297,6 +297,6 @@ def main(stdin=None, stdout=None) -> int:
             answer = handle(msg) if isinstance(msg, dict) else {"jsonrpc": "2.0", "id": None,
                                                                 "error": {"code": -32600, "message": "Invalid request"}}
         if answer is not None:
-            stdout.write(json.dumps(answer, default=str) + "\n")
+            stdout.write(jsonout.dumps(answer, default=str) + "\n")
             stdout.flush()
     return 0

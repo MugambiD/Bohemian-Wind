@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import APP_NAME, __version__
+from . import heights as _heights
 from . import settings as site_settings
 from .analysis import analyse
 from .points import VISIT_PAD
@@ -52,9 +53,21 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files, output_root: Path) -> dict:
-    """SHA-256 of every file in the data folder and of every converted export read, so a result
-    can be traced to its exact inputs. The inventory's own hash fingerprints the whole set."""
+def extra_rows(extras) -> list:
+    """[((role, name, bytes, sha256), path)] of the other files a result depends on, each file once."""
+    out, seen = [], set()
+    for role, p in extras:
+        p = Path(p)
+        if p.is_file() and p.resolve() not in seen:
+            seen.add(p.resolve())
+            out.append(((role, p.name, p.stat().st_size, _sha256(p)), p))
+    return sorted(out, key=lambda x: x[0][:2])
+
+
+def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files, output_root: Path, extras=()) -> dict:
+    """SHA-256 of every file in the data folder, of every converted export read and of every other file the result
+    depends on (extras: [(role, path)], such as a header sheet or a settings file kept elsewhere), so a result can be
+    traced to its exact inputs. The inventory's own hash fingerprints the whole set."""
     rows, skip = [], Path(output_root).resolve()
     # outputs kept inside the data folder are not inputs; a data folder kept inside a project folder is all input
     data_inside_outputs = Path(input_dir).resolve().is_relative_to(skip)
@@ -71,6 +84,8 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
     for p in txt_files:
         if conv is not None and p.resolve().is_relative_to(conv):
             rows.append(("converted export", p.resolve().relative_to(conv).as_posix(), p.stat().st_size, _sha256(p)))
+    seen = Path(input_dir).resolve()
+    rows += [r for r, p in extra_rows(extras) if data_inside_outputs or not p.resolve().is_relative_to(seen)]
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(["role", "file", "bytes", "sha256"])
@@ -86,7 +101,7 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
 
 def run(input_dir, output_root=None, sympro_path=None, password: str = "", convert: bool = True,
         export_timeseries: bool = True, site_name: str | None = None, settings_path=None,
-        log=print, progress=None) -> dict:
+        log=print, progress=None, work_height=None) -> dict:
     t0 = time.time()
     input_dir = Path(input_dir)
     if not input_dir.is_dir():
@@ -169,7 +184,7 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         for n in notes:
             say(f"  {n}")
     say("Fingerprinting input files ...")
-    inputs = write_inventory(run_dir / "inputs.csv", input_dir, converted_dir, txt_files, output_root)
+    inputs = write_inventory(run_dir / "inputs.csv", input_dir, converted_dir, txt_files, output_root, [("site settings", settings_file)] if settings_file else [])
     say(f"  {inputs['files']:,} file{'s' if inputs['files'] != 1 else ''}, SHA-256 in inputs.csv; "
         f"input set fingerprint {inputs['inventory_sha256'][:16]}.")
     sensors = build_sensors(ds)
@@ -190,13 +205,21 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     qcr = run_qc(ds, sensors)
     say("Analysing wind statistics ...")
     an = analyse(ds, qcr, sensors)
+    advice = {}
+    if an.get("heights"):
+        try:
+            advice = _heights.assess(an["heights"], qcr["time"], _heights.chosen(an["heights"], work_height))
+        except ValueError as e:
+            raise PipelineError(str(e)) from e
+        if advice["warning"]:
+            say(f"  {advice['warning']}")
     name = (site_name or ds.settings.get("values", {}).get("site_name") or ds.site.get("Site Description")
             or ds.site.get("Site Number") or input_dir.name)
     ctx = {"ds": ds, "qc": qcr, "an": an, "sensors": sensors, "site_name": name, "input": input_dir, "inputs": inputs,
            "generated": f"{datetime.now():%Y-%m-%d %H:%M}", "conversion": conversion,
            "recovery": recovery_by_month(qcr, sensors), "flag_summary": flag_summary(qcr),
            "flag_periods": flag_periods(qcr), "changes": channel_changes(ds.channel_history),
-           "log_path": log_path}
+           "log_path": log_path, "height_advice": advice}
     say("Writing report ...")
     out = {"run_dir": run_dir, "report": run_dir / "report.html", "excel": run_dir / "summary.xlsx"}
     write_html(out["report"], ctx)
@@ -210,7 +233,7 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         from . import climate as _climate  # noqa: PLC0415
         _climate.save(run_dir / "climate.json", _climate.from_analysis(
             an, qcr["time"], {"name": name, "lat": ds.site.get("Latitude"), "lon": ds.site.get("Longitude"),
-                              "elevation_m": ds.site.get("Elevation")}, source_format=ds.source_format or "NRG SymphoniePRO"))
+                              "elevation_m": ds.site.get("Elevation")}, source_format=ds.source_format or "NRG SymphoniePRO", height=work_height))
     except Exception as e:  # noqa: BLE001
         say(f"Wind climate file not written: {e}")
     say(f"Done in {time.time() - t0:.0f} s. Report: {out['report']}")

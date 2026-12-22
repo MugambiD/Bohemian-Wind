@@ -64,7 +64,9 @@ from .. import DISCLAIMER
 from .. import __version__ as QC_VERSION
 from .. import report as rp
 from ..analysis import analyse, rose, sector, ti_bins, weibull_fit
-from ..pipeline import new_run_folder, safe_name, write_inventory
+from .. import heights as _heights
+from .. import jsonout
+from ..pipeline import extra_rows, new_run_folder, safe_name, write_inventory
 from ..points import Sensor
 from ..qc import FLAG_ORDER, LIDAR_MIN_AVAILABILITY_PCT, _runs, flag_periods, flag_summary, recovery_by_month, run_qc
 from ..sympro import Dataset, distance_m, merge_duplicates
@@ -287,8 +289,9 @@ def load(folders: list, log=print, channels: dict | None = None, clock: list | N
             "conflicts": conflicts, "clock": applied}
 
 
-def file_inventory(path: Path, files: list) -> dict:
-    """SHA-256 of each input file, for a run given files rather than a data folder (as pipeline.write_inventory)."""
+def file_inventory(path: Path, files: list, extras=()) -> dict:
+    """SHA-256 of each input file, for a run given files rather than a data folder (as pipeline.write_inventory), and
+    of every other file the result depends on: the header sheet beside a measurement file, the settings, the reference."""
     import hashlib  # noqa: PLC0415
     rows = []
     for p in sorted(Path(f) for f in files):
@@ -297,10 +300,45 @@ def file_inventory(path: Path, files: list) -> dict:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 h.update(chunk)
         rows.append(("data file", p.name, p.stat().st_size, h.hexdigest()))
+    rows += [r for r, _ in extra_rows(extras)]
     text = "role,file,bytes,sha256\n" + "".join(f"{r[0]},{r[1]},{r[2]},{r[3]}\n" for r in rows)
     path.write_bytes(text.encode("utf-8"))
     return {"file": path.name, "files": len(rows), "bytes": sum(r[2] for r in rows), "data_folder_files": len(rows),
             "converted_exports": 0, "inventory_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
+def campaign_layers(infos: list, sensors: list, data: pd.DataFrame, qcr: dict) -> tuple:
+    """The campaign's own remarks beside this program's checks: (every remark as spells, one row a sensor on where the
+    two agree). Neither layer changes the other: the published values, the campaign's word on them and the checks here
+    stay apart, so that a disagreement can be looked at."""
+    said = [r for i in infos for r in i.get("remarks") or []]
+    if not said:
+        return pd.DataFrame(), pd.DataFrame()
+    label = {s.avg_col[:-4]: s.label for s in sensors if s.avg_col and s.avg_col.endswith("_Avg")}
+    step = data.index.to_series().diff().dropna()
+    step = step.mode().iloc[0] if len(step) else pd.Timedelta(minutes=10)
+    spells, marked, why = [], {}, {}
+    for r in said:
+        t = r["times"]
+        cut = np.flatnonzero(np.diff(t.to_numpy()) > step.to_timedelta64() * 1.5) + 1
+        lab = label.get(r["sensor"], "")
+        for part in np.split(np.arange(len(t)), cut):
+            if len(part):
+                spells.append({"sensor": lab or "not read here", "column_as_published": r["column"], "campaign_reason": r["reason"],
+                               "from": t[part[0]], "to": t[part[-1]], "records": len(part)})
+        if lab:
+            marked[lab] = marked.get(lab, pd.DatetimeIndex([])).union(t)
+            why.setdefault(lab, []).append(r["reason"])
+    rows = []
+    for lab, t in marked.items():
+        theirs = pd.Series(data.index.isin(t), index=data.index)
+        ours = ~qcr["valid"][lab].reindex(data.index).fillna(False).astype(bool)
+        rows.append({"sensor": lab, "marked_by_campaign": int(theirs.sum()), "left_out_by_checks": int(ours.sum()),
+                     "both": int((theirs & ours).sum()), "campaign_only": int((theirs & ~ours).sum()),
+                     "checks_only": int((~theirs & ours).sum()), "campaign_reasons": "; ".join(sorted(set(why[lab])))})
+    order = {s.label: i for i, s in enumerate(sensors)}
+    return (pd.DataFrame(spells).sort_values(["sensor", "from"], ignore_index=True),
+            pd.DataFrame(rows).sort_values("sensor", key=lambda c: c.map(order), ignore_index=True))
 
 
 def _bases(cols) -> list:
@@ -866,10 +904,12 @@ def main(argv=None, log=None):
                  site_checks={"gps": pos}, site_logged=dict(site), settings=settings, clock_corrections=L["clock"])
     ds.points = {"visits": windows, "excluded": [s.label for s, temp in pts if temp]}
     say("Fingerprinting input files ...")
+    extras = ([("header file", c) for i in infos for c in i.get("companions", [])]
+              + [(role, f) for role, f in (("settings", a.settings), ("reference, daily", a.power_daily), ("reference, monthly", a.power_monthly)) if f])
     if raw.is_dir():
-        inputs = write_inventory(run_dir / "inputs.csv", raw, converted, L["paths"], out_root)
+        inputs = write_inventory(run_dir / "inputs.csv", raw, converted, L["paths"], out_root, extras)
     else:
-        inputs = file_inventory(run_dir / "inputs.csv", [f for f in folders if f.is_file()])
+        inputs = file_inventory(run_dir / "inputs.csv", [f for f in folders if f.is_file()], extras)
     say(f"  {inputs['files']:,} files, input set fingerprint {inputs['inventory_sha256'][:16]}.")
     say("Running quality checks (v0.1.3) ...")
     qcr = run_qc(ds, sensors_all)
@@ -896,6 +936,11 @@ def main(argv=None, log=None):
     say("Analysing wind statistics (v0.1.3) ...")
     an = analyse(ds, qcr, sensors)
     hs = an["heights"]
+    try:
+        work_h = _heights.chosen(hs, settings.get("work_height_m"))
+    except ValueError as e:
+        raise SystemExit(str(e)) from e
+    advice = _heights.assess(hs, qcr["time"], work_h)
     grid = qcr["time"]["grid"]
     hts = sorted(hs)
     mon = monthly(hs, grid)
@@ -934,8 +979,11 @@ def main(argv=None, log=None):
 
     # long-term
     lt_rows, lt_tables, vane_check, ref_dropped, lt_used = [], {}, pd.DataFrame(), [], {}
-    basis_h = float(a.ref_height) if float(a.ref_height) in hs else (100.0 if 100.0 in hs else max(hs))
+    basis_h = (work_h if settings.get("work_height_m") not in (None, "") else
+               float(a.ref_height) if float(a.ref_height) in hs else (100.0 if 100.0 in hs else max(hs)))
     say(f"  Basis height for the long-term work: {basis_h:g} m.")
+    if advice["warning"]:
+        say(f"  {advice['warning']}")
     if a.power_daily:
         wm = _windmap()
         y0, y1 = (int(x) for x in a.lt_years.split("-"))
@@ -1012,6 +1060,8 @@ def main(argv=None, log=None):
     F.append(f"Data: {len(data):,} ten-minute records from {data.index[0]:%d %b %Y %H:%M} to {data.index[-1]:%d %b %Y %H:%M}; "
              f"{tq['missing']:,} of {tq['expected']:,} expected timestamps missing ({100 * tq['missing'] / tq['expected']:.1f}%). "
              f"{L['removed']:,} repeated records in overlapping files merged; {len(L['conflict_times']):,} conflicting.")
+    if advice["warning"]:
+        F.append(advice["warning"])
     F += L["notes"]
     for g0, g1, nrec in sorted(tq["gaps"], key=lambda g: -g[2]):
         if nrec >= 144:
@@ -1041,6 +1091,11 @@ def main(argv=None, log=None):
                      f"{g['to'].max():%d %b %Y}, {g['still_records'].sum() * step_days:.1f} days in all (the longest "
                      f"{g['days'].max():.1f} days; reading {g['reading'].mode().iloc[0]}); flagged as 'stuck' for each "
                      "spell. The spells are listed in the workbook (Dead sensor spells).")
+    remarks, layers = campaign_layers(infos, sensors_all, data, qcr)
+    for _, r in layers[layers["campaign_only"] > 0].iterrows() if len(layers) else []:
+        n = int(r["campaign_only"])
+        F.append(f"{r['sensor']}: the campaign marked {n:,} record{'s' if n > 1 else ''} ({r['campaign_reasons']}) that the checks here found "
+                 f"nothing wrong with. {'They are' if n > 1 else 'It is'} used: look at {'them' if n > 1 else 'it'} (Campaign and checks, in the workbook) and decide.")
     fsum = flag_summary(qcr)
     for flag, what in (("range", "outside the physical limits (mean, minimum, maximum or gust, or the standard deviation)"),
                        ("spike", "isolated spikes"),
@@ -1137,6 +1192,10 @@ def main(argv=None, log=None):
              "period": f"{data.index[0]:%d %b %Y} – {data.index[-1]:%d %b %Y}",
              "monthly": {f"{h:g}": {str(p): round(float(v), 4) for p, v in momm_ok(mon[h])[1].items()} for h in hs},
              "momm": {f"{h:g}": momm_ok(mon[h])[0] for h in hs},
+             "momm_withheld": {f"{h:g}": {"reason": "Too few calendar months with at least 70 % of their records valid", "calendar_months_available":
+                                          int(momm_ok(mon[h])[1].index.month.nunique()), "calendar_months_required": 12}
+                               for h in hs if not np.isfinite(momm_ok(mon[h])[0])},
+             "height_choice": {"chosen_by": "you" if settings.get("work_height_m") not in (None, "") else "the highest measured", **advice},
              "shear": {f"{lo:g}-{hi:g}": v for (lo, hi), v in alpha.items()},
              "rose_height_m": hub_h,
              "rose": [[float(c), float(r["freq_%"]), float(r["mean_ws"])] for c, r in rose_hub.iterrows()] if rose_hub is not None else [],
@@ -1148,7 +1207,7 @@ def main(argv=None, log=None):
              "long_term": lt_rows, "daily_r": daily_r if a.power_daily else None,
              "reference_note": ref_note if a.power_daily else "", "last_reference_day": str(last_merra) if a.power_daily else "",
              "findings": F, "reader": READER, "qc_version": QC_VERSION, "inputs_sha256": inputs["inventory_sha256"]}
-    (run_dir / "stats.json").write_text(json.dumps(stats, indent=1, default=str), encoding="utf-8")
+    (run_dir / "stats.json").write_text(jsonout.dumps(stats, indent=1, default=str), encoding="utf-8")
     (run_dir / "findings.txt").write_text("\n".join(f"{i + 1}. {t}" for i, t in enumerate(F)) + "\n", encoding="utf-8")
 
     summary = pd.DataFrame({"Item": ["Site", "Station / logger", "Position", "Elevation", "Period", "Records",
@@ -1168,7 +1227,7 @@ def main(argv=None, log=None):
               "Shear test": an["shear_test"], f"TI {hub_h:g} m": ti_hub.reset_index(),
               f"Rose {hub_h:g} m": rose_hub.reset_index() if rose_hub is not None else pd.DataFrame(),
               "Mast wake": wake, "Height relabel check": reloc, "Dead sensor spells": spells,
-              "Sensors left out": dropped,
+              "Sensors left out": dropped, "Campaign and checks": layers, "Campaign remarks": remarks.head(20000),
               "Flag summary": flag_summary(qcr), "Flag periods": flag_periods(qcr),
               "Recovery % by month": rec.reset_index().rename(columns={"index": "sensor"}),
               "Measurement points": points_table, "Site visits": visits_table, "Logger programs": cfg,
@@ -1196,6 +1255,9 @@ def main(argv=None, log=None):
                 df.columns = [" ".join(str(x) for x in c if str(x)) for c in df.columns]
             df.to_excel(xw, sheet_name=nm[:31], index=False)
 
+    if len(remarks):
+        (run_dir / "campaign_remarks.csv").write_bytes(remarks.to_csv(index=False, lineterminator="\n").encode("utf-8"))
+        layers.to_csv(run_dir / "campaign_and_checks.csv", index=False)
     ts = pd.DataFrame(index=data.index)
     for h in sorted(hs, reverse=True):
         ts[f"ws_{h:g}m"] = hs[h]["ws"].round(3)
@@ -1214,12 +1276,13 @@ def main(argv=None, log=None):
     meta = {"reader": READER, "qc_version": QC_VERSION, "generated": f"{datetime.now():%Y-%m-%d %H:%M}",
             "inputs": inputs, "folders": [str(f) for f in folders], "settings": settings, "programs": programs,
             "gps": pos, "visits": len(windows), "figures": figs, "seconds": round(time.time() - t0, 1)}
-    (run_dir / "run.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")
+    (run_dir / "run.json").write_text(jsonout.dumps(meta, indent=1, default=str), encoding="utf-8")
     (run_dir / "flags.json").write_text(fsum.to_json(orient="records"), encoding="utf-8")
     try:  # hand-off for the later steps (long-term, maps, layout, yield); never stops a run
         from bohemian_wind import climate as _climate  # noqa: PLC0415
         _climate.save(run_dir / "climate.json", _climate.from_analysis(
-            an, qcr["time"], {"name": name, "lat": lat, "lon": lon, "elevation_m": elev}, source_format=L["format"]))
+            an, qcr["time"], {"name": name, "lat": lat, "lon": lon, "elevation_m": elev}, source_format=L["format"],
+            height=settings.get("work_height_m")))
     except Exception as e:  # noqa: BLE001
         say(f"Wind climate file not written: {e}")
     say(f"Done in {time.time() - t0:.0f} s. Outputs: {run_dir}")

@@ -18,6 +18,9 @@ Method (one method, on purpose; more will follow):
   of the Zambia wind measurement campaign, NASA POWER (MERRA-2) reached r squared 0.88 to 0.95 at seven and 0.44 at
   Choma, where its factor moved the long-term mean 4.3 % above the measured one; the campaign's own report found
   MERRA-2 at 0.47 there and used ERA5 (0.94) instead, with a 0.4 % adjustment (docs/validation/zambia-esmap.md).
+- A reference whose monthly means move against the mast's (r of nothing or less) is never applied, however few
+  calendar months were measured and however large the square of r. At one public mast of the Himalaya, eight months
+  at the top cup and r = -0.19 had given a factor of 1.16: 8.6 m/s, where the full year at the cup below gives 6.9.
 - With a second reference, the one carried forward can be the one whose monthly means follow the mast more closely
   ("carry": "best"), rather than always the first or always the second.
 - Vane north check: the mast's daily wind direction is set against the reanalysis direction at 50 m on days when
@@ -366,7 +369,7 @@ def pick(first: dict, second: dict) -> tuple:
     """("first" or "second", why): the reference whose monthly means follow the mast more closely. The second is
     carried only when its monthly r squared is higher by PICK_MARGIN or more, and when it covers as many calendar
     months as the first: a near tie keeps the first, so that rounding cannot switch the reference."""
-    r1, r2 = float(first.get("r") or 0.0), float(second.get("r") or 0.0)
+    r1, r2 = max(0.0, float(first.get("r") or 0.0)), max(0.0, float(second.get("r") or 0.0))       # against the mast: no closeness
     if second.get("calendar_months", 0) < first.get("calendar_months", 0):
         return "first", "the second reference covers fewer of the calendar months measured"
     if r2 * r2 < r1 * r1 + PICK_MARGIN:
@@ -380,15 +383,20 @@ def weak_reference(res: dict, min_r2: float = MIN_R2) -> dict:
     mast: a loose reference moves the long-term mean by its own errors. With all twelve calendar months measured,
     the measured mean of monthly means then stands for the long term; the reference's factor and long-term mean are
     kept beside it (reference_factor, reference_long_term). With fewer calendar months the factor is still needed to
-    stand in for the seasons not measured, so it is applied and a caution says the reference is loose."""
+    stand in for the seasons not measured, so it is applied and a caution says the reference is loose. The exception:
+    a reference whose months fall when the mast's rise (r of nothing or less) says nothing about the seasons not
+    measured either, so its factor is never applied, however large the square of r."""
+    against = float(res.get("r") or 0.0) <= 0.0
     r2 = float(res.get("r") or 0.0) ** 2
-    res["r2"], res["min_r2"] = r2, float(min_r2)
-    if not r2 < min_r2:
+    res["r2"], res["min_r2"], res["against"] = r2, float(min_r2), against
+    if not against and not r2 < min_r2:
         res["applied"] = True
         return res
     loose = (f"The monthly means of the mast follow the reference only loosely (r squared {r2:.2f}, below the "
              f"{min_r2:.2f} the project asks for)")
-    if res.get("indicative"):
+    if against:
+        loose = f"The monthly means of the mast do not follow the reference at all (r {float(res.get('r') or 0.0):.2f}: when one rises, the other does not)"
+    if res.get("indicative") and not against:
         res["applied"] = True
         res["cautions"].append(loose + ". With fewer than twelve calendar months measured its factor is applied all "
                                "the same, to stand in for the seasons not measured; treat the long-term mean as a rough guide.")
@@ -399,7 +407,10 @@ def weak_reference(res: dict, min_r2: float = MIN_R2) -> dict:
     res["cautions"].append(
         loose + f", so its factor ({res['reference_factor']:.3f}, which would give {res['reference_long_term']:.2f} m/s) "
         f"was not applied: the measured mean of monthly means, {res['measured']:.2f} m/s, stands for the long term, and "
-        "the uncertainty is that of a campaign without long-term correction. A reference that follows this mast "
+        + ("nothing stands for the calendar months not measured: it is the mean of the months there are, not of the year. If another "
+           "height of the mast has the whole year, work from that one (Mast data, Height to work from). " if res.get("indicative") else
+           "the uncertainty is that of a campaign without long-term correction. ") +
+        "A reference that follows this mast "
         "better (ERA5 for its cell, or a nearby long-term station) can be given as the second reference, to be "
         "carried when it follows the mast more closely.")
     return res

@@ -37,7 +37,7 @@ New in this version:
 |---|---|---|
 | **Explore** | Is this site worth a closer look? | A site check from a KML, KMZ or GeoJSON boundary: land left after buildings, roads, power lines, protected areas and steep ground, a capacity range with its assumptions, the nearest substation and a wind indication. Works without a mast. |
 | **Measure** | What did my mast really record? | Logger files read as they arrive: faults flagged with reasons, wind speed, shear, turbulence, wind rose and a report. Long-term correction to a 20-year average. A folder watch that warns when data stops. Where to put the next mast. |
-| **Design** | What can I build here? | Wind maps by three methods (a linear terrain model, the Global Wind Atlas, or CFD with OpenFOAM). Turbines placed inside your exclusion zones and buffers. Wakes, losses and P50 to P90, or the P50 alone where a turbine stands in complex terrain. Noise and shadow flicker at every home. Road and cable lengths. |
+| **Design** | What can I build here? | Wind maps by three methods (a linear terrain model, the Global Wind Atlas, or CFD with OpenFOAM). Turbines placed on the land left after your exclusion zones and buffers. Wakes, losses and P50 to P90, or the P50 alone where a turbine stands in complex terrain. Noise and shadow flicker at every home. Road and cable lengths. |
 | **Decide** | Which option should I take? | Layouts kept as scenarios and compared side by side: energy, homes affected, land, lengths and cost of energy. Generation against a demand profile. A project overview that names the next thing to investigate and why. Ten reports, each listing the points still open on its first page; one traces every figure back to its inputs. |
 
 <table>

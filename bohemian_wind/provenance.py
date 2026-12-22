@@ -9,13 +9,12 @@ The record describes the project as it stands. A step that is out of date is nam
 """
 from __future__ import annotations
 
-import json
 import platform
 import sys
 from datetime import datetime
 from importlib import metadata
 
-from . import APP_NOTICE, __version__
+from . import APP_NOTICE, __version__, jsonout
 
 NAME = "provenance.json"
 FORMAT = "bohemian-wind-provenance/1"
@@ -102,7 +101,7 @@ def write(project) -> str | None:
     """Write provenance.json into the project folder. A record that cannot be written never stops a step."""
     try:
         path = project.folder / NAME
-        path.write_text(json.dumps(record(project), indent=1, default=str), encoding="utf-8")
+        path.write_text(jsonout.dumps(record(project), indent=1, default=str), encoding="utf-8")
         return NAME
     except Exception:  # noqa: BLE001
         return None

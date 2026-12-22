@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import __version__, issuer, notices
+from .. import climate as _climate
 from ..folders import fresh_folder
 from ..terrain import utm
 
@@ -280,7 +281,7 @@ the law requires. Turbine positions are indicative and may change.</div>
 Measured {_e(str(data.get('period', ['', ''])[0])[:10])} to {_e(str(data.get('period', ['', ''])[1])[:10])}:
 mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_height_m', 0):g} m over all valid records{f" ({data['momm_ws']:.2f} m/s as the mean of monthly means)" if data.get('momm_ws') else ""}, {data.get('recovery_pct', 0):.1f} % valid data
 ({_e(data.get('format', ''))}).
-{(f"No long-term correction was applied: the reference follows the mast too loosely (monthly r squared {lt['r2']:.2f}), so the mean of the {lt['months']} months used, {lt['measured']:.2f} m/s at {lt['height_m']:g} m, stands for the long term." if lt.get('applied') is False else f"Long-term mean {lt['long_term']:.2f} m/s at {lt['height_m']:g} m: the mean of the {lt['months']} months used, {lt['measured']:.2f} m/s, times a long-term factor of {lt['factor']:.3f} (monthly correlation r = {lt['r']:.2f}).") if lt else "No long-term correction was applied."}</p>""")
+{(f"No long-term correction was applied: the reference {_climate.loose_words(lt)}, so the mean of the {lt['months']} months used, {lt['measured']:.2f} m/s at {lt['height_m']:g} m, stands for the long term." if lt.get('applied') is False else f"Long-term mean {lt['long_term']:.2f} m/s at {lt['height_m']:g} m: the mean of the {lt['months']} months used, {lt['measured']:.2f} m/s, times a long-term factor of {lt['factor']:.3f} (monthly correlation r = {lt['r']:.2f}).") if lt else "No long-term correction was applied."}</p>""")
     if (out_dir / "map_layout.png").is_file():
         sec.append("<h2>2. Layout</h2><img class='map' src='map_layout.png' alt='Layout map'>")
     sec.append("<h3>Turbine positions</h3>" + _table(

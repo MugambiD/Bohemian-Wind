@@ -29,6 +29,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from . import jsonout
+
 FOLDER = "earlier"
 WRITES = {"longterm": "longterm", "map": "maps", "layout": "layout", "environment": "environment"}      # the folder each step writes
 SAME = ("at", "based_on", "settings_used", "reports", "reports_skipped", "seconds")          # may differ between two runs that say the same (a changed setting shows in "inputs")
@@ -81,8 +83,8 @@ def _set_aside(project, step: str) -> Path | None:
              "settings": used if used is not None else "not known: the result is from a version that did not keep them, and they have changed since",
              "inputs_mark": r.get("inputs"), "based_on": r.get("based_on"),
              "note": "An earlier result, kept because the calculation was run again. No calculation reads it."}
-    (tmp / "result.json").write_text(json.dumps(r, indent=1, default=str), encoding="utf-8")
-    (tmp / "about.json").write_text(json.dumps(about, indent=1, default=str), encoding="utf-8")
+    (tmp / "result.json").write_text(jsonout.dumps(r, indent=1, default=str), encoding="utf-8")
+    (tmp / "about.json").write_text(jsonout.dumps(about, indent=1, default=str), encoding="utf-8")
     tmp.rename(place)
     return place
 

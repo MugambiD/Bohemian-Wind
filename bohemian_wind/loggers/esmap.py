@@ -24,7 +24,7 @@ Two later layouts of the same campaigns are read as well (the Ethiopia campaign 
 - Masts with named columns: a header line "time,a80T0deg_wind_speed_mean,..." with ISO time stamps. A cup is
   a<height>, with T<degrees>deg for its boom when two share a height; d<height> is a vane, t a thermometer, p a
   barometer and h a hygrometer. A missing value is "nan". The gust and turbulence columns are worked out from the
-  others by the publisher and are left out; the "Comments" column (why the campaign took a value out) is counted
+  others by the publisher and are left out; the "Comments" column (why the campaign took a value out) is kept
   in the notes. The header is a text file beside the CSV ("..._header.csv").
 - LiDAR profiles: "Timestamp (end of interval),...,80m Wind Speed (m/s),80m Wind Direction ...": one speed and one
   direction per height, with the standard deviation, lowest and highest value. Time stamps mark the END of each
@@ -60,6 +60,9 @@ def _lines(path, n: int = 3) -> list:
     except OSError:
         return []
     return head.splitlines()[:n]
+
+
+REMARK = re.compile(r"([^;()]+?)\s*\(([^()]*)\)")       # "column (reason)" in a Comments cell
 
 
 def _header_index(lines: list) -> int | None:
@@ -334,7 +337,7 @@ def read_esmap(path, channels: dict | None = None):
     info = {"station": station, "model": "ESMAP wind measurement CSV", "serial": "", "os": "", "program": "ESMAP QC CSV",
             "signature": "", "table": f"{minutes:g} min", "names": ["TIMESTAMP"] + list(out.columns), "units": units,
             "bad_lines": bad, "format": FORMAT, "reader": READER, "notes": notes, "column_map": column_map,
-            "missing_values": n_missing}
+            "missing_values": n_missing, "companions": [sheet] if sheet else []}
     if head.get("lat") is not None or head.get("elevation_m") is not None:   # read as file headers are (toa5_mast.header_site)
         info["site"] = {"lat": head.get("lat"), "lon": head.get("lon"), "elevation_m": head.get("elevation_m"),
                         "elevation_in_m": True}
@@ -342,6 +345,29 @@ def read_esmap(path, channels: dict | None = None):
         if m:
             info["site"]["utc_offset_h"] = int(m.group(1)) + (1 if int(m.group(1)) >= 0 else -1) * int(m.group(2) or 0) / 60.0
     return info, out
+
+
+def _remarks(said: pd.Series | None, times: pd.Series, column_map: list) -> list:
+    """The campaign's own remarks, one entry a column and reason: {"column", "reason", "sensor" (as read here, or None),
+    "times"}. A remark names the column and gives the reason in brackets, several in one cell set apart by semicolons:
+    "a80_wind_speed (erroneous - all zeros); t5_temperature (flat line);"."""
+    if said is None or not len(said):
+        return []
+    names = {m["esmap_column"]: m["read_as"] for m in column_map}
+    found: dict = {}
+    for text, where in said.groupby(said).groups.items():
+        at = times.loc[where].dropna()
+        for m in REMARK.finditer(str(text)) if REMARK.search(str(text)) else []:
+            found.setdefault((m.group(1).strip(), m.group(2).strip()), []).append(at)
+        if not REMARK.search(str(text)):
+            found.setdefault(("", str(text)[:200]), []).append(at)
+    out = []
+    for (col, reason), at in sorted(found.items()):
+        first = col.partition("_")[0]
+        like = [v for k, v in names.items() if k == first] or [v for k, v in names.items() if first and k.startswith(first)]
+        out.append({"column": col, "reason": reason, "sensor": like[0] if len(like) == 1 else None,
+                    "times": pd.DatetimeIndex(sorted(set(pd.concat(at))))})
+    return out
 
 
 def _read_later(path, channels: dict, layout: str):
@@ -367,12 +393,14 @@ def _read_later(path, channels: dict, layout: str):
     if bad:
         notes.append(f"ESMAP file: {bad:,} of {len(t):,} time stamps could not be read and their records are left out.")
     comments = df.pop("Comments") if "Comments" in df.columns else None
+    said = None
     if comments is not None:
         said = comments.dropna().astype(str).str.strip()
         said = said[said.ne("") & said.str.lower().ne("nan")]
         if len(said):
             notes.append(f"ESMAP file: the campaign's own remark on {len(said):,} of {len(df):,} records (why a value "
-                         "was taken out or doubted) is in the Comments column of the file and is not carried into the checks.")
+                         "was taken out or doubted) is kept as published (campaign_remarks.csv) and set against the checks, "
+                         "sensor by sensor. It changes no result by itself.")
     df = df.apply(pd.to_numeric, errors="coerce")
     df = df.mask(df.isin(list(MISSING)))             # some campaigns write 9999 where others write nan
     df.index = pd.DatetimeIndex(ts, name="Timestamp")
@@ -463,10 +491,12 @@ def _read_later(path, channels: dict, layout: str):
     step = out.index.to_series().diff().dropna()
     minutes = step.mode().iloc[0].total_seconds() / 60.0 if len(step) else 10.0
     station = head.get("site") or re.sub(r"(?i)^wind-measurements_|_wb-esmap_qc$", "", Path(path).stem)
+    remarks = _remarks(said, ts, column_map)
     info = {"station": station, "model": "ESMAP LiDAR profile CSV" if layout == "lidar" else "ESMAP wind measurement CSV",
             "serial": "", "os": "", "program": "ESMAP QC CSV", "signature": "", "table": f"{minutes:g} min",
             "names": ["TIMESTAMP"] + list(out.columns), "units": units, "bad_lines": bad, "format": FORMAT,
-            "reader": READER, "notes": notes, "column_map": column_map, "missing_values": n_missing, "layout": layout}
+            "reader": READER, "notes": notes, "column_map": column_map, "missing_values": n_missing, "layout": layout,
+            "companions": [sheet] if sheet else [], "remarks": remarks}
     if head.get("lat") is not None or head.get("elevation_m") is not None:
         info["site"] = {"lat": head.get("lat"), "lon": head.get("lon"), "elevation_m": head.get("elevation_m"),
                         "elevation_in_m": True}

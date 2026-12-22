@@ -37,7 +37,7 @@ def run(a: dict, out: Path, log) -> dict:
         settings = out / "site_settings.json"
         settings.write_text(json.dumps(vals, indent=1), encoding="utf-8")
     try:
-        r = intake.run_checks(src, out, site_name=a.get("name") or None, settings_path=settings, log=log)
+        r = intake.run_checks(src, out, site_name=a.get("name") or None, settings_path=settings, log=log, work_height=a.get("work_height_m"))
     except intake.IntakeError as e:
         raise ToolError(str(e)) from e
     if not r.get("climate"):
@@ -49,7 +49,7 @@ def run(a: dict, out: Path, log) -> dict:
     tiles = [{"k": "Mean wind speed", "v": f"{r['mean_ws']:.2f} m/s", "s": f"at {r['top_height_m']:g} m, mean of all valid records"},
              {"k": "Mean of monthly means", "v": f"{r['momm_ws']:.2f} m/s" if both else "not given",
               "s": "every calendar month weighed the same" if both else "needs all twelve calendar months"},
-             {"k": "Valid data", "v": f"{r['recovery_pct']:.1f} %", "s": f"{r['records']:,} records at the top height"},
+             {"k": "Valid data", "v": f"{r['recovery_pct']:.1f} %", "s": f"{r['records']:,} records at {r['top_height_m']:g} m"},
              {"k": "Period", "v": f"{r['months_usable']} months", "s": f"{r['period'][0][:10]} to {r['period'][1][:10]}"},
              {"k": "Shear exponent", "v": "none measured" if r.get("shear_alpha") is None else f"{r['shear_alpha']:.3f}",
               "s": r.get("shear_basis") or ""},
@@ -66,7 +66,7 @@ def run(a: dict, out: Path, log) -> dict:
                        ("timeseries_with_flags.csv", "The records with the checks' flags")):
         if (run_dir / name).is_file():
             files.append({"file": rel(run_dir / name), "what": what})
-    cautions = [r["shear_warning"]] if r.get("shear_warning") else []
+    cautions = [w for w in (r.get("height_warning"), r.get("shear_warning")) if w]
     if r.get("no_direction"):
         cautions.append("No wind direction was measured.")
     return {"headline": f"{r.get('format') or 'Logger files'}: {r['mean_ws']:.2f} m/s at {r['top_height_m']:g} m over "
@@ -77,7 +77,7 @@ def run(a: dict, out: Path, log) -> dict:
             "files": files, "images": [{"file": rel(f), "alt": Path(f).stem.replace("_", " ")} for f in (r.get("figures") or [])[:8]],
             "data": {k: r.get(k) for k in ("format", "period", "records", "recovery_pct", "top_height_m", "mean_ws", "momm_ws",
                                            "calendar_months", "months_usable", "shear_alpha", "ti15", "density", "weibull_A",
-                                           "weibull_k", "lat", "lon", "elevation_m", "heights")},
+                                           "weibull_k", "lat", "lon", "elevation_m", "heights", "height_choice")},
             "climate_file": rel(r["climate"])}
 
 
@@ -90,6 +90,8 @@ register(Tool(
      Param("name", "Name on the report", "text"),
      Param("lat", "Latitude of the mast", "number", low=-90, high=90, advanced=True, help="Only if the files do not carry it."),
      Param("lon", "Longitude of the mast", "number", low=-180, high=180, advanced=True),
+     Param("work_height_m", "Height to work from", "number", unit="m", low=1, high=300, advanced=True,
+           help="Leave empty for the highest. The result says when another height has the better record."),
      Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=6000, advanced=True)],
     run, gives="Mean wind speed (both means), valid data, shear, turbulence, the faults found, a report and a spreadsheet.",
     label="Calculation-verified", example=_example))

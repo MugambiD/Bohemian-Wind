@@ -1140,10 +1140,11 @@
             ['Files with no sensor heights (Nomad2), or with a wrong height or vane offset', 'Choose the folder, then give them under "Sensor heights and vane offsets, sensor by sensor" below.'],
           ].map(r => r.map(c => `<span style="white-space:normal">${esc(c)}</span>`)))}</details>`
         + fText('name', 'name', 'Name on the report')
-        + `<details class="more"${ok(S.project.site.lat) || ok(S.project.site.elevation_m) || Number(S.project.data.direction_offset_deg) || ok(S.project.data.shear_alpha) ? ' open' : ''}><summary>Mast position, elevation, vane and shear</summary>
+        + `<details class="more"${ok(S.project.site.lat) || ok(S.project.site.elevation_m) || Number(S.project.data.direction_offset_deg) || ok(S.project.data.shear_alpha) || ok(S.project.data.work_height_m) ? ' open' : ''}><summary>Mast position, height to work from, vane and shear</summary>
            <div class="row2">${fNum('site', 'lat', 'Latitude', { placeholder: 'from the logger' })}${fNum('site', 'lon', 'Longitude', { placeholder: 'from the logger' })}</div>
            ${fNum('site', 'elevation_m', 'Ground elevation, m', { placeholder: 'from the logger', help: 'Fill these in only to replace what the logger files say, or when they say nothing.' })}
            <div class="row2">${fNum('data', 'direction_offset_deg', 'Vane correction, degrees', { min: -360, max: 360 })}${fNum('data', 'shear_alpha', 'Shear exponent to use', { min: -0.2, max: 0.8, placeholder: 'measured' })}</div>
+           ${fNum('data', 'work_height_m', 'Height to work from, m', { min: 1, max: 300, placeholder: 'the highest', help: 'The anemometer every later step starts from. Leave it empty for the highest; the result says when another height has the better record.' })}
            <p class="hint">The vane correction is added to every wind direction from the wind map onwards, for a vane mounted off north. Leave the shear exponent empty to use the measured one.</p></details>`
         + channelsEditor() + clockEditor());
     },
@@ -1345,13 +1346,25 @@
   // The settings of a step fold into one line once it has run: that line says what the results were made with.
   const settingsOpen = {};      // the user's choice, per step, for as long as the window is open
   const fileName = p => String(p || '').split(/[\\/]/).pop();
+  // Which height the later steps start from, when the record speaks for another one (heights.py): the advice, what it
+  // rests on, and one button that takes it. Nothing is switched unasked.
+  function heightCard(r) {
+    const c = r.height_choice || {};
+    if (!c.warning) return '';
+    const h = `${+Number(c.recommended_m).toFixed(1)}`;
+    return card(`${ICON.warn}Check the height before going on`, `<p class="note">${esc(c.warning)}</p>`
+      + table(['Height, m', 'Valid, %', 'Calendar months covered', 'Longest gap, days'],
+        c.heights.map(x => [`${+Number(x.height_m).toFixed(1)}${x.height_m === c.in_use_m ? ' (in use)' : ''}`, num(x.recovery_pct, 1), `${x.calendar_months} of 12`, num(x.longest_gap_days, 1)]), [1, 2, 3])
+      + `<div class="links"><button class="btn primary" type="button" data-act="work-height" data-h="${esc(h)}">Work from ${esc(h)} m</button></div>`
+      + '<p class="hint">Runs this step again from that height. The later steps are then out of date until you run them.</p>', 'warnbox');
+  }
   function settingsSummary(key) {
     const P = S.project, join = a => a.filter(Boolean).join('; ');
     if (key === 'data') {
       const d = P.data, ch = Object.keys(d.channels || {}).length, ck = (d.clock_corrections || []).length;
       return join([d.folder ? `Logger files in ${shortPath(d.folder, 48)}` : 'No folder chosen yet',
         Number(d.direction_offset_deg) ? `vane turned ${num(d.direction_offset_deg, 0)}°` : '', ok(d.shear_alpha) ? `shear exponent ${num(d.shear_alpha, 2)} entered` : '',
-        ch ? `${ch} sensor${ch > 1 ? 's' : ''} corrected` : '', ck ? `${ck} clock correction${ck > 1 ? 's' : ''}` : '', (P.intake || {}).watching ? 'daily intake on' : '']);
+        ok(d.work_height_m) ? `working from ${num(d.work_height_m, 1).replace(/\.0$/, '')} m` : '', ch ? `${ch} sensor${ch > 1 ? 's' : ''} corrected` : '', ck ? `${ck} clock correction${ck > 1 ? 's' : ''}` : '', (P.intake || {}).watching ? 'daily intake on' : '']);
     }
     if (key === 'longterm') {
       const l = P.longterm;
@@ -1416,7 +1429,7 @@
           ${card('Source', `<p class="note">${esc(src.credit || '')}</p>`)}
         </div>`;
       }
-      const findings = r.findings.filter(f => !/^Data-quality screening .*accredited or bankable assessment/.test(f));     // the notice, today's or an earlier version's, is no finding
+      const findings = r.findings.filter(f => f !== r.height_warning && !/^Data-quality screening .*accredited or bankable assessment/.test(f));     // the notice, today's or an earlier version's, is no finding
       const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike', 'profile', 'availability'];
       const used = flagCols.filter(c => (r.flags || []).some(f => f[c] > 0));
       const flags = (r.flags || []).length ? table(['Sensor', 'Valid, %'].concat(used.map(c => c.replace('_', ' '))),
@@ -1424,12 +1437,13 @@
       const monthly = r.monthly || [];
       return `<div class="tiles">
           ${tile('Mean wind speed', `${num(r.mean_ws, 2)} <small>m/s</small>`, `at ${num(r.top_height_m, 0)} m, mean of all valid records` + (ok(r.momm_ws) ? `; ${num(r.momm_ws, 2)} m/s as the mean of monthly means` : ''))}
-          ${tile('Valid data', `${num(r.recovery_pct, 1)} <small>%</small>`, `${num(r.records, 0)} records at the top height`)}
+          ${tile('Valid data', `${num(r.recovery_pct, 1)} <small>%</small>`, `${num(r.records, 0)} records at ${num(r.top_height_m, 0)} m`)}
           ${tile('Period', `${num(r.months_usable, 0)} <small>months</small>`, `${day(r.period[0])} to ${day(r.period[1])}`)}
           ${tile('Shear exponent', ok(r.shear_alpha) ? num(r.shear_alpha, 3) : '–', esc(r.shear_basis || '') + (ok(S.project.data.shear_alpha) ? `; ${num(S.project.data.shear_alpha, 2)} entered is used` : ''))}
           ${tile('Turbulence at 15 m/s', ok(r.ti15) ? num(r.ti15, 3) : '–', 'representative intensity')}
           ${tile('Air density', ok(r.density) ? `${num(r.density, 3)} <small>kg/m³</small>` : '–', 'from temperature and pressure')}
         </div>
+        ${heightCard(r)}
         ${r.shear_warning ? card(`${ICON.warn}Unusual shear`, `<p class="note">${esc(r.shear_warning)}</p>`, 'warnbox') : ''}
         ${card(`Findings <small>${findings.length}</small>`, findings.length ? list(findings, 'findings') : '<p class="note">Nothing to report.</p>')}
         <div class="maps2">
@@ -1438,6 +1452,7 @@
             + `<details class="more"><summary>Show the numbers</summary>${table(['From', 'Share of time, %', 'Mean, m/s'], r.rose.map(s => [`${Math.round(s.centre)}° ${compass(s.centre)}`, num(100 * s.freq, 1), num(s.mean, 2)]), [1, 2])}</details>`)}
           ${card('By height', table(['Height, m', 'Mean of all valid records, m/s', 'Mean of monthly means, m/s', 'Valid, %', 'Weibull A', 'k'],
             r.heights.map(h => [num(h.height_m, 0), num(h.mean_ws, 2), num(h.momm_ws, 2), num(h.recovery_pct, 1), num(h.weibull_A, 2), num(h.weibull_k, 2)]), [0, 1, 2, 3, 4, 5])
+            + (r.height_choice && r.height_choice.reason && !r.height_choice.warning ? `<p class="hint">Working from ${num(r.height_choice.in_use_m, 0)} m: ${esc(r.height_choice.reason)}</p>` : '')
             + (monthly.length ? `<details class="more"><summary>Monthly means at ${num(r.top_height_m, 0)} m</summary>${table(['Month', 'Mean, m/s', 'Valid, %'], monthly.map(m => [monthName(m.month), num(m.mean, 2), num(100 * m.share, 0)]), [1, 2])}</details>` : ''))}
         </div>
         ${flags ? card('Records flagged, by sensor', flags + '<p class="hint">A flagged record is left out of the statistics. The full list of periods is in the Excel summary.</p>') : ''}
@@ -2401,6 +2416,7 @@
     else if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demonstration: copying its public records.'); S = await api('/api/project', { action: 'demo', site: a.dataset.site || '' }); demoPicker = false; view = land('home'); lastError = null; if (isToolView() && !TB) { render(); loadToolbox(); return; } render(); });
     else if (what === 'retry') { const steps = lastError ? lastError.steps || [lastError.step] : []; if (steps.length) runSteps(steps); }
     else if (what === 'lineup') act(async () => { job = await api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }); logLines = []; toolResult = null; render(true); poll(); });
+    else if (what === 'work-height') act(async () => { await saveSettings('data', { work_height_m: Number(a.dataset.h) }); runSteps(['data']); });
     else if (what === 'dismiss-error') { lastError = null; render(true); }
     else if (what === 'choose-data') act(async () => {
       const r = await api('/api/pick', { kind: 'folder', title: 'Folder with the logger files' });

@@ -34,6 +34,16 @@ def test_a_loose_reference_corrects_nothing_and_says_what_it_would_have_given():
     assert part["applied"] and part["factor"] == 1.05 and "rough guide" in part["cautions"][0]
 
 
+def test_a_reference_that_moves_against_the_mast_is_never_applied():
+    for r, months in ((-0.19, 8), (-0.95, 12), (0.0, 8)):                # not for a part year, not for a large r squared
+        out = longterm.weak_reference(_res(r, months=months, factor=1.16, measured=7.4))
+        assert out["applied"] is False and out["factor"] == 1.0 and out["long_term"] == 7.4 and out["against"]
+        assert out["reference_factor"] == 1.16 and "do not follow the reference at all" in out["cautions"][0]
+        assert ("nothing stands for the calendar months not measured" in out["cautions"][0]) == (months < 12)
+        assert "does not follow the mast" in _climate.loose_words(out)
+    assert longterm.pick(_res(0.5), _res(-0.97))[0] == "first" and longterm.pick(_res(-0.97), _res(0.9))[0] == "second"
+
+
 def test_the_closer_reference_is_carried_and_a_near_tie_keeps_the_first():
     assert longterm.pick(_res(0.66), _res(0.97))[0] == "second"
     assert longterm.pick(_res(0.95), _res(0.90))[0] == "first"

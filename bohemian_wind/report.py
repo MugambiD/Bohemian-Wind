@@ -4,7 +4,6 @@ from __future__ import annotations
 import base64
 import html
 import io
-import json
 import re
 from pathlib import Path
 
@@ -18,7 +17,7 @@ import pandas as pd  # noqa: E402
 import matplotlib.dates as mdates  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from . import APP_NAME, DISCLAIMER, __version__  # noqa: E402
+from . import APP_NAME, DISCLAIMER, __version__, jsonout  # noqa: E402
 from .points import VISIT_PAD  # noqa: E402
 from .qc import (FLAG_ORDER, FLAG_TEXT, NO_SIGNAL_V, PRESSURE_BAND_HPA, STUCK_RECORDS,  # noqa: E402
                  maintenance_mask, site_pressure)
@@ -249,6 +248,8 @@ def findings(ctx: dict) -> list[str]:
         out.append("<b>Site settings file applied</b> (" + html.escape(Path(ds.settings["path"]).name) + "): "
                    + html.escape("; ".join(ds.settings["changes"])) + "."
                    + (f" Source: {html.escape(src)}." if src else " No source given: add one to the file."))
+    if (ctx.get("height_advice") or {}).get("warning"):
+        out.append("<b>Height to work from</b>: " + html.escape(ctx["height_advice"]["warning"]))
     chk = ds.site_checks
     if chk.get("spread_m", 0) > SAME_PLACE_M:
         out.append(f"<b>The logger coordinates changed during the campaign</b>, by up to {chk['spread_m']:,.0f} m: "
@@ -656,4 +657,4 @@ def write_meta(path: Path, ctx: dict) -> None:
             "repeated_records_merged": ds.duplicates_removed,
             "conflicts": {"timestamps": len(ds.conflict_times), "records": ds.conflict_rows},
             "disclaimer": DISCLAIMER}
-    path.write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8")
+    path.write_text(jsonout.dumps(meta, indent=2, default=str), encoding="utf-8")

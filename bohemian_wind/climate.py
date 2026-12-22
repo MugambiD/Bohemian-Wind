@@ -1,8 +1,8 @@
 """Wind climate hand-off: what the later steps (long-term correction, wind maps, layout, energy yield) need from
 the mast analysis, in one small JSON file written next to every run.
 
-The climate describes the wind at the top measurement height: for each direction sector its frequency and a
-Weibull distribution, plus the shear exponent, turbulence, air density and the monthly means the long-term
+The climate describes the wind at one measurement height, the highest unless the user chose another (heights.py):
+for each direction sector its frequency and a Weibull distribution, plus the shear exponent, turbulence, air density and the monthly means the long-term
 correction works on. Sector 0 is centred on north; sectors run clockwise.
 """
 from __future__ import annotations
@@ -14,6 +14,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import heights as _heights
+from . import jsonout
 from .analysis import momm, sector, weibull_fit
 
 MIN_PAIR_RATIO = 1.15        # heights closer together than this make a poor shear pair: at a 4 m gap near 120 m,
@@ -72,12 +74,13 @@ def direction_days(ws: pd.Series, wd: pd.Series | None, interval_s: float = 600.
 
 
 def from_analysis(an: dict, time_qc: dict, site: dict | None = None, source_format: str = "",
-                  n_sectors: int = 12) -> dict:
-    """an: result of analysis.analyse; time_qc: qc["time"]; site: name, lat, lon, elevation_m (any may be missing)."""
+                  n_sectors: int = 12, height=None) -> dict:
+    """an: result of analysis.analyse; time_qc: qc["time"]; site: name, lat, lon, elevation_m (any may be missing);
+    height: the measurement height to work from (none given: the highest). heights.py says which the record favours."""
     hs = an.get("heights") or {}
     if not hs:
         raise ValueError("no wind speed heights in the analysis")
-    top = max(hs)
+    top = _heights.chosen(hs, height)
     ws, sd, wd = hs[top]["ws"], hs[top]["sd"], hs[top].get("wd")
     v = ws.dropna()
     A_all, k_all = weibull_fit(v)
@@ -158,11 +161,12 @@ def from_analysis(an: dict, time_qc: dict, site: dict | None = None, source_form
         "site": {"name": site.get("name") or "", "lat": _num(site.get("lat")), "lon": _num(site.get("lon")),
                  "elevation_m": _num(site.get("elevation_m"))},
         "source_format": source_format,
+        "height_choice": {"chosen_by": "you" if height not in (None, "") else "the highest measured", **_heights.assess(hs, time_qc, float(top))},
     }
 
 
 def save(path, climate: dict) -> None:
-    Path(path).write_text(json.dumps(climate, indent=1), encoding="utf-8")
+    Path(path).write_text(jsonout.dumps(climate, indent=1), encoding="utf-8")
 
 
 def load(path) -> dict:
@@ -186,6 +190,13 @@ def mean_speed(f, A, k) -> float:
     return float(np.sum(np.asarray(f) * weibull_mean(A, k)))
 
 
+def loose_words(lt: dict) -> str:
+    """Why a reference's factor was left out, for the middle of a sentence: "the reference ..."."""
+    if lt.get("against"):
+        return f"does not follow the mast (monthly r {lt['r']:.2f})"
+    return f"follows the mast too loosely (monthly r squared {lt['r2']:.2f})"
+
+
 def speed_scale(climate: dict, longterm: dict | None = None) -> dict:
     """What every sector's Weibull scale is multiplied by so that the climate's mean is the best annual mean at
     the measurement height: {"scale", "mean_ws", "records_mean_ws", "basis"}.
@@ -204,8 +215,7 @@ def speed_scale(climate: dict, longterm: dict | None = None) -> dict:
     if lt.get("long_term") and lt.get("applied") is False:     # a loose reference: its factor was not applied
         target = float(lt["long_term"])
         short = f"measured mean of monthly means {target:.2f} m/s at {h:g} m, long-term factor not applied"
-        basis = (f"no long-term correction applied: the reference follows the mast too loosely (monthly r squared "
-                 f"{lt['r2']:.2f}), so the measured mean of monthly means, {target:.2f} m/s at {h:g} m, is taken as the annual mean")
+        basis = (f"no long-term correction applied: the reference {loose_words(lt)}, so the measured mean of monthly means, {target:.2f} m/s at {h:g} m, is taken as the annual mean")
     elif lt.get("long_term"):
         target = float(lt["long_term"])
         short = f"long-term mean {target:.2f} m/s at {h:g} m"

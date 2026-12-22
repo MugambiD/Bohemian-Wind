@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import __version__, issuer
+from .. import climate as _climate
 from ..energy.wakes import WAKE_MODELS
 from ..terrain import utm
 from . import figures as fg
@@ -224,8 +225,11 @@ def _basis(src: Source) -> list:
     d = src.data
     rows = [("Project", src.name), ("Measurement data", f"{d.get('format', 'logger files')}; {_day(d.get('period', ['', ''])[0])} to "
                                     f"{_day(d.get('period', ['', ''])[1])}; "
-                                    + (f"{src.clim['recovery_pct']:.0f} % of the period valid at the top height, as reported" if _tables(src.clim)
-                                       else f"{d.get('records', 0):,} valid records at the top height"))]
+                                    + (f"{src.clim['recovery_pct']:.0f} % of the period valid at {src.clim['height_m']:g} m, as reported" if _tables(src.clim)
+                                       else f"{d.get('records', 0):,} valid records at {d.get('top_height_m') or 0:g} m"))]
+    hc = (src.clim or {}).get("height_choice") or {}
+    if hc.get("reason"):
+        rows.append(("Height worked from", f"{hc['in_use_m']:g} m, {'chosen by the user' if hc.get('chosen_by') == 'you' else hc.get('chosen_by')}. {hc.get('warning') or hc['reason']}"))
     if src.lt:
         rows.append(("Long-term reference", f"{src.lt.get('method', 'monthly index')}; {src.lt.get('credit', '')}"))
     if src.map:
@@ -249,7 +253,7 @@ def _long_term(doc, src: Source) -> None:
                 ("Monthly correlation", f"r = {lt['r']:.2f} (r squared {lt['r'] ** 2:.2f})"),
                 ("Reference, same months / long term", f"{lt['reference_concurrent']:.2f} / {lt['reference_long_term']:.2f} m/s (at the reference's own height)"),
                 (f"Mast at {lt['height_m']:g} m, same months", f"{lt['measured']:.2f} m/s"),
-                *([("Long-term factor from the reference", f"{lt['reference_factor']:.3f}, not applied: r squared below {lt['min_r2']:.2f}"),
+                *([("Long-term factor from the reference", f"{lt['reference_factor']:.3f}, not applied: the reference {_climate.loose_words(lt)}"),
                    (f"Mean carried forward at {lt['height_m']:g} m", f"{lt['long_term']:.2f} m/s, the measured mean of monthly means")]
                   if lt.get("applied") is False else
                   [("Long-term factor", f"{lt['factor']:.3f}"), (f"Long-term mean at {lt['height_m']:g} m", f"{lt['long_term']:.2f} m/s")])],
@@ -319,10 +323,10 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
         (f"Mean wind speed at {top:g} m, long term", f"{mean:.2f} m/s ({mean_what})"),
     ]
     if lt:
-        rows += [("Long-term factor", f"{lt['reference_factor']:.3f} from the reference, not applied (monthly r squared {lt['r2']:.2f} below {lt['min_r2']:.2f})"
+        rows += [("Long-term factor", f"{lt['reference_factor']:.3f} from the reference, not applied: it {_climate.loose_words(lt)}"
                   if lt.get("applied") is False else f"{lt['factor']:.3f} ({100 * (lt['factor'] - 1):+.1f} %), from {lt['months']} months"),
                  ("Correlation with the reference", f"monthly r = {lt['r']:.2f}; reference years {lt['lt_years'][0]} to {lt['lt_years'][1]}")]
-    rows += [("Weibull fit at the top height", f"A = {c['weibull_A']:.2f} m/s, k = {c['weibull_k']:.2f}"),
+    rows += [(f"Weibull fit at {c['height_m']:g} m", f"A = {c['weibull_A']:.2f} m/s, k = {c['weibull_k']:.2f}"),
              ("Shear exponent", f"{alpha:.3f} ({(c.get('shear') or {}).get('basis') or alpha_note})" if alpha is not None else "not measured"),
              ("Turbulence intensity at 15 m/s", f"{_f((c.get('ti') or {}).get('representative_15'), 3)} (representative)"),
              ("Air density", f"{_f((c.get('density') or {}).get('mean'), 3)} kg/m³ at the sensors")]
@@ -464,7 +468,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
           f"is {_f((c.get('ti') or {}).get('mean_above_3'), 3)}; the representative value at 15 m/s is {_f(t15, 3)}."
           + (" The curves of the reference turbulence classes are drawn for orientation only: choosing a turbine class is a matter for "
              "the turbine supplier's site assessment." if ti is not None else ""))
-    doc.figure(fg.turbulence(ti), "Turbulence intensity by wind speed at the top height")
+    doc.figure(fg.turbulence(ti), f"Turbulence intensity by wind speed at {c['height_m']:g} m")
     dn = c.get("density") or {}
     doc.kv([("Mean air density at the sensors", f"{_f(dn.get('mean'), 3)} kg/m³" + (f" (sensors at {dn['sensor_height_m']:g} m)" if dn.get("sensor_height_m") else "")),
             ("Mean temperature", f"{_f(dn.get('temperature_c'), 1)} °C"),
@@ -704,7 +708,7 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
         (f"Mean wind speed at {top:g} m, long term", f"{mean:.2f} m/s ({mean_what})"),
     ]
     if lt:
-        rows += [("Long-term factor", f"{lt['reference_factor']:.3f} from the reference, not applied (monthly r squared {lt['r2']:.2f} below {lt['min_r2']:.2f})"
+        rows += [("Long-term factor", f"{lt['reference_factor']:.3f} from the reference, not applied: it {_climate.loose_words(lt)}"
                   if lt.get("applied") is False else f"{lt['factor']:.3f} ({100 * (lt['factor'] - 1):+.1f} %), from {lt['months']} months"),
                  ("Correlation with the reference", f"monthly r = {lt['r']:.2f}; reference years {lt['lt_years'][0]} to {lt['lt_years'][1]}")]
         if lt.get("second"):
@@ -1138,8 +1142,8 @@ def summary(project, path, date: datetime | None = None) -> Path:
 
     doc.h1(titles[2])
     if lt and lt.get("applied") is False:
-        doc.p(f"Set against {lt.get('credit', 'a reanalysis reference').split(': ', 1)[-1].rstrip('.')}, the mast's monthly means follow the reference "
-              f"only loosely (monthly r squared {lt['r2']:.2f}, below {lt['min_r2']:.2f}). Its long-term factor, {lt['reference_factor']:.3f}, was "
+        doc.p(f"Set against {lt.get('credit', 'a reanalysis reference').split(': ', 1)[-1].rstrip('.')}, "
+              f"the reference {_climate.loose_words(lt)}. Its long-term factor, {lt['reference_factor']:.3f}, was "
               f"therefore not applied, and the measured mean of monthly means, {lt['long_term']:.2f} m/s at {lt['height_m']:g} m, stands for the long term.")
         if lt.get("cautions"):
             doc.flag(lt["cautions"], label="Check:")

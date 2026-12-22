@@ -26,13 +26,14 @@ def main(argv=None) -> int:
     p.add_argument("--site-name", help="name to print on the report")
     p.add_argument("--settings", help="site settings JSON (corrected elevation or position); default: "
                                       "'<output>/site settings/<data folder name>.json' if it exists")
+    p.add_argument("--work-height", type=float, help="measurement height the later steps work from, m (default: the highest)")
     a = p.parse_args(argv)
     say = lambda m: print(m, flush=True)  # noqa: E731
     try:
         det = intake.detect(a.input)
         if det["format"] == "sympro" and not det["mixed"]:
             res = run(a.input, a.output, sympro_path=a.sympro, password=a.password, convert=not a.no_convert,
-                      export_timeseries=not a.no_timeseries, site_name=a.site_name, settings_path=a.settings, log=say)
+                      export_timeseries=not a.no_timeseries, site_name=a.site_name, settings_path=a.settings, log=say, work_height=a.work_height)
             report = res["report"]
         else:                                # the other formats, and the message for a folder that holds none
             src = Path(a.input)
@@ -40,7 +41,7 @@ def main(argv=None) -> int:
             settings = a.settings
             if not settings and (out_root / "site settings" / f"{src.name}.json").is_file():
                 settings = out_root / "site settings" / f"{src.name}.json"
-            out = intake.run_checks(src, out_root, site_name=a.site_name, settings_path=settings, log=say)
+            out = intake.run_checks(src, out_root, site_name=a.site_name, settings_path=settings, log=say, work_height=a.work_height)
             report = out["report"] or out["run_dir"]
     except (PipelineError, intake.IntakeError) as e:
         print(f"ERROR: {e}", file=sys.stderr, flush=True)

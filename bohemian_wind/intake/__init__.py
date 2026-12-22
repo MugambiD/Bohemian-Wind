@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .. import DISCLAIMER, __version__
 from .. import climate as _climate
-from .. import paths
+from .. import jsonout, paths
 from . import unpack
 
 FORMATS = {"sympro": "NRG SymphoniePRO", "toa5": "Campbell Scientific TOA5", "nomad2": "SecondWind Nomad2 export",
@@ -157,18 +157,22 @@ SUMMARY_FILES = ("wind_summary.json",)    # see intake/summary.py; a direction f
 
 
 def folder_signature(path) -> str:
-    """Changes when a logger file is added, removed or rewritten."""
+    """Changes when a logger file, or the header sheet published beside one, is added, removed or rewritten."""
     import hashlib  # noqa: PLC0415
     p = Path(path)
     rows = []
     if p.is_file():
-        st = p.stat()
-        rows.append(f"{p.name}|{st.st_size}|{int(st.st_mtime)}")
+        from ..loggers.esmap import header_sheet  # noqa: PLC0415
+        for f in [p, header_sheet(p)] if p.suffix.lower() == ".csv" else [p]:
+            if f is not None:
+                st = f.stat()
+                rows.append(f"{f.name}|{st.st_size}|{int(st.st_mtime)}")
     else:
         for dirpath, dirs, names in os.walk(p):
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d.lower() not in ("_to_delete", "converted", "runs"))
             for n in sorted(names):
-                if n.lower().endswith(DATA_SUFFIXES) or (dirpath == str(p) and n.lower() in SUMMARY_FILES):
+                if (n.lower().endswith(DATA_SUFFIXES) or (dirpath == str(p) and n.lower() in SUMMARY_FILES)
+                        or ("header" in n.lower() and n.lower().endswith(".xlsx"))):
                     f = Path(dirpath) / n
                     try:
                         st = f.stat()
@@ -183,19 +187,21 @@ def _plain(text: str) -> str:
 
 
 def run_checks(path, out_root, site_name: str | None = None, settings_path=None, log=print,
-               sympro_path=None, password: str = "", channels: dict | None = None, clock: list | None = None) -> dict:
+               sympro_path=None, password: str = "", channels: dict | None = None, clock: list | None = None,
+               work_height=None) -> dict:
     """Run step 1 on a data folder. Outputs go to <out_root>/runs/<name>_<time>/. Returns summarise(run folder).
     channels: sensor heights and vane offsets by logger port or channel, for formats whose files do not carry them
     or carry them wrongly (Nomad2 ports such as A4, NRG Symphonie channels such as CH7).
-    clock: logger clock corrections for periods a logger's clock was wrong (loggers.toa5_mast.clock_rules)."""
+    clock: logger clock corrections for periods a logger's clock was wrong (loggers.toa5_mast.clock_rules).
+    work_height: the measurement height every later step works from (none given: the highest; see heights.py)."""
     path = paths.tidy(path)
     out_root = Path(out_root)
     if not path.exists():
         raise IntakeError(f"Not found: {path}{paths.too_long(path)}")
     from . import summary as _summary  # noqa: PLC0415
     if _summary.find(path):                      # monthly summary tables instead of logger files (intake/summary.py)
-        if channels or clock:
-            raise IntakeError("Channel settings and clock corrections apply to logger files, not to summary tables. Take them out to check the mast data.")
+        if channels or clock or work_height not in (None, ""):
+            raise IntakeError("Channel settings, clock corrections and a height to work from apply to logger files, not to summary tables. Take them out to check the mast data.")
         try:
             run_dir = _summary.run(path, out_root, site_name=site_name, settings_path=settings_path, log=log)
         except _summary.SummaryError as e:
@@ -233,7 +239,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         from ..pipeline import PipelineError, run  # noqa: PLC0415
         try:
             out = run(path, out_root, sympro_path=sympro_path, password=password, site_name=site_name,
-                      settings_path=settings_path, log=log)
+                      settings_path=settings_path, log=log, work_height=work_height)
         except PipelineError as e:
             raise IntakeError(str(e)) from e
         run_dir = Path(out["run_dir"])
@@ -251,12 +257,14 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         args += ["--out", str(out_root)]
         if site_name:
             args += ["--name", site_name]
-        if channels or clock:                  # this reader takes these in the same file as the site settings
+        if channels or clock or work_height not in (None, ""):      # this reader takes these in the same file as the site settings
             merged = json.loads(Path(settings_path).read_text(encoding="utf-8")) if settings_path and Path(settings_path).is_file() else {}
             if channels:
                 merged["channels"] = channels
             if clock:
                 merged["clock_corrections"] = clock
+            if work_height not in (None, ""):
+                merged["work_height_m"] = float(work_height)
             settings_path = out_root / "runs" / "reader_settings.json"
             settings_path.parent.mkdir(parents=True, exist_ok=True)
             settings_path.write_text(json.dumps(merged, indent=1), encoding="utf-8")
@@ -312,7 +320,8 @@ def summarise(run_dir) -> dict:
             "density": (c.get("density") or {}).get("mean"), "heights": c.get("heights") or [],
             "no_direction": c.get("no_direction", False), "format": c.get("source_format") or "",
             "months_usable": sum(1 for m in c["monthly"].values() if m["share"] >= _climate.MIN_MONTH_SHARE),
-            "weibull_A": c.get("weibull_A"), "weibull_k": c.get("weibull_k")})
+            "weibull_A": c.get("weibull_A"), "weibull_k": c.get("weibull_k"),
+            "height_choice": c.get("height_choice") or {}, "height_warning": (c.get("height_choice") or {}).get("warning") or ""})
     out["disclaimer"] = DISCLAIMER
     out["version"] = __version__
     return out
@@ -328,4 +337,4 @@ def latest_run(out_root) -> Path | None:
 
 
 def save_summary(path, summary: dict) -> None:
-    Path(path).write_text(json.dumps(summary, indent=1, default=str), encoding="utf-8")
+    Path(path).write_text(jsonout.dumps(summary, indent=1, default=str), encoding="utf-8")

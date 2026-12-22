@@ -47,7 +47,7 @@ SITES = (
     {"key": "nepal-kagbeni", "name": "Kagbeni, Nepal", "country": "Nepal", "terrain": "Himalayan valley", "workflow": "flow",
      "about": "A mast at about 3,000 m in the Kali Gandaki valley, where a strong valley wind blows each afternoon.",
      "shows": "Steep terrain: the own linear model warns, and the CFD map shows what the mountains do to the wind. "
-              "Gaps in the records, said as such."},
+              "A top cup dead for four months: the 60 m cup, with the whole year, is worked from instead."},
     {"key": "png-launakalana", "name": "Launakalana, Papua New Guinea", "country": "Papua New Guinea",
      "terrain": "Tropical coast", "workflow": "compare",
      "about": "A coastal site in the tropics with a light wind.",
