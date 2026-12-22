@@ -1346,17 +1346,39 @@
   // The settings of a step fold into one line once it has run: that line says what the results were made with.
   const settingsOpen = {};      // the user's choice, per step, for as long as the window is open
   const fileName = p => String(p || '').split(/[\\/]/).pop();
+  // What a long-term reference showed, applied or not: the correlation and how firmly it is known, the reason, and what
+  // to look at when it is weak (longterm/evidence.py). Nothing the comparison found is dropped.
+  function evidenceCard(r) {
+    const e = r.evidence;
+    if (!e) return '';
+    const ci = e.r_range_95, o = e.one_month_out, s = e.shifted || {}, rows = [
+      ['Monthly correlation', `r = ${num(e.r, 2)}, r² = ${num(e.r_squared, 2)}, ${e.months} months`],
+      ci ? ['Range the true r could lie in (95 %)', `${num(ci[0], 2)} to ${num(ci[1], 2)}`] : null,
+      ['What its factor gives', `${num(e.factor, 3)}: ${num(e.long_term_it_gives, 2)} m/s`],
+      o ? ['With one month left out at a time', `r from ${num(o.lowest, 2)} to ${num(o.highest, 2)}; ${monthName(o.month_that_matters_most)} matters most`] : null,
+      ok(s.reference_one_month_earlier) ? ['With the reference one month earlier, or later', `r = ${num(s.reference_one_month_earlier, 2)}, or ${ok(s.reference_one_month_later) ? num(s.reference_one_month_later, 2) : '–'}`] : null,
+      e.daily ? ['Day by day', `r = ${num(e.daily.r, 2)} over ${num(e.daily.days, 0)} days`] : null,
+      e.ground ? ['Ground: the reference\'s cell, and the mast', `${num(e.ground.reference_cell_m, 0)} m, and ${num(e.ground.mast_m, 0)} m`] : null].filter(Boolean);
+    const t = table(['What was compared', 'Result'], rows.map(x => x.map(c => `<span style="white-space:normal">${esc(c)}</span>`)));
+    const g = (e.guidance || []).length ? `<h3>What to look at</h3>${list(e.guidance)}` : '';
+    const f = (r.evidence_other ? `<p class="note"><b>The other reference.</b> ${esc(r.evidence_other.reason)}</p>` : '')
+      + (r.evidence_file ? `<div class="links"><a class="btn" href="${fileUrl(r.evidence_file)}">Download every month (CSV)</a>${r.evidence_other_file ? `<a class="btn" href="${fileUrl(r.evidence_other_file)}">The other reference (CSV)</a>` : ''}</div>` : '');
+    return card(e.applied ? 'How well the reference fits' : 'Why the reference was not used', `<p class="note">${esc(e.reason)}</p>`
+      + (g || !e.applied ? t + g + f : `<details class="more"><summary>Show the comparison</summary>${t}${f}</details>`));
+  }
   // Which height the later steps start from, when the record speaks for another one (heights.py): the advice, what it
   // rests on, and one button that takes it. Nothing is switched unasked.
   function heightCard(r) {
     const c = r.height_choice || {};
     if (!c.warning) return '';
-    const h = `${+Number(c.recommended_m).toFixed(1)}`;
+    const h = `${+Number(c.recommended_m).toFixed(1)}`, pct = v => (v === null || v === undefined ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v), 1)}`);
     return card(`${ICON.warn}Check the height before going on`, `<p class="note">${esc(c.warning)}</p>`
-      + table(['Height, m', 'Valid, %', 'Calendar months covered', 'Longest gap, days'],
-        c.heights.map(x => [`${+Number(x.height_m).toFixed(1)}${x.height_m === c.in_use_m ? ' (in use)' : ''}`, num(x.recovery_pct, 1), `${x.calendar_months} of 12`, num(x.longest_gap_days, 1)]), [1, 2, 3])
-      + `<div class="links"><button class="btn primary" type="button" data-act="work-height" data-h="${esc(h)}">Work from ${esc(h)} m</button></div>`
-      + '<p class="hint">Runs this step again from that height. The later steps are then out of date until you run them.</p>', 'warnbox');
+      + table(['Height, m', 'Valid, %', 'Calendar months covered', 'Season kept, against the year, %', 'Lost to faults, %', 'Follows another height, daily r', 'Longest gap, days'],
+        c.heights.map(x => [`${+Number(x.height_m).toFixed(1)}${x.height_m === c.in_use_m ? ' (in use)' : ''}`, num(x.recovery_pct, 1), `${x.calendar_months} of 12`,
+          x.height_m === c.judged_by_m ? 'judged by this one' : pct(x.season_effect_pct), num(x.lost_to_faults_pct, 1), num(x.daily_r, 2), num(x.longest_gap_days, 1)]), [1, 2, 3, 4, 5, 6])
+      + (c.agrees ? '' : `<div class="links"><button class="btn primary" type="button" data-act="work-height" data-h="${esc(h)}">Work from ${esc(h)} m</button></div>`
+        + '<p class="hint">Runs this step again from that height. The later steps are then out of date until you run them.</p>')
+      + (c.not_weighed ? `<p class="hint">${esc(c.not_weighed)}</p>` : ''), 'warnbox');
   }
   function settingsSummary(key) {
     const P = S.project, join = a => a.filter(Boolean).join('; ');
@@ -1464,16 +1486,17 @@
       const left = (r.reference_months_left_out || []).map(m => monthName(m.month));
       return `<div class="tiles">
           ${tile('Long-term mean wind speed', `${num(r.long_term, 2)} <small>m/s at ${num(r.height_m, 0)} m</small>`, `measured ${num(r.measured, 2)} m/s over ${r.months} months`, true)}
-          ${tile('Long-term factor', num(r.factor, 3), r.factor < 1 ? 'the campaign was windier than usual' : r.factor > 1 ? 'the campaign was calmer than usual' : 'the campaign was typical')}
+          ${r.applied === false ? tile('Long-term factor', '<span class="tile-words">not applied</span>', `the reference would give ${num(r.reference_factor, 3)}, and ${num(r.reference_long_term, 2)} m/s`) : tile('Long-term factor', num(r.factor, 3), r.factor < 1 ? 'the campaign was windier than usual' : r.factor > 1 ? 'the campaign was calmer than usual' : 'the campaign was typical')}
           ${tile('Monthly correlation', `r = ${num(r.r, 2)}`, 'mast against reference')}
           ${tile('Reference years', `${r.lt_years[0]} to ${r.lt_years[1]}`, 'the long-term period')}
         </div>
         ${(r.cautions || []).length ? card(`${ICON.warn}${r.indicative ? 'Indicative only' : 'Check before relying on this'}`, list(r.cautions), 'warnbox') : ''}
+        ${evidenceCard(r)}
         ${card('Mast and reference, month by month', lineChart(rows, [{ name: `Mast, ${num(r.height_m, 0)} m`, colour: 'var(--series-1)' }, { name: 'Reference, 50 m', colour: 'var(--series-2)' }], 'Monthly mean wind speed, m/s')
           + `<details class="more"><summary>Show the numbers</summary>${table(['Month', 'Mast, m/s', 'Reference, m/s'], r.monthly.map(m => [monthName(m.month), num(m.mast, 2), num(m.reference, 2)]), [1, 2])}</details>`)}
         ${card('How the factor was made', list([`Method: ${r.method}.`, `Reference over the measured months ${num(r.reference_concurrent, 2)} m/s; over ${r.lt_years[0]} to ${r.lt_years[1]} ${num(r.reference_long_term, 2)} m/s.`,
           'One reference and one monthly method. A second reference and a daily or hourly method would test it.'].concat(left.length ? [`Reference months left out because they break the usual mast-to-reference ratio: ${left.join(', ')}.`] : [])
-          .concat(r.second ? [`Second reference (${r.second.what}): factor ${num(r.second.factor, 3)}, long-term mean ${num(r.second.long_term, 2)} m/s, ${r.second.difference_pct > 0 ? '+' : ''}${num(r.second.difference_pct, 1)} % from the first (monthly correlation r = ${num(r.second.r, 2)}). The first reference's mean is the one carried forward; the distance between the two sets the reference term of the uncertainty.`] : [])
+          .concat(r.second ? [`Second reference (${r.second.what}): factor ${num(r.second.factor, 3)}, long-term mean ${num(r.second.long_term, 2)} m/s, ${r.second.difference_pct > 0 ? '+' : ''}${num(r.second.difference_pct, 1)} % from the first (monthly correlation r = ${num(r.second.r, 2)}). The ${r.carried === 'second' ? 'second' : 'first'} reference's mean is the one carried forward; the distance between the two sets the reference term of the uncertainty.`] : [])
           .concat(r.vane_check ? [`Vane north check: the wind direction at ${num(r.vane_check.height_m, 0)} m runs ${r.vane_check.median_deg > 0 ? '+' : ''}${num(r.vane_check.median_deg, 0)}° from the reanalysis direction on ${r.vane_check.days} days with ${num(r.vane_check.min_ws, 0)} m/s or more (the middle half of the days: ${num(r.vane_check.q25_deg, 0)}° to ${num(r.vane_check.q75_deg, 0)}°). Terrain turns the wind, so some tens of degrees are normal.`] : []))
           + `<p class="hint">${esc(r.credit || '')}</p>`)}`;
     },

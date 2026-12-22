@@ -940,7 +940,7 @@ def main(argv=None, log=None):
         work_h = _heights.chosen(hs, settings.get("work_height_m"))
     except ValueError as e:
         raise SystemExit(str(e)) from e
-    advice = _heights.assess(hs, qcr["time"], work_h)
+    advice = _heights.assess(hs, qcr["time"], work_h, _heights.lost_to_faults(qcr, sensors))
     grid = qcr["time"]["grid"]
     hts = sorted(hs)
     mon = monthly(hs, grid)
@@ -1282,7 +1282,7 @@ def main(argv=None, log=None):
         from bohemian_wind import climate as _climate  # noqa: PLC0415
         _climate.save(run_dir / "climate.json", _climate.from_analysis(
             an, qcr["time"], {"name": name, "lat": lat, "lon": lon, "elevation_m": elev}, source_format=L["format"],
-            height=settings.get("work_height_m")))
+            height=settings.get("work_height_m"), faults=_heights.lost_to_faults(qcr, sensors)))
     except Exception as e:  # noqa: BLE001
         say(f"Wind climate file not written: {e}")
     say(f"Done in {time.time() - t0:.0f} s. Outputs: {run_dir}")

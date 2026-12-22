@@ -200,10 +200,10 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         raise IntakeError(f"Not found: {path}{paths.too_long(path)}")
     from . import summary as _summary  # noqa: PLC0415
     if _summary.find(path):                      # monthly summary tables instead of logger files (intake/summary.py)
-        if channels or clock or work_height not in (None, ""):
-            raise IntakeError("Channel settings, clock corrections and a height to work from apply to logger files, not to summary tables. Take them out to check the mast data.")
+        if channels or clock:
+            raise IntakeError("Channel settings and clock corrections apply to logger files, not to summary tables. Take them out to check the mast data.")
         try:
-            run_dir = _summary.run(path, out_root, site_name=site_name, settings_path=settings_path, log=log)
+            run_dir = _summary.run(path, out_root, site_name=site_name, settings_path=settings_path, log=log, work_height=work_height)
         except _summary.SummaryError as e:
             raise IntakeError(str(e)) from e
         out = summarise(run_dir)

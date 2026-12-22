@@ -74,9 +74,10 @@ def direction_days(ws: pd.Series, wd: pd.Series | None, interval_s: float = 600.
 
 
 def from_analysis(an: dict, time_qc: dict, site: dict | None = None, source_format: str = "",
-                  n_sectors: int = 12, height=None) -> dict:
+                  n_sectors: int = 12, height=None, faults: dict | None = None) -> dict:
     """an: result of analysis.analyse; time_qc: qc["time"]; site: name, lat, lon, elevation_m (any may be missing);
-    height: the measurement height to work from (none given: the highest). heights.py says which the record favours."""
+    height: the measurement height to work from (none given: the highest). heights.py says which the record favours;
+    faults: heights.lost_to_faults(), shown with that advice."""
     hs = an.get("heights") or {}
     if not hs:
         raise ValueError("no wind speed heights in the analysis")
@@ -132,7 +133,7 @@ def from_analysis(an: dict, time_qc: dict, site: dict | None = None, source_form
         share = n_valid / (p.days_in_month * 86400.0 / interval)
         if n_valid:
             monthly[str(p)] = {"mean": float(mean), "share": round(float(min(share, 1.0)), 4)}
-    mm, ncal = momm(v)
+    mm, ncal = momm(v, interval)
     ti = (sd / ws)[(ws >= 3.0) & sd.notna()]
     ti_tab = an.get("ti")
     rep15 = _num(ti_tab.loc[15, "rep_TI"]) if ti_tab is not None and 15 in getattr(ti_tab, "index", []) else None
@@ -161,7 +162,7 @@ def from_analysis(an: dict, time_qc: dict, site: dict | None = None, source_form
         "site": {"name": site.get("name") or "", "lat": _num(site.get("lat")), "lon": _num(site.get("lon")),
                  "elevation_m": _num(site.get("elevation_m"))},
         "source_format": source_format,
-        "height_choice": {"chosen_by": "you" if height not in (None, "") else "the highest measured", **_heights.assess(hs, time_qc, float(top))},
+        "height_choice": {"chosen_by": "you" if height not in (None, "") else "the highest measured", **_heights.assess(hs, time_qc, float(top), faults)},
     }
 
 

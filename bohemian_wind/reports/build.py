@@ -259,6 +259,17 @@ def _long_term(doc, src: Source) -> None:
                   [("Long-term factor", f"{lt['factor']:.3f}"), (f"Long-term mean at {lt['height_m']:g} m", f"{lt['long_term']:.2f} m/s")])],
                caption="Long-term correction")
         doc.figure(fg.correlation(lt.get("monthly"), lt.get("r")), "Monthly means of the mast against the reference", 10.5)
+        ev = lt.get("evidence")
+        if ev:                                 # what the reference showed stays in the report, applied or not
+            doc.p(ev["reason"] + (f" With {ev['months']} months the true correlation could lie between {ev['r_range_95'][0]:.2f} and {ev['r_range_95'][1]:.2f}."
+                                  if ev.get("r_range_95") else ""))
+            if ev.get("guidance"):
+                doc.table(["Month", "Mast, m/s", "Valid, %", "Reference, m/s", "Use"],
+                          [[m["month"], f"{m['mast_ms']:.2f}", f"{m['valid_share_pct']:.0f}", f"{m['reference_ms']:.2f}" if m["reference_ms"] is not None else "–",
+                            m["use"]] for m in ev["campaign_months"]], widths=[2.0, 2.0, 1.8, 2.6, 7.4], caption="Every month of the campaign against the reference")
+                doc.flag(ev["guidance"], label="To look at:")
+        if lt.get("evidence_other"):
+            doc.p("The other reference. " + lt["evidence_other"]["reason"])
         if lt.get("second"):
             s2 = lt["second"]
             because = f", because {lt['carried_why']}" if lt.get("carried_why") else ""
@@ -624,7 +635,7 @@ def _stage_rows(src: Source) -> list:
     return [
         ["Mast data", state("data"), f"{c['mean_ws']:.2f} m/s at {c['height_m']:g} m over the valid time; {c['recovery_pct']:.0f} % of the period valid"
          + ("; from summary tables" if _tables(c) else "")],
-        ["Long-term correction", state("longterm"), f"{lt['long_term']:.2f} m/s at {c['height_m']:g} m (factor {lt['factor']:.3f})" if lt else "–"],
+        ["Long-term correction", state("longterm"), f"{lt['long_term']:.2f} m/s at {c['height_m']:g} m ({'the reference was not applied' if lt.get('applied') is False else f"factor {lt['factor']:.3f}"})" if lt else "–"],
         ["Wind map", state("map"), f"{wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s at {wm['height_m']:g} m, {ENGINES.get(wm['engine'], wm['engine'])}; "
                                      "Google Earth file written" if wm else "–"],
         ["Layout and energy", state("layout"), f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW; net P50 {lay['p50_gwh']:.1f} GWh a year" if lay else "–"],

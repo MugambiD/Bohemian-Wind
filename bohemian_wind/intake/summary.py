@@ -38,6 +38,7 @@ import pandas as pd
 
 from .. import __version__
 from .. import climate as _climate
+from .. import heights as _heights
 
 NAME = "wind_summary.json"
 FORMAT = "bohemian-wind-summary"
@@ -240,15 +241,20 @@ def sector_shape(freq, ratio, k_all: float) -> float:
     return 0.5 * (lo + hi)
 
 
-def build_climate(spec: dict, n_sectors: int = 12) -> dict:
+def build_climate(spec: dict, n_sectors: int = 12, height=None) -> dict:
+    """height: the measurement height to work from (none given: the highest). heights.py says which the tables favour."""
     months = spec["_months"]
     heights = sorted({h for m in months.values() for h in m["mean"]})
-    top = heights[-1]
+    highest = heights[-1]
+    try:
+        top = _heights.chosen(dict.fromkeys(heights), height)
+    except ValueError as e:
+        raise SummaryError(str(e)) from e
     interval = _num(spec.get("interval_s", 600), "interval_s", 1, 3600)
     k_all = _num(spec.get("weibull_k", DEFAULT_K), "weibull_k", 1.2, 4.0)
     mean_top, days_top = _weighted(months, top)
     if not math.isfinite(mean_top):
-        raise SummaryError("No month has valid data at the top height.")
+        raise SummaryError(f"No month has valid data at {top:g} m.")
     A_all = mean_top / _gamma(1 + 1 / k_all)
     width = 360.0 / n_sectors
     dspec = spec.get("direction") or {}
@@ -281,7 +287,7 @@ def build_climate(spec: dict, n_sectors: int = 12) -> dict:
     if len(heights) >= 2 and common:
         means = {h: _weighted(common, h)[0] for h in heights}
         sh = {"heights": heights, "means": means,
-              "alpha_top_bottom": float(np.log(means[top] / means[heights[0]]) / np.log(top / heights[0])), "lo": heights[0], "hi": top}
+              "alpha_top_bottom": float(np.log(means[highest] / means[heights[0]]) / np.log(highest / heights[0])), "lo": heights[0], "hi": highest}
         if len(heights) > 2:
             sh["alpha_fit"] = float(np.polyfit(np.log(heights), np.log([means[h] for h in heights]), 1)[0])
     alpha, basis = _climate.extrapolation_shear(sh) if sh else (None, "one measurement height: no shear measured")
@@ -323,6 +329,7 @@ def build_climate(spec: dict, n_sectors: int = 12) -> dict:
         "site": {"name": str(site.get("name") or ""), "lat": opt("lat", -90, 90), "lon": opt("lon", -180, 180),
                  "elevation_m": opt("elevation_m", -500, 6000)},
         "source_format": LABEL,
+        "height_choice": {"chosen_by": "you" if height not in (None, "") else "the highest measured", **_heights.assess_months(months, top, span_days)},
         "summary": {"source": str(spec.get("source") or "summary tables"), "weibull_k_basis": str(spec.get("weibull_k_basis") or
                     ("entered by the analyst" if "weibull_k" in spec else f"none entered: {DEFAULT_K:g} assumed")),
                     "direction": dir_note, "position_basis": str(site.get("position_basis") or ""),
@@ -347,6 +354,8 @@ def findings(spec: dict, clim: dict) -> list:
     if thin:
         out.append(f"{len(thin)} months have less than {100 * _climate.MIN_MONTH_SHARE:.0f} % valid data and do not count towards the "
                    "long-term correction: " + ", ".join(thin) + ".")
+    if clim["height_choice"]["warning"]:
+        out.append(clim["height_choice"]["warning"])
     if clim["calendar_months"] < 12:
         out.append(f"Only {clim['calendar_months']} of the 12 calendar months have a month with enough valid data. The seasons not "
                    "measured are missing from the measured mean.")
@@ -354,7 +363,7 @@ def findings(spec: dict, clim: dict) -> list:
     return out
 
 
-def run(path, out_root, site_name: str | None = None, settings_path=None, log=print) -> Path:
+def run(path, out_root, site_name: str | None = None, settings_path=None, log=print, work_height=None) -> Path:
     """Write a run folder (climate.json, findings.txt, summary.xlsx, inputs.csv) from a summary file. Returns it."""
     from ..pipeline import safe_name  # noqa: PLC0415
     f = find(path)
@@ -368,7 +377,7 @@ def run(path, out_root, site_name: str | None = None, settings_path=None, log=pr
             if own.get(a) is not None:
                 site[b] = own[a]
         spec["site"] = site
-    clim = build_climate(spec)
+    clim = build_climate(spec, height=work_height)
     if site_name:
         clim["site"]["name"] = site_name
     name = clim["site"]["name"] or f.parent.name
@@ -387,11 +396,14 @@ def run(path, out_root, site_name: str | None = None, settings_path=None, log=pr
             pd.DataFrame(clim["sectors"]).to_excel(xl, sheet_name="Sectors", index=False)
     except (OSError, ImportError, ValueError) as e:
         log(f"summary.xlsx not written: {e}")
-    rows = ["file,bytes,sha256"]
-    files = [f] + ([f.parent / str(spec["direction"]["file"])] if (spec.get("direction") or {}).get("file") else [])
-    for x in files:
+    rows = ["role,file,bytes,sha256"]                              # the same four columns every reader writes
+    files = [("summary tables", f)] + ([("direction series", f.parent / str(spec["direction"]["file"]))] if (spec.get("direction") or {}).get("file") else [])
+    for role, x in files:
         b = x.read_bytes()
-        rows.append(f"{x.name},{len(b)},{hashlib.sha256(b).hexdigest()}")
+        rows.append(f"{role},{x.name},{len(b)},{hashlib.sha256(b).hexdigest()}")
+    if work_height not in (None, ""):
+        b = json.dumps({"work_height_m": float(work_height)}).encode()
+        rows.append(f"settings,height to work from {float(work_height):g} m,{len(b)},{hashlib.sha256(b).hexdigest()}")
     (run_dir / "inputs.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     (run_dir / "run.json").write_text(json.dumps({"reader": "summary", "version": __version__, "source": clim["summary"]["source"]}, indent=1),
                                       encoding="utf-8")

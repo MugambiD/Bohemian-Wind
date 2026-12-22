@@ -1453,6 +1453,18 @@ class Project:
         res["reference_air"] = longterm.reference_air(files["monthly"], *(res.get("lt_years") or (None, None)))
         if res["vane_check"] and res["vane_check"]["caution"]:
             res["cautions"].append(res["vane_check"]["caution"])
+        # what the reference showed, kept whole whether it was applied or not (longterm/evidence.py)
+        there, mast_m = self.path("longterm", "x").parent, self.site(need_position=False).get("elevation_m")
+        own = (files.get("measured"), (res["reference_air"] or {}).get("elevation_m"))       # known for the NASA POWER cell only
+        file_leads = res.get("carried") == "second"
+        res["evidence"] = longterm.evidence.gather(res, clim, ref2 if file_leads else ref, *((None, None) if file_leads else own), mast_m)
+        res["evidence_file"] = "longterm/" + longterm.evidence.write(there, res["evidence"])
+        (there / longterm.evidence.FILE_OTHER).unlink(missing_ok=True)
+        if res.get("second"):
+            other = ref if file_leads else ref2
+            res["evidence_other"] = longterm.evidence.gather(longterm.weak_reference(longterm.correct(clim, other), min_r2), clim, other,
+                                                             *(own if file_leads else (None, None)), mast_m, beside=True)
+            res["evidence_other_file"] = "longterm/" + longterm.evidence.write(there, res["evidence_other"], longterm.evidence.FILE_OTHER)
         self.path("longterm", "longterm.json").write_text(jsonout.dumps(res, indent=1), encoding="utf-8")
         if res.get("carried_why"):
             log(f"Carried forward: the {res['carried']} reference; {res['carried_why']}.")
@@ -1475,6 +1487,8 @@ class Project:
                 f"reanalysis on {v['days']} days with {v['min_ws']:g} m/s or more.")
         for c in res["cautions"]:
             log("  " + c)
+        for t in res["evidence"]["guidance"]:
+            log("  To look at: " + t)
         res = self._store("longterm", res)
         if self.status("map") != "done":           # an up-to-date wind map has its own, fuller file
             self._mast_kmz("longterm", log)

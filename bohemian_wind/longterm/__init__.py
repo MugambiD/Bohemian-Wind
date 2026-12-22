@@ -41,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from .. import climate as _climate
+from . import evidence  # noqa: F401  (what a reference showed, kept with the result)
 
 POWER_API = "https://power.larc.nasa.gov/api/temporal/{step}/point"
 POWER_CREDIT = "Long-term index: NASA Langley Research Center POWER Project (MERRA-2 wind speed at 50 m)."

@@ -65,7 +65,19 @@ The home screen's tasks are workflows: Explore a site, Analyse wind data, Compar
 
 **A sensor the files give two heights.** Its readings are set against a cup that stayed put. A step that fits the shear between the two heights is a move, and each spell is analysed at its own height. No step means the sensor stayed where it was and only its label changed: the earlier spell is left out until the height is entered for the whole record. Heights that were never measured at the same time cannot share a profile; the shear leaves out the one that fits least and names it.
 
-**The height the later steps start from.** The highest cup is the usual choice, because it leaves the least to extrapolate. It is a poor one when it was dead for months: its mean is then the mean of the seasons it measured. For every height the check gives the recovery, the calendar months covered (a month counts with 70 % of its records valid), the longest gap and how closely it follows its neighbour. It advises the highest height that covers as many calendar months as the best one and has at least 70 % of its records valid. When that is not the height in use, a warning stands beside the mean wind speed, in the findings and in the reports, with how much windier or calmer the remaining months were by the other cup. Nothing is switched by itself: **Height to work from** in Mast data (or `--work-height`) is yours to set, and the choice and the figures behind it are kept in `climate.json`. The shear exponent still comes from the top pair, over the records both cups have.
+**The height the later steps start from.** The highest cup is the usual choice, because it leaves the least to extrapolate. It is a poor one when it was dead for months: its mean is then the mean of the seasons it measured. The check advises the highest height that passes three tests:
+
+| | Passes when | Why |
+|---|---|---|
+| Season | it covers as many calendar months as the best height does; a month counts with 70 % of its records valid | a missing season moves the mean |
+| Completeness | 70 % or more of its records are valid over the campaign | a thin record is a poor base for every later step |
+| Quality | its daily means follow another height of the same mast, r 0.90 or more | good cups on one mast follow each other; one that does not has a fault the record checks missed |
+
+Of the heights that pass, the highest is advised. When none passes: the most calendar months, then the one that follows another, then the most valid records. When no two heights follow each other the check says so and picks no culprit. The 0.90 comes from 40 public masts and LiDARs: every sound height among their 178 reached 0.96 or more, and the only ones below 0.90 were two faults.
+
+When the advice is not the height in use, a warning stands beside the mean wind speed, in the findings and in the reports. For each height a table gives the valid share, the calendar months, how much windier or calmer the records it kept are than the whole year (judged by the advised height), the share lost to faults, how well it follows another height and the longest gap. The cost of going lower is given too: 0.5 % of wind speed more uncertainty for every 10 m, for a hub above the mast. Nothing is switched by itself: **Height to work from** in Mast data (or `--work-height`) is yours to set, and the choice and the figures behind it are kept in `climate.json`. The shear exponent still comes from the top pair, over the records both cups have.
+
+It works the same for every format read: NRG SymphoniePRO and Symphonie, Campbell TOA5, SecondWind Nomad2, WindPRO exports, World Bank masts and LiDARs, the same files inside an archive, and monthly summary tables. Summary tables hold no records, so quality cannot be weighed there, and the advice says that. A wind atlas or a table of sectors has no sensors, and gets no advice. One test for each format, and one for each condition, are in [`tests/test_height_every_format.py`](../tests/test_height_every_format.py).
 
 **What the campaign itself said.** The World Bank's files carry the campaign's own remarks (`a80_wind_speed (erroneous - all zeros)`). They are kept as published (`campaign_remarks.csv`) and set against this program's flags, sensor by sensor (`campaign_and_checks.csv` and the workbook): marked by both, by the campaign only, by the checks only. The two layers stay apart: a remark changes no result by itself, and the findings name every sensor where the campaign marked records the checks passed.
 
@@ -115,6 +127,18 @@ This is a first view, and every output says so. No record is checked, so sensor 
 **A reference that follows the mast too loosely.** The step reports how closely the mast's monthly means follow the reference's (r squared). Below `longterm.min_r2`, 0.8 unless set otherwise, the factor is shown but not applied: the measured mean of monthly means stands for the long term, the reports say why, and the uncertainty is that of a campaign without long-term correction. A loose reference moves the long-term mean by its own errors. On the eight public masts of the Zambia wind measurement campaign, NASA POWER reached 0.88 to 0.95 at seven and 0.44 at Choma, where its factor put the long-term mean 4.3 % above the measured one; the campaign's own report found the same reanalysis loose there and used ERA5 (see [the comparison](validation/zambia-esmap.md)). With fewer than twelve calendar months measured the factor is still needed for the seasons not measured: it is applied, with a caution.
 
 **A reference that moves against the mast** (a monthly correlation of nothing or less) is never applied, not even for a campaign short of twelve calendar months. It says nothing about the seasons that were not measured.
+
+**What a rejected reference still tells.** Nothing of it is thrown away. The screen, the Word report and `longterm/reference_evidence.csv` keep the correlation, the factor it would have given, the reason it was turned down, and every month of the campaign with its use. When there are two references, the one not carried forward is kept the same way. Beside them stand a few plain checks that tell a weak reference from a mistake in the data:
+
+| Looked at | What it can point to |
+|---|---|
+| The range the true correlation could lie in (95 %, Fisher's transformation) | too few months to say |
+| The correlation with one month left out at a time | one month with icing, a failing cup or a gap |
+| The correlation with the reference moved one month either way | wrong dates: a logger clock, a day-month order |
+| The correlation day by day | a drifting cup (good by day, poor by month), or a reference that sees another wind (poor by both) |
+| The ground of the reference's cell against the mast's | a valley or a ridge the reference cannot see |
+
+What to look at is listed, the likeliest first. It never changes a result.
 
 **Stops at.** One method. With fewer than 12 calendar months measured the factor is marked indicative. No uncertainty is derived from the correlation; the uncertainty budget of Layout and energy sets the long-term term by what the campaign covers (see there) and adds a line for relying on one reanalysis.
 

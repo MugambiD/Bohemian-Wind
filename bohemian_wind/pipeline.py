@@ -203,12 +203,16 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         say("  Not analysed (temporary configurations, under a day of data): " + ", ".join(pts["excluded"]))
     say("Running quality checks ...")
     qcr = run_qc(ds, sensors)
+    from .loggers.toa5_mast import still_spells  # noqa: PLC0415
+    spells = still_spells(ds.data, sensors, qcr)                    # a dead cup in a calm hour too: every reader has this check
+    for r in spells[spells["days"] >= 1.0].to_dict("records") if len(spells) else []:
+        say(f"  {r['sensor']}: dead or fixed for {r['days']:.1f} days from {r['from']:%d %b %Y}, reading {r['reading']}")
     say("Analysing wind statistics ...")
     an = analyse(ds, qcr, sensors)
     advice = {}
     if an.get("heights"):
         try:
-            advice = _heights.assess(an["heights"], qcr["time"], _heights.chosen(an["heights"], work_height))
+            advice = _heights.assess(an["heights"], qcr["time"], _heights.chosen(an["heights"], work_height), _heights.lost_to_faults(qcr, sensors))
         except ValueError as e:
             raise PipelineError(str(e)) from e
         if advice["warning"]:
@@ -233,7 +237,8 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         from . import climate as _climate  # noqa: PLC0415
         _climate.save(run_dir / "climate.json", _climate.from_analysis(
             an, qcr["time"], {"name": name, "lat": ds.site.get("Latitude"), "lon": ds.site.get("Longitude"),
-                              "elevation_m": ds.site.get("Elevation")}, source_format=ds.source_format or "NRG SymphoniePRO", height=work_height))
+                              "elevation_m": ds.site.get("Elevation")}, source_format=ds.source_format or "NRG SymphoniePRO", height=work_height,
+            faults=_heights.lost_to_faults(qcr, sensors)))
     except Exception as e:  # noqa: BLE001
         say(f"Wind climate file not written: {e}")
     say(f"Done in {time.time() - t0:.0f} s. Report: {out['report']}")

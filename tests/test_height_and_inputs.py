@@ -156,13 +156,13 @@ def test_the_height_is_a_project_setting_that_marks_the_step_out_of_date(runs, t
     p.update("data", {"folder": str(runs[0] / "a" / CSV)})
     p.run_data(log=lambda *_: None)
     was = p.s["results"]["data"]["inputs"]
-    assert any("80 m cup returned" in w for w in p.warnings(p.climate()))
+    assert any("80 m record holds" in w for w in p.warnings(p.climate()))
     p.update("data", {"work_height_m": None})
     assert p.inputs("data") == was and p.status("data") == "done"         # an empty field is no change
     p.update("data", {"work_height_m": 60})
     assert p.status("data") == "stale"
     p.run_data(log=lambda *_: None)
-    assert p.climate()["height_m"] == 60 and not any("cup returned" in w for w in p.warnings(p.climate()))
+    assert p.climate()["height_m"] == 60 and not any("record holds" in w for w in p.warnings(p.climate()))
 
 
 def test_the_rule_by_hand():

@@ -193,9 +193,17 @@ def height_series(ds: Dataset, qc: dict, sensors: list[Sensor]) -> tuple[dict, l
     return out, pairs
 
 
-def momm(ws: pd.Series) -> tuple[float, int]:
-    monthly = ws.groupby([ws.index.year, ws.index.month]).mean()
-    by_cal = monthly.groupby(level=1).mean()
+MONTH_SHARE = 0.70           # a month counts with this share of its records valid (the same share everywhere: heights.py, climate.py)
+
+
+def momm(ws: pd.Series, interval_s: float = 600.0) -> tuple[float, int]:
+    """(mean of the twelve calendar months' means, how many calendar months there are). A month needs MONTH_SHARE of its
+    records: a stray hour is not a month, and its mean is not a month's mean."""
+    g = ws.dropna().groupby(ws.dropna().index.to_period("M"))
+    n = g.size()
+    need = np.array([p.days_in_month for p in n.index]) * 86400.0 / float(interval_s) * MONTH_SHARE
+    monthly = g.mean()[n.to_numpy() >= need]
+    by_cal = monthly.groupby(monthly.index.month).mean()
     return (float(by_cal.mean()) if len(by_cal) == 12 else np.nan), int(len(by_cal))
 
 
@@ -402,7 +410,7 @@ def analyse(ds: Dataset, qc: dict, sensors: list[Sensor]) -> dict:
     for h, d in sorted(hs.items(), reverse=True):
         ws = d["ws"]
         A, k = weibull_fit(ws.dropna())
-        mm, ncal = momm(ws.dropna())
+        mm, ncal = momm(ws.dropna(), qc["time"].get("interval_s") or 600.0)
         stats.append({"height_m": h, "source": d["source"], "valid_records": int(ws.notna().sum()),
                       "recovery_%": 100.0 * ws.notna().sum() / exp, "mean_ws": float(ws.mean()),
                       "momm_ws": mm, "calendar_months": ncal, "weibull_A": A, "weibull_k": k})

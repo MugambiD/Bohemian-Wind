@@ -59,9 +59,9 @@ Open any of them. None has to come before another.
 
 Where a model falls short, we publish that too: [validation](docs/validation.md).
 
-## Honest status of this version (0.5.0-dev)
+## Honest status of this version (0.5.1-dev)
 
-Bohemian Wind is for the work before an independent assessment. No model has been independently reviewed yet, and the default wind map is not for steep terrain. [What it does and does not do](docs/about.md#honest-status-in-full-050-dev).
+Bohemian Wind is for the work before an independent assessment. No model has been independently reviewed yet, and the default wind map is not for steep terrain. [What it does and does not do](docs/about.md#honest-status-in-full-051-dev).
 
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.

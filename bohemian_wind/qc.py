@@ -182,8 +182,14 @@ def profile_check(data: pd.DataFrame, sensors: list[Sensor], valid: dict) -> dic
             per_ref.append(full.rolling(PROFILE_DAYS, center=True, min_periods=3).median() / np.log(s.height / r.height))
         if not per_ref:
             continue
-        alpha = pd.concat(per_ref, axis=1).median(axis=1).dropna()
-        bad = alpha.index[(alpha < lo) | (alpha > hi)]
+        alpha = pd.concat(per_ref, axis=1).median(axis=1).reindex(pd.date_range(days.min(), days.max(), freq="D"))
+        verdict = ((alpha < lo) | (alpha > hi)).astype(float).where(alpha.notna())
+        # a day with too few records left to judge (the first days of a faulty campaign, a spell cut up by the other checks)
+        # goes with the judged days beside it, unless those on its other side are good
+        near = PROFILE_DAYS // 2
+        before, after = verdict.ffill(limit=near), verdict.bfill(limit=near)
+        verdict = verdict.fillna(pd.concat([before, after], axis=1).min(axis=1))
+        bad = verdict.index[verdict == 1.0]
         if len(bad):
             out[s.label] = pd.Series(days.isin(bad), index=data.index) & data[s.avg_col].notna()
     return out

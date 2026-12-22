@@ -6,25 +6,41 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
-### Added
+## [0.5.1-dev] - 2026-12-23
+
+### In short
+Engineering corrections: which height of the mast to work from, what a rejected long-term reference still tells, and five faults found by running the program on public masts. Two new tools come with it. Pages, film and other presentation have [a log of their own](docs/page-history.md).
+
+### Corrected: figures that can change
+- **A long-term reference that moves against the mast is never applied.** With fewer than twelve calendar months measured its factor was applied all the same, and could put the long-term wind far off. At one public mast in Nepal it added 16 %.
+- **A faulty cup no longer passes in its first days.** The check of every cup against the other heights left out days with too few records to judge. They now go with the judged days beside them. At one public mast (Dangibada, Nepal) three days of a cup reading ten times too much had passed: the 80 m mean falls from 3.55 to 3.50 m/s.
+- **A dead cup in a calm hour is dead there too, for NRG SymphoniePRO files.** Every other format had this check already.
+- **A calendar month counts only when 70 % of it was measured.** A single record in a month was enough for it to count as covered, in the mean of monthly means and in the uncertainty of a campaign without a long-term correction. The Adigala demonstration now says 11 calendar months in place of 12; no other figure of the six demonstrations moves for this reason.
+- **The Kagbeni demonstration works from its 60 m cup**, which has the whole year. Its 80 m cup was dead for four months.
+
+### Added: evidence kept and shown
+- **The right height to work from, for every kind of data.** The mast check weighs season, completeness, quality and height, says when another height has the better record, by how much the season it kept differs, and what going lower costs. One button works from the other height; nothing switches by itself. It covers every logger format read, archives, LiDARs and monthly summary tables, with a test for each.
+- **A rejected reference keeps its evidence**: the correlation and how firmly the months fix it, the factor it would have given, every month with its use, the reason, and what to look at. On the screen, in the Word report and as a CSV file.
+- **The campaign's own remarks beside the checks.** Remarks published with World Bank mast data are kept as they are and set against the program's flags, sensor by sensor. Neither changes the other.
+
+### Added: tools
 - **A central substation, with a road and a cable to every turbine.** The road and cable tool finds the spot with the easiest ways to all the turbines and links each of them to it over the ground. With your baseline and environmental studies, roads and cables go round nests, sacred sites, wetlands and the like, and the substation stays out of every buffer. It can use the terrain a project already holds, so it works offline.
 - **Two turbine prices side by side.** Give the turbine's own price and a second maker's price: the economics show the capital cost and the break-even tariff of both, with everything else unchanged. Both prices are yours: the program holds no price list.
 
-- **The right height to work from.** When the highest cup was dead for part of the campaign and a lower one has the whole year, the mast check says so beside the mean wind speed: what each height covers, how much windier or calmer the remaining months were, and one button to work from the other height. The later steps follow your choice.
-- **The campaign's own remarks beside the checks.** Remarks published with World Bank mast data are kept as they are and set against the program's flags, sensor by sensor. Neither changes the other.
-
-### Changed
-- The Kagbeni demonstration works from the 60 m cup, which has the whole year. Its 80 m cup was dead for four months.
-- **Baseline studies** and **environmental studies** in place of "Baseline 1" and "Baseline 2" on the screens. The names of the files stay as they were.
-- "Environmental and permitting evidence" everywhere, where some screens and documents still said "permitting pack".
-- **Micrositing and energy** is the new name of the module "Turbines, layouts and energy".
-
-### Fixed
+### Fixed: files and commands
 - **The fingerprint of a run counts every input.** The header sheet beside a measurement file, the settings and the reference files are listed with their own hash. Changing the mast's elevation in a header sheet left the fingerprint as it was.
-- **A long-term reference that moves against the mast is never used.** With fewer than twelve calendar months measured its factor was applied all the same, and could put the long-term wind far off.
 - **Result files are strict JSON.** A figure that cannot be given is `null` with its reason, where some files said `NaN`, which other programs refuse.
 - **Every model on this site** can be printed from the command line again: it stopped after the calculation, while listing its pictures.
 - **Baseline and environmental studies compared** shows the date and revision of each file named in the standard form. It called every file wrongly named.
+
+### Wording on the screens
+- **Baseline studies** and **environmental studies** in place of "Baseline 1" and "Baseline 2". The names of the files stay as they were.
+- "Environmental and permitting evidence" everywhere, where some screens and documents still said "permitting pack".
+- **Micrositing and energy** is the new name of the module "Turbines, layouts and energy".
+
+### Known limits
+- No model has been independently reviewed yet, and no wake model has been compared with an operating wind farm's output. The default wind map stays Experimental and is not for steep terrain.
+- The Microsoft Store carries an earlier version until its next update.
 
 ## [0.5.0-dev] - 2026-12-22
 
@@ -336,6 +352,7 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
 [Unreleased]: https://github.com/MugambiD/bohemian-wind/commits/main
+[0.5.1-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.1-dev
 [0.5.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev
 [0.4.0-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.10-dev...v0.4.0-dev
 [0.3.10-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.9-dev...v0.3.10-dev
