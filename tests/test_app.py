@@ -47,7 +47,8 @@ def test_demo_data_step_finds_every_planted_fault(project):
     assert (project.folder / r["report"]).is_file() and (project.folder / r["excel"]).is_file()
     page = (project.folder / r["report"]).read_text(encoding="utf-8")
     assert "[COMPLIANCE]" in page and "not an accredited or bankable assessment" in page
-    assert len((project.folder / r["run_dir"] / "inputs.csv").read_text().splitlines()) == 15   # 14 files fingerprinted
+    listed = (project.folder / r["run_dir"] / "inputs.csv").read_text().splitlines()
+    assert sum(x.startswith("data folder") for x in listed) == 14 and sum(x.startswith("settings") for x in listed) == 1      # and what the user entered
 
 
 def test_demo_long_term_and_map(project):
