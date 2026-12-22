@@ -1,4 +1,4 @@
-<p align="center"><a href="https://cdn.jsdelivr.net/gh/MugambiD/Bohemian-Wind@a98a909ebb8a386806223090604b0825ebb95696/bohemian-wind-one-project.mp4"><img src="docs/images/film.webp" alt="One wind project in the Himalaya: the mast, the wind over the ground, the environmental constraints, the turbines with their roads, cables and substation, and the break-even tariff" width="100%"></a></p>
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/MugambiD/Bohemian-Wind@aa58dfe48dde998804c32fd30587ef1dc6e963ee/bohemian-wind-one-project.mp4"><img src="docs/images/film.webp" alt="One wind project in the Himalaya: the mast, the wind over the ground, the environmental constraints, the turbines with their roads, cables and substation, and the break-even tariff" width="100%"></a></p>
 
 <h1 align="center">Bohemian Wind</h1>
 
@@ -8,7 +8,7 @@ Twelve modules, from finding a site and measuring its wind to micrositing, econo
 <p align="center">
   <a href="https://apps.microsoft.com/detail/9N4VQV5V951C"><img alt="Get it from the Microsoft Store" src="https://img.shields.io/badge/Get_it_from_the-Microsoft_Store-0067b8?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
   <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev"><img alt="Download for Windows (0.5.0-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.5.0--dev-007A74?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
-  <a href="https://cdn.jsdelivr.net/gh/MugambiD/Bohemian-Wind@a98a909ebb8a386806223090604b0825ebb95696/bohemian-wind-one-project.mp4"><img alt="Watch the film" src="https://img.shields.io/badge/Watch_the_film-98_seconds-0F2742?style=for-the-badge" height="44"></a>
+  <a href="https://cdn.jsdelivr.net/gh/MugambiD/Bohemian-Wind@aa58dfe48dde998804c32fd30587ef1dc6e963ee/bohemian-wind-one-project.mp4"><img alt="Watch the film" src="https://img.shields.io/badge/Watch_the_film-98_seconds-0F2742?style=for-the-badge" height="44"></a>
 </p>
 
 <p align="center">Free and open source, CFD included. No account. Works offline.<br>Your measurements stay on your computer.</p>
@@ -25,7 +25,7 @@ Twelve modules, from finding a site and measuring its wind to micrositing, econo
 <td width="50%"><img src="docs/images/film-turbines.jpg" alt="Six turbines, a central substation, and the roads and cables between them"><br><b>Micrositing.</b> Turbines, roads, cables and a central substation.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/film-economics.jpg" alt="The break-even tariff with two turbines of different price"><br><b>Economics.</b> Two turbine prices side by side, from your own figures.</td>
+<td width="50%"><img src="docs/images/film-economics.jpg" alt="The break-even tariff with two turbines of different price, marked as illustrative scenarios"><br><b>Economics.</b> Two turbine prices side by side: <a href="docs/turbine-cost-scenarios.md">illustrative scenarios</a> here, your own figures in your project.</td>
 <td width="50%"><img src="docs/images/film-reports.jpg" alt="Pages of a report made by the program"><br><b>Share it.</b> Ten reports, in your own name.</td>
 </tr>
 </table>
@@ -57,7 +57,7 @@ Open any of them. None has to come before another.
 |---|---|---|
 | the largest gap to an independent report, on the means of eight Zambian masts | mean error carrying the wind from 60 to 80 m, on 47 public masts | known answers matched, at every version |
 
-Where a model falls short, we publish that too: [validation](docs/validation.md).
+The first run on the public masts failed, and [we publish that too](docs/validation/public-masts.md): the method, the data, every result and the limits. [All validation](docs/validation.md).
 
 ## Honest status of this version (0.5.1-dev)
 
