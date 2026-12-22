@@ -2,7 +2,7 @@ name: tests
 # The engineering tests. A change to the documents alone runs documents.yml instead (two minutes in place of half an hour).
 on:
   push:
-    paths-ignore: ["docs/**", "*.md", "CITATION.cff", ".github/workflows/documents.yml"]
+    paths-ignore: ["docs/**", "*.md", "CITATION.cff", "tools/public_mast_tests/**", "tests/test_documents.py", ".gitignore", ".github/workflows/documents.yml"]
   pull_request:
 jobs:
   test:

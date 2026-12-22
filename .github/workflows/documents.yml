@@ -3,7 +3,7 @@ name: documents
 # published tables hold the figures the pages quote. The engineering tests (tests.yml) run when the program changes.
 on:
   push:
-    paths: ["docs/**", "*.md", "CITATION.cff", "tools/public_mast_tests/**", ".github/workflows/documents.yml"]
+    paths: ["docs/**", "*.md", "CITATION.cff", "tools/public_mast_tests/**", "tests/test_documents.py", ".github/workflows/documents.yml"]
 jobs:
   pages:
     runs-on: ubuntu-latest
