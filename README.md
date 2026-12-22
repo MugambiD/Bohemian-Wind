@@ -1,4 +1,4 @@
-<p align="center"><a href="docs/media/bohemian-wind-one-project.mp4"><img src="docs/images/film.webp" alt="One wind project in the Himalaya: the mast, the wind over the ground, the land left for turbines, the turbines and the break-even tariff" width="100%"></a></p>
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/MugambiD/Bohemian-Wind@18c1b03ac00ce554ec57c4a84c2ea1b1f3ac9e6d/docs/media/bohemian-wind-one-project.mp4"><img src="docs/images/film.webp" alt="One wind project in the Himalaya: the mast, the wind over the ground, the land left for turbines, the turbines and the break-even tariff" width="100%"></a></p>
 
 <h1 align="center">Bohemian Wind</h1>
 
@@ -8,7 +8,7 @@ From a first look at a site to wind maps, turbines, energy and costs, on your ow
 <p align="center">
   <a href="https://apps.microsoft.com/detail/9N4VQV5V951C"><img alt="Get it from the Microsoft Store" src="https://img.shields.io/badge/Get_it_from_the-Microsoft_Store-0067b8?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
   <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev"><img alt="Download for Windows (0.5.0-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.5.0--dev-007A74?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
-  <a href="docs/media/bohemian-wind-one-project.mp4"><img alt="Watch the film" src="https://img.shields.io/badge/Watch_the_film-98_seconds-0F2742?style=for-the-badge" height="44"></a>
+  <a href="https://cdn.jsdelivr.net/gh/MugambiD/Bohemian-Wind@18c1b03ac00ce554ec57c4a84c2ea1b1f3ac9e6d/docs/media/bohemian-wind-one-project.mp4"><img alt="Watch the film" src="https://img.shields.io/badge/Watch_the_film-98_seconds-0F2742?style=for-the-badge" height="44"></a>
 </p>
 
 <p align="center">Free and open source, CFD included. No account. Works offline.<br>Your measurements stay on your computer.</p>
