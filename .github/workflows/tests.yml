@@ -1,5 +1,9 @@
 name: tests
-on: [push, pull_request]
+# The engineering tests. A change to the documents alone runs documents.yml instead (two minutes in place of half an hour).
+on:
+  push:
+    paths-ignore: ["docs/**", "*.md", "CITATION.cff", ".github/workflows/documents.yml"]
+  pull_request:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -36,7 +40,7 @@ jobs:
         working-directory: ${{ matrix.src }}
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest
+          pip install -r requirements.txt pytest pytest-xdist
           pip install rasterio || echo "rasterio is not available here: the atlas test is skipped"
       # OpenFOAM for the CFD test (Ubuntu's own package; the Windows setup program carries OpenCFD's Windows build)
       - name: OpenFOAM
@@ -55,7 +59,8 @@ jobs:
         working-directory: ${{ matrix.src }}
         env:
           BW_DEMO_CSV: ${{ matrix.demo }}
-        run: python -m pytest tests -q -rs
+        # one worker a core; a file stays with one worker, so what its tests share is made once
+        run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15
       - name: The demo project runs from the command line
         working-directory: ${{ matrix.src }}
         run: python main.py demo demo-project

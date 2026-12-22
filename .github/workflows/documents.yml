@@ -1,0 +1,29 @@
+name: documents
+# A change to the pages alone: do the links and pictures resolve, do the pages name the right version, and do the
+# published tables hold the figures the pages quote. The engineering tests (tests.yml) run when the program changes.
+on:
+  push:
+    paths: ["docs/**", "*.md", "CITATION.cff", "tools/public_mast_tests/**", ".github/workflows/documents.yml"]
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: /tmp/src
+    steps:
+      - name: Check out
+        working-directory: /tmp
+        run: |
+          git init -q src
+          cd src
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -q -r requirements.txt pytest
+      - name: Pages
+        run: python -m pytest tests/test_documents.py tests/test_release.py -q -rs
