@@ -16,6 +16,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Changed
 - The Kagbeni demonstration works from the 60 m cup, which has the whole year. Its 80 m cup was dead for four months.
 - **Baseline studies** and **environmental studies** in place of "Baseline 1" and "Baseline 2" on the screens. The names of the files stay as they were.
+- "Environmental and permitting evidence" everywhere, where some screens and documents still said "permitting pack".
 - **Micrositing and energy** is the new name of the module "Turbines, layouts and energy".
 
 ### Fixed

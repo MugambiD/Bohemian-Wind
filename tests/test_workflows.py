@@ -166,8 +166,9 @@ def test_the_application_keeps_the_workflow_and_runs_only_what_it_needs(tmp_path
 
 def test_calculated_is_not_settled_at_kagbeni(tmp_path, monkeypatch):
     """Part 4 on the steepest demonstration: every calculation up to date, and its open points in plain sight: the
-    homes over the flicker limit, the linear wind map outside its range, the loose long-term reference, the eight
-    months, and the site topics nobody has checked. The caution under the P50 is the most serious one."""
+    homes over the flicker limit, the linear wind map outside its range, the long-term reference that moves against the
+    mast, and the site topics nobody has checked. It works from the 60 m cup, with the whole year: the 80 m one was dead
+    for four months. The caution under the P50 is the most serious one."""
     from bohemian_wind import review
     real = socket.socket.connect
     monkeypatch.setattr(socket.socket, "connect", lambda self, addr: (_ for _ in ()).throw(OSError("offline"))
@@ -180,7 +181,8 @@ def test_calculated_is_not_settled_at_kagbeni(tmp_path, monkeypatch):
     text = " ".join(pts)
     fl = p.result("environment")["flicker"]["over_limit"]
     assert fl > 0 and f"{fl:,} of {p.result('environment')['flicker']['n_receptors']:,} homes are over a shadow flicker limit in the worst case" in text
-    assert "outside its range" in text and "r squared 0.04" in text and "Only 8 of the 12 calendar months" in text
+    assert "outside its range" in text and "do not follow the reference at all" in text and p.result("longterm")["applied"] is False
+    assert p.climate()["height_m"] == 60 and p.climate()["calendar_months"] == 12 and "Only 8 of the 12 calendar months" not in text
     unknown = [x for x in o["open_points"] if x["key"] == "explore"][0]["points"]
     assert sum(": unknown." in t for t in unknown) >= 6                             # the topics nobody has checked
     design = [x for x in o["open_points"] if x["key"] == "design"][0]["points"]

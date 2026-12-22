@@ -135,7 +135,7 @@ def run(quick: bool = False, keep=None, log=print) -> dict:
             s["preview_one_move_median"] = sorted(times)[2]
             log(f"Preview of one move: {1000 * s['preview_one_move_median']:.1f} ms")
         else:
-            rec["notes"].append("Quick: the wind map, layout, noise and flicker, permitting pack and the preview were not timed.")
+            rec["notes"].append("Quick: the wind map, layout, noise and flicker, permitting evidence and the preview were not timed.")
         rec["peak_memory_mb"] = peak_memory_mb()
         rec["notes"].append("The demonstration is a small site (10 turbines, invented mast of 14 months): a real project with "
                             "more data, a larger map or CFD takes longer.")

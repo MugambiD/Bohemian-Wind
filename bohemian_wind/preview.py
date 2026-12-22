@@ -229,7 +229,7 @@ def estimate(ctx: Context, turbines: list) -> dict:
             "change_gwh": round(total / 1000.0 - ctx.total_gwh, 2) if complete else None,
             "capacity_mw": round(n * ctx.rated_mw, 1), "turbines_left": n, "warnings": warnings, "method": METHOD,
             "completed_wake_model": ctx.wake_name,
-            "out_of_date_for_draft": ["energy", "wakes", "noise", "shadow flicker", "lengths", "cost", "permitting pack"],
+            "out_of_date_for_draft": ["energy", "wakes", "noise", "shadow flicker", "lengths", "cost", "permitting evidence"],
             "ruled_out": ruled_out,
             "not_checked": ("A moved turbine is checked against the buildable area of the last completed run (zones, setbacks, "
                             "slope, boundary); rules changed since then are not checked." if ctx.buildable is not None else

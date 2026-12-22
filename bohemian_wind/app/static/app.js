@@ -684,7 +684,7 @@
       needs: 'A wind farm is designed in a project: the wind, the terrain, the turbines and the homes round them. Create one, open one, or open a demonstration on public data.' },
     { key: 'impact', icon: 'impact', ws: 'Design', title: 'Noise and flicker', text: 'Check noise and shadow flicker at every home',
       choose: [['tool:noise', 'Noise at homes'], ['tool:flicker', 'Shadow flicker at homes']], needs: 'Each runs on its own from a file of turbines and a file of homes. No mast and no project needed.' },
-    { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Compare alternative development configurations', step: 'scenarios',
+    { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Compare layouts by energy, homes, land and cost', step: 'scenarios',
       needs: 'Scenarios are layouts kept in a project, so the comparison works in a project that has run its layout.' },
   ];
   function needPanel() {
@@ -1122,7 +1122,7 @@
       if (src !== 'mast') {
         const d = S.project.data;
         return card('Where the wind comes from', pick
-          + `<p class="note">A site without a mast can be screened: the wind map, the layout and the noise and shadow flicker checks all run. Nobody measured this wind, so the energy is given as a range and no P90, the long-term step is skipped, and the Word reports and the permit pack are not written.</p>`
+          + `<p class="note">A site without a mast can be screened: the wind map, the layout and the noise and shadow flicker checks all run. Nobody measured this wind, so the energy is given as a range and no P90, the long-term step is skipped, and the Word reports and the permitting evidence are not written.</p>`
           + `<div class="row2">${fNum('site', 'lat', 'Latitude of the reference point')}${fNum('site', 'lon', 'Longitude of the reference point')}</div>`
           + (src === 'atlas'
             ? fText('data', 'atlas_dir', 'Folder with the Global Wind Atlas files', { pick: 'folder', help: 'GeoTIFF wind speed layers for the area from globalwindatlas.info, at one or more heights; the Weibull shape (combined-Weibull-k) layer too if you have it.' })
@@ -1562,12 +1562,12 @@
           'A permit needs the studies the authority asks for, with the chosen turbine’s data.']))}`;
     },
     pack(r) {
-      return `${card('The permitting pack', `<div class="links"><a class="btn primary" href="${fileUrl(r.index)}" target="_blank" rel="noopener">Open the summary page</a><button class="btn" type="button" data-act="reveal" data-path="${esc(r.folder)}">Open the pack folder</button></div>
+      return `${card('The evidence folder', `<div class="links"><a class="btn primary" href="${fileUrl(r.index)}" target="_blank" rel="noopener">Open the summary page</a><button class="btn" type="button" data-act="reveal" data-path="${esc(r.folder)}">Open the pack folder</button></div>
           ${r.incomplete ? `<p class="note">${ICON.warn}<strong>Incomplete pack.</strong> The results point to ${r.missing.length} file${r.missing.length === 1 ? '' : 's'} that could not be included: ${r.missing.map(m => `${esc(m.file)} (${esc(m.why)})`).join('; ')}. Do not send it on as it is: run the steps that made them again, then build the pack again.</p>` : ''}
           ${r.with_environment ? '' : `<p class="hint">Noise and shadow flicker are not in it: ${r.environment_out_of_date ? 'the screening was out of date when it was written. Run it again, then create this evidence again.' : 'the screening had not been run.'}</p>`}`)}
         ${card(`Files <small>${r.files.length + 1}</small>`, table(['File', 'What it holds'], [[`<a href="${fileUrl(r.index)}" target="_blank" rel="noopener">index.html</a>`, 'Summary page to print or send']].concat(
           r.files.map(f => [`<a href="${fileUrl(f.file)}" target="_blank" rel="noopener">${esc(f.file.split('/').pop())}</a>`, `<span style="white-space:normal">${esc(f.what)}</span>`]))))}
-        ${card('Before it goes out', list(['Turbine positions are indicative. Say so when you share them.', 'The pack supports a permit application; it does not replace the studies a permit needs.', 'Check the buffers and limits against the rules that apply at the site.']))}`;
+        ${card('Before it goes out', list(['Turbine positions are indicative. Say so when you share them.', 'The folder supports a permit application; it does not replace the studies a permit needs.', 'Check the buffers and limits against the rules that apply at the site.']))}`;
     },
   };
 

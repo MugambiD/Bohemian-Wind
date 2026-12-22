@@ -409,7 +409,7 @@ sun, {"no tree or wall in between; the hills taken into account" if fl.get("terr
             f"<style>{CSS}</style></head><body><main>{''.join(sec)}</main></body></html>")
     index = out_dir / "index.html"
     index.write_text(page, encoding="utf-8")
-    log(f"Permitting pack: {len(files) + 1} files in {project.rel(out_dir)}.")
+    log(f"Permitting evidence: {len(files) + 1} files in {project.rel(out_dir)}.")
     if missing:
         with open(out_dir / "INCOMPLETE_PACK.txt", "w", encoding="utf-8") as fh:
             fh.write("This pack is incomplete. The results it is built on point to these files, which could not be included:\n\n")

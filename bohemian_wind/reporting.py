@@ -36,7 +36,7 @@ REPORTS = (
      "The micrositing Word report: wind map, siting rules, layout, energy by turbine, its uncertainty and the screening.",
      ("layout",), ("longterm", "environment"), ("measure", "design")),
     ("environment", "Environmental and permitting evidence",
-     "The permitting pack, the same folder and files as before: turbine coordinates with tip heights, GIS files, the "
+     "One folder for the authorities and consultants: turbine coordinates with tip heights, GIS files, the "
      "constraint record, the noise and shadow flicker tables, maps and a summary page.",
      ("layout", "environment"), (), ("explore", "design")),
     ("scenarios", "Scenario comparison",

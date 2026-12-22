@@ -1078,7 +1078,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
                                          f"set to the P50 (wind speeds x {hr['factor']:.3f}), for hybrid design tools"))
     if hr.get("measured_csv"):
         files.append((hr["measured_csv"], "The same for every hour the mast measured, logger time"))
-    files.append(("permitting/", "Permitting support pack, once it has been created from Reports"))
+    files.append(("permitting/", "Environmental and permitting evidence, once it has been created from Reports"))
     doc.table(["In the project folder", "What it holds"], [list(x) for x in files], widths=[5.5, 10.4], caption="Files that go with this report", numeric_from=None)
     credits = list(dict.fromkeys((wm.get("credits") or []) + ([src.lt["credit"]] if src.lt and src.lt.get("credit") else [])))
     doc.bullets(credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence); wake models through PyWake (DTU Wind Energy, MIT licence)."])
@@ -1221,7 +1221,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
                ["Micrositing and Energy Estimate (Word)", "Wind map, siting rules, layout, energy by turbine, uncertainty, screening"],
                ["Wind map (.kmz)", "The classed wind map for Google Earth with key, energy rose, mast and turbines"],
                ["summary.xlsx in the run folder", "Every table behind the measurement figures"],
-               ["Permitting pack", "Coordinates, maps and screening tables for first talks with authorities"]],
+               ["Environmental and permitting evidence", "Coordinates, maps and screening tables for first talks with authorities"]],
               widths=[6, 9.9], caption="What goes with this summary", numeric_from=None)
     _annex(doc, project, ("data", "longterm", "map", "layout", "environment"), full=False)
     doc.flag(NOTICE)

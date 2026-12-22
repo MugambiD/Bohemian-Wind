@@ -62,7 +62,7 @@ WORKFLOWS = (
     {"key": "impact", "title": "Noise and flicker", "text": "Check noise and shadow flicker at every home",
      "items": (("layout", False), ("environment", False), ("scenarios", False)),
      "report": "environment", "next": "compare"},
-    {"key": "compare", "title": "Compare scenarios", "text": "Compare alternative development configurations",
+    {"key": "compare", "title": "Compare scenarios", "text": "Compare layouts by energy, homes, land and cost",
      "items": (("scenarios", False), ("tool:lengths", False), ("tool:generation_vs_demand", False),
                ("tool:decision_record", False)),
      "report": "full", "next": None},

@@ -2003,7 +2003,7 @@ class Project:
         if not self.result("layout"):
             raise ProjectError("Place the turbines first: the pack is built round the layout.")
         if not self.measured():
-            raise ProjectError("The permit pack is built on a measured wind. This project has no mast: measure first, or "
+            raise ProjectError("The permitting evidence is built on a measured wind. This project has no mast: measure first, or "
                                "use the screens and files of the wind map, the layout and the screening as an indication.")
         out = pack.build(self, log=log)
         return self._store("pack", out)
