@@ -6,6 +6,11 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.5.0-dev] - 2026-12-22
+
+### In short
+The whole program is now arranged as twelve modules, from a first look at a place to the hand-over of a project, with three new tools and a safer way of running things again.
+
 ### Added
 - **Twelve modules are now the frame of the program**, in the four workspaces: site prospecting, land and constraints, campaign design, measurement analysis, wind flow, turbines and energy, environmental screening, roads and cables, grid and storage, project economics, stage reviews, and reporting. The menus, the project panel, the home screen, the overview and a page for each module are all built from the one list. `bohemian-wind modules` prints it, or where a project stands in it.
 - **Several sites side by side**: the same site check on every boundary of one file, in one table. Nothing is scored or ranked.
@@ -18,6 +23,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - The overview shows one figure for each module, then what to look into next and what is still open. Where each figure comes from is folded below it.
 - The maps drawn for print are folded under the live map.
 - Once a tool has run, its result comes first and what it ran with folds to one line.
+- The company behind the program is named in full in the licence and the citation: Bohemian Renewables Kenya.
 
 ### Fixed
 - "Try it with invented data" inside a project could be taken for the project's own site check or model comparison, in a workflow and in a report. Example runs are now marked, kept out of the project and never read as yours.
@@ -310,6 +316,7 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
 [Unreleased]: https://github.com/MugambiD/bohemian-wind/commits/main
+[0.5.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev
 [0.4.0-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.10-dev...v0.4.0-dev
 [0.3.10-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.9-dev...v0.3.10-dev
 [0.3.9-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.8-dev...v0.3.9-dev

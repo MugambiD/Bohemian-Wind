@@ -8,7 +8,7 @@ Free, open-source software that takes you from a site boundary or a mast file to
 
 <p align="center">
   <a href="https://apps.microsoft.com/detail/9N4VQV5V951C"><img alt="Get it from the Microsoft Store" src="https://img.shields.io/badge/Get_it_from_the-Microsoft_Store-0067b8?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
-  <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.4.0-dev"><img alt="Download for Windows (0.4.0-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.4.0--dev-007A74?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
+  <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev"><img alt="Download for Windows (0.5.0-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.5.0--dev-007A74?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
 </p>
 
 <p align="center"><b>Every tool free, CFD included</b> · No account · Works offline · Your measurements stay on your computer<br>
@@ -25,7 +25,7 @@ Free, open-source software that takes you from a site boundary or a mast file to
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-0F2742"></a>
 </p>
 
-<p align="center"><img src="docs/images/app-home.jpg" alt="The home screen: six tasks, from exploring a site to comparing scenarios" width="100%"></p>
+<p align="center"><img src="docs/images/app-home.jpg" alt="The home screen: six tasks and, below them, the twelve modules" width="100%"></p>
 
 ## Why Bohemian Wind
 
@@ -40,7 +40,21 @@ Commercial wind software costs a licence fee and months of learning. The open-so
 
 ## What you can do
 
-Four workspaces follow a project from first look to decision. Move between them freely; the guide follows the task you chose and lists what each step needs first.
+**Twelve modules, four workspaces.** Open any of them: none has to come before another.
+
+| Explore | Measure | Design | Decide |
+|---|---|---|---|
+| Wind site prospecting | Measurement campaign design | Wind flow modelling | Grid, storage and offtake |
+| Land and constraints | Measurement analysis and monitoring | Turbines, layouts and energy | Project economics |
+| | | Environmental and social screening | Development stage reviews |
+| | | Preliminary civil and electrical works | Reporting and handover |
+
+New in this version:
+
+- **Compare several sites** with the same check, in one table. Nothing is scored or ranked.
+- **Size a battery** beside the wind farm, hour by hour.
+- **Find the break-even tariff** from your own costs. Not a financial model.
+- **Your earlier results stay** when you run a calculation again.
 
 | Workspace | The question | What you get |
 |---|---|---|
@@ -51,7 +65,7 @@ Four workspaces follow a project from first look to decision. Move between them 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/app-overview.jpg" alt="Project overview with the next investigation, layout, energy and measurement campaign"><br><b>Overview.</b> Where the project stands, and the next investigation with its reason.</td>
+<td width="50%"><img src="docs/images/app-overview.jpg" alt="Project overview: the main figures, and one figure for each of the twelve modules"><br><b>Overview.</b> Where the project stands, module by module, and what to look into next.</td>
 <td width="50%"><img src="docs/images/app-design.jpg" alt="Layout on the wind map with turbine T07 selected and its figures on the right"><br><b>Design.</b> Choose a turbine on the map, chart or table: it is selected in all three.</td>
 </tr>
 <tr>
@@ -114,7 +128,7 @@ Bohemian Wind runs on your computer. Your measurements and results stay there, a
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.
 
-## Honest status of this version (0.4.0-dev)
+## Honest status of this version (0.5.0-dev)
 
 Bohemian Wind is for the work before an independent assessment: finding sites, checking measurements, testing layouts and deciding what to investigate next. When a lender needs an energy yield assessment, that comes from an accredited assessor; Bohemian Wind prepares you for it.
 

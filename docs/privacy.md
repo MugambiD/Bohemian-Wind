@@ -1,7 +1,7 @@
 # Privacy
 
 Bohemian Wind is a program that runs on your own computer. This page says what it does with data. It applies to every
-way of getting it: the setup program, the Microsoft Store and the source code. It is written for version 0.4.0; earlier
+way of getting it: the setup program, the Microsoft Store and the source code. It is written for version 0.5.0; earlier
 versions do less of what is listed here, and nothing more.
 
 ## What stays on your computer
@@ -24,7 +24,7 @@ Renewables or anyone else: no analytics, no crash reports, no advertising.
 | "Get buildings" | OpenStreetMap through public Overpass servers; Microsoft's Global ML Building Footprints (Azure storage and its README on GitHub) | the area around the site, as a bounding box or tile names |
 | The online street map, off until you switch it on | OpenStreetMap's map tiles (tile.openstreetmap.org) | which map tiles you look at, so roughly where the site is |
 
-Like any web request, each of these also tells the service your computer's internet address, and the program names itself and its version (for example `bohemian-wind/0.4.0`). Their own privacy
+Like any web request, each of these also tells the service your computer's internet address, and the program names itself and its version (for example `bohemian-wind/0.5.0`). Their own privacy
 terms apply to what they receive. Your measurements are never part of a request. The program asks for nothing else from
 the internet, and once a project's reference data are there it runs offline.
 

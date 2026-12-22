@@ -42,6 +42,6 @@ Then, in the installed window (not from the source code):
 
 ## Where they stand
 
-These checks need a person at a real PC. They have not been recorded for 0.4.0-dev yet, nor for any earlier version;
+These checks need a person at a real PC. They have not been recorded for 0.5.0-dev yet, nor for any earlier version;
 the automated checks on GitHub's Windows machines pass for each version offered. If you make them, open an
 [issue](https://github.com/MugambiD/bohemian-wind/issues) with the table filled in.
