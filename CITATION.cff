@@ -3,11 +3,12 @@ message: "If you use Bohemian Wind, please cite it as below."
 type: software
 title: "Bohemian Wind: free, open-source wind project development software"
 abstract: >-
-  Free, open-source software for wind project development: site checks from a
-  boundary, met mast data checks, long-term correction against NASA POWER, wind
-  maps (a linear flow model, the Global Wind Atlas pattern, or CFD with
-  OpenFOAM), turbine layout and energy with PyWake, noise and shadow-flicker
-  screening, scenario comparison and reports. Screening estimates only: not an
+  Free, open-source software for wind project development in twelve modules:
+  site prospecting, land and constraints, measurement campaign design,
+  measurement analysis, wind flow modelling (a linear model, the Global Wind
+  Atlas pattern, or CFD with OpenFOAM), micrositing and energy with PyWake,
+  noise and shadow-flicker screening, roads and cables, grid and storage,
+  project economics, stage reviews and reporting. Screening estimates only: not an
   accredited or bankable energy yield assessment.
 authors:
   - name: "Bohemian Renewables Kenya"

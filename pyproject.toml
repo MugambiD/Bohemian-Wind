@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bohemian-wind"
-description = "Free, open-source wind project development: site checks, mast data, wind maps (linear model, Global Wind Atlas or CFD with OpenFOAM), layout and energy, noise and shadow flicker, scenarios and reports."
+description = "Free, open-source wind project development in twelve modules: site prospecting, land and constraints, measurement, wind flow (CFD included), micrositing and energy, noise and shadow flicker, roads and cables, grid and storage, economics, stage reviews and reports."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Bohemian Renewables Kenya" }]
