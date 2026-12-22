@@ -12,8 +12,8 @@
   #define NumericVersion "0.0.0.0"
 #endif
 #define AppName "Bohemian Wind"
-#define AppPublisher "Bohemian Renewables"
-#define AppCopyright "Copyright (C) 2026 Bohemian Renewables (Africa). MIT licence."
+#define AppPublisher "Bohemian Renewables Kenya"
+#define AppCopyright "Copyright (C) 2026 Bohemian Renewables Kenya. MIT licence."
 #define AppURL "https://github.com/MugambiD/bohemian-wind"
 #define Start "-m bohemian_wind desktop"
 

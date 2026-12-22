@@ -7,7 +7,7 @@ name = "bohemian-wind"
 description = "Free, open-source wind project development: site checks, mast data, wind maps (linear model, Global Wind Atlas or CFD with OpenFOAM), layout and energy, noise and shadow flicker, scenarios and reports."
 readme = "README.md"
 license = { text = "MIT" }
-authors = [{ name = "Bohemian Renewables (Africa)" }]
+authors = [{ name = "Bohemian Renewables Kenya" }]
 requires-python = ">=3.10"
 dynamic = ["version"]
 keywords = ["wind energy", "wind resource assessment", "met mast", "wind farm layout", "energy yield", "CFD", "OpenFOAM",

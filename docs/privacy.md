@@ -47,4 +47,4 @@ user folder to remove its settings and log as well.
 
 Open an issue at [github.com/MugambiD/bohemian-wind/issues](https://github.com/MugambiD/bohemian-wind/issues).
 
-Bohemian Renewables (Africa), December 2026.
+Bohemian Renewables Kenya, December 2026.
