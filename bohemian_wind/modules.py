@@ -1,0 +1,205 @@
+"""The twelve modules: what Bohemian Wind covers, from a first look at a place to the hand-over of a project.
+
+Four workspaces hold twelve modules. A module is a question a developer has, with everything in the program that
+helps to answer it: calculations of the project, screens, tools that run on their own, and the reports it can give.
+It is not a step: no module has to come before another, and each opens on its own. One list, read by the screens (the
+menus, the project panel, the home screen, the overview and each module's page), the command line
+(`bohemian-wind modules`) and the assistant interface.
+
+Every calculation, screen, tool and report of the program belongs to exactly one module (a test holds this).
+
+[COMPLIANCE] Every result is a screening estimate: not an accredited or bankable assessment, and not for financing
+decisions. No module gives an overall score for a site.
+"""
+from __future__ import annotations
+
+import json
+
+from .reporting import REPORTS
+
+# "calc": a calculation of the project. "screen": a screen of the project. "tool": a tool that also runs on its own.
+CALCS = ("data", "longterm", "map", "layout", "environment")
+SCREENS = {"sitemap": ("Site map", "Terrain, wind, boundary, zones, homes and turbines on one map you can work on. No connection needed."),
+           "land": ("Land rules of this project", "The boundary, the zones and homes kept clear, the buffers, and the land each rule takes."),
+           "compare": ("Model comparison", "Every wind map and wake model that can run here, side by side. Nothing is ranked."),
+           "scenarios": ("Scenarios", "Layouts kept with their results: change one, compare, and go back without running it again."),
+           "costs": ("Costs of this project", "Your own costs, for a cost of energy beside every layout."),
+           "still_open": ("What is still open", "The points no calculation has settled, and the next thing to look into."),
+           "reports": ("Reports", "Every report the project can have, with its open points and one button to create it.")}
+
+MODULES = (
+    {"key": "prospecting", "title": "Wind site prospecting", "short": "Site prospecting", "workspace": "Explore",
+     "question": "Is this place worth a closer look?",
+     "items": ("sitemap", "tool:site_check", "tool:compare_sites", "tool:wind_climate"), "reports": ("site_check",),
+     "outside": "No single score for a site: wind, land, grid and what is unknown are shown apart."},
+    {"key": "land", "title": "Land and constraints", "short": "Land and constraints", "workspace": "Explore",
+     "question": "Where can turbines stand, and whose land is it?",
+     "items": ("land", "tool:baseline_compare", "tool:scenarios", "tool:screening_profiles"), "reports": (),
+     "outside": "Legal title and land agreements. The rights in a parcel file are your record, not a title search."},
+    {"key": "campaign", "title": "Measurement campaign design", "short": "Campaign design", "workspace": "Measure",
+     "question": "Where should the mast go, and what must it carry?",
+     "items": ("tool:mast_position",), "reports": (),
+     "outside": "The mast's structural design and the installation itself."},
+    {"key": "measurement", "title": "Measurement analysis and monitoring", "short": "Measurement analysis", "workspace": "Measure",
+     "question": "What did the mast really record, and is it typical?",
+     "items": ("data", "longterm", "tool:mast", "tool:instrument_diagnostics", "tool:data_rights"), "reports": ("wind_resource", "measurements"),
+     "outside": "Calibration of the instruments."},
+    {"key": "flow", "title": "Wind flow modelling", "short": "Wind flow", "workspace": "Design",
+     "question": "How does the wind change across the site?",
+     "items": ("map", "compare", "tool:model_lineup", "tool:flow_compare", "tool:map_correction"), "reports": ("flow",),
+     "outside": "An independent flow study, which steep ground needs."},
+    {"key": "turbines", "title": "Turbines, layouts and energy", "short": "Turbines and energy", "workspace": "Design",
+     "question": "How many turbines, where, and how much energy?",
+     "items": ("layout", "scenarios", "tool:wake_compare"), "reports": ("layout_energy", "scenarios"),
+     "outside": "Turbine suitability and loads, and any manufacturer's power curve."},
+    {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
+     "question": "Who would hear or see the turbines?",
+     "items": ("environment", "tool:noise", "tool:flicker"), "reports": ("environment",),
+     "outside": "The environmental and social studies a permit asks for."},
+    {"key": "infrastructure", "title": "Preliminary civil and electrical works", "short": "Roads and cables", "workspace": "Design",
+     "question": "How much road, cable and line would it take?",
+     "items": ("tool:lengths",), "reports": (),
+     "outside": "Detailed road, foundation and electrical design."},
+    {"key": "grid", "title": "Grid, storage and offtake", "short": "Grid, storage, offtake", "workspace": "Decide",
+     "question": "Who takes the energy, and when?",
+     "items": ("tool:generation_vs_demand", "tool:storage"), "reports": (),
+     "outside": "Grid studies: being near a line says nothing about its capacity."},
+    {"key": "economics", "title": "Project economics", "short": "Project economics", "workspace": "Decide",
+     "question": "At what tariff does it break even, on your own costs?",
+     "items": ("costs", "tool:project_economics"), "reports": (),
+     "outside": "A financial model: no tax, debt or inflation. Not for financing decisions."},
+    {"key": "reviews", "title": "Development stage reviews", "short": "Stage reviews", "workspace": "Decide",
+     "question": "What is known, what is open, and what comes next?",
+     "items": ("still_open", "tool:decision_record", "tool:project_report"), "reports": ("decision",),
+     "outside": "The decision itself, which stays yours."},
+    {"key": "reporting", "title": "Reporting and handover", "short": "Reports", "workspace": "Decide",
+     "question": "What can I hand to someone else today?",
+     "items": ("reports",), "reports": ("summary", "full"),
+     "outside": "An assessment for a lender, which only an independent accredited assessor can give."},
+)
+KEYS = tuple(m["key"] for m in MODULES)
+# tools that do on their own files what a calculation or a screen does inside a project: not listed twice in a project
+ALONE = ("tool:mast", "tool:model_lineup", "tool:noise", "tool:flicker")
+WORKSPACES = ("Explore", "Measure", "Design", "Decide")
+CALC_TITLES = {"data": ("Mast data", "Reads the logger files, flags what cannot be trusted and describes the wind that was measured."),
+               "longterm": ("Long-term correction", "Sets the measured months against 20 years, so a windy or a calm campaign is put in proportion."),
+               "map": ("Wind map", "Carries the wind from the mast across the terrain around it."),
+               "layout": ("Layout and energy", "Places turbines inside the rules and estimates wakes, losses and yearly energy."),
+               "environment": ("Noise and shadow flicker", "Screens every home for turbine noise and shadow flicker, against the limits you set.")}
+
+
+class ModuleError(ValueError):
+    """An unknown module; the message says which exist."""
+
+
+def get(key: str) -> dict:
+    for m in MODULES:
+        if m["key"] == key:
+            return m
+    raise ModuleError(f"Unknown module {key!r}. The modules are: {', '.join(KEYS)}.")
+
+
+def of(item: str) -> str | None:
+    """The module a calculation, a screen or a tool ("tool:<key>") belongs to."""
+    return next((m["key"] for m in MODULES if item in m["items"]), None)
+
+
+def _item(key: str, tools: dict) -> dict:
+    if key.startswith("tool:"):
+        t = tools[key[5:]]
+        return {"key": key, "kind": "tool", "title": t.title, "text": t.summary, "label": t.label, "alone": key in ALONE}
+    kind, (title, text) = ("calc", CALC_TITLES[key]) if key in CALCS else ("screen", SCREENS[key])
+    return {"key": key, "kind": kind, "title": title, "text": text, "label": ""}
+
+
+def listing() -> list:
+    """The twelve modules with everything in them, for the screens, the command line and the assistant."""
+    from . import toolbox  # noqa: PLC0415
+    tools = {t.key: t for t in toolbox.tools()}
+    names = {r[0]: r[1] for r in REPORTS}
+    return [{**{k: m[k] for k in ("key", "title", "short", "workspace", "question", "outside")}, "items": [_item(i, tools) for i in m["items"]],
+             "reports": [{"key": r, "title": names[r]} for r in m["reports"]]} for m in MODULES]
+
+
+def fact(project, key) -> str:
+    """The one figure a module has to show for the open project, in a few words, or nothing."""
+    r = project.result
+    d, lt, m, lay, env = r("data"), r("longterm"), r("map"), r("layout"), r("environment")
+    if key == "land" and lay:
+        left = (lay.get("constraints") or {}).get("buildable_km2")
+        return f"{left:.1f} km² left for turbines" if left is not None else ""
+    if key == "measurement" and d:
+        if d.get("measured") is False:
+            return f"{d['mean_ws']:.2f} m/s at {d['height_m']:.0f} m, not measured"
+        return f"{lt['long_term']:.2f} m/s at {lt['height_m']:.0f} m, long term" if lt and lt.get("long_term") else f"{d['mean_ws']:.2f} m/s at {d['top_height_m']:.0f} m"
+    if key == "flow" and m:
+        return f"{m['min_ws']:.1f} to {m['max_ws']:.1f} m/s at {m['height_m']:.0f} m"
+    if key == "turbines" and lay:
+        return f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW"
+    if key == "environment" and env:
+        return f"Homes over a limit: {env['noise']['over_limit']:,} noise, {env['flicker']['over_limit']:,} flicker"
+    if key == "economics" and lay and (lay.get("cost") or {}).get("cost_of_energy_per_mwh"):
+        return f"{lay['cost']['cost_of_energy_per_mwh']:.0f} {lay['cost']['currency']} per MWh"
+    return ""
+
+
+def states(project) -> dict:
+    """Where the open project stands in each module: how many of its calculations are up to date, and which of its
+    tools have been run in the project. It counts work done; it settles nothing and it scores nothing."""
+    from . import workflows  # noqa: PLC0415
+    memo: dict = {}
+    out = {}
+    for m in MODULES:
+        calcs = [i for i in m["items"] if i in CALCS and not workflows._skipped(project, i)]      # noqa: SLF001
+        st = [project.status(c, memo) for c in calcs]
+        ran = [i for i in m["items"] if i.startswith("tool:") and workflows.latest_tool_run(project, i[5:])]
+        done, run_ = st.count("done"), [s for s in st if s in ("done", "stale")]
+        if "stale" in st:
+            state, text = "stale", "Out of date"
+        elif calcs and done == len(calcs):
+            state, text = "done", "Up to date"
+        elif run_:
+            state, text = "part", f"{done} of {len(calcs)} up to date"
+        elif ran:
+            state, text = "done", "1 tool run here" if len(ran) == 1 else f"{len(ran)} tools run here"
+        elif calcs:
+            state, text = ("ready", "Ready to run") if "ready" in st else ("none", "Not started")
+        else:
+            state, text = "none", "Not used yet"
+        says = fact(project, m["key"])
+        if says and m["key"] in ("land", "economics") and not ran:      # both come out of the layout run
+            state, text = ("done", "Up to date") if project.status("layout", memo) == "done" else ("stale", "Out of date")
+        if m["key"] in ("reviews", "reporting") and not ran:
+            made = any((project.folder / d).is_dir() and any((project.folder / d).iterdir()) for d in (("decision",) if m["key"] == "reviews" else ("reports", "permitting")))
+            state, text = ("done", "Written before" if m["key"] == "reviews" else "Reports in the project") if made else ("ready" if project.result("data") else "none", "Ready" if project.result("data") else "Not used yet")
+        out[m["key"]] = {"state": state, "text": text, "fact": says, "ran": {i[5:]: {"at": r.get("at"), "headline": (r.get("result") or {}).get("headline"), "folder": r.get("folder")}
+                                                               for i in ran for r in [workflows.latest_tool_run(project, i[5:])]}}
+    return out
+
+
+def main(argv, say=print) -> int:
+    """bohemian-wind modules [FOLDER]: the twelve modules and what is in each, or where a project stands in them."""
+    from . import APP_NOTICE  # noqa: PLC0415
+    as_json = "--json" in argv
+    folder = next((a for a in argv if not a.startswith("-")), None)
+    rows = listing()
+    st = {}
+    if folder:
+        from .project import Project, ProjectError  # noqa: PLC0415
+        try:
+            st = states(Project.open(folder))
+        except ProjectError as e:
+            say(str(e))
+            return 2
+    if as_json:
+        say(json.dumps({"modules": [{**r, **({"project": st[r["key"]]} if st else {})} for r in rows], "notice": APP_NOTICE}, indent=1, ensure_ascii=False))
+        return 0
+    ws = None
+    for r in rows:
+        if r["workspace"] != ws:
+            ws = r["workspace"]
+            say(("" if ws == "Explore" else "\n") + ws)
+        say(f"  {r['title']}" + (f"  [{st[r['key']]['text']}" + (f": {st[r['key']]['fact']}" if st[r['key']]['fact'] else "") + "]" if st else "") + f"\n      {r['question']}")
+        say("      " + " · ".join(i["title"] for i in r["items"]))
+    say("\nEach module opens on its own; none has to come before another.\n" + APP_NOTICE)
+    return 0

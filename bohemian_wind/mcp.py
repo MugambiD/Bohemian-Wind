@@ -85,6 +85,11 @@ TOOLS = [
      "description": "A question about a project answered from its completed runs, every figure with the run it comes from. It may "
                     "propose a scenario; it never runs one or changes a number.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "question": {"type": "string"}}, "required": ["folder", "question"]}},
+    {"name": "list_modules",
+     "description": "The twelve modules of the program, by workspace (Explore, Measure, Design, Decide): the question each answers, "
+                    "its calculations, screens, tools and reports, and what stays outside it. With a project folder: where the "
+                    "project stands in each. No module has to come before another, and none gives a site score.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}}},
     {"name": "list_workflows",
      "description": "The workflows by goal (the six tasks of the home screen, and the user's own steps): what each opens, "
                     "in order, and the report it ends with. With a project folder: the project's workflow, where each "
@@ -140,13 +145,19 @@ def call(name: str, args: dict) -> str:
     from .project import STEP_NAMES, STEPS, Project  # noqa: PLC0415
     if name == "list_tools":
         from . import toolbox  # noqa: PLC0415
-        return json.dumps({"tools": toolbox.listing(), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
+        # what a setting does not have is left out: the whole list then fits in one answer, whole
+        tools = [{**t, "params": [{k: v for k, v in q.items() if v not in (None, "", [], (), False)} for q in t["params"]]} for t in toolbox.listing()]
+        return json.dumps({"tools": tools, "notice": APP_NOTICE}, separators=(",", ":"), default=str)[:MAX_TEXT]
     if name == "run_tool":
         from . import toolbox  # noqa: PLC0415
         lines: list = []
         rec = toolbox.run(str(args.get("tool") or ""), args.get("inputs") or {}, out=args.get("out") or None,
                           log=lines.append, example=bool(args.get("example")))
         return json.dumps(_short(rec), indent=1, default=str)[:MAX_TEXT]
+    if name == "list_modules":
+        from . import modules  # noqa: PLC0415
+        st = modules.states(Project.open(str(args["folder"]))) if args.get("folder") else {}
+        return json.dumps({"modules": [{**r, **({"project": st[r["key"]]} if st else {})} for r in modules.listing()], "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "list_workflows":
         from . import workflows  # noqa: PLC0415
         if args.get("folder"):

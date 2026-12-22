@@ -95,11 +95,11 @@ def test_the_frame_has_a_top_bar_two_panels_that_fold_a_canvas_and_one_status_li
         assert part in PAGE
     top = JS[JS.index("function renderTop"):JS.index("function applyUI")]
     # doc 60, A3: the four workspaces are menus; all tools, the guided workflow, undo, saved, export, the panels, the look
-    for part in ('data-top="ws:${w}"', 'data-go="toolbox">All tools', 'data-top="guide"', 'data-top="undo"', 'data-top="export"', 'data-top="left"',
+    for part in ('data-top="ws:${w}"', 'data-go="toolbox"', "All modules", 'data-top="guide"', 'data-top="undo"', 'data-top="export"', 'data-top="left"',
                  'data-top="right"', 'data-top="theme"', 'data-top="settings"', "Saved"):
         assert part in top
-    menus = JS[JS.index("const MENU_SCREENS"):JS.index("function placeMenu")]
-    assert "TB.tools.filter(t => t.workspace === w)" in menus and 'data-ws="${w}"' in menus      # built from the tool registry
+    menus = JS[JS.index("function wsMenu("):JS.index("function placeMenu")]
+    assert "MODS().filter(m => m.workspace === w)" in menus and 'data-ws="${w}"' in menus      # built from the one list of modules
     guide = JS[JS.index("function guidePanel"):JS.index("function renderInspector")]
     assert 'class="itabs"' in JS and 'data-act="run-workflow"' in guide and 'id="gw-pick"' in guide      # the workflow and its switch (doc 61)
     assert "const WSS = ['Explore', 'Measure', 'Design', 'Decide'];" in JS and tuple(toolbox.WORKSPACES) == ("Explore", "Measure", "Design", "Decide")
@@ -122,7 +122,7 @@ def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that
     from bohemian_wind.app.server import App
     for step in re.findall(r"step: '([a-z]+)'", home):
         assert step in STEPS or step in App.VIEWS, step                        # a step of the guided path, or a project screen (scenarios)
-    for part in ('data-act="demo"', 'data-go="toolbox"', "Explore all tools", "Try a demonstration", 'data-panel="new"', 'data-panel="open"', 'data-act="resume"', "Recent projects"):
+    for part in ('data-act="demo"', "modBoard()", "Or open any of the twelve modules", "Try a demonstration", 'data-panel="new"', 'data-panel="open"', 'data-act="resume"', "Recent projects"):
         assert part in home
     assert "No account" in home
 
@@ -130,8 +130,12 @@ def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that
 def test_every_tool_stays_reachable_from_the_screen_the_command_line_and_the_assistant():
     from bohemian_wind import mcp
     keys = [t["key"] for t in toolbox.listing()]
-    assert len(keys) == 19      # screening profiles joined the sixteen, then every model on this site (U5), then the map correction (M9)
-    assert 'data-go="tool:${esc(t.key)}"' in JS                                 # the toolbox, the workspace screens and the left panel list every tool
+    assert len(keys) == 22      # screening profiles joined the sixteen, then every model on this site (U5), the map correction (M9), then several sites, the battery and the cost of energy
+    from bohemian_wind import modules
+    assert {i["key"] for m in modules.listing() for i in m["items"] if i["kind"] == "tool"} == {f"tool:{k}" for k in keys}      # each is on its module's page, in its menu and in the left panel
+    import json
+    for name in ("list_tools", "list_modules", "list_models", "list_workflows"):
+        assert json.loads(mcp.call(name, {})), name                            # a list cut short is no list: it must arrive whole
     assert {"list_tools", "run_tool", "list_models"} <= {t["name"] for t in mcp.TOOLS}
     assert toolbox.main(["list"]) == 0
 

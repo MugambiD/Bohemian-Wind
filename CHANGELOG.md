@@ -6,6 +6,18 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **Twelve modules are now the frame of the program**, in the four workspaces: site prospecting, land and constraints, campaign design, measurement analysis, wind flow, turbines and energy, environmental screening, roads and cables, grid and storage, project economics, stage reviews, and reporting. The menus, the project panel, the home screen, the overview and a page for each module are all built from the one list. `bohemian-wind modules` prints it, or where a project stands in it.
+- **Several sites side by side**: the same site check on every boundary of one file, in one table. Nothing is scored or ranked.
+- **Battery beside the wind farm**: hour by hour against a demand or an export limit, with other sizes side by side.
+- **Cost of energy and break-even tariff** from your own costs: what moves it, the return a tariff gives, and what each kept scenario costs. Not a financial model.
+- **Land and constraints** and **Project economics** have a page of their own: the rules, what each one takes, the buildings, what nobody has checked, and your costs, in one place.
+- **A rerun keeps the earlier result.** When the long-term correction, the wind map, the layout or the noise and flicker screening is run again with a different outcome, the earlier result stays in the project (`earlier/`) with its date, files and settings. Each screen lists them, and `bohemian-wind earlier FOLDER` too.
+
+### Changed
+- The overview shows one figure for each module, then what to look into next and what is still open. Where each figure comes from is folded below it.
+- The maps drawn for print are folded under the live map.
+
 ## [0.4.0-dev] - 2026-12-22
 
 ### In short

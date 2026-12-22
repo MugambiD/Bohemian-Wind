@@ -164,7 +164,7 @@ def test_the_provenance_record_and_the_assistant_connector_tell_the_same_story(p
     assert a[0]["result"]["protocolVersion"] == "2025-06-18" and "bankable" in a[0]["result"]["instructions"]
     assert {t["name"] for t in a[1]["result"]["tools"]} == {"project_status", "run_steps", "get_results", "get_provenance", "create_demo", "list_layouts", "save_layout", "compare_layouts", "list_tools", "run_tool", "list_models",
                                                          "scenarios", "new_scenario", "restore_scenario", "project_overview", "ask_bohemian",   # U6 to U8
-                                                         "project_assumptions", "list_workflows", "reports"}         # the workflows by goal, the reports
+                                                         "project_assumptions", "list_workflows", "list_modules", "reports"}         # the workflows by goal, the reports
     status = json.loads(a[2]["result"]["content"][0]["text"])
     assert [s["step"] for s in status["steps"]] == list(STEPS) and "bankable" in status["notice"]
     layout = json.loads(a[3]["result"]["content"][0]["text"])

@@ -204,9 +204,9 @@ def test_the_reports_are_one_list_and_the_screen_reads_it():
     for key, title, holds, *_ in reporting.REPORTS:                      # [COMPLIANCE] no report calls itself any of these
         assert not any(f in title.lower() for f in FORBIDDEN), title
         assert not any(f in holds.lower() for f in FORBIDDEN if f != "complete"), holds
-    explorer = JS[JS.index("const EXPLORER = "):JS.index("const STATUS_WORD")]
-    assert "Permitting" not in explorer and "row('reports'" in JS
-    assert "Decide: [['scenarios', 'Compare scenarios'], ['reports', 'Reports']]" in JS
+    from bohemian_wind import modules
+    assert modules.get("reporting")["short"] == "Reports" and modules.of("reports") == "reporting"      # the left panel and the Decide menu say Reports
+    assert not any("permitting" in (m["title"] + m["short"]).lower() for m in modules.MODULES)
     assert "view === 'reports' ? viewReports()" in JS and "data-rep=" in JS and "'/api/report'" in JS
     assert "else if (what === 'create-report') { view = 'reports';" in JS
     assert "if (REP) REP.stamp = '';" in JS[JS.index("if (j.status === 'gone')"):]                  # a finished run refreshes the list

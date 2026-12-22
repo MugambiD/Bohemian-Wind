@@ -205,7 +205,9 @@ def test_the_screen_keeps_a_preview_apart_from_a_result():
     line = next(x for x in js.splitlines() if "const viewName" in x)
     assert "v === 'sitemap' ? 'Site map'" in line and "STEP[v] ?" in line and "sitemap" in srv.App.VIEWS
     for v in srv.App.VIEWS:
-        if v not in ("home", "overview", "data", "longterm", "map", "layout", "environment", "pack"):
+        if v.startswith("mod:"):                                                    # a module's page has the module's own title
+            assert "modOf(String(v).slice(4))" in line
+        elif v not in ("home", "overview", "data", "longterm", "map", "layout", "environment", "pack"):
             assert f"v === '{v}' ?" in line, v
 
 

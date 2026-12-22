@@ -12,6 +12,33 @@ Nothing new is built on an out-of-date result. A step's button first runs again 
 
 Every data check and every permitting pack is written to a folder of its own. A second one on the same day gets the same name with a number after it, so a pack that has gone out is never written over and never mixed with files of a later one.
 
+**A rerun keeps the earlier result.** Before the long-term correction, the wind map, the layout or the noise and shadow flicker screening runs again, the result it has is copied, with its files and the settings it ran with, to `earlier/<calculation>/<date and time>/`. If the new run says exactly the same, the copy goes. A run that stops or fails leaves the earlier result where it was. Each screen lists its earlier results, and `bohemian-wind earlier FOLDER` prints them. No calculation reads them; you may delete any of those folders. The mast analysis has always kept every run in `runs/`, and a CFD run its earlier fields in `cfd/earlier/`.
+
+## The twelve modules
+
+| Workspace | Module | The question it answers | What is in it |
+|---|---|---|---|
+| Explore | Wind site prospecting | Is this place worth a closer look? | Site map, site check from a boundary, several sites side by side, wind at a place without a mast |
+| Explore | Land and constraints | Where can turbines stand, and whose land is it? | Boundary, zones, homes and buffers, the land each rule takes, two baselines compared, layouts on their parcels, screening profiles |
+| Measure | Measurement campaign design | Where should the mast go, and what must it carry? | Candidate mast positions and a field checklist |
+| Measure | Measurement analysis and monitoring | What did the mast really record, and is it typical? | Mast data, long-term correction, instrument diagnostics, rights register |
+| Design | Wind flow modelling | How does the wind change across the site? | Wind map, every model side by side, two maps compared, a map corrected with masts |
+| Design | Turbines, layouts and energy | How many turbines, where, and how much energy? | Layout and energy, scenarios, two wake models compared |
+| Design | Environmental and social screening | Who would hear or see the turbines? | Noise and shadow flicker at every home |
+| Design | Preliminary civil and electrical works | How much road, cable and line would it take? | Road, cable and grid line lengths |
+| Decide | Grid, storage and offtake | Who takes the energy, and when? | Generation against demand, a battery beside the wind farm |
+| Decide | Project economics | At what tariff does it break even, on your own costs? | Your costs, cost of energy and break-even tariff |
+| Decide | Development stage reviews | What is known, what is open, and what comes next? | What is still open, the decision record, stage reviews |
+| Decide | Reporting and handover | What can I hand to someone else today? | Ten reports |
+
+A module is a question, not a step: none has to come before another, and each opens on its own. The list is kept in one place (`bohemian_wind/modules.py`), read by the screens, the command line and the assistant. Each module's page also says what is *not* in it.
+
+**Several sites side by side.** Runs *Site check from a boundary* on each closed outline of one KML, KMZ or GeoJSON file, with the same rules, distances and map source, and sets the answers in one table in the order of the file. No score and no ranking: a single number would hide which line is weak.
+
+**Battery beside the wind farm.** Takes a year of hourly generation (the layout's `hourly_output_typical_year.csv` is one) and a demand, an export limit or both. In each hour the battery takes what would be curtailed, or every surplus if you say so, and gives it back when the demand needs it, inside its power, its energy and its round-trip efficiency (its square root is applied each way). Every hour balances, and the run says by how much. **Stops at.** A plain rule: no forecast, price, ageing or grid service.
+
+**Cost of energy and break-even tariff.** Yearly cost = capital × annuity factor + running costs; divided by the yearly energy it is the tariff at which the project breaks even at the return you ask. With a tariff of your own it gives the yearly return instead. Every cost is yours: the program holds no price list. **Stops at.** No tax, debt, inflation or grid charges: preliminary economics, not a financial model, and not for financing decisions.
+
 ## Workflows, calculations and reports
 
 The home screen's tasks are workflows: Explore a site, Analyse wind data, Compare wind flow, Design a wind farm, Check noise and shadow flicker at every home, Compare scenarios, and a choice of your own steps. Each is a list of what to open in order, kept in one place (`bohemian_wind/workflows.py`) and read by the screen, by `bohemian-wind workflows` and by the assistant. A calculation a step needs that has not run is listed before it. *Run workflow* runs the calculations the workflow needs that are missing or out of date, in order, and never writes a report. The choice is kept in the project file; no calculation reads it, so choosing one puts nothing out of date.

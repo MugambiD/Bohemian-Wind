@@ -24,7 +24,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-from .. import APP_NOTICE, __version__
+from .. import APP_NOTICE, __version__, earlier, modules
 from ..project import STEPS, Project, ProjectError, describe
 from .early import Server, bind
 
@@ -160,7 +160,8 @@ class App:
 
     # ---------- recent projects ----------
 
-    VIEWS = ("home", "overview", "scenarios", "compare", "sitemap", "data", "longterm", "map", "layout", "environment", "pack", "reports")
+    VIEWS = ("home", "overview", "scenarios", "compare", "sitemap", "data", "longterm", "map", "layout", "environment", "pack", "reports",
+             *(f"mod:{k}" for k in modules.KEYS))
 
     def _stored(self) -> list:
         try:
@@ -233,7 +234,7 @@ class App:
         from ..intake import ACCEPTED  # noqa: PLC0415
         from .. import demos, workflows  # noqa: PLC0415
         out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
-                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), workflows=workflows.listing(),
+                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), modules=modules.listing(), workflows=workflows.listing(),
                            workflow_items=[{"key": k, "title": v[0], "kind": v[1]} for k, v in workflows.ITEMS.items()]),
                "recent": self.recent(),
                "project": None, "job": running}
@@ -246,6 +247,8 @@ class App:
             out["project"]["scenarios"] = layouts.table(self.project)
             out["project"]["lineup"] = self.latest_tool_run("model_lineup")
             out["project"]["workflow"] = workflows.guide(self.project)
+            out["project"]["modules"] = modules.states(self.project)
+            out["project"]["earlier"] = earlier.listing(self.project)
             out["project"]["layouts"] = {"kept": layouts.listing(self.project), "sets": layouts.sets(self.project),
                                          "compare": getattr(self, "compare", None) if getattr(self, "compare_for", None) == str(self.project.folder) else None}
         return out

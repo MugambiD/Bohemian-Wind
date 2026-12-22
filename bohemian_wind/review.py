@@ -285,7 +285,7 @@ def overview(project) -> dict:
     their evidence label and run, the measurement campaign, land, environmental constraints and homes affected, the
     data gaps, recent changes from the run record, and the next investigation with its reason. Drawn from the
     decision record's lines (decide) and the stage reviews (this module); nothing is kept twice."""
-    from . import layouts, models  # noqa: PLC0415
+    from . import assumptions, layouts, models  # noqa: PLC0415
     lines = decide.lines(project)
     figs = figures(project)
     stg = stages(project, lines, figs)
@@ -321,9 +321,9 @@ def overview(project) -> dict:
                  "flicker_over": env["flicker"]["over_limit"], "assessed": env["noise"]["n_receptors"],
                  "stale": project.stale_reason("environment") or "", "ran_at": env.get("at")}
     gaps = [f"{x['topic']}: {x['state']}" for x in ev.weakest(lines)]
-    changes = sorted(((r.get("at") or "", f"{s} ran") for s, r in res.items() if r), reverse=True)[:6]
+    changes = sorted(((r.get("at") or "", "Permit evidence written" if s == "pack" else f"{assumptions.STEP_TITLES.get(s, s)} run") for s, r in res.items() if r), reverse=True)[:6]
     sc = layouts.table(project)
-    changes += [(r["saved"], f"scenario '{r['name']}' kept" + (f" (from {r['parent']}: {'; '.join(r['changes'])})" if r["parent"] else ""))
+    changes += [(r["saved"], f"Scenario '{r['name']}' kept" + (f" (from {r['parent']}: {'; '.join(r['changes'])})" if r["parent"] else ""))
                 for r in sc["scenarios"]]
     changes = sorted(changes, reverse=True)[:8]
 

@@ -29,7 +29,7 @@ def test_the_run_bar_says_where_the_step_stands_and_stays_in_view():
 def test_the_settings_are_open_until_the_step_has_run_and_the_users_choice_is_kept():
     fold = JS[JS.index("function settingsFold"):JS.index("function intakeCard")]
     assert "settingsOpen[key] ?? !st.result" in fold
-    assert "details.settings > summary" in JS and "settingsOpen[fold.parentElement.dataset.fold]" in JS
+    assert "details[data-fold] > summary" in JS and "settingsOpen[fold.parentElement.dataset.fold]" in JS
     summary = JS[JS.index("function settingsSummary"):JS.index("function settingsFold")]
     for key in ("'data'", "'longterm'", "'map'", "'layout'", "'environment'"):
         assert f"key === {key}" in summary                       # each step says in one line what it was run with

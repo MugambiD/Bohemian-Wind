@@ -6,6 +6,8 @@
     python -m bohemian_wind demo FOLDER          a demonstration on public data in FOLDER, every step run (--site, --invented)
     python -m bohemian_wind run FOLDER [STEP..]  run steps of a project (default: all six)
     python -m bohemian_wind workflows [FOLDER]   the workflows by goal, or where a project's workflow stands (run --workflow NAME)
+    python -m bohemian_wind modules [FOLDER]     the twelve modules and what is in each, or where a project stands in them
+    python -m bohemian_wind earlier FOLDER       the results a calculation had before it was run again
     python -m bohemian_wind reports FOLDER       the reports and where each stands; --create KEY writes one
     python -m bohemian_wind results FOLDER       what the project holds, as JSON: status and main figures of every step
     python -m bohemian_wind layout ...           scenarios: keep, make from another, restore, rename, compare (see: layout --help)
@@ -30,7 +32,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "reports")
+            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports")
 
 
 def main(argv=None) -> int:
@@ -63,6 +65,12 @@ def main(argv=None) -> int:
     if argv[0] == "workflows":
         from .workflows import main as workflows_main
         return workflows_main(argv[1:])
+    if argv[0] == "modules":
+        from .modules import main as modules_main
+        return modules_main(argv[1:])
+    if argv[0] == "earlier":
+        from .earlier import main as earlier_main
+        return earlier_main(argv[1:])
     if argv[0] == "reports":
         from .reporting import main as reports_main
         return reports_main(argv[1:])

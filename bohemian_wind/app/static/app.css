@@ -851,3 +851,63 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 /* a tile whose figure is held back says why in its place (no P75 or P90 over complex terrain) */
 .tile .v .tile-words { font-size: 15px; line-height: 1.3; font-weight: 600; display: block; white-space: normal; }
 .note > svg, .hint > svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 6px; color: var(--warning); flex: none; }
+
+/* ---------- the twelve modules: one look wherever they are listed ---------- */
+.modpage > h2 { font-size: 15px; margin: 24px 0 10px; }
+.modpage > h2.start-h small { font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 6px; }
+.modpage > .tiles, .modpage > .card, .modpage > .settings { margin-top: 14px; }
+.modpage .outside { margin-top: 22px; }
+.modpage > .tiles { grid-template-columns: 1.6fr 1fr 1fr 1fr; }
+.modpage > .tiles > * { grid-column: auto; }
+@media (max-width: 1050px) { .modpage > .tiles { grid-template-columns: 1fr 1fr; } }
+.step a { color: inherit; text-decoration: none; }
+.step a:hover, .step a:focus-visible { text-decoration: underline; }
+.modgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 12px; }
+.modcard { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px 12px; display: flex; flex-direction: column; }
+.modcard .mc-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.modcard h3 { font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; }
+.modcard h3 button { all: unset; cursor: pointer; }
+.modcard h3 button:hover { color: var(--teal-light); }
+.modcard h3 button:focus-visible, .modcard li button:focus-visible, .modboard .mb:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 6px; }
+.modcard > p { color: var(--ink-2); font-size: 13.5px; margin: 3px 0 8px; }
+.modcard ul { list-style: none; margin: auto 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); display: grid; }
+.modcard li { margin: 0; padding: 0; }
+.modcard li button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; padding: 6px 0; font-size: 13.5px; color: var(--teal-light); font-weight: 550; }
+.modcard li button:hover { text-decoration: underline; }
+.mc-s { flex: none; font-size: 12px; color: var(--muted); }
+.mc-s.done { color: var(--teal-light); }
+.mc-s.stale { color: var(--warning); }
+.modboard { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 18px; }
+.modboard h3 { font-size: 13px; font-weight: 650; color: var(--teal-light); margin: 0 0 4px 10px; }
+.modboard .mb { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.modboard .mb:hover { background: var(--hover); }
+.modboard .mb b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.modboard .mb span { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+.modboard .mb .dot { width: 8px; height: 8px; align-self: center; }
+.mods-home { margin-top: 30px; }
+.mods-home .modboard { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 10px 12px; margin-top: 10px; }
+.mods-ov h2 { margin-bottom: 12px; }
+.toolcard .ran { color: var(--muted); font-size: 12px; }
+.toolsearch input { background: var(--field); border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px 12px; min-height: 40px; width: 100%; }
+.earlier > summary, .drawn > summary { font-weight: 600; font-size: 14px; }
+.earlier[open] > summary, .drawn[open] > summary { margin-bottom: 12px; }
+/* the workspace menus: each module with what it holds */
+.menu .mm { padding: 4px 0 6px; border-bottom: 1px solid var(--line); }
+.menu button.mi.mh { flex-direction: row; justify-content: space-between; align-items: baseline; padding: 7px 10px 4px; }
+.menu button.mi.mh b { font-size: 13.5px; font-weight: 650; }
+.menu button.mi.mo { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5px 10px 5px 22px; font-size: 13px; color: var(--ink-2); }
+.menu button.mi.mo:hover { color: var(--ink); }
+.menu button.mi.mh small, .menu button.mi.mo small { flex: none; font-size: 11.5px; }
+.menu button.mi.mall { margin-top: 6px; }
+/* the project panel: modules, and under the one in view what it holds */
+#rail .ex button.mod { min-height: 29px; padding: 4px 12px; color: var(--ink); }
+#rail .ex button.mod.open { font-weight: 650; }
+#rail .ex button.sub { min-height: 27px; padding: 3px 12px 3px 30px; font-size: 13px; }
+#rail .ex-sec { margin: 9px 20px 2px; color: var(--teal-light); }
+@media (max-width: 1050px) { .modboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .modboard { grid-template-columns: 1fr; } }
+.figs { margin: 14px 0; }
+.figs > summary { font-weight: 600; font-size: 14px; }
+.figs .ov-grid { margin-top: 12px; }
+.figs .ov-grid .card { box-shadow: 0 0 0 1px var(--line); }
+.mods-ov .modboard { gap: 4px 12px; }

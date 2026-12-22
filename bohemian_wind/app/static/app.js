@@ -1,5 +1,5 @@
 /* Bohemian Wind: the interface. Plain JavaScript; the only library is the map (Leaflet), carried with the program.
-   The frame (doc 60): a light top bar (the name, the Explore, Measure, Design and Decide menus, All tools, the guided
+   The frame (doc 60): a light top bar (the name, the Explore, Measure, Design and Decide menus, All modules, the guided
    workflow, undo, saved, export, the panels, light or dark, settings), a left panel (the project explorer with its
    scenarios), the canvas in the middle (a map, a chart or a table of the same result), a right panel (the inspector:
    what is selected, with its evidence; the guided workflow as its second tab) and one status line. Panels fold away;
@@ -29,7 +29,6 @@
   const DRAFT = {};        // what was typed into a field and not yet saved, per screen: kept while moving about
   const UNDO = [];         // settings as they were before each change, newest last
   const WSS = ['Explore', 'Measure', 'Design', 'Decide'];
-  const WS_OF = { data: 'Measure', longterm: 'Measure', map: 'Design', layout: 'Design', environment: 'Design', sitemap: 'Explore', pack: 'Decide', reports: 'Decide', scenarios: 'Decide', compare: 'Design' };
   const WS_WHY = { Explore: 'Find a site and see what is known about it: wind, land, constraints and what is missing.',
     Measure: 'Plan a campaign, check what the mast recorded and put the measured months in proportion to the long term.',
     Design: 'Map the wind over the terrain, place turbines, estimate energy and screen the homes for noise and shadow flicker.',
@@ -312,12 +311,25 @@
     return `<div class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yLabel)} by month">${g}</svg></div>`;
   }
 
-  // ---------- the left panel: the project explorer (doc 60, A3) ----------
-  // The project and everything in it, by what it is about, each step with where it stands; the scenarios kept, the
-  // one in use marked; the tools and the way to another project. With no project open the panel is not shown: the
-  // home screen's six tasks are the way in.
-  const EXPLORER = [['Measurements', ['data', 'longterm']], ['Wind resource', ['map', 'compare']], ['Turbines', ['layout']],
-    ['Homes and impacts', ['environment']]];
+  // ---------- the twelve modules: one list from the program (modules.py), used by every screen below ----------
+  const MODS = () => (S && S.app.modules) || [];
+  const modOf = k => MODS().find(m => m.key === k);
+  const inModule = v => v.startsWith('mod:') ? modOf(v.slice(4)) : v === 'pack' ? modOf('reporting') : MODS().find(m => m.items.some(i => i.key === v));
+  const modGo = m => m.key === 'reporting' && S.project ? 'reports' : 'mod:' + m.key;
+  const ITEM_GO = { land: 'mod:land', costs: 'mod:economics' };
+  const itemGo = i => i.key === 'still_open' ? 'data-go="home" data-then="still-open"' : `data-go="${ITEM_GO[i.key] || i.key}"`;
+  const modState = m => ((S.project || {}).modules || {})[m.key] || { state: 'none', text: '', ran: {} };
+  // what a menu or the panel lists for a module: inside a project, a tool that repeats a calculation on its own files is left to the module's page
+  const itemsOf = m => m.items.filter(i => S.project ? !i.alone && !(m.key === 'economics' && i.key === 'costs') && !(m.key === 'land' && i.key === 'land') : i.kind === 'tool');
+  const shortName = i => ({ environment: 'Noise and flicker', 'tool:site_check': 'Site check', 'tool:wind_climate': 'Wind without a mast', 'tool:baseline_compare': 'Baseline 1 against 2',
+    'tool:scenarios': 'Layouts and parcels', 'tool:instrument_diagnostics': 'Instrument diagnostics', 'tool:data_rights': 'Data rights', 'tool:map_correction': 'Correct with masts',
+    'tool:flow_compare': 'Two wind maps', 'tool:wake_compare': 'Two wake models', 'tool:lengths': 'Lengths', 'tool:generation_vs_demand': 'Against demand', 'tool:storage': 'Battery',
+    'tool:project_economics': 'Break-even tariff', 'tool:project_report': 'Consolidated report', 'tool:decision_record': 'Decision record', 'tool:compare_sites': 'Several sites' })[i.key] || i.title;
+
+  // ---------- the left panel: the project, by module ----------
+  // Four workspaces, twelve modules, each with where the project stands in it; the module you are in shows what it
+  // holds. Then the kept scenarios, the one in use marked. With no project open the panel is not shown: the home
+  // screen has the tasks and the same twelve modules.
   const STATUS_WORD = { done: 'Up to date', stale: 'Out of date', ready: 'Ready to run', blocked: 'Waiting for inputs', running: 'Calculating' };
   const stepState = key => (job && job.status === 'running' && (job.current || job.steps[0]) === key) ? 'running' : stepOf(key).status;
   function renderRail() {
@@ -325,23 +337,43 @@
     if (!p) { rail.innerHTML = ''; return; }
     const here = go => view === go ? ' aria-current="page"' : '';
     const row = (go, icon, label, more = '') => `<button type="button" data-go="${go}"${here(go)}>${icon}<span class="lbl">${label}</span>${more}</button>`;
-    const stepRow = k => { const s = stepState(k); return `<button type="button" data-go="${k}"${here(k)} title="${esc(STATUS_WORD[s] || '')}"><span class="dot ${s}" aria-hidden="true"></span><span class="lbl">${esc(STEP[k].rail || STEP[k].title)}</span><span class="sr">, ${esc(STATUS_WORD[s] || '')}</span></button>`; };
     const kind = p.demo_site ? 'Demonstration on public data' : p.demo ? 'Invented demonstration' : shortPath(p.folder, 34);
+    const cur = inModule(view), curKey = cur ? cur.key : '';
     let h = `<div class="ex-head"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(kind)}</small></div>
       <div class="ex">${row('home', ICON.home, 'Overview')}${row('sitemap', ICON.map, 'Site map')}</div>`;
-    EXPLORER.forEach(([sec, keys]) => {
-      h += `<h2 class="ex-sec">${sec}</h2><div class="ex">${keys.map(k => k === 'compare' ? row('compare', '<span class="dot none" aria-hidden="true"></span>', 'Model comparison') : stepRow(k)).join('')}</div>`;
+    const sub = i => {
+      const st = i.kind === 'calc' ? stepState(i.key) : modState(cur).ran && modState(cur).ran[i.key.slice(5)] ? 'done' : i.key === 'compare' && p.lineup ? 'done' : 'none';
+      return `<button type="button" class="sub" ${itemGo(i)}${here(ITEM_GO[i.key] || i.key)} title="${esc(i.title)}${i.kind === 'calc' ? ': ' + esc(STATUS_WORD[st] || '') : ''}"><span class="dot ${st}" aria-hidden="true"></span><span class="lbl">${esc(shortName(i))}</span>${i.kind === 'calc' ? `<span class="sr">, ${esc(STATUS_WORD[st] || '')}</span>` : ''}</button>`;
+    };
+    WSS.forEach(w => {
+      h += `<h2 class="ex-sec">${w}</h2><div class="ex">` + MODS().filter(m => m.workspace === w).map(m => {
+        const st = modState(m), open = m.key === curKey && view !== 'sitemap', go = modGo(m);
+        const run = job && job.status === 'running' && m.items.some(i => i.key === (job.current || job.steps[0]));
+        return `<button type="button" class="mod${open ? ' open' : ''}" data-go="${go}"${here(go)} aria-expanded="${open}" title="${esc(m.title)}: ${esc(st.text)}"><span class="dot ${run ? 'running' : st.state === 'part' ? 'ready' : st.state}" aria-hidden="true"></span><span class="lbl">${esc(m.short)}</span><span class="sr">, ${esc(st.text)}</span></button>`
+          + (open ? itemsOf(m).filter(i => i.key !== 'reports' && i.key !== 'sitemap').map(sub).join('') : '');
+      }).join('') + '</div>';
     });
     const T = p.scenarios || {}, R = T.scenarios || [], D = T.drafts || [];
-    h += `<h2 class="ex-sec">Scenarios</h2><div class="ex">`
-      + (R.length || D.length
-        ? R.map(r => `<button type="button" data-go="scenarios" class="${r.current ? 'cur' : ''}" title="${r.current ? 'In use' : 'Kept: restore it in Scenarios, without running it again'}"><span class="dot ${r.current ? 'done' : 'none'}" aria-hidden="true"></span><span class="lbl">${esc(r.name)}</span>${r.current ? '<span class="tag">In use</span>' : ''}</button>`).join('')
-          + D.map(d => `<button type="button" data-go="scenarios"><span class="dot draft" aria-hidden="true"></span><span class="lbl">${esc(d.name)}</span><span class="tag">Draft</span></button>`).join('')
-        : '<p class="ex-empty">None kept yet. Keep a completed layout here.</p>')
-      + row('scenarios', ICON.layers, 'Manage scenarios') + '</div>';
-    h += `<h2 class="ex-sec">Reports</h2><div class="ex">${row('reports', ICON.doc, 'Reports')}</div>`;
-    h += `<div class="ex ex-foot">${row('toolbox', ICON.tools, 'All tools')}<button type="button" data-act="close">${ICON.swap}<span class="lbl">Switch project</span></button></div>`;
+    if (R.length || D.length) h += `<h2 class="ex-sec">Scenarios</h2><div class="ex">`
+      + R.map(r => `<button type="button" data-go="scenarios" class="${r.current ? 'cur' : ''}" title="${r.current ? 'In use' : 'Kept: restore it in Scenarios, without running it again'}"><span class="dot ${r.current ? 'done' : 'none'}" aria-hidden="true"></span><span class="lbl">${esc(r.name)}</span>${r.current ? '<span class="tag">In use</span>' : ''}</button>`).join('')
+      + D.map(d => `<button type="button" data-go="scenarios"><span class="dot draft" aria-hidden="true"></span><span class="lbl">${esc(d.name)}</span><span class="tag">Draft</span></button>`).join('') + '</div>';
+    h += `<div class="ex ex-foot">${row('toolbox', ICON.tools, 'All modules')}<button type="button" data-act="close">${ICON.swap}<span class="lbl">Switch project</span></button></div>`;
     rail.innerHTML = h;
+  }
+
+  // the way back up from a screen: its workspace and its module
+  const crumb = v => { const m = inModule(v); return m ? `<div class="step"><a href="#" data-ws="${m.workspace}">${m.workspace}</a> <span aria-hidden="true">›</span> <a href="#" data-go="${modGo(m)}">${esc(m.title)}</a></div>` : ''; };
+  // a module as a card: its question, where the project stands in it, and what it holds, each one click away
+  function modCard(m, hit) {
+    const st = modState(m), items = hit ? m.items.filter(hit) : itemsOf(m).length ? itemsOf(m) : m.items;
+    return `<article class="modcard"><div class="mc-h"><h3><button type="button" data-go="${modGo(m)}">${esc(m.title)}</button></h3>${S.project ? `<span class="mc-s ${st.state}">${esc(st.text)}</span>` : ''}</div>
+      <p>${esc(m.question)}</p><ul>${items.map(i => `<li><button type="button" ${itemGo(i)} title="${esc(i.text)}">${esc(i.title)}</button></li>`).join('')
+        || `<li><button type="button" data-go="${modGo(m)}">Open</button></li>`}</ul></article>`;
+  }
+  // the four workspaces side by side with their modules: the home screen and the overview
+  function modBoard() {
+    return `<div class="modboard">${WSS.map(w => `<div><h3>${w}</h3>${MODS().filter(m => m.workspace === w).map(m => { const st = modState(m);
+      return `<button type="button" class="mb" data-go="${modGo(m)}"><b>${esc(m.title)}</b><span>${S.project ? `<i class="dot ${st.state === 'part' ? 'ready' : st.state === 'none' ? '' : st.state}" aria-hidden="true"></i>${esc(st.fact ? (st.state === 'stale' ? 'Out of date: ' : '') + st.fact : st.text)}` : esc(m.question)}</span></button>`; }).join('')}</div>`).join('')}</div>`;
   }
 
   // ---------- evidence: the label says how far the model was tested, the run state says whether the run finished ----------
@@ -411,7 +443,7 @@
     const look = UI.theme === 'auto' ? 'Light or dark as this computer is set' : UI.theme === 'dark' ? 'Dark' : 'Light';
     topbar.innerHTML = `<a class="brand" href="#" data-go="home" title="${p ? 'Project overview' : 'Home'}">${ICON.mark}<span>Bohemian Wind</span></a>
       <nav class="wsm" aria-label="Workspaces">${WSS.map(w => `<button type="button" data-top="ws:${w}" aria-haspopup="true" aria-expanded="${menuOpen === 'ws:' + w}" class="${onWs && ws === w ? 'active' : ''}" title="${esc(WS_WHY[w])}">${w}</button>`).join('')}
-        <button type="button" class="alltools${view === 'toolbox' ? ' active' : ''}" data-go="toolbox">All tools</button></nav>
+        <button type="button" class="alltools${view === 'toolbox' ? ' active' : ''}" data-go="toolbox">All modules</button></nav>
       <div class="tb-acts">
         ${p ? `<button class="tb guide" type="button" data-top="guide" aria-pressed="${guideOn}" title="The workflow you chose, with where each calculation stands and what to do next">${ICON.guide}<span>Guided workflow</span></button>` : ''}
         <button class="tb" type="button" data-top="undo"${canUndo ? '' : ' disabled'} title="Undo the last change to a setting" aria-label="Undo the last change to a setting">${ICON.undo}<span class="tl">Undo</span></button>
@@ -454,22 +486,19 @@
       return f.length ? { key: k, stale: st.status !== 'done', at: r.at, files: f } : null;
     }).filter(Boolean);
   }
-  const MENU_SCREENS = { Explore: [['sitemap', 'Interactive site map']], Measure: [['data', 'Mast data'], ['longterm', 'Long-term correction']],
-    Design: [['map', 'Wind map'], ['layout', 'Layout and energy'], ['environment', 'Noise and shadow flicker'], ['compare', 'Compare wind maps and wake models']],
-    Decide: [['scenarios', 'Compare scenarios'], ['reports', 'Reports']] };
+  // a workspace's menu: its modules, each with what it holds and where each calculation stands
   function wsMenu(w) {
-    const p = S.project, mine = TB ? TB.tools.filter(t => t.workspace === w) : [];
-    const screens = MENU_SCREENS[w].map(([go, label]) => p ? `<button class="mi" type="button" data-go="${go}">${esc(label)}${STEP[go] ? `<small>${esc(STATUS_WORD[stepState(go)] || '')}</small>` : ''}</button>`
-      : `<div class="off"><span>${esc(label)}<small>Opens with a project</small></span></div>`).join('');
-    const toReports = p && w !== 'Decide' ? '<button class="mi" type="button" data-go="reports">Reports<small>Write a report from the results as they stand</small></button>' : '';
-    return `<h3>${p ? 'In this project' : 'In a project'}</h3>${screens}${toReports}<h3>Tools</h3>`
-      + (mine.length ? mine.map(t => `<button class="mi" type="button" data-go="tool:${esc(t.key)}">${esc(t.title)}<small>${esc(t.label || '')}</small></button>`).join('') : '<p>Opening the tools ...</p>')
-      + `<h3>All of ${esc(w)}</h3><button class="mi" type="button" data-ws="${w}">Everything in ${esc(w)}<small>${esc(WS_WHY[w])}</small></button>`;
+    const p = S.project;
+    return MODS().filter(m => m.workspace === w).map(m => {
+      const st = modState(m), items = itemsOf(m).filter(i => i.key !== 'reports');
+      return `<div class="mm"><button class="mi mh" type="button" data-go="${modGo(m)}"><b>${esc(m.title)}</b>${p ? `<small>${esc(st.text)}</small>` : ''}</button>`
+        + items.map(i => `<button class="mi mo" type="button" ${itemGo(i)}><span>${esc(i.title)}</span><small>${i.kind === 'calc' && p ? esc(STATUS_WORD[stepState(i.key)] || '') : esc(i.label || '')}</small></button>`).join('') + '</div>';
+    }).join('') + `<button class="mi mall" type="button" data-ws="${w}">All of ${esc(w)}<small>${esc(WS_WHY[w])}</small></button>`;
   }
   function placeMenu() {
     const b = menuOpen && menuOpen.startsWith('ws:') ? topbar.querySelector(`[data-top="${menuOpen}"]`) : null;
     if (!b) { menu.style.left = ''; menu.style.right = ''; menu.style.width = ''; return; }
-    const r = b.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 20);
+    const r = b.getBoundingClientRect(), w = Math.min(400, window.innerWidth - 20);
     menu.style.width = w + 'px'; menu.style.right = 'auto'; menu.style.left = Math.max(10, Math.min(r.left, window.innerWidth - w - 10)) + 'px';
   }
   function renderMenu() {
@@ -578,9 +607,11 @@
         <div class="links"><button class="btn" type="button" data-show="environment:map">Show on the map</button><button class="btn" type="button" data-show="environment:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
     } else if (S.project && (CANVAS[view] || view === 'sitemap')) h += '<h2>Selected</h2><p>Nothing selected. Choose a turbine or a home on the map, in the chart or in the table: it stays selected in all of them, and when you move to another workspace.</p>';
     const tool = view.startsWith('tool:') && TB ? TB.tools.find(t => t.key === view.slice(5)) : null;
-    const title = tool ? tool.title : STEP[view] ? STEP[view].title : view === 'sitemap' ? 'Site map' : view === 'scenarios' ? 'Scenarios' : view === 'compare' ? 'Model comparison' : view === 'reports' ? 'Reports' : view === 'toolbox' ? 'All tools' : view.startsWith('ws:') ? view.slice(3) : S.project ? 'Overview' : 'Home';
-    const why = tool ? tool.summary : STEP[view] ? STEP[view].why : view === 'scenarios' ? 'Every layout kept in this project, with the one it was made from, side by side; restore any of them without running it again.' : view === 'compare' ? 'The wind maps and wake models of this project side by side. Agreement between models is not accuracy.' : view === 'reports' ? 'Every report the project can have, with what it holds, whether its calculations are up to date and the points still open. A report is never a step: creating one runs no calculation.' : view.startsWith('ws:') ? WS_WHY[view.slice(3)] : view === 'toolbox' ? 'Every engineering tool on its own, with or without a project.' : view === 'sitemap' ? 'Terrain, wind, boundary, zones, homes and turbines on one map that works with no connection.' : S.project ? 'Where the project stands.' : 'Pick a task. It asks only for what that task needs.';
-    h += `<h2>This screen</h2><h3>${esc(title)}</h3><p>${esc(why)}</p>`;
+    const title = tool ? tool.title : STEP[view] ? STEP[view].title : view === 'sitemap' ? 'Site map' : view === 'scenarios' ? 'Scenarios' : view === 'compare' ? 'Model comparison' : view === 'reports' ? 'Reports' : view === 'toolbox' ? 'All modules' : view.startsWith('mod:') ? (modOf(view.slice(4)) || {}).title || '' : view.startsWith('ws:') ? view.slice(3) : S.project ? 'Overview' : 'Home';
+    const why = tool ? tool.summary : STEP[view] ? STEP[view].why : view === 'scenarios' ? 'Every layout kept in this project, with the one it was made from, side by side; restore any of them without running it again.' : view === 'compare' ? 'The wind maps and wake models of this project side by side. Agreement between models is not accuracy.' : view === 'reports' ? 'Every report the project can have, with what it holds, whether its calculations are up to date and the points still open. A report is never a step: creating one runs no calculation.' : view.startsWith('ws:') ? WS_WHY[view.slice(3)] : view === 'toolbox' ? 'The twelve modules and every tool in them, with or without a project.' : view.startsWith('mod:') ? (modOf(view.slice(4)) || {}).question || '' : view === 'sitemap' ? 'Terrain, wind, boundary, zones, homes and turbines on one map that works with no connection.' : S.project ? 'Where the project stands.' : 'Pick a task. It asks only for what that task needs.';
+    const mod = inModule(view);
+    if (S.project && view.startsWith('mod:') && mod) { const st = modState(mod); h += `<h2>Where it stands</h2><h3>${esc(st.fact || st.text)}</h3>${st.fact ? `<p>${esc(st.text)}</p>` : ''}`; }
+    else if (!(S.project && view === 'home')) h += `<h2>This screen</h2><h3>${esc(title)}</h3><p>${esc(why)}</p>`;
     const e = evidenceFor(view);
     if (e) h += `<h2>Evidence</h2><div class="ev">${e.models.map(m => `<div class="row">${labelChip(m.label)}<b>${esc(m.name)}</b></div>`).join('')}
         <div class="row">${stateHtml(e.state)}${e.source ? `<span>${esc(e.source)}</span>` : ''}</div></div>
@@ -629,7 +660,7 @@
     return (head + tail).length <= n + 8 ? head + tail : '…' + p.slice(-(n - 1));
   };
   const opened = t => { if (!t) return ''; const d = new Date(t.replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + t.slice(11, 16); };
-  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : v === 'reports' ? 'Reports' : STEP[v] ? STEP[v].title : 'Overview';      // every place a project can be left at
+  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : v === 'reports' ? 'Reports' : STEP[v] ? STEP[v].title : (modOf(String(v).slice(4)) || {}).title || 'Overview';      // every place a project can be left at
   function startPanelHtml() {
     if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
         <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
@@ -691,26 +722,86 @@
         <button class="btn${last ? '' : ' primary'}" type="button" data-act="demos-open" aria-expanded="${demoPicker}" aria-controls="demos">Try a demonstration</button>
         <button class="btn" type="button" data-act="start-panel" data-panel="new" aria-expanded="${startPanel === 'new'}">Create project</button>
         <button class="btn" type="button" data-act="start-panel" data-panel="open" aria-expanded="${startPanel === 'open'}">Open project</button>
-        <button class="btn" type="button" data-go="toolbox">Explore all tools</button></div>
+        </div>
       ${startPanelHtml()}
       ${demoPicker ? demoPickerHtml() : ''}
       ${R.length ? `<h2 class="start-h" style="margin-top:26px">Recent projects</h2><div class="recent-list">${R.map(r => `<button type="button" data-act="open-recent" data-folder="${esc(r.folder)}" data-view="${esc(r.last_view)}"><b>${esc(r.name)}</b><small class="rt">${r.opened ? esc(opened(r.opened)) : ''}</small><small title="${esc(r.folder)}">${r.calcs_run ? `${r.calcs_run} calculation${r.calcs_run === 1 ? '' : 's'} run` : 'Nothing run yet'} · ${esc(shortPath(r.folder, 70))}</small></button>`).join('')}</div>` : ''}
+      <section class="mods-home"><h2 class="start-h">Or open any of the twelve modules</h2>${modBoard()}</section>
       <p class="hint" style="margin-top:22px">Free wind-project software that runs on your own computer, offline. No account.</p></div>`;
   }
 
-  // A workspace on its own screen: the steps of the open project that belong to it, and its tools.
+  // A workspace on its own screen: its modules.
   function viewWorkspace(w) {
-    const p = S.project, steps = ORDER.filter(k => WS_OF[k] === w && k !== 'pack');      // the pack is a report now: it is written from Reports
-    const mine = TB ? TB.tools.filter(t => t.workspace === w) : null;
-    const inProject = p ? steps.map(k => { const st = stepOf(k), m = STEP[k]; return `<button type="button" class="toolcard" data-go="${k}"><b>${esc(m.title)}</b><span>${esc(sumLine(k, st.result))}</span>${pill(st)}</button>`; })
-      .concat(w === 'Explore' ? ['<button type="button" class="toolcard" data-go="sitemap"><b>Site map</b><span>Terrain, wind, boundary, zones, homes and turbines you can drag. Works with no connection.</span></button>'] : [])
-      .concat(w === 'Design' ? ['<button type="button" class="toolcard" data-go="compare"><b>Model comparison</b><span>Wind maps and wake models side by side on this site, with what each rests on and how far it has been tested.</span></button>'] : [])
-      .concat(w === 'Decide' ? [`<button type="button" class="toolcard" data-go="scenarios"><b>Scenarios</b><span>${esc(scenarioLine())}</span></button>`,
-        '<button type="button" class="toolcard" data-go="reports"><b>Reports</b><span>Write a report from the results as they stand: each says what it holds, whether its calculations are up to date and how many points are open.</span></button>'] : []) : [];
-    return `<div class="page wsgrid"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
-      ${p ? (inProject.length ? `<h2>In ${esc(p.name)}</h2><div class="toolgrid">${inProject.join('')}</div>` : '') : `<p class="note">No project is open. The tools below run on their own; a project's calculations open with a project. <a href="#" data-go="home">Back to the tasks</a></p>`}
-      <h2>Tools</h2>${mine ? `<div class="toolgrid">${mine.map(t => `<button type="button" class="toolcard" data-go="tool:${esc(t.key)}"><b>${esc(t.title)}</b><span>${esc(t.summary)}</span>${labelChip(t.label)}</button>`).join('')}</div>` : '<p class="loading">Opening the tools ...</p>'}
-      <p class="hint" style="margin-top:14px">Every tool is free to every user. A label says how far a tool's model has been tested; it never limits who may use it.</p></div>`;
+    const p = S.project;
+    return `<div class="page modpage"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
+      ${p ? '' : '<p class="note">No project is open. The tools here run on their own; a project\'s calculations open with a project. <a href="#" data-go="home">Back to the tasks</a></p>'}
+      <div class="modgrid">${MODS().filter(m => m.workspace === w).map(m => modCard(m)).join('')}</div>
+      <p class="hint" style="margin-top:14px">Each module opens on its own: none has to come before another. Every tool is free to every user.</p></div>`;
+  }
+
+  // A module on its own screen: the question it answers, what the open project has in it, its tools, its reports, and what stays outside.
+  function viewModule(k) {
+    const m = modOf(k), p = S.project;
+    if (!m) return '<div class="page"><p class="note">There is no module of that name.</p></div>';
+    const ran = modState(m).ran || {};
+    const own = p ? m.items.filter(i => i.kind !== 'tool' && !['land', 'costs'].includes(i.key)) : [];
+    const tools = m.items.filter(i => i.kind === 'tool'), main_ = tools.filter(i => !i.alone), alone = tools.filter(i => i.alone);
+    const ownCard = i => {
+      const st = i.kind === 'calc' ? stepOf(i.key) : null;
+      const line = st ? sumLine(i.key, st.result) || i.text : i.key === 'scenarios' ? scenarioLine() : i.key === 'compare' && p.lineup ? (p.lineup.headline || (p.lineup.result || {}).headline || i.text) : i.text;
+      return `<button type="button" class="toolcard" ${itemGo(i)}><b>${esc(i.title)}</b><span>${esc(line)}</span>${st ? pill(st) : ''}</button>`;
+    };
+    const toolCard = i => { const r = ran[i.key.slice(5)];
+      return `<button type="button" class="toolcard" data-go="${i.key}"><b>${esc(i.title)}</b><span>${esc(r && r.headline ? r.headline : i.text)}</span>${r ? `<small class="ran">Run here ${esc(when(r.at))}</small>` : labelChip(i.label)}</button>`; };
+    const sec = (t, list, f) => list.length ? `<h2>${t}</h2><div class="toolgrid">${list.map(f).join('')}</div>` : '';
+    const reports = p && m.key !== 'reporting' && m.reports.length ? `<h2>Reports</h2><div class="links">${m.reports.map(r => `<button class="btn" type="button" data-go="reports">${esc(r.title)}</button>`).join('')}</div>` : '';
+    return `<div class="page modpage"><header><div class="step"><a href="#" data-ws="${m.workspace}">${esc(m.workspace)}</a></div><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>
+      ${p ? '' : `<p class="note">No project is open. ${tools.length ? 'These tools run on their own files.' : 'This module opens with a project.'} <a href="#" data-go="home">Open or create a project</a></p>`}
+      ${p && k === 'land' ? landPanel() : ''}${p && k === 'economics' ? costsPanel() : ''}
+      ${sec(p ? 'In this project' : '', own, ownCard)}
+      ${sec(p && (own.length || k === 'land' || k === 'economics') ? 'Tools' : '', p ? main_ : tools, toolCard)}
+      ${p ? sec('On its own, with files of your own', alone, toolCard) : ''}
+      ${reports}
+      <p class="hint outside"><b>Not in this module:</b> ${esc(m.outside)}</p></div>`;
+  }
+
+  // Land and constraints, for the open project: what is kept clear, how much each rule takes, and what nobody has checked
+  function landPanel() {
+    const st = stepOf('layout'), r = st.result, L = S.project.layout, busy = !!(job && job.status === 'running');
+    const o = OV.data && OV.stamp === ovStamp() ? OV.data : null;
+    if (!o) loadOverview();
+    const alerts = lastError && lastError.step === 'buildings' ? errorPanel() : '';
+    const steps = r && r.constraints ? r.constraints.steps : null;
+    const first = steps && steps.length ? steps[0].removed_km2 + steps[0].left_km2 : null;
+    return `${busy ? workingPanel() : alerts}
+      ${steps ? `<div class="tiles">${tile('Land left for turbines', `${num(r.constraints.buildable_km2, 1)} <small>km²</small>`, `of ${num(first, 1)} km² looked at; ${st.status === 'done' ? 'up to date' : 'out of date'}`, true)}
+          ${tile('Kept from homes', `${num(L.rules.receptor_setback_m, 0)} <small>m</small>`, 'a screening value you can change')}
+          ${tile('Steepest ground used', `${num(L.rules.slope_max_pct, 0)} <small>%</small>`, 'steeper ground is ruled out')}
+          ${o && o.land ? tile('Land rights', `<span class="tile-words">${esc(o.land.state)}</span>`, esc(o.land.note || '')) : ''}</div>`
+        : `<p class="note">${ICON.ring}The land left is worked out when the layout runs. Set what is kept clear here first.</p>`}
+      ${st.status === 'stale' ? `<section class="card warnbox"><h2>${ICON.warn}The layout is out of date</h2><p class="note">Something it rests on has changed since it ran.</p><div class="links"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div></section>` : ''}
+      <details class="settings" data-fold="land"${(settingsOpen.land ?? !r) ? ' open' : ''}><summary><span class="sf-t">What is kept clear</span><span class="sf-sum">${esc(landLine())}</span><span class="sf-act" aria-hidden="true"></span></summary>
+        <div class="settings-grid">${layoutParts().land}</div></details>
+      ${steps ? card(`What each rule takes <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, table(['Rule', 'Removed, km²', 'Left, km²'], steps.map(s => [esc(s.rule), num(s.removed_km2, 2), num(s.left_km2, 2)]), [1, 2])) : ''}
+      ${baselineResult()}${buildingsCard()}
+      ${o ? card('What is known about the land', table(['Topic', 'State'], o.constraints.concat(o.land ? [o.land] : []).map(x => [esc(x.topic), state_(/confirmed|adequate/.test(x.state) ? 'ok' : 'near', x.state)])) + '<p class="hint">Unknown means nobody has checked. "None mapped" is never "none there".</p>') : ''}`;
+  }
+  function landLine() {
+    const L = S.project.layout, B = S.project.buildings;
+    return [L.baseline_file ? 'Site baseline ' + fileName(L.baseline_file) : '', L.boundary_file ? 'boundary set' : 'no boundary set', L.exclusions_file ? 'zones set' : L.baseline_file ? '' : 'no zones set',
+      B ? `${num(B.n, 0)} buildings from open data` : L.receptors_file ? 'homes set' : 'no homes set', `${num(L.rules.receptor_setback_m, 0)} m from homes`].filter(Boolean).join('; ');
+  }
+  // Project economics, for the open project: its own costs, and the cost of energy they give beside the layout
+  function costsPanel() {
+    const st = stepOf('layout'), r = st.result, c = r && r.cost, busy = !!(job && job.status === 'running');
+    return `${busy ? workingPanel() : ''}
+      ${c && c.cost_of_energy_per_mwh ? `<div class="tiles">${tile('Cost of energy', `${num(c.cost_of_energy_per_mwh, 1)} <small>${esc(c.currency)} per MWh</small>`, `a first figure; ${st.status === 'done' ? 'up to date' : 'out of date'}`, true)}
+          ${tile('Capital cost', `${num(c.capex / 1e6, 1)} <small>million ${esc(c.currency)}</small>`, `${num(r.capacity_mw, 1)} MW and ${num(c.link_m / 1000, 1)} km of cables and roads`)}
+          ${tile('Cost a year', `${num(c.yearly_cost / 1e6, 2)} <small>million ${esc(c.currency)}</small>`, 'capital recovered over the life, and running cost')}
+          ${tile('Energy', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, 'the P50 of the layout in use')}</div>` : `<p class="note">${ICON.ring}No costs are entered yet. The program holds no price list: give your own, then run Layout and energy.</p>`}
+      ${st.status === 'stale' ? `<div class="links" style="margin:10px 0"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div>` : ''}
+      <details class="settings" data-fold="costs"${(settingsOpen.costs ?? !(c && c.cost_of_energy_per_mwh)) ? ' open' : ''}><summary><span class="sf-t">Costs of this project</span><span class="sf-sum">${c ? `${num(c.inputs.capex_per_mw, 0)} ${esc(c.currency)} per MW; ${num(c.inputs.years, 0)} years at ${num(c.inputs.discount_pct, 1)} %` : 'None entered'}</span><span class="sf-act" aria-hidden="true"></span></summary>
+        <div class="settings-grid">${layoutParts().costs}</div></details>`;
   }
 
   // ---------- scenarios (U6): every kept layout with its parent, side by side, restorable without a rerun ----------
@@ -960,6 +1051,7 @@
     if (running) h += workingPanel() + '<div style="height:18px"></div>';
     else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
     h += headline();
+    h += `<section class="card mods-ov"><h2>The project, module by module</h2>${modBoard()}</section><div style="height:18px"></div>`;
     if (p.demo || p.demo_site) h += demoGuide() + '<div style="height:18px"></div>';
     h += overviewCards();
     return h + '</div>';
@@ -971,7 +1063,7 @@
   async function loadOverview() {
     const stamp = ovStamp();
     if (OV.stamp === stamp && OV.data) return;
-    try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (view === 'home' && S.project) renderMain(true); } catch (e) { OV.data = null; }
+    try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (['home', 'mod:land'].includes(view) && S.project) renderMain(true); } catch (e) { OV.data = null; }
   }
   const ASM = { rows: null, open: false };
   async function loadAssumptions(box) {
@@ -1004,7 +1096,8 @@
     h += `<section class="card still-open" id="still-open"><h2>Still open <small>${o.open_count} point${o.open_count === 1 ? '' : 's'}</small></h2>
       <p class="note">A calculation up to date matches its inputs. These points are not settled by it: each says what is open and why.</p>
       ${opened.length ? opened.map(x => `<h3>${esc(x.title)}</h3><ul>${x.points.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`).join('') : '<p class="note">None recorded.</p>'}</section>`;
-    h += '<div class="ov-grid">';
+    if (Object.keys(o.stale).length) h += `<section class="card warnbox"><h2>${ICON.warn}Out of date</h2><ul class="notes">${Object.entries(o.stale).map(([k, w]) => `<li>${esc(stepTitle(k))}: ${esc(w)}</li>`).join('')}</ul></section>`;
+    h += `<details class="card more figs"${settingsOpen.figs ? ' open' : ''} data-fold="figs"><summary>Where each figure comes from</summary><div class="ov-grid">`;
     h += card('Layout', o.layout ? traced(o.layout.capacity) + `<p class="note">${esc(o.layout.turbine || '')}${o.scenario ? ` · scenario <a href="#" data-go="scenarios">${esc(o.scenario)}</a>` : ' · <a href="#" data-go="scenarios">not kept as a scenario</a>'}</p>
         <p class="ov-src">Boundary: ${o.boundary ? esc(o.boundary.state) + (o.boundary.source ? ', ' + esc(o.boundary.source) : '') : 'unknown'}</p>` : '<p class="note">No layout yet. <a href="#" data-go="layout">Layout and energy</a></p>');
     h += card('Estimated generation', o.energy ? traced(o.energy, o.energy_label) + `<p class="ov-src">The label is the least tested of the models the figure rests on: wake model ${esc(o.energy_model || '')}; wind map ${esc(o.flow_model || '')} (${esc(o.flow_label || '')}).</p>` : '<p class="note">Not estimated yet.</p>');
@@ -1013,17 +1106,15 @@
         <p class="ov-src">${c.sensors_flagged.length ? 'Flags on ' + esc(c.sensors_flagged.join(', ')) : 'No sensor flagged'} · <a href="#" data-go="data">Mast data</a></p>`
         : `<p class="note">No mast: the wind comes from ${esc(c.source || 'a model')}. ${state_('near', 'Not measured')}</p>`) : '<p class="note">No wind yet. <a href="#" data-go="data">Mast data</a></p>');
     h += card('Land', o.land ? `<p>${state_(o.land.state === 'unknown' ? 'near' : 'ok', o.land.state)} ${esc(o.land.topic)}</p><p class="ov-src">${esc(o.land.note || '')}</p>` : '<p class="note">Not recorded.</p>');
-    h += card('Homes and constraints', (hm ? `<div class="ov-fig">${num(hm.noise_over, 0)}<small> of ${num(hm.assessed, 0)} homes over ${num(hm.noise_limit_dba, 0)} dB(A)</small></div>
-        <p class="note">${num(hm.flicker_over, 0)} over a shadow flicker limit (worst case) · ${hm.stale ? state_('near', 'Out of date') : state_('ok', 'Up to date')} run ${esc(hm.ran_at)}</p>` : '<p class="note">Not screened yet.</p>')
-        + `<ul class="ov-src">${o.constraints.map(x => `<li>${esc(x.topic)}: ${esc(x.state)}</li>`).join('')}</ul>`);
-    h += card('Data gaps', o.gaps.length || Object.keys(o.stale).length ? `<ul>${o.gaps.map(g => `<li>${esc(g)}</li>`).join('')}${Object.entries(o.stale).map(([k, w]) => `<li>${esc(k)} out of date: ${esc(w)}</li>`).join('')}</ul><p class="ov-src">"None mapped" is not "none there".</p>` : '<p class="note">None recorded.</p>');
+    h += card('Homes', hm ? `<div class="ov-fig">${num(hm.noise_over, 0)}<small> of ${num(hm.assessed, 0)} homes over ${num(hm.noise_limit_dba, 0)} dB(A)</small></div>
+        <p class="note">${num(hm.flicker_over, 0)} over a shadow flicker limit (worst case) · ${hm.stale ? state_('near', 'Out of date') : state_('ok', 'Up to date')} run ${esc(hm.ran_at)}</p>` : '<p class="note">Not screened yet.</p>');
     h += card('Recent changes', `<ul>${o.changes.map(x => `<li><small>${esc(x.at)}</small> ${esc(x.what)}</li>`).join('')}</ul><p class="ov-src">From the run record (provenance.json) and the kept scenarios.</p>`);
+    h += '</div></details>';
     const a = o.assumptions;
     if (a) h += card('Assumptions', `<div class="ov-fig">${num(a.provisional, 0)}<small> of ${num(a.total, 0)} are the program's provisional starting values</small></div>
         <p class="note">${num(a.user, 0)} set in this project · ${num(a.regulatory, 0)} marked as a rule that applies · ${num(a.validated, 0)} measurement-validated</p>
         <details class="more asm" data-asm${ASM.open ? ' open' : ''}><summary>See each one and say what it is</summary><div class="asm-body">${ASM.open && ASM.rows ? assumptionTable() : '<p class="loading">Reading ...</p>'}</div></details>
-        <p class="ov-src">None of the program's starting values is a requirement of any country. The reports list them all.</p>`, 'ov-wide');
-    h += '</div>';
+        <p class="ov-src">None of the program's starting values is a requirement of any country. The reports list them all.</p>`);
     return h + `<p class="hint">${esc(o.notice)}</p>`;
   }
 
@@ -1080,6 +1171,10 @@
            <details class="more"><summary>Grid and roughness</summary><div class="row2">${fNum('map', 'res_m', 'Cell size, m', { min: 30, max: 500, help: '50 for narrow ridges, 100 for open ground.' })}${fNum('map', 'z0_m', 'Roughness length, m', { min: 0.0002, max: 2, help: '0.03 grass, 0.05 farmland, 0.3 bush.' })}</div></details>`);
     },
     layout() {
+      const q = layoutParts();
+      return q.turbines + card('Land and constraints', `<p class="note">${esc(landLine())}.</p><div class="links" style="margin-top:10px"><button class="btn" type="button" data-go="mod:land">Open Land and constraints</button></div>`) + q.spacing;
+    },
+    layout_parts() {      // the settings of the layout, in four parts: the land and the costs have modules of their own
       const L = S.project.layout, custom = !S.app.turbines.some(t => t.key === L.turbine);
       const opts = S.app.turbines.map(t => [t.key, t.key]).concat([['custom', 'Another size']]);
       const fileRow = (kind, label, help, ph = 'GeoJSON, KML, KMZ, CSV or shapefile') => {
@@ -1113,11 +1208,11 @@
         <small>Downloads the buildings mapped in OpenStreetMap and those Microsoft detected in satellite and aerial imagery, ${reach}, and merges them. It needs the internet, and a first download can take several minutes. Every building counts as a home.</small></div>`;
       const losses = L.losses || [];
       const lossSum = 100 * (1 - losses.reduce((a, x) => a * (1 - x.pct / 100), 1));
-      return card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size. No manufacturer data is used.' })
+      return { turbines: card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size. No manufacturer data is used.' })
           + (custom ? `<div class="row2">${fNum('layout', 'rated_kw', 'Rated power, kW', { min: 500 })}${fNum('layout', 'rotor_m', 'Rotor diameter, m', { min: 40 })}</div>` : '')
           + `<div class="row2">${fNum('layout', 'hub_m', 'Hub height, m', { min: 40, max: 250 })}${fNum('layout', 'n_turbines', 'Number of turbines', { min: 1, max: 150, step: 1 })}</div>`
-          + fileRow('positions', 'Turbine positions of your own', L.positions_file ? 'The layout is taken as given: the number of turbines, the spacing and the fine-tuning are not used. Remove the file to have a layout designed.' : 'Optional. One point per turbine, to work out the energy of a layout you already have.'))
-        + baselineCard
+          + fileRow('positions', 'Turbine positions of your own', L.positions_file ? 'The layout is taken as given: the number of turbines, the spacing and the fine-tuning are not used. Remove the file to have a layout designed.' : 'Optional. One point per turbine, to work out the energy of a layout you already have.')),
+        land: baselineCard
         + card(withBL ? 'Other constraints' : 'Your constraints', (withBL
             ? `<p class="hint">The site baseline takes the place of the zones, homes and boundary files. Buildings from open data count only beyond its study area.</p>`
             : fileRow('exclusions', 'Exclusion zones, roads and lines', 'Polygons are kept clear; lines get a buffer each side.'))
@@ -1127,17 +1222,17 @@
           + `<details class="more" open><summary>Buffers and limits</summary>
              <div class="row2">${fNum('layout', 'rules.receptor_setback_m', withBL ? 'Setback from fetched buildings, m' : 'Setback from homes, m', { min: 0 })}${withBL ? '' : fNum('layout', 'rules.exclusion_buffer_m', 'Buffer round zones, m', { min: 0 })}</div>
              <div class="row2">${withBL ? '' : fNum('layout', 'rules.line_buffer_m', 'Buffer along lines, m', { min: 0 })}${fNum('layout', 'rules.slope_max_pct', 'Steepest ground, %', { min: 1, max: 60 })}</div>
-             <div class="row2">${fNum('layout', 'rules.radius_km', 'Search within, km of mast', { min: 1, max: 30 })}${fNum('layout', 'rules.min_mean_ws', 'Lowest wind speed, m/s', { placeholder: 'no limit', min: 0 })}</div></details>`)
-        + card('Cost of energy <small>optional</small>', `<p class="hint">A first figure for comparing layouts, from costs you enter. It is not a financial model: no tax, debt, inflation or grid charges.</p>
-            <div class="row2">${fNum('layout', 'costs.capex_per_mw', 'Capital cost, per MW installed', { min: 0, placeholder: 'not entered: no cost of energy' })}${fNum('layout', 'costs.opex_per_mw_year', 'Running cost, per MW and year', { min: 0, placeholder: '0' })}</div>
+             <div class="row2">${fNum('layout', 'rules.radius_km', 'Search within, km of mast', { min: 1, max: 30 })}${fNum('layout', 'rules.min_mean_ws', 'Lowest wind speed, m/s', { placeholder: 'no limit', min: 0 })}</div></details>`),
+        costs: card('Your costs', `<p class="hint">Every cost is yours: the program holds no price list. A first figure for comparing layouts, not a financial model: no tax, debt, inflation or grid charges.</p>
+            <div class="row2">${fNum('layout', 'costs.capex_per_mw', 'Capital cost, per MW installed', { min: 0, placeholder: 'none yet' })}${fNum('layout', 'costs.opex_per_mw_year', 'Running cost, per MW and year', { min: 0, placeholder: '0' })}</div>
             <div class="row2">${fNum('layout', 'costs.link_per_m', 'Cables and roads, per metre', { min: 0, placeholder: '0', help: 'Costed along the shortest route linking the turbines.' })}${fText('layout', 'costs.currency', 'Currency', { placeholder: 'USD' })}</div>
-            <div class="row2">${fNum('layout', 'costs.years', 'Life, years', { min: 1, max: 60, placeholder: '25' })}${fNum('layout', 'costs.discount_pct', 'Discount rate, %', { min: 0, max: 40, placeholder: '8' })}</div>
-            ${fSelect('layout', 'objective', 'Fine-tuning aims at', [['energy', 'Most energy'], ['cost', 'Lowest cost of energy (needs the capital cost)']])}`)
-        + card('Spacing, wakes and losses', `<div class="row2">${fNum('layout', 'cross_d', 'Across the wind, rotors', { min: 1.5, max: 15 })}${fNum('layout', 'along_d', 'Along the wind, rotors', { min: 1.5, max: 20 })}</div>
+            <div class="row2">${fNum('layout', 'costs.years', 'Life, years', { min: 1, max: 60, placeholder: '25' })}${fNum('layout', 'costs.discount_pct', 'Discount rate, %', { min: 0, max: 40, placeholder: '8' })}</div>`),
+        spacing: card('Spacing, wakes and losses', `<div class="row2">${fNum('layout', 'cross_d', 'Across the wind, rotors', { min: 1.5, max: 15 })}${fNum('layout', 'along_d', 'Along the wind, rotors', { min: 1.5, max: 20 })}</div>
             ${fNum('layout', 'link_m', 'Keep every turbine within, m of another', { placeholder: 'no limit', min: 0, help: 'Keeps the wind farm in one piece for roads and cables.' })}
             ${fSelect('layout', 'wake', 'Wake model', S.app.wake_models.map(w => [w.key, w.name]))}
             <label class="check"><input type="checkbox" data-s="layout" data-k="refine"${L.refine ? ' checked' : ''}><span>Fine-tune positions against wakes (slower)</span></label>
-            <details class="more"><summary>Losses other than wakes: ${num(lossSum, 1)} %</summary>${losses.map((x, i) => `<div class="field"><label for="loss${i}">${esc(x.item)}, %</label><input id="loss${i}" type="number" step="any" min="0" max="99" value="${x.pct}" data-loss="${i}"><small>${esc(x.basis)}</small></div>`).join('')}</details>`);
+            ${fSelect('layout', 'objective', 'Fine-tuning aims at', [['energy', 'Most energy'], ['cost', 'Lowest cost of energy (needs the costs in Project economics)']])}
+            <details class="more"><summary>Losses other than wakes: ${num(lossSum, 1)} %</summary>${losses.map((x, i) => `<div class="field"><label for="loss${i}">${esc(x.item)}, %</label><input id="loss${i}" type="number" step="any" min="0" max="99" value="${x.pct}" data-loss="${i}"><small>${esc(x.basis)}</small></div>`).join('')}</details>`) };
     },
     environment() {
       return card('Limits to screen against', `<div class="row2">${fNum('environment', 'sound_power_dba', 'Sound power per turbine, dB(A)', { min: 85, max: 120 })}${fNum('environment', 'noise_limit_dba', 'Noise level at homes, dB(A)', { min: 20, max: 80 })}</div>
@@ -1156,6 +1251,7 @@
     },
   };
 
+  const layoutParts = () => INPUTS.layout_parts();
   function channelsEditor() {
     const ch = S.project.data.channels || {};
     const rows = Object.entries(ch).map(([port, v]) => [port, v.height_m, v.direction_offset_deg]).concat([['', '', '']]);
@@ -1207,6 +1303,8 @@
 
   // The run bar: where this step stands, why, and the button that runs it. It stays at the top of the page while
   // the results scroll under it, so a changed setting and the way to act on it are always in view.
+  // a map drawn for print and reports: kept one click away, under the live map
+  const drawn = (title, body) => `<details class="card more drawn"><summary>${title}</summary>${body}</details>`;
   function mapPic(dark, light, at, alt) {
     const d = fileUrl(dark, at), l = light ? fileUrl(light, at) : d;
     const src = light && isDark() ? d : l;          // the dark picture with the dark look, whether the computer or the switch chose it
@@ -1376,7 +1474,7 @@
           ${tile('Steep ground', `${num(r.steep_share_pct, 1)} <small>%</small>`, r.steep_share_mast_pct == null ? 'of the area above 30 % slope' : `of the area above 30 % slope; ${num(r.steep_share_mast_pct, 0)} % within 3.5 km of the mast`)}
         </div>
         ${(r.warnings || []).length ? card(`${ICON.warn}Check before relying on this`, list(r.warnings), 'warnbox') : ''}
-        ${mapPic(r.map, r.map_print, st.result.at, 'Map of mean wind speed around the mast')}
+        ${drawn('The wind map as drawn for print, with its scale', mapPic(r.map, r.map_print, st.result.at, 'Map of mean wind speed around the mast'))}
         ${card('What the map rests on', list(r.notes) + (r.credits.length ? `<p class="hint">${r.credits.map(esc).join(' ')}</p>` : ''))}
         ${card('', `<div class="links"><a class="btn" href="${fileUrl(r.map_print)}" target="_blank" rel="noopener">Open the print version</a>${outputLinks(r)}</div>`)}`;
     },
@@ -1401,8 +1499,8 @@
         </div>
         ${(r.warnings || []).length ? card(`${ICON.warn}Check before relying on this`, list(r.warnings), 'warnbox') : ''}
         ${short ? card(`${ICON.warn}Fewer turbines than asked for`, `<p class="note">${r.n_placed} of ${r.n_requested} fit in the buildable area with this spacing. Loosen a buffer, widen the search, or ask for fewer.</p>`, 'warnbox') : ''}
-        ${mapPic(r.map, r.map_print, st.result.at, 'Map of the turbine layout over the wind map, with the buildable area')}
-        ${card(`Buildable area <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, table(['Rule', 'Removed, km²', 'Left, km²'], r.constraints.steps.map(s => [esc(s.rule), num(s.removed_km2, 2), num(s.left_km2, 2)]), [1, 2]))}
+        ${drawn('The layout as drawn for print, with the buildable area', mapPic(r.map, r.map_print, st.result.at, 'Map of the turbine layout over the wind map, with the buildable area'))}
+        ${card(`Buildable area <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, `<p class="note">What each rule takes, the homes and the zones are in <a href="#" data-go="mod:land">Land and constraints</a>.</p>`)}
         ${card('Turbines', `<p class="note">The turbine by turbine table is in the canvas above, under Table: a turbine chosen there is chosen on the map and in the chart too.</p>`
           + ((r.beyond_radius || []).length ? `<p class="note" style="margin-top:12px">${r.beyond_radius.length} position${r.beyond_radius.length > 1 ? 's' : ''} of your file ${r.beyond_radius.length > 1 ? 'lie' : 'lies'} more than ${num(r.rules.radius_km, 0)} km from the mast and ${r.beyond_radius.length > 1 ? 'are' : 'is'} left out: ${r.beyond_radius.slice(0, 12).map(b => esc(b.name)).join(', ')}${r.beyond_radius.length > 12 ? ' and others' : ''}.</p>` : '')
           + `<div class="links" style="margin-top:12px"><a class="btn" href="${fileUrl(r.csv)}">Download the coordinates</a><a class="btn" href="${fileUrl(r.map_print)}" target="_blank" rel="noopener">Open the print map</a>${outputLinks(r)}</div>`)}
@@ -1440,10 +1538,10 @@
           ${fl.budget ? tile('Keeping to the flicker budget', `${num(fl.budget.shutdown_loss_pct, 2)} <small>% of energy</small>`, `${num(fl.budget.homes_over, 0)} homes over ${num(fl.budget.hours, 0)} h a year`) : ''}
           ${nz.quiet_modes ? tile('Quiet modes', `${num(nz.quiet_modes.energy_loss_pct, 2)} <small>% of energy</small>`, nz.quiet_modes.within_limit ? `${num(nz.quiet_modes.turbines_in_quiet_mode, 0)} turbines run quieter; every home within the level` : `${num(nz.quiet_modes.homes_over_after, 0)} homes stay over the level with these modes`) : ''}
         </div>
-        <div class="maps2">
+        ${drawn('Noise contours and shadow flicker as drawn for print', `<div class="maps2">
           ${mapPic(r.noise_map, r.noise_map_print, st.result.at, 'Map of turbine noise with the homes')}
           ${mapPic(r.flicker_map, r.flicker_map_print, st.result.at, 'Map of homes within range of shadow flicker')}
-        </div>
+        </div>`)}
         ${card(`Noise at homes <small>the ${nRows.length} highest of ${num(nz.n_receptors, 0)}</small>`, table(['Home', 'Level, dB(A)', 'With allowance', 'Nearest turbine', 'Distance, m', `Against ${num(nz.limit_dba, 0)} dB(A)`], nRows, [1, 2, 4])
           + `<div class="links" style="margin-top:12px"><a class="btn" href="${fileUrl(r.noise_csv)}">Download every home</a></div><p class="hint">${esc(nz.method)}.</p>`)}
         ${card(`Shadow flicker at homes <small>${shown.length ? `the ${shown.length} highest of ${fl.with_any_flicker} affected` : 'none affected'}</small>`, (shown.length ? table(['Home', 'Hours a year', 'Longest day, min', 'Days', 'Turbines', 'Against the limits'], fRows, [1, 2, 3]) : '<p class="note">No home is within range.</p>')
@@ -1483,7 +1581,7 @@
     return card(`Buildings from open data <small>${num(b.n, 0)} within ${num(b.half_km, 0)} km</small>`,
       table(['Source', 'Buildings it holds', 'Taken into the project'], rows, [1, 2])
       + `<p class="hint">Every OpenStreetMap building is kept. A Microsoft footprint is added when OpenStreetMap has no building within 30 m of it. Fetched ${esc(day(b.fetched))}.</p>`
-      + (b.map ? `<a href="${fileUrl(b.map, b.at)}" target="_blank" rel="noopener"><img class="map" style="margin-top:12px" src="${fileUrl(b.map, b.at)}" alt="Map of the buildings by source: OpenStreetMap, Microsoft's footprints only, and your own file"></a>` : '')
+      + (b.map ? `<div class="links" style="margin-top:10px"><a class="btn" href="${fileUrl(b.map, b.at)}" target="_blank" rel="noopener">Open the map of buildings by source</a></div>` : '')
       + `<p class="hint">Neither source is a survey: they list buildings of every kind, and the footprints are machine detections. Check against imagery or on site, and put what is missing in a file of your own.</p>`
       + `<p class="hint">${(b.attribution || []).map(esc).join(' ')}</p>`)
       + ((b.warnings || []).length ? card(`${ICON.warn}Where the sources disagree`, list(b.warnings), 'warnbox') : '');
@@ -1504,9 +1602,8 @@
     const now = running ? (job.current || job.steps[0]) : null;
     let h = '';
     if (running && (pageOf(now) === key && (job.current || job.steps.length === 1))) return workingPanel();
-    if (key === 'layout') h += baselineResult() + buildingsCard();
     if (st.result) h += RESULTS[key](st.result, st);      // out of date: the run bar says so and why
-    else if (!(lastError && pageOf(lastError.step) === key) && !(key === 'layout' && S.project.buildings)) {
+    else if (!(lastError && pageOf(lastError.step) === key) ) {
       const m = STEP[key];
       h += `<div class="empty"><img src="/static/img/${m.photo}" alt=""><div><h2>${m.empty[0]}</h2><p>${m.empty[1]}</p></div></div>`;
     }
@@ -1516,9 +1613,17 @@
 
   function viewStep(key) {
     const st = stepOf(key), m = STEP[key];
-    return `<div class="page step-page"><header><div class="step">${esc(key === 'pack' ? 'Reports' : WS_OF[key] || 'Calculation')}</div><h1>${m.title}</h1><p>${m.why}</p></header>
+    return `<div class="page step-page"><header>${crumb(key)}<h1>${m.title}</h1><p>${m.why}</p></header>
       ${runBar(key, st)}${settingsFold(key, st)}
-      <div class="results" id="results"><div id="alerts" class="results">${alertsFor(key, st)}</div>${canvasBlock(key, st)}${resultsFor(key, st)}</div></div>`;
+      <div class="results" id="results"><div id="alerts" class="results">${alertsFor(key, st)}</div>${canvasBlock(key, st)}${resultsFor(key, st)}${earlierCard(key)}</div></div>`;
+  }
+  // what the calculation gave before it was run again: kept in the project, read by nothing
+  function earlierCard(key) {
+    const rows = (S.project.earlier || []).filter(x => x.step === key);
+    if (!rows.length) return '';
+    return `<details class="card more earlier"><summary>Earlier results (${rows.length})</summary>
+      <p class="note">What this calculation gave before it was run again. They stay in the project folder with their files and settings; no calculation reads them.</p>
+      ${table(['Made', 'Result', ''], rows.map(x => [esc(when(x.ran_at)), esc(x.said), `${x.picture ? `<a class="btn quiet" href="${fileUrl(x.picture, x.ran_at)}" target="_blank" rel="noopener">Open the map</a> ` : ''}<button class="btn quiet" type="button" data-act="reveal" data-path="${esc(x.folder)}">Open the folder</button>`]), [])}</details>`;
   }
 
   // ---------- the canvas: the same result as a map, a chart or a table; what is selected in one is selected in all ----------
@@ -1597,7 +1702,7 @@
     if (view === 'sitemap' && S.project) { renderSiteMap(); if (!keepScroll) main.scrollTop = 0; return; }
     if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
     if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
-    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : !S.project ? viewStart() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
+    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
     if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
     if (document.getElementById('sitemap')) loadSiteMap(); else applySelection('render');
@@ -1608,10 +1713,10 @@
   function restoreDrafts() {
     Object.entries(DRAFT[view] || {}).forEach(([sel, v]) => { const el = main.querySelector(sel); if (el && el.value !== v) el.value = v; });
   }
-  const wsOf = v => v.startsWith('ws:') ? v.slice(3) : v.startsWith('tool:') ? ((TB && TB.tools.find(t => t.key === v.slice(5))) || { workspace: ws }).workspace : WS_OF[v] || ws;
+  const wsOf = v => v.startsWith('ws:') ? v.slice(3) : (inModule(v) || {}).workspace || ws;
   let sentView = '';
   function render(keepScroll) {
-    if (!S.project && !isToolView() && !view.startsWith('ws:')) view = 'home';
+    if (!S.project && !isToolView() && !view.startsWith('ws:') && !view.startsWith('mod:')) view = 'home';
     ws = wsOf(view);
     applyUI(); renderTop(); renderRail(); renderFoot(); renderMain(keepScroll); renderInspector(); renderMenu();
     document.title = (S.project ? S.project.name + ' – ' : '') + 'Bohemian Wind';
@@ -1904,19 +2009,23 @@
   function viewToolbox() {
     if (!TB) return '<div class="page"><p class="loading">Opening the toolbox ...</p></div>';
     const q = toolQuery.trim().toLowerCase();
-    const hit = t => !q || (t.title + ' ' + t.summary + ' ' + t.key + ' ' + t.gives).toLowerCase().includes(q);
-    const groups = TB.workspaces.map(w => {
-      const ts = TB.tools.filter(t => t.workspace === w && hit(t));
-      return ts.length ? `<h2 class="start-h">${esc(w)}</h2><div class="toolgrid">${ts.map(t => `<button type="button" class="toolcard" data-go="tool:${esc(t.key)}"><b>${esc(t.title)}</b><span>${esc(t.summary)}</span>${labelChip(t.label)}</button>`).join('')}</div>` : '';
+    const more = i => i.kind === 'tool' ? (TB.tools.find(t => t.key === i.key.slice(5)) || {}).gives || '' : '';
+    const hit = i => !q || (i.title + ' ' + i.text + ' ' + i.key + ' ' + more(i)).toLowerCase().includes(q);
+    const groups = WSS.map(w => {
+      const ms = MODS().filter(m => m.workspace === w).map(m => {
+        const whole = q && (m.title + ' ' + m.question).toLowerCase().includes(q);
+        return !q ? modCard(m, i => S.project ? true : i.kind === 'tool' || !m.items.some(x => x.kind === 'tool')) : whole ? modCard(m, () => true) : m.items.some(hit) ? modCard(m, hit) : '';
+      }).filter(Boolean);
+      return ms.length ? `<h2 class="start-h">${esc(w)} <small>${esc(WS_WHY[w])}</small></h2><div class="modgrid">${ms.join('')}</div>` : '';
     }).join('');
     const fams = [...new Set(TB.models.map(m => m.family_name))];
     const models = fams.map(f => `<h3 class="fam">${esc(f)}</h3>` + table(['Model', 'Tested how far', 'Licence', 'Version', 'On this computer'],
       TB.models.filter(m => m.family_name === f).map(m => [`<span style="white-space:normal"><b>${esc(m.name)}</b>${m.default ? ' <small>(default)</small>' : ''}<br><small>${esc(m.method)} ${esc(m.assumptions)}</small></span>`,
         `<span style="white-space:normal">${labelChip(m.label)}<br><small>${esc(m.evidence || 'No evidence recorded yet.')} Independent review: ${esc(m.independent_review || 'none on record')}.${m.evidence_ref ? ' See ' + esc(m.evidence_ref) + '.' : ''}${m.conditions ? ' For: ' + esc(m.conditions) + '.' : ''}</small></span>`, `<span style="white-space:normal">${esc(m.licence)}</span>`, esc(m.version || ''), m.available ? 'ready' : `<span style="white-space:normal">${esc(m.not_available_because || 'not installed')}</span>`]))).join('');
     const recent = (TB.recent || []).length ? card('Latest runs', table(['When', 'Tool', 'Result', ''], TB.recent.map(r => [esc(when(r.at)), esc(r.title || r.tool), `<span style="white-space:normal">${esc(r.headline)}</span>`, `<button class="btn quiet" type="button" data-toolrun="${esc(r.folder)}" data-tool="${esc(r.tool)}">Open</button>`]))) : '';
-    return `<div class="page toolbox-page"><header><h1>Toolbox</h1><p>Every engineering tool on its own: give it its files, get the answer. No project and no earlier calculation needed. Each run is saved with its inputs and the versions used.</p></header>
-      <div class="field toolsearch"><label for="tool-q">Find a tool</label><input id="tool-q" type="search" value="${esc(toolQuery)}" placeholder="For example: noise, mast, boundary" autocomplete="off"></div>
-      ${groups || '<p class="note">No tool matches that.</p>'}
+    return `<div class="page toolbox-page modpage"><header><h1>Twelve modules</h1><p>Everything Bohemian Wind does, by the question it answers. Open any of them: none has to come before another, and every tool also runs on its own files. Each run is saved with its inputs and the versions used.</p></header>
+      <div class="field toolsearch"><label for="tool-q">Find a module or a tool</label><input id="tool-q" type="search" value="${esc(toolQuery)}" placeholder="For example: noise, mast, battery, tariff" autocomplete="off"></div>
+      ${groups || '<p class="note">Nothing matches that.</p>'}
       ${recent}
       <details class="settings models-cat"><summary><b>The models behind the tools</b><small>${TB.models.length} models, each with its licence and how far it has been tested</small></summary><div class="card">${models}<p class="hint">The labels say how far a model has been tested. They never limit who may use it: every model is free to every user. A model that is added never replaces a default.</p></div></details></div>`;
   }
@@ -2117,7 +2226,7 @@
   document.addEventListener('toggle', e => { if (e.target.id === 'rep-by') DET.open = e.target.open; }, true);
   document.addEventListener('click', e => {
     // the settings fold keeps the user's choice; untouched, it is open until the step has run and folds after
-    const fold = e.target.closest('details.settings > summary');
+    const fold = e.target.closest('details[data-fold] > summary');
     if (fold) { settingsOpen[fold.parentElement.dataset.fold] = !fold.parentElement.open; return; }
     const sm = e.target.closest('[data-sm]');
     if (sm) { if (sm.dataset.sm === '3d') { toggle3d(); return; } smAct(sm.dataset.sm); return; }
@@ -2177,6 +2286,7 @@
       if (view.startsWith('tool:')) toolResult = (toolResult && toolResult.tool === view.slice(5)) ? toolResult : null;
       render();
       main.focus({ preventScroll: true });
+      if (go.dataset.then) { const id = go.dataset.then; let n = 0; const seek = () => { const c = document.getElementById(id); if (c) c.scrollIntoView({ block: 'start' }); else if (n++ < 20) setTimeout(seek, 150); }; seek(); }
       return;
     }
     const tr = e.target.closest('[data-toolrun]');
