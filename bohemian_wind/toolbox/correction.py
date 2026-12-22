@@ -183,7 +183,7 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 register(Tool(
-    "map_correction", "Correct a wind map with masts", "Explore",
+    "map_correction", "Correct a wind map with masts", "Design",
     "Compare the Global Wind Atlas, or any wind map, with masts' long-term means; correct it two ways and test each by "
     "predicting every mast from the others. The map as given is kept beside the corrected ones.",
     [Param("source", "Map", "choice", default="atlas", choices=("atlas", "file"),

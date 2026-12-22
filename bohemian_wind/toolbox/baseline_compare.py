@@ -158,7 +158,7 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 register(Tool(
-    "baseline_compare", "Baseline 1 against Baseline 2", "Design",
+    "baseline_compare", "Baseline 1 against Baseline 2", "Explore",
     "Two site baselines of one site set side by side: the features added, removed and changed, and the land and capacity each change takes or gives.",
     [Param("first", "The earlier baseline", "file", required=True, help="A site baseline file (zip of shapefiles, GeoPackage or KMZ)."),
      Param("second", "The later baseline", "file", required=True),

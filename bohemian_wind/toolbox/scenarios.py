@@ -159,7 +159,7 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 register(Tool(
-    "scenarios", "Layouts and land side by side", "Decide",
+    "scenarios", "Layouts and land side by side", "Explore",
     "Every kept layout of a project in one table: energy, wakes, homes affected, lengths, cost, and the parcels its turbines stand on with their land rights.",
     [PROJECT, Param("parcels", "Land parcels", "file",
                     help="Optional. Closed areas (KML, KMZ, GeoJSON, zipped shapefile), each with a name and a field 'rights' (for example: lease signed, negotiating, none).")],

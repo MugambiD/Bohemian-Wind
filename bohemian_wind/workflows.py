@@ -313,6 +313,9 @@ def prefill(project, tool_key: str) -> dict:
     found.update({"hub_m": L.get("hub_m"), "rotor_m": L.get("rotor_m"), "sound_power_dba": E.get("sound_power_dba"),
                   "limit_dba": E.get("noise_limit_dba"), "limit_hours_year": E.get("flicker_hours_limit"),
                   "limit_min_day": E.get("flicker_minutes_limit")})
+    C = L.get("costs") or {}
+    found.update({"capex_per_mw": C.get("capex_per_mw"), "opex_per_mw_year": C.get("opex_per_mw_year"), "link_per_m": C.get("link_per_m"),
+                  "years": C.get("years"), "return_pct": C.get("discount_pct"), "currency": C.get("currency")})
     if s.get("data", {}).get("folder"):
         found["data"] = _file(project, s["data"]["folder"])
     if d and d.get("run_dir") and (f / d["run_dir"] / "timeseries_by_height.csv").is_file():
