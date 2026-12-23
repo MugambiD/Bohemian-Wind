@@ -55,6 +55,7 @@ import numpy as np
 from .. import jsonout
 from . import EnergyError, budget
 from .series import Series
+from .. import tables
 
 CALCULATED, MEASURED, ASSUMED, NOT_CONSIDERED = "calculated", "measured", "assumed", "not considered"
 BASES = (CALCULATED, MEASURED, ASSUMED, NOT_CONSIDERED)
@@ -198,7 +199,7 @@ def rows_to_items(rows: list) -> list:
 def read(path) -> list:
     """The items of a CSV or JSON file, as written by to_csv and to_json (or a table as Layout and energy keeps it)."""
     p = Path(path)
-    text = p.read_text(encoding="utf-8-sig")
+    text = tables.text_of(p) if p.suffix.lower() != ".json" else p.read_text(encoding="utf-8-sig")
     if p.suffix.lower() == ".json" or text.lstrip()[:1] in ("{", "["):
         try:
             obj = json.loads(text)
@@ -430,7 +431,7 @@ RULE_COLUMNS = ("name", "kind", "months", "hours", "ws_from", "ws_to", "wd_from"
 def read_rules(path) -> list:
     """Curtailment orders from a CSV with the columns of RULE_COLUMNS; an empty cell is no condition."""
     p = Path(path)
-    rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(p.read_text(encoding="utf-8-sig").splitlines())]
+    rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(tables.text_of(p).splitlines())]
     if not rows:
         raise EnergyError(f"{p.name} holds no curtailment order.")
     unknown = sorted(set(rows[0]) - set(RULE_COLUMNS))

@@ -40,7 +40,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import climate as _climate
+from .. import climate as _climate, tables
 from . import evidence  # noqa: F401  (what a reference showed, kept with the result)
 
 POWER_API = "https://power.larc.nasa.gov/api/temporal/{step}/point"
@@ -245,11 +245,9 @@ def checked_speed_or_component(col, name: str, what: str) -> np.ndarray:
 def parsed_times(col, name: str) -> pd.Series:
     """The time column as dates and times (UTC). A column that does not read as times is refused: a table is not
     taken for a year of wind because it has a year's worth of rows."""
-    import warnings  # noqa: PLC0415
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)                     # pandas says so when it has to guess the format
-        when = pd.to_datetime(col, errors="coerce", utc=True).dt.tz_localize(None)
-    bad = int(when.isna().sum())
+    when = tables.times(col, name, utc=True, most_unread=MAX_UNREAD_TIMES)
+    when.index = pd.Series(col).index
+    bad = int(when.isna().sum())                                          # an empty cell is no time either
     if bad and bad > MAX_UNREAD_TIMES * len(when):
         raise ValueError(f"{name}: {bad:,} of its {len(when):,} times could not be read as dates and times. Check the time column")
     return when
@@ -301,7 +299,7 @@ def read_reference_file(path) -> tuple:
     else:
         raw = p.read_bytes()
     try:
-        df = pd.read_csv(io.BytesIO(raw), comment="#", sep=None, engine="python")
+        df = pd.read_csv(io.StringIO(tables.plain(raw, p.name)), comment="#", sep=None, engine="python")
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"{p.name} could not be read as a table ({e})") from e
     cols = {str(c).strip().lower(): c for c in df.columns}

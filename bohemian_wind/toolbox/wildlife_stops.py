@@ -7,8 +7,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import Param, Tool, ToolError, common, register
+from . import Param, Tool, ToolError, common, register, remark
 from .demand import MONTHS
+from .. import tables
 
 NAMES = {"mw": ("after_wake_mw", "net_mw", "gross_mw", "generation_mw", "mw"), "ws": ("wind_speed_hub_ms", "wind_speed_ms", "wind_speed", "ws"), "temp": ("temperature_c", "temp_c", "temperature"),
          "rain": ("rain_mm", "rain_mm_h", "precipitation_mm", "rain"), "time": ("time_logger", "time", "timestamp", "datetime", "time_utc")}
@@ -33,7 +34,7 @@ def _example(folder: Path) -> dict:
 def _series(path, year: int) -> dict:
     p = Path(path)
     try:
-        df = pd.read_csv(p, encoding="utf-8-sig")
+        df = pd.read_csv(tables.source(p), encoding="utf-8-sig")
     except (OSError, ValueError, UnicodeDecodeError) as e:
         raise ToolError(f"{p.name} could not be read as a table: {e}") from e
     df.columns = [str(c).strip().lower() for c in df.columns]
@@ -42,7 +43,7 @@ def _series(path, year: int) -> dict:
         raise ToolError(f"{p.name} has no column named {', '.join(NAMES['mw'])}: the output of the farm in MW is needed.")
     num = lambda k: None if col[k] is None else pd.to_numeric(df[col[k]], errors="coerce").to_numpy(dtype=float)      # noqa: E731
     if col["time"]:
-        t = pd.to_datetime(df[col["time"]], errors="coerce")
+        t = tables.times(df[col["time"]], p.name)
         if t.isna().any():
             raise ToolError(f"{p.name} has a time that could not be read in the column {col['time']}.")
         t = t.to_numpy().astype("datetime64[s]")
@@ -63,6 +64,9 @@ def _series(path, year: int) -> dict:
     mw = num("mw")
     if not np.isfinite(mw).any() or np.nanmin(mw) < 0:
         raise ToolError(f"{p.name} has a negative output, or none at all, in {col['mw']}.")
+    empty = int((~np.isfinite(mw)).sum())
+    if empty:
+        remark(f"{empty:,} of the {len(mw):,} rows of {p.name} hold no output. Every energy here is of the other rows: no gap was filled.")
     return {"t": t, "step_h": float(np.median(gap)) / 3600.0, "mw": mw, "ws": num("ws"), "temp": num("temp"), "rain": num("rain"), "column": col["mw"]}
 
 

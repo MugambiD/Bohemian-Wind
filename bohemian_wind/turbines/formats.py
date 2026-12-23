@@ -476,7 +476,7 @@ def _text(data: bytes) -> str:
 
 def _csv(data: bytes, given: dict, notes: list) -> Turbine:
     """The delimiter is the one under which a heading row with a wind speed and a power is found."""
-    text = _text(data)
+    text = _text(data).replace("\r\n", "\n").replace("\r", "\n")
     tried = [list(csv.reader(io.StringIO(text), delimiter=d)) for d in (";", "\t", ",")]
     return _from_sheets({"Normal": next((rows for rows in tried if _split(rows)[2] is not None), tried[-1])}, given, notes)
 

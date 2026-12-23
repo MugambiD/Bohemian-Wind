@@ -77,6 +77,8 @@ def _ring(geom) -> list:
 
 def parse(obj: dict) -> dict:
     """{layer: [Feature]} from an Overpass answer made with overpass_query."""
+    if not isinstance(obj, dict):
+        raise SiteCheckError("The map answer is not one of OpenStreetMap's (Overpass JSON).")
     out = {k: [] for k, _ in LAYERS}
     seen = set()
     for e in obj.get("elements") or []:

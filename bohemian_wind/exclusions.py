@@ -45,6 +45,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import tables
 from .analysis import direction_series, height_series, momm
 from .points import DIRECTION_STATS, LEVEL_STATS
 
@@ -115,11 +116,10 @@ class Layer:
 # ---------- reading ----------
 
 def _text(path) -> str:
-    raw = Path(path).read_bytes()
     try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return raw.decode("cp1252", errors="replace")            # a CSV saved by a spreadsheet program on Windows
+        return tables.decode(Path(path).read_bytes(), Path(path).name)
+    except tables.TableError as e:
+        raise ExclusionError(str(e)) from e
 
 
 def _when(text: str, last: bool):

@@ -17,7 +17,6 @@ decisions.
 """
 from __future__ import annotations
 
-import csv
 import math
 from pathlib import Path
 
@@ -25,6 +24,7 @@ import numpy as np
 
 from . import gridfile
 from . import models as _models
+from . import tables
 
 RANGE_KM = 25.0          # where the nearest mast's own ratio and the one factor weigh the same
 NEAR_KM = 0.5            # a nearer distance counts as this, so a mast never weighs without limit
@@ -51,9 +51,7 @@ def read_masts(path) -> list:
     path = Path(path)
     if not path.is_file():
         raise CorrectionError(f"No mast table at {path}.")
-    with open(path, newline="", encoding="utf-8-sig") as fh:
-        rows = list(csv.reader(fh))
-    rows = [r for r in rows if any(c.strip() for c in r)]
+    rows = tables.cells(tables.text_of(path))
     if len(rows) < 2:
         raise CorrectionError(f"{path.name} holds no mast: give a heading row and one row per mast.")
     head = [c.strip().lower() for c in rows[0]]

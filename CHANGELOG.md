@@ -13,6 +13,10 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **Land marked "unsigned" or "unsecured" no longer counts as secured** in the table of layouts and land. Older tables may change for such files.
 - **The reports work on Python 3.10 and 3.11 again.** Two lines that only newer versions read stopped the Word reports and the permitting evidence there. The Windows program was never affected.
 - **Points north and south of a site are held by the map far from the equator.** Two factors were exchanged in the tools that work without a project. At 60 degrees north the map reached half as far as it should.
+- **A home or a turbine whose place cannot be read stops the file and is named.** Such a row used to be left out without a word, and the noise and flicker were worked out without it.
+- **Outlines in a homes file do not count as homes, and the result now says which they are.** A turbine written twice in a file, as WindPRO does, counts once in every tool.
+- **CSV files from Excel in any language are read by every tool:** semicolons, decimal commas, Unicode text and dates with the day first. Most tools refused them or stopped with a Python error. See [files you bring](docs/files-you-bring.md).
+- **An energy that rests on part of the rows says so,** and a check of the cups with hardly any records gives no all-clear.
 - **Two wind maps that disagree leave an open point** in the stage reviews and in the wind resource report.
 - **The mast's top anemometer and the one worked from are told apart** in the Word reports.
 - **Buildings known only from open data are called mapped buildings,** and not homes, on the maps and in the siting rules.

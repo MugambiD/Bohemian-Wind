@@ -1,7 +1,6 @@
 """Turbines of several farms, homes and viewpoints, read with what else their file says of them (farm, hub height, class ...)."""
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 
 from . import Param, ToolError, common
@@ -13,22 +12,8 @@ NEIGHBOURS = Param("neighbours", "Turbines of neighbouring farms", "file", advan
 def read(path, prefix: str, what: str) -> list:
     """Points as common.latlon_points gives them, each with "more": every other column of a CSV or field of a layer, by
     its name in small letters."""
-    pts = common.latlon_points(path, prefix, what)
-    more = []
-    if Path(path).suffix.lower() == ".csv":
-        with open(path, encoding="utf-8-sig", newline="") as fh:
-            for r in csv.DictReader(fh):
-                low = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items() if k is not None and not isinstance(v, list)}
-                try:
-                    float(next(low[k] for k in ("lat", "latitude", "y") if k in low)), float(next(low[k] for k in ("lon", "long", "lng", "longitude", "x") if k in low))
-                except (ValueError, StopIteration):
-                    continue                                                  # the rows latlon_points leaves out
-                more.append(low)
-    else:
-        more = [{str(k).lower(): v for k, v in (f.props or {}).items()} for f in common.features(path) if f.kind == "point"]
-    if len(more) != len(pts):
-        more = [{} for _ in pts]
-    return [{**p, "more": m} for p, m in zip(pts, more)]
+    pts, fields = common.points_and_fields(path, prefix, what)
+    return [{**p, "more": m} for p, m in zip(pts, fields)]
 
 
 def number(p: dict, key: str, low: float, high: float):

@@ -1,7 +1,6 @@
 """The substation, its transformers and the line to the grid: several connections side by side (electrical/export.py)."""
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +9,7 @@ from ..electrical import ElectricalError, collector
 from ..electrical import export as ex
 from . import Param, Tool, ToolError, civilkit, common, register
 from .collector import duration_of
+from .. import tables
 
 COLUMNS = ("name", "voltage_kv", "length_km", "latitude", "longitude", "aluminium_mm2", "r_ohm_per_km", "x_ohm_per_km", "c_nf_per_km", "ampacity_a", "circuits", "bundle", "spacing_m",
            "transformers", "transformer_mva", "iron_loss_kw", "load_loss_kw", "uk_pct", "limit_mw", "line_cost_per_km", "other_cost")
@@ -21,8 +21,7 @@ STUDY = (("Capacity of the grid", "Being near a line or a substation says nothin
 def alternatives(path) -> list:
     """The connections of a CSV, one a row; empty cells are left out."""
     p = Path(path)
-    with p.open(newline="", encoding="utf-8-sig") as f:
-        rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(f)]
+    rows = tables.rows(p)
     if not rows:
         raise ToolError(f"{p.name} holds no connection.")
     odd = sorted(set(rows[0]) - set(COLUMNS) - {""})

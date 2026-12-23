@@ -1,7 +1,6 @@
 """Shadow flicker from several farms at windows that face one way, and a calendar of stops that keeps every home within your limits."""
 from __future__ import annotations
 
-import csv
 from datetime import date
 from pathlib import Path
 
@@ -9,6 +8,7 @@ import numpy as np
 
 from . import Param, Tool, ToolError, common, places, register
 from .screening import HOMES, TERRAIN, TURBINES, _HUB, _MAP, _ROTOR, _maps
+from .. import tables
 
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -40,8 +40,7 @@ def _expected(a: dict, n: int) -> tuple:
             raise ToolError("The share of daylight with sun is one figure from 0 to 1, or twelve, January first, with commas between them.")
     centres, freq, run = np.arange(0, 360, 30.0), np.ones(12), np.ones(12)
     if a.get("rose"):
-        with open(a["rose"], encoding="utf-8-sig", newline="") as fh:
-            rows = [{(k or "").strip().lower(): v for k, v in r.items()} for r in csv.DictReader(fh)]
+        rows = tables.rows(a["rose"])
         try:
             centres, freq = (np.array([float(r[k]) for r in rows]) for k in ("direction_deg", "frequency"))
             run = np.array([float(r.get("running") or 1.0) for r in rows])

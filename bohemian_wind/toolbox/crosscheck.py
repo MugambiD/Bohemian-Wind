@@ -10,6 +10,7 @@ import pandas as pd
 from ..flow import crosscheck as cc
 from ..flow import fields
 from . import Param, Tool, ToolError, common, register
+from .. import tables
 
 NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
 SECTORS = 12
@@ -58,18 +59,18 @@ def _nearest(cols, prefix: str, height: float) -> tuple:
 
 
 def read_masts(path, height: float) -> list:
-    rows, here = list(csv.DictReader(open(path, newline="", encoding="utf-8-sig"))), Path(path).parent
+    rows, here = tables.rows(path), Path(path).parent
     need = {"name", "lat", "lon", "file"}
-    if not rows or not need <= {k.strip().lower() for k in rows[0]}:
+    if not rows or not need <= set(rows[0]):
         raise ToolError(f"{Path(path).name} needs the columns name, lat, lon and file, one row a mast.")
     out = []
-    for i, raw in enumerate(rows, 2):
-        r = {k.strip().lower(): (v or "").strip() for k, v in raw.items() if k}
+    for i, r in enumerate(rows, 2):
         f = Path(r["file"]).expanduser()
         f = _series_file(f if f.is_absolute() else here / f)
         try:
             lat, lon = float(r["lat"]), float(r["lon"])
-            df = pd.read_csv(f, index_col=0, parse_dates=True)
+            df = pd.read_csv(tables.source(f), index_col=0)
+            df.index = pd.DatetimeIndex(tables.times(df.index, f.name))
         except ValueError as e:
             raise ToolError(f"{Path(path).name}, line {i}: {e}") from e
         h, wc = _nearest(df.columns, "ws_", height)
@@ -79,6 +80,7 @@ def read_masts(path, height: float) -> list:
         if abs(h - height) > HEIGHT_TOL_M:
             raise ToolError(f"{r['name']} has no wind speed within {HEIGHT_TOL_M:g} m of {height:g} m: the nearest is {h:g} m. Choose a height that every mast measured: "
                             "carrying one of them up first would test the shear, not the flow model.")
+        df = df[df.index.notna()]
         df = df[~df.index.duplicated()].sort_index()
         try:
             turn = float(r.get("direction_offset_deg") or 0.0)

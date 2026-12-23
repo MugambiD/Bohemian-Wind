@@ -43,6 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from . import EnergyError, budget, exceedance
+from .. import tables
 
 SPEED, ENERGY = "speed", "energy"
 DISTS = ("normal", "triangular", "uniform", "lognormal")
@@ -214,7 +215,7 @@ def read_correlation(path, components: list) -> np.ndarray:
     """A CSV: either the square table this module writes (names in the first row and column), or rows of a, b, rho, where a
     and b are the names or the kinds of components (a kind stands for every component of it)."""
     names = [c.name for c in components]
-    rows = [r for r in csv.reader(Path(path).read_text(encoding="utf-8-sig").splitlines()) if any(x.strip() for x in r)]
+    rows = tables.cells(tables.text_of(path))
     if len(rows) < 2:
         raise EnergyError(f"{Path(path).name} holds no correlation.")
     number = lambda t: float(str(t).strip())  # noqa: E731
@@ -267,7 +268,7 @@ def write_components(components: list, path) -> str:
 
 
 def read_components(path) -> list:
-    rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())]
+    rows = tables.rows(path)
     if not rows:
         raise EnergyError(f"{Path(path).name} holds no component.")
     unknown = sorted(set(rows[0]) - set(COLUMNS))

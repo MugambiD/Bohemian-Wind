@@ -15,6 +15,7 @@ import pandas as pd
 from ..energy import EnergyError, methods
 from ..energy.turbine import RHO_SCALE_HEIGHT
 from . import Param, Tool, ToolError, common, register
+from .. import tables
 
 ADEQUATE_PCT = 2.0            # the mark set for the public masts (docs/validation/energy-methods.md)
 
@@ -45,10 +46,10 @@ def read_mast(path, height_m: float | None) -> dict:
     """Wind speed, direction, density and turbulence from a mast data run's timeseries_by_height.csv."""
     p = Path(path)
     try:
-        df = pd.read_csv(p, index_col=0)
+        df = pd.read_csv(tables.source(p), index_col=0)
     except (OSError, ValueError) as e:
         raise ToolError(f"{p.name} could not be read as a time series: {e}") from e
-    df.index = pd.to_datetime(df.index, errors="coerce")
+    df.index = pd.DatetimeIndex(tables.times(df.index, p.name))
     df = df[df.index.notna()].sort_index()
     df = df[~df.index.duplicated(keep="first")]
 

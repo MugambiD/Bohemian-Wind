@@ -4,6 +4,7 @@
 |---|---|
 | [Bohemian Wind in full](about.md) | See everything the front page leaves out: each module, the models inside, how they are tested, what the program does not do |
 | [How each step works](workflow.md) | Know the method, the defaults and the limits of every calculation, the uncertainty rules among them |
+| [Files you bring](files-you-bring.md) | Know which tables, separators, decimals and dates are read, and what happens with a row that cannot be |
 | [Engineering register](engineering-register.md) | See every tool and model: its method, what it assumes, what is simplified or missing, its tests and its label |
 | [Methods](methods/README.md) | Read how one calculation is done, its sources and its limits |
 | [Validation](validation.md) and [the tests on public masts](validation/public-masts.md) | See what was tested, what failed, and every result |

@@ -35,13 +35,9 @@ def _example(folder: Path) -> dict:
 def neighbours(path, own) -> list:
     """The turbines of other wind farms: positions from any point file; hub, rotor and rating from a CSV's columns."""
     from ..energy.turbine import Turbine  # noqa: PLC0415
-    pts = common.latlon_points(path, "N", "neighbours")
-    rows = []
-    if Path(path).suffix.lower() == ".csv":
-        rows = [{k.strip().lower(): (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(open(path, newline="", encoding="utf-8-sig"))]
+    pts, rows = common.points_and_fields(path, "N", "neighbours")
     out = []
-    for i, p in enumerate(pts):
-        r = rows[i] if i < len(rows) and len(rows) == len(pts) else {}
+    for p, r in zip(pts, rows):
         try:
             t = Turbine("neighbour", float(r.get("rated_kw") or own.rated_kw), float(r.get("rotor_m") or own.rotor_m), float(r.get("hub_m") or own.hub_m))
         except ValueError as e:

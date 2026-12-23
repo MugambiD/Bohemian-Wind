@@ -31,12 +31,12 @@ What it leaves out
 """
 from __future__ import annotations
 
-import csv
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from .. import tables
 
 KARMAN = 0.4
 __version__ = "0.1.0-dev"
@@ -199,15 +199,14 @@ def tiles_for(lat0: float, lon0: float, half_km: float) -> list:
 def read_table(path) -> dict:
     """A user's own table: a CSV with the columns class and z0_m (and, if known, low_m, high_m, name)."""
     rows = {}
-    with open(path, newline="", encoding="utf-8-sig") as fh:
-        for i, r in enumerate(csv.DictReader(fh), 2):
-            try:
-                c, z = int(float(r["class"])), float(r["z0_m"])
-                rows[c] = ((r.get("name") or f"class {c}").strip(), z, float(r.get("low_m") or z), float(r.get("high_m") or z))
-            except (KeyError, TypeError, ValueError):
-                raise RoughnessError(f"{Path(path).name}, line {i}: a roughness table needs the columns class and z0_m, with numbers.") from None
-            if not Z0_FLOOR <= rows[c][1] <= Z0_CEIL:
-                raise RoughnessError(f"{Path(path).name}, line {i}: a roughness length of {z:g} m is outside {Z0_FLOOR:g} to {Z0_CEIL:g} m.")
+    for i, r in enumerate(tables.rows(path), 2):
+        try:
+            c, z = int(float(r["class"])), float(r["z0_m"])
+            rows[c] = ((r.get("name") or f"class {c}").strip(), z, float(r.get("low_m") or z), float(r.get("high_m") or z))
+        except (KeyError, TypeError, ValueError):
+            raise RoughnessError(f"{Path(path).name}, line {i}: a roughness table needs the columns class and z0_m, with numbers.") from None
+        if not Z0_FLOOR <= rows[c][1] <= Z0_CEIL:
+            raise RoughnessError(f"{Path(path).name}, line {i}: a roughness length of {z:g} m is outside {Z0_FLOOR:g} to {Z0_CEIL:g} m.")
     if not rows:
         raise RoughnessError(f"{Path(path).name} holds no classes.")
     return rows
@@ -227,7 +226,11 @@ def from_rasters(paths, lat0: float, lon0: float, half_km: float, cell_m: float 
     table = table or TABLE
     mx, my = metres_per_degree(lat0)
     for p in paths:                                            # a coarse file fills coarse cells: never cells left empty between its own
-        with rasterio.open(p) as src:
+        try:
+            src = rasterio.open(p)
+        except rasterio.errors.RasterioIOError as e:
+            raise RoughnessError(f"{Path(str(p)).name} is not a map the program can read: a GeoTIFF is needed.") from e
+        with src:
             cell_m = max(cell_m, 1.5 * abs(src.transform.a) * mx, 1.5 * abs(src.transform.e) * my)
     axis = np.arange(-half_km * 1000.0, half_km * 1000.0 + cell_m / 2, cell_m)
     n = axis.size

@@ -21,7 +21,6 @@ environmental assessment, and not for financing decisions.
 """
 from __future__ import annotations
 
-import csv
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from . import solar
+from .. import tables
 
 SUN_EDGE_DEG = -0.833
 PIECE_MIN = 5                                            # a record is cut into pieces of this many minutes, or less
@@ -109,9 +109,7 @@ COLUMNS = {"name": "name", "months": "months_", "from": "start", "to": "end", "w
 def read_rules(path) -> list:
     """Rules from a CSV with the columns name, months, from, to, wind_below, temp_above, rain_below, turbines_pct."""
     p = Path(path)
-    text = p.read_text(encoding="utf-8-sig")
-    first = text.split("\n", 1)[0]
-    rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items() if k is not None} for r in csv.DictReader(text.splitlines(), delimiter=";" if first.count(";") > first.count(",") else ",")]
+    rows = tables.rows(p)
     if not rows:
         raise RuleError(f"{p.name} holds no rule.")
     unknown = sorted(set(rows[0]) - set(COLUMNS))

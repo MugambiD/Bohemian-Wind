@@ -14,8 +14,9 @@ import numpy as np
 import pandas as pd
 
 from ..energy import EnergyError, budget, losses, series
-from . import Param, Tool, ToolError, common, register
+from . import Param, Tool, ToolError, common, register, remark
 from .demand import _column, year_of
+from .. import tables
 
 NOUGHTS = ("outages of the grid", "orders to export nothing")
 
@@ -57,11 +58,11 @@ def _example(folder: Path) -> dict:
 
 def _numbers(path, names: tuple, what: str) -> np.ndarray:
     """A column that may hold negative values and gaps (temperatures)."""
-    df = pd.read_csv(path, encoding="utf-8-sig")
-    col = next((c for c in df.columns if str(c).strip().lower() in names), None)
+    rows = tables.rows(path)
+    col = next((c for c in (rows[0] if rows else ()) if c in names), None)
     if col is None:
         raise ToolError(f"{Path(path).name} has no column named {' or '.join(names)} ({what}).")
-    return pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=float)
+    return pd.to_numeric(pd.Series([r[col] for r in rows]), errors="coerce").to_numpy(dtype=float)
 
 
 def _project(folder) -> dict:
@@ -115,6 +116,8 @@ def _run(a: dict, out: Path, log) -> dict:
     starts = a["starts_from"]
     column = {v: k for k, v in {"gross_mw": losses.GROSS, "after_wake_mw": losses.AFTER_WAKES, "net_mw": losses.NET}.items()}[starts]
     s = series.read(a["generation"], column) if a.get("generation") else None
+    if s and s.gaps:
+        remark(s.gaps)
     cap = a.get("capacity_mw") or p.get("capacity_mw")
     timed = losses.Timed(cut_out=float(a["cut_out_ms"]), restart=a.get("restart_ms"), outage_wind_link=float(a["outage_wind_link"]))
     zeros = False

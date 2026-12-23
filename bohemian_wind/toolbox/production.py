@@ -13,7 +13,7 @@ import numpy as np
 
 from ..energy import EnergyError, production, series
 from ..notices import FOOT
-from . import Param, Tool, ToolError, common, register
+from . import Param, Tool, ToolError, common, register, remark
 
 WHAT = {"net, after every loss": "net_mw", "after wakes": "after_wake_mw", "gross": "gross_mw"}
 COMPASS = {12: ("N", "NNE", "ENE", "E", "ESE", "SSE", "S", "SSW", "WSW", "W", "WNW", "NNW"),
@@ -71,6 +71,8 @@ def _run(a: dict, out: Path, log) -> dict:
         raise ToolError("Give the hourly output of the farm (a layout's hourly_output_typical_year.csv), or a project whose layout has one.")
     column = WHAT[a["what"]]
     s = series.read(gen, column)
+    if s.gaps:
+        remark(s.gaps)
     cap = a.get("capacity_mw") or lay.get("capacity_mw")
     if not cap:
         raise ToolError("Give the capacity of the farm in MW: the capacity factors are shares of it.")

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import terrain
-from . import ToolError
+from . import ToolError, remark
 
 POINT_FILES = "CSV with latitude and longitude, GeoJSON, KML, KMZ, a shapefile (.shp or zipped) or a GeoPackage"
 
@@ -26,14 +26,43 @@ def features(path) -> list:
         raise ToolError(str(e)) from e
 
 
+SAME_PLACE_M = 2.0
+
+
 def latlon_points(path, prefix: str, what: str) -> list:
     """Points of a file as [{"name", "lat", "lon"}]; unnamed points are numbered."""
-    out = []
-    for f in features(path):
+    return points_and_fields(path, prefix, what)[0]
+
+
+def points_and_fields(path, prefix: str, what: str) -> tuple:
+    """(points as latlon_points gives them, the other columns or fields of each).
+
+    A home is a point: outlines in a homes file do not count, and the run says so. A point named "not a home" is left out.
+    A turbine that stands where another stands is the same one written twice, as WindPRO does: counting it twice would add
+    3 dB of noise and wakes that are not there, so it counts once, and the run says so."""
+    feats, name = features(path), Path(path).name
+    if what == "homes":
+        from ..environment import constraints  # noqa: PLC0415
+        from ..environment.buildings import NOT_A_HOME  # noqa: PLC0415
+        left = constraints.no_homes(feats)
+        if left:
+            remark(left)
+        feats = [f for f in feats if not NOT_A_HOME.match(f.name or "")]
+    turbine, twice = prefix in ("T", "N"), 0
+    out, fields = [], []
+    for f in feats:
         if f.kind != "point":
             continue
-        lat, lon = f.coords[0]
-        out.append({"name": f.name or f"{prefix}{len(out) + 1:02d}", "lat": float(lat), "lon": float(lon)})
+        lat, lon = float(f.coords[0][0]), float(f.coords[0][1])
+        if turbine:
+            mx, my = terrain.metres_per_degree(lat)
+            if any(abs(p["lat"] - lat) * my <= SAME_PLACE_M and abs(p["lon"] - lon) * mx <= SAME_PLACE_M for p in out):
+                twice += 1
+                continue
+        out.append({"name": f.name or f"{prefix}{len(out) + 1:02d}", "lat": lat, "lon": lon})
+        fields.append({str(k).lower(): v for k, v in (f.props or {}).items()})
+    if twice:
+        remark(f"{name} holds {twice} turbine{'' if twice == 1 else 's'} that stand{'s' if twice == 1 else ''} where another stands: counted once.")
     if not out:
         raise ToolError(f"No points were found in {Path(path).name}: the {what} file needs one point each ({POINT_FILES}).")
     names = [p["name"] for p in out]
@@ -43,7 +72,7 @@ def latlon_points(path, prefix: str, what: str) -> list:
             seen[p["name"]] = seen.get(p["name"], 0) + 1
             if names.count(p["name"]) > 1:
                 p["name"] = f"{p['name']} ({seen[p['name']]})"
-    return out
+    return out, fields
 
 
 def boundary(path) -> list:

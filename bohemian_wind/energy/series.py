@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from . import EnergyError
+from .. import tables
 
 HOURS_YEAR = 8760
 OUTPUTS = {"after_wake_mw": "after wakes", "gross_mw": "gross", "net_mw": "net, after every loss"}
@@ -55,6 +56,12 @@ class Series:
         """A whole year of 8,760 hours with no gap: its energy is a year's energy."""
         return len(self.mw) == HOURS_YEAR and abs(self.step_h - 1.0) < 1e-9 and bool(np.isfinite(self.mw).all())
 
+    @property
+    def gaps(self) -> str:
+        """What is missing, in words; empty when every row holds an output."""
+        n = int((~np.isfinite(self.mw)).sum())
+        return "" if not n else f"{n:,} of the {len(self.mw):,} rows of {self.name} hold no output. Every energy here is of the other rows: no gap was filled."
+
     def mwh(self, mw=None) -> float:
         return float(np.nansum(self.mw if mw is None else mw) * self.step_h)
 
@@ -67,7 +74,7 @@ def read(path, column: str | None = None) -> Series:
     """The series of a file. column: the output to work on (default: after wakes, else gross, else net)."""
     p = Path(path)
     try:
-        df = pd.read_csv(p, encoding="utf-8-sig")
+        df = pd.read_csv(tables.source(p), encoding="utf-8-sig")
     except (OSError, ValueError, UnicodeDecodeError) as e:
         raise EnergyError(f"{p.name} could not be read as a table: {e}") from e
     df.columns = [str(c).strip().lower() for c in df.columns]
@@ -93,7 +100,10 @@ def read(path, column: str | None = None) -> Series:
     step = 1.0
     tc = _pick(list(df.columns), NAMES["time"])
     if tc is not None:
-        t = pd.to_datetime(df[tc], errors="coerce")
+        try:
+            t = tables.times(df[tc], p.name)
+        except tables.TableError as e:
+            raise EnergyError(str(e)) from e
         if t.isna().any():
             raise EnergyError(f"{p.name} has a time that could not be read in the column {tc}.")
         month, hour, year = (t.dt.month.to_numpy(), t.dt.hour.to_numpy(), t.dt.year.to_numpy())
@@ -117,6 +127,8 @@ def farm_curve(ws, mw, width: float = 0.5) -> tuple:
     from its neighbours, and past the last measured bin the last value is kept."""
     ws, mw = np.asarray(ws, dtype=float), np.asarray(mw, dtype=float)
     ok = np.isfinite(ws) & np.isfinite(mw)
+    if ok.any() and not (ws[ok].min() >= 0 and ws[ok].max() <= 100):
+        raise EnergyError(f"The wind speeds run from {ws[ok].min():g} to {ws[ok].max():g}: they are no speeds in m/s.")
     if ok.sum() < 100:
         raise EnergyError("Fewer than 100 records hold both a wind speed and an output: no curve of the farm can be read from them.")
     b = np.round(ws[ok] / width).astype(int)

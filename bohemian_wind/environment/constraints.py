@@ -13,9 +13,8 @@ visible. Turbine positions are cell centres.
 """
 from __future__ import annotations
 
-import csv
-import io
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -25,6 +24,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.path import Path as MplPath
 
+from .. import tables
 from ..terrain import Grid
 
 
@@ -65,6 +65,8 @@ def _geojson_geom(g: dict, name: str, props: dict, out: list) -> None:
 
 def _read_geojson(text: str) -> list:
     d = json.loads(text)
+    if not isinstance(d, dict):
+        raise ValueError("it is not GeoJSON")
     out: list = []
     feats = d.get("features", [d]) if d.get("type") in ("FeatureCollection", "Feature") else [{"geometry": d}]
     if d.get("type") == "Feature":
@@ -116,22 +118,29 @@ def _read_kml(text: str) -> list:
     return out
 
 
-def _read_csv_points(text: str) -> list:
-    rows = list(csv.DictReader(io.StringIO(text)))
+def _read_csv_points(path: Path) -> list:
+    """One point a row. A row whose place cannot be read stops the file and is named: a home or a turbine left out
+    without a word would change every distance, noise and flicker result."""
+    rows = tables.rows(path)
     if not rows:
         return []
-    keys = {k.strip().lower(): k for k in rows[0]}
-    la = next((keys[k] for k in ("lat", "latitude", "y") if k in keys), None)
-    lo = next((keys[k] for k in ("lon", "long", "lng", "longitude", "x") if k in keys), None)
-    nm = next((keys[k] for k in ("name", "id", "label") if k in keys), None)
+    la, lo, nm = (next((k for k in names if k in rows[0]), None) for names in (("lat", "latitude", "y"), ("lon", "long", "lng", "longitude", "x"), ("name", "id", "label")))
     if la is None or lo is None:
         raise ConstraintError("The CSV needs columns named lat and lon (decimal degrees).")
-    out = []
+    out, bad = [], []
     for i, r in enumerate(rows):
+        name = (r.get(nm) if nm else "") or f"R{i + 1}"
         try:
-            out.append(Feature("point", [(float(r[la]), float(r[lo]))], (r.get(nm) or f"R{i + 1}") if nm else f"R{i + 1}"))
-        except (TypeError, ValueError):
+            lat, lon = float(r[la]), float(r[lo])
+            if not (math.isfinite(lat) and math.isfinite(lon)):
+                raise ValueError
+        except ValueError:
+            bad.append(f"{name} ({r[la] or 'empty'}, {r[lo] or 'empty'})")
             continue
+        out.append(Feature("point", [(lat, lon)], name, {k: v for k, v in r.items() if k not in (la, lo, nm)}))
+    if bad:
+        raise ConstraintError(f"{path.name}: no latitude and longitude in decimal degrees for {', '.join(bad[:5])}{f' and {len(bad) - 5} more' if len(bad) > 5 else ''}. "
+                              "Correct the row or take it out: nothing is left out without a word.")
     return out
 
 
@@ -188,13 +197,26 @@ def read_features(path) -> list:
         if ext == ".kml":
             return _read_kml(text)
         if ext == ".csv":
-            return _check_degrees(_read_csv_points(text), p.name)
+            return _check_degrees(_read_csv_points(p), p.name)
         if ext in (".geojson", ".json"):
             return _check_degrees(_read_geojson(text), p.name)
     except (ValueError, ET.ParseError, zipfile.BadZipFile, KeyError) as e:
         raise ConstraintError(f"Could not read {p.name}: {e}") from e
     raise ConstraintError(f"{p.name}: file type not read. Use GeoJSON, KML, KMZ, a shapefile (zipped, or the .shp with its "
                           ".shx, .dbf and .prj beside it), a GeoPackage, or a CSV of points.")
+
+
+def no_homes(features: list) -> str:
+    """What a homes file holds that does not count: outlines and lines. A home is a point; which outline is a house,
+    a field or a village only its owner knows. Empty when everything counts."""
+    from .buildings import NOT_A_HOME  # noqa: PLC0415
+    left = [f for f in features if f.kind != "point" and not NOT_A_HOME.match(f.name or "")]
+    if not left:
+        return ""
+    names = [f.name for f in left if f.name]
+    one = len(left) == 1
+    return (f"{len(left)} outline{'' if one else 's'} or line{'' if one else 's'} in the homes file {'does' if one else 'do'} not count as {'a home' if one else 'homes'}"
+            f"{': ' + ', '.join(names[:4]) + (' and more' if len(names) > 4 else '') if names else ''}. Give a point for each home drawn that way.")
 
 
 def points_of(features: list, grid: Grid, prefix: str = "R") -> list:

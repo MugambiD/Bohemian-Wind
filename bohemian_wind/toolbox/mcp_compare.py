@@ -16,6 +16,7 @@ import pandas as pd
 from .. import longterm
 from ..longterm import mcp, reference_check as rc, references, testing
 from . import Param, Tool, ToolError, common, register
+from .. import tables
 
 FILES = ("reference_1", "reference_2", "reference_3")
 LONG_YEARS = 20
@@ -86,7 +87,7 @@ def _mast_table(path: Path, height_m) -> tuple:
     """(speed, direction or None, height) of the mast's records, on the logger's own clock."""
     from ..energy import EnergyError, hourly  # noqa: PLC0415
     import re  # noqa: PLC0415
-    head = pd.read_csv(path, nrows=0).columns
+    head = pd.read_csv(tables.source(path), nrows=0).columns
     heights = sorted(float(m.group(1)) for c in head if (m := re.fullmatch(r"ws_([\d.]+)m", str(c))))
     if not heights:
         raise ToolError(f"{path.name} has no wind speed columns named like ws_80m. The mast data check writes timeseries_by_height.csv in that shape.")
@@ -99,8 +100,8 @@ def _mast_table(path: Path, height_m) -> tuple:
             return ws, wd, h
         except EnergyError as e:
             raise ToolError(str(e)) from e
-    df = pd.read_csv(path)
-    t = pd.DatetimeIndex(pd.to_datetime(df.iloc[:, 0], errors="coerce"))
+    df = pd.read_csv(tables.source(path))
+    t = pd.DatetimeIndex(tables.times(df.iloc[:, 0], path.name))
     ok = t.notna()
     vanes = {float(m.group(1)): c for c in head if (m := re.fullmatch(r"wd_([\d.]+)m", str(c)))}
     column = lambda c: pd.Series(pd.to_numeric(df[c], errors="coerce").to_numpy()[ok], t[ok])  # noqa: E731
@@ -109,12 +110,12 @@ def _mast_table(path: Path, height_m) -> tuple:
 
 def _thermometer(path: Path) -> pd.Series | None:
     """The mast's temperature, where the time series carries it: the sun's day tells the logger's clock better than the wind does."""
-    head = [str(c) for c in pd.read_csv(path, nrows=0).columns]
+    head = [str(c) for c in pd.read_csv(tables.source(path), nrows=0).columns]
     c = next((c for c in head if c.startswith("TA")), None)
     if c is None:
         return None
-    df = pd.read_csv(path, usecols=[head[0], c])
-    t = pd.DatetimeIndex(pd.to_datetime(df[head[0]], errors="coerce"))
+    df = pd.read_csv(tables.source(path), usecols=[head[0], c])
+    t = pd.DatetimeIndex(tables.times(df[head[0]], path.name))
     v = pd.Series(pd.to_numeric(df[c], errors="coerce").to_numpy()[t.notna()], t[t.notna()])
     return v if v.notna().sum() > 1000 else None
 

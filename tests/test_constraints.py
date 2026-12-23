@@ -100,7 +100,7 @@ def test_reads_geojson_kml_kmz_and_csv(tmp_path, grid):
     with zipfile.ZipFile(tmp_path / "c.kmz", "w") as z:
         z.writestr("doc.kml", kml)
     assert len(cs.read_features(tmp_path / "c.kmz")) == 3
-    (tmp_path / "homes.csv").write_text("Name,Latitude,Longitude\nH1,-1.51,36.52\nH2,-1.49,36.48\nbad,x,y\n")
+    (tmp_path / "homes.csv").write_text("Name,Latitude,Longitude\nH1,-1.51,36.52\nH2,-1.49,36.48\n")
     pts = cs.points_of(cs.read_features(tmp_path / "homes.csv"), grid)
     assert [p["name"] for p in pts] == ["H1", "H2"] and pts[0]["x"] == pytest.approx(grid.to_xy(-1.51, 36.52)[0])
     (tmp_path / "x.shp").write_text("x")

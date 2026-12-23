@@ -14,6 +14,7 @@ not for financing decisions. The notice travels with every result.
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import platform
 import re
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from .. import APP_NOTICE, __version__, jsonout
+from ..tables import TableError
 
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
 KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")
@@ -219,6 +221,16 @@ def _jsonable(obj):
     return obj
 
 
+_REMARKS: contextvars.ContextVar = contextvars.ContextVar("remarks", default=None)
+
+
+def remark(text: str) -> None:
+    """Something the reader of a file has to tell the user: it joins the cautions of the run that is going on."""
+    kept = _REMARKS.get()
+    if kept is not None and text not in kept:
+        kept.append(text)
+
+
 def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False) -> dict:
     """Run a tool. Returns the record that is also written to <out>/run.json.
 
@@ -238,7 +250,16 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     inputs = coerce(tool, values or {})
     marks = {p.key: file_mark(inputs[p.key]) for p in tool.params if p.kind in ("file", "folder") and inputs.get(p.key)}
     t0 = time.time()
-    result = tool.fn(inputs, out, log) or {}
+    said: list = []
+    token = _REMARKS.set(said)
+    try:
+        result = tool.fn(inputs, out, log) or {}
+    except TableError as e:
+        raise ToolError(str(e)) from e
+    finally:
+        _REMARKS.reset(token)
+    if said:
+        result["cautions"] = [*said, *(result.get("cautions") or [])]
     from .. import models  # noqa: PLC0415
     used = result.pop("models_used", None)
     record = {"tool": tool.key, "title": tool.title, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),

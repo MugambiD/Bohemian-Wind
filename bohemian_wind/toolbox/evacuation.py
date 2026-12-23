@@ -2,7 +2,6 @@
 sun and a battery behind one connection (with the battery rule of storage.py)."""
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +11,7 @@ from ..electrical import export as ex
 from . import Param, Tool, ToolError, civilkit, common, register
 from .demand import HOURS, MONTH_DAYS, MONTHS, _column
 from .storage import dispatch, summary
+from .. import tables
 
 MW = ("net_mw", "generation_mw", "mw")
 
@@ -26,8 +26,7 @@ def hourly(path, what: str) -> np.ndarray:
 def weather(path) -> dict:
     """Columns of an hourly weather file: air_c, wind_ms (at the line) or wind_speed_hub_ms, sun_w_m2 if there is one."""
     p = Path(path)
-    with p.open(newline="", encoding="utf-8-sig") as f:
-        rows = [{(k or "").strip().lower(): v for k, v in r.items()} for r in csv.DictReader(f)]
+    rows = tables.rows(p)
     if len(rows) != HOURS:
         raise ToolError(f"{p.name} holds {len(rows):,} hours of weather; the same 8,760 hours as the generation are needed.")
     names = {"air_c": ("air_c", "air_temperature_c", "temperature_c", "temp_c"), "wind_ms": ("wind_ms", "wind_speed_10m_ms"), "wind_speed_hub_ms": ("wind_speed_hub_ms",), "sun_w_m2": ("sun_w_m2", "ghi_w_m2", "ghi")}

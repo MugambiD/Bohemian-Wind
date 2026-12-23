@@ -310,6 +310,8 @@ def text_of(path) -> str:
     b = Path(path).read_bytes()
     if b[:2] == b"PK":
         raise CostTableError(f"{Path(path).name} is a spreadsheet file. Save it as CSV and give that.")
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return b.decode("utf-16", errors="replace")
     for enc in ("utf-8-sig", "cp1252"):
         try:
             return b.decode(enc)
@@ -375,6 +377,14 @@ def read(path) -> Table:
     if price_years and not 1950 <= price_years[0] <= 2200:
         raise CostTableError(f"{path.name}: the price year {price_years[0]:g} is not a year.")
     notes = [f"Columns that were not used: {', '.join(unknown)}."] if unknown else []
+    seen, twice = set(), []
+    for r in raws:
+        same = tuple(sorted((k, str(v)) for k, v in r.items() if k != "_line"))
+        if same in seen and str(r.get("amount") or "").strip():
+            twice.append(str(r.get("item")))
+        seen.add(same)
+    if twice:
+        notes.append(f"{len(twice)} row{'s stand' if len(twice) > 1 else ' stands'} in the table twice, letter for letter ({', '.join(dict.fromkeys(twice))}), and {'are' if len(twice) > 1 else 'is'} counted twice. Take one out if that was not meant.")
     return Table(items, currencies[0] if currencies else "USD", int(price_years[0]) if price_years else None,
                  notes + ([] if currencies else ["The table names no currency: USD is written beside the amounts."]))
 

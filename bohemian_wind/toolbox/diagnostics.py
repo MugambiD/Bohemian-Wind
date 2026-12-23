@@ -8,6 +8,10 @@ import pandas as pd
 
 from ..ai import diagnostics as dg
 from . import Param, Tool, ToolError, common, register
+from .. import tables as tablefile
+
+
+LEAST_RECORDS = 1000                # a week of ten-minute records
 
 
 def _example(folder: Path) -> dict:
@@ -21,14 +25,20 @@ def _example(folder: Path) -> dict:
 
 def run(a: dict, out: Path, log) -> dict:
     try:
-        raw = pd.read_csv(a["timeseries"], index_col=0, parse_dates=True)
+        raw = pd.read_csv(tablefile.source(a["timeseries"]), index_col=0)
     except (OSError, ValueError) as e:
         raise ToolError(f"{Path(a['timeseries']).name} could not be read as a time series: {e}") from e
+    raw.index = pd.DatetimeIndex(tablefile.times(raw.index, Path(a["timeseries"]).name))
+    raw = raw[raw.index.notna()].sort_index()                         # a row without a time belongs to no stretch
+    raw = raw[~raw.index.duplicated()]
     heights = {c: float(m.group(1)) for c in raw.columns if (m := re.fullmatch(r"ws_(\d+(?:\.\d+)?)m", str(c)))}
     if len(heights) < 2:
         raise ToolError("The file needs wind speed columns at two or more heights, named like ws_80m and ws_60m (the mast data check writes "
                         "timeseries_by_height.csv in its run folder).")
     df = raw[list(heights)].apply(pd.to_numeric, errors="coerce")
+    both = int((df.notna().sum(axis=1) >= 2).sum())
+    if both < LEAST_RECORDS:
+        raise ToolError(f"{Path(a['timeseries']).name} holds {both:,} records with two wind speeds or more; {LEAST_RECORDS} are needed. With fewer, no suggestion would not mean that the cups are well.")
     flags = {"Learned (each cup against the others)": dg.learned(df), "Simple rules": dg.simple_rules(df), "Physical (ratio between heights)": dg.physical(df, heights)}
     rows = []
     for name, f in flags.items():

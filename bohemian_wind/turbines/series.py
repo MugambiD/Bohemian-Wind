@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from . import TurbineError
+from .. import tables
 
 _NUM = r"(\d+(?:\.\d+)?)"
 _KINDS = {"ws": rf"(?i)ws_{_NUM}m(?:_combined)?", "sd": rf"(?i)(?:sd|std|ws_sd)_{_NUM}m(?:_combined)?", "gust": rf"(?i)(?:gust|max|ws_max)_{_NUM}m(?:_combined)?",
@@ -42,10 +43,13 @@ class Record:
 def read(path) -> Record:
     path = Path(path)
     try:
-        df = pd.read_csv(path, index_col=0, low_memory=False)
+        df = pd.read_csv(tables.source(path), index_col=0, low_memory=False)
     except (OSError, ValueError, UnicodeDecodeError) as e:
         raise TurbineError(f"{path.name} could not be read as a time series: {e}.") from None
-    df.index = pd.to_datetime(df.index, errors="coerce")
+    try:
+        df.index = pd.DatetimeIndex(tables.times(df.index, path.name))
+    except tables.TableError as e:
+        raise TurbineError(str(e)) from None
     df = df[df.index.notna()].sort_index()
     df = df[~df.index.duplicated(keep="first")]
     if len(df) < 2:

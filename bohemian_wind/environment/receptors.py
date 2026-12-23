@@ -21,13 +21,13 @@ sound of each mode comes from the turbine's supplier and is entered by the user:
 """
 from __future__ import annotations
 
-import csv
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 from . import noise_bands as nb
+from .. import tables
 
 PERIODS = ("day", "evening", "night")
 STOP = "stop"
@@ -86,10 +86,7 @@ EXAMPLES = {e.key: e for e in (
 
 def _rows(path) -> list:
     p = Path(path)
-    text = p.read_text(encoding="utf-8-sig")
-    first = text.split("\n", 1)[0]
-    rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items() if k is not None}
-            for r in csv.DictReader(text.splitlines(), delimiter=";" if first.count(";") > first.count(",") else ",")]
+    rows = tables.rows(p)
     if not rows:
         raise ReceptorError(f"{p.name} holds no rows.")
     return rows

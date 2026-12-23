@@ -19,13 +19,13 @@ advice, and no figure here may be used for financing decisions.
 """
 from __future__ import annotations
 
-import csv
 import difflib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from . import tables
 
 SIGNED, TALKS, REFUSED, UNKNOWN = "signed", "in negotiation", "refused", "unknown"
 STATUSES = (SIGNED, TALKS, REFUSED, UNKNOWN)
@@ -151,9 +151,7 @@ def read(path, terms=None, words: dict | None = None) -> list:
 
 
 def _apply_table(parcels: list, path, words) -> None:
-    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
-    head = text.splitlines()[0] if text.strip() else ""
-    rows = list(csv.DictReader(text.splitlines(), delimiter=";" if head.count(";") > head.count(",") else ","))
+    rows = tables.rows(path)
     if not rows:
         raise LandError(f"{Path(path).name} holds no rows. It needs a column for the parcel or the owner.")
     by_id = {p.id.lower(): p for p in parcels}

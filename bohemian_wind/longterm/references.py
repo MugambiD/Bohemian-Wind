@@ -35,6 +35,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .. import tables
 from . import SPEED_NAMES, TIME_NAMES, checked_speed, checked_speed_or_component, mcp, one_record_per_time, parsed_times, power_url
 
 ERA5_CREDIT = ("Copernicus Climate Change Service (2025): ERA5 hourly time-series data on single levels from 1940 to present. Climate Data Store. "
@@ -155,11 +156,11 @@ def _era5_kind(height: float | None, lat, lon, hint: str) -> tuple:
 
 
 def _read_table(raw: bytes, file: str, near, height_m, column, utc_offset_h, hint: str) -> Reference:
-    head = raw[:4000].decode("utf-8-sig", errors="replace")
-    if "-BEGIN HEADER-" in head:
+    if b"-BEGIN HEADER-" in raw[:4000]:
         return _power_csv(raw.decode("utf-8-sig", errors="replace"), file)
     try:
-        df = pd.read_csv(io.BytesIO(raw), comment="#", sep=None, engine="python") if head.count(",") < 2 else pd.read_csv(io.BytesIO(raw), comment="#", encoding_errors="replace")
+        text = tables.plain(raw, file)
+        df = pd.read_csv(io.StringIO(text), comment="#", sep=None, engine="python") if text[:4000].count(",") < 2 else pd.read_csv(io.StringIO(text), comment="#")
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"{file} could not be read as a table ({e})") from e
     cols = _columns(df)

@@ -1686,6 +1686,7 @@ class Project:
             exclusions, boundary = self.features("exclusions"), self.features("boundary")
         outside: list = []
         receptors, origin = self.receptors(grid, outside)
+        left = "" if bl is not None else constraints.no_homes(self.features("receptors"))
         if origin["fetched"] or origin["taken_out"] or origin["replaced"]:
             did = ([f"its points stand for {origin['replaced']:,} fetched buildings"] if origin["replaced"] else []) + (
                 [f"it took {origin['taken_out']:,} buildings out"] if origin["taken_out"] else [])
@@ -1832,6 +1833,8 @@ class Project:
         res["rules"] = {k: getattr(rules, k) for k in ("radius_km", "slope_max_pct", "elevation_max_m", "min_mean_ws",
                                                        "exclusion_buffer_m", "line_buffer_m", "receptor_setback_m")}
         res["receptors_in_area"] = len(receptors)
+        if left:
+            res["warnings"].append(left)
         res["receptor_origin"] = origin
         if bl is not None:
             bs = self.s["results"]["baseline"]
@@ -2051,6 +2054,10 @@ class Project:
                     f"{'it' if near == 1 else 'them'}. Draw the wind map over a wider area, then run Layout and energy, then Noise and shadow flicker, again.")
         else:                                   # the list of an earlier run no longer holds
             (self.folder / "environment" / "homes_not_assessed.csv").unlink(missing_ok=True)
+        from .environment.constraints import no_homes  # noqa: PLC0415
+        left = "" if self.baseline() is not None else no_homes(self.features("receptors"))
+        if left:
+            cautions.append(left)
         edge = self.buildings_edge_m(grid, tx, ty)
         if edge is not None and edge < reach:   # the fetched buildings stop short of where the turbines can be heard or seen
             cautions.append(

@@ -1,12 +1,12 @@
 """Generation against a demand profile, hour by hour, with an export limit."""
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 
 import numpy as np
 
 from . import Param, Tool, ToolError, common, register
+from .. import tables
 
 HOURS = 8760
 MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
@@ -15,8 +15,7 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 
 def _column(path, names: tuple, what: str) -> np.ndarray:
     p = Path(path)
-    with p.open(newline="", encoding="utf-8-sig") as f:
-        rows = [r for r in csv.reader(f) if r and any(c.strip() for c in r)]
+    rows = tables.cells(tables.text_of(p))
     if not rows:
         raise ToolError(f"{p.name} is empty.")
     head = [c.strip().lower() for c in rows[0]]
@@ -32,6 +31,8 @@ def _column(path, names: tuple, what: str) -> np.ndarray:
         v = np.array([float(r[col]) for r in body], dtype=float)
     except (ValueError, IndexError) as e:
         raise ToolError(f"{p.name} has a value in its {what} column that is not a number ({e}).") from e
+    if not v.size:
+        raise ToolError(f"{p.name} holds no hour under its heading ({what}).")
     if not np.all(np.isfinite(v)) or v.min() < 0:
         raise ToolError(f"{p.name} has a negative or missing value in its {what} column.")
     return v

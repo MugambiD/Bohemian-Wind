@@ -34,6 +34,7 @@ import pandas as pd
 from .. import climate as _climate
 from ..analysis import momm, sector, weibull_fit
 from . import EnergyError
+from .. import tables
 
 HOURS = 8766.0
 DV = 0.05
@@ -68,7 +69,7 @@ def generic_curve(rated_kw: float, rotor_m: float, hub_m: float, rho: float, ti:
 
 def read_curve(path, cut_out: float = 25.0) -> Curve:
     """The user's own curve: a CSV with wind_speed_ms and power_kw."""
-    df = pd.read_csv(path, encoding="utf-8-sig")
+    df = pd.read_csv(tables.source(path), encoding="utf-8-sig")
     df.columns = [str(c).strip().lower() for c in df.columns]
     if not {"wind_speed_ms", "power_kw"} <= set(df.columns):
         raise EnergyError(f"{Path(path).name} needs the columns wind_speed_ms and power_kw.")

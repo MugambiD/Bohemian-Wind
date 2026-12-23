@@ -14,7 +14,6 @@ public. The program code is MIT.
 """
 from __future__ import annotations
 
-import csv
 import json
 import math
 import re
@@ -26,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from . import models as _models
+from . import tables
 
 ATLAS_SPEED_UNCERTAINTY_PCT = 15.0   # of wind speed: how far an atlas value has stood from a mast's on the sites this
 #                                      program was tried on, rounded up. A provisional sensitivity case: the low and high
@@ -198,8 +198,7 @@ def table_climate(path, site: dict | None = None, height_m=None) -> dict:
     if not p.is_file():
         raise ResourceError("Choose the wind table: a CSV with one row per direction sector (centre_deg, frequency, A, k).")
     rows, h = [], height_m
-    with p.open(newline="", encoding="utf-8-sig") as f:
-        lines = [r for r in csv.reader(f) if r and any(c.strip() for c in r)]
+    lines = tables.cells(tables.text_of(p))
     head = None
     for r in lines:
         c = [x.strip() for x in r]

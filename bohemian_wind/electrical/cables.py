@@ -13,13 +13,13 @@ aluminium conductor, XLPE insulation and a light copper screen, three of them la
 [COMPLIANCE] An invented cable for comparing layouts. It is no product: ask the maker for the data of the cable chosen."""
 from __future__ import annotations
 
-import csv
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
 from . import ElectricalError
+from .. import tables
 
 SIZES = (95, 150, 240, 400, 630)
 INSULATION_MM = ((11.0, 3.4), (22.0, 5.5), (36.0, 8.0))        # rated voltage up to, kV: nominal thickness, mm (IEC 60502-2)
@@ -74,8 +74,7 @@ def examples(kv: float, sizes=SIZES, **kw) -> list:
 def read(path) -> list:
     """The user's cables from a CSV with the columns COLUMNS (and price_per_m, optional), smallest rating first."""
     p = Path(path)
-    with p.open(newline="", encoding="utf-8-sig") as f:
-        rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(f)]
+    rows = tables.rows(p)
     if not rows:
         raise ElectricalError(f"{p.name} holds no cable.")
     missing = [c for c in COLUMNS if c not in rows[0]]

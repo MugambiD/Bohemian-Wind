@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 
 from . import models as _models
+from . import tables
 
 IEA = "IEA Wind Recommended Practice 11 (second print 2003), 7.3"
 # source: (standard uncertainty in per cent of speed for a good installation, for a poor one)
@@ -110,15 +111,14 @@ def read_certificates(path) -> dict:
     """{sensor name: {...}} from a CSV with the columns CERTIFICATE_COLUMNS (sensor needed, the rest as known)."""
     p = Path(path)
     try:
-        text = p.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError) as e:
+        text = tables.text_of(p)
+    except (OSError, tables.TableError) as e:
         raise UncertaintyError(f"{p.name} could not be read: {e}") from e
     rows = [r for r in text.splitlines() if r.strip(" ,;") and not r.startswith("#")]
     if not rows:
         raise UncertaintyError(f"{p.name} is empty. Its columns are: {', '.join(CERTIFICATE_COLUMNS)}.")
-    sep = max(",;\t", key=rows[0].count)
     out, bad = {}, []
-    for i, r in enumerate(csv.DictReader(rows, delimiter=sep), 2):
+    for i, r in enumerate(csv.DictReader(rows), 2):
         r = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items() if k is not None}
         wrong = sorted(set(r) - set(CERTIFICATE_COLUMNS) - {""})
         if "sensor" not in r or wrong:
@@ -128,7 +128,7 @@ def read_certificates(path) -> dict:
             t = r.get(k, "")
             if t:
                 try:
-                    v = float(t.replace(",", ".") if sep != "," else t)
+                    v = float(t)
                 except ValueError:
                     v = np.nan
                 if not 0 < v <= hi:

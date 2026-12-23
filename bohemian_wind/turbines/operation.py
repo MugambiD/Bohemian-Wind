@@ -29,6 +29,7 @@ from . import TurbineError
 from .definition import Turbine
 from .density import at_density
 from .energy import HOURS
+from .. import tables
 
 STOP = "stop"
 GAP_H = 1.0                   # after a longer gap in the record nothing is known: the turbine is taken to run again
@@ -77,11 +78,10 @@ class Rule:
 def read_schedule(path) -> list:
     """Rules from a CSV: name, mode, from_hour, to_hour, months, from_deg, to_deg, ws_min, ws_max, temp_min, temp_max, reason.
     Only name and mode are needed; an empty cell sets no limit; months as "4;5;6" or "4-9"."""
-    text = Path(path).read_text("utf-8-sig")
-    delim = ";" if text.splitlines() and text.splitlines()[0].count(";") > text.splitlines()[0].count(",") else ","
+    text = tables.text_of(path)
     known = ("name", "mode", "from_hour", "to_hour", "months", "from_deg", "to_deg", "ws_min", "ws_max", "temp_min", "temp_max", "reason")
     rules = []
-    for i, row in enumerate(csv.DictReader(text.splitlines(), delimiter=delim), 2):
+    for i, row in enumerate(csv.DictReader(text.splitlines()), 2):
         row = {str(k or "").strip().lower(): (v or "").strip() for k, v in row.items() if not isinstance(v, list)}
         odd = [k for k in row if k and k not in known]
         if odd:

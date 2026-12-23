@@ -32,7 +32,6 @@ to the rules of the country.
 """
 from __future__ import annotations
 
-import csv
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +39,7 @@ from pathlib import Path
 import numpy as np
 
 from . import noise
+from .. import tables
 
 BANDS = (63, 125, 250, 500, 1000, 2000, 4000, 8000)
 EXACT = 1000.0 * 10.0 ** (0.3 * np.arange(-4, 4))                      # the true middles of the bands, which the air formula wants
@@ -377,9 +377,7 @@ def read_spectra(path, weighting: str = "A") -> list:
     there are several; or two columns, band and level, for one spectrum. weighting: "A", or "none" for levels that are
     not weighted yet; a column "weighting" in the file goes first."""
     p = Path(path)
-    text = p.read_text(encoding="utf-8-sig")
-    delim = ";" if text.split("\n", 1)[0].count(";") > text.split("\n", 1)[0].count(",") else ","
-    rows = [{(k or "").strip(): (v or "").strip() for k, v in r.items() if k is not None} for r in csv.DictReader(text.splitlines(), delimiter=delim)]
+    rows = tables.rows(p, lower=False)
     if not rows:
         raise ValueError(f"{p.name} holds no spectrum.")
     cols = {k: _band_of(k) for k in rows[0]}

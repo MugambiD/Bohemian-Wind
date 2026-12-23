@@ -36,6 +36,7 @@ import pandas as pd
 from .. import climate as _climate
 from ..notices import HOURLY_NOTE as NOTICE
 from . import EnergyError
+from .. import tables
 
 WS_STEP = 0.5
 WS_MAX = 40.0
@@ -81,7 +82,7 @@ def _read_series(run_dir: Path, height_m: float) -> tuple:
     if path is None:
         raise EnergyError("The mast data check left no time series of checked records (monthly summary tables have none): the "
                           "hour-by-hour output needs the logger records.")
-    head = list(pd.read_csv(path, nrows=0).columns)
+    head = list(pd.read_csv(tables.source(path), nrows=0).columns)
     if path.name == TIMESERIES[0]:
         speeds = {float(m.group(1)): c for c in head if (m := re.fullmatch(r"ws_([\d.]+)m", c))}
         vanes = {c: float(m.group(1)) for c in head if (m := re.fullmatch(r"wd_([\d.]+)m", c))}
@@ -95,7 +96,7 @@ def _read_series(run_dir: Path, height_m: float) -> tuple:
         raise EnergyError(f"The mast data check's time series has no wind speed at {height_m:g} m, the height of the wind climate: "
                           "check the mast data again.")
     cols = [0] + sorted({head.index(speeds[h])} | {head.index(c) for c in vanes})     # by position: an unnamed time column too
-    df = pd.read_csv(path, usecols=cols, index_col=0)
+    df = pd.read_csv(tables.source(path), usecols=cols, index_col=0)
     df.index = pd.to_datetime(df.index, errors="coerce")
     df = df[df.index.notna()].sort_index()
     df = df[~df.index.duplicated(keep="first")]

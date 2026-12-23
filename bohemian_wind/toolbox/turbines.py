@@ -12,7 +12,7 @@ import pandas as pd
 
 from ..turbines import TurbineError, definition, density, energy, formats, invented, library, operation, series
 from ..turbines import suitability as su
-from . import Param, Tool, ToolError, common, register
+from . import Param, Tool, ToolError, common, register, remark
 
 LIBRARY = Param("library", "Library folder", "text", advanced=True, help="Leave empty for the usual one: 'Bohemian Wind projects/Turbine library' in your home folder.")
 TURBINE = Param("turbine", "Turbine", "text", required=True, help="A turbine of your library by its name or reference (my-turbine, my-turbine@2), or a public one such as reference:iea-3.4-130. "
@@ -448,7 +448,11 @@ def _record(a: dict, project) -> series.Record:
     f = a.get("timeseries") or (_run_series(project) if project else None)
     if not f:
         raise ToolError("Give the mast's time series, or a project whose mast data has been checked from logger files.")
-    return series.read(f)
+    r = series.read(f)
+    known = float(r.ws[r.top].notna().mean())
+    if known < 0.9:
+        remark(f"{100 * (1 - known):.0f} % of the records of {r.file} hold no wind speed at {r.top:g} m. They were left out, not filled.")
+    return r
 
 
 def invented_mast(days: int = 400, seed: int = 4) -> pd.DataFrame:
