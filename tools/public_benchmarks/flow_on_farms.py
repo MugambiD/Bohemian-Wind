@@ -2,6 +2,7 @@
 
     python tools/public_benchmarks/flow_on_farms.py penmanshiel STATIC.csv SCADA.zip [SCADA2.zip ...] [--atlas FOLDER] [--windninja]
     python tools/public_benchmarks/flow_on_farms.py towie METADATA.csv 2018.zip
+    ... --cfd 240,270,210,170 [--cell 100]      CFD (OpenFOAM) at these directions beside the others; about an hour on two cores
 
 The turbines of a farm are many anemometers at hub height. Where several of them stand in free wind at once, the ratios
 between their winds are what the ground does, and a flow model should give them. Records are open, CC BY 4.0: Penmanshiel
@@ -35,7 +36,7 @@ from wakes import median_curve, wrap  # noqa: E402
 STEP, REACH_D, HALF, LEAST_FREE, LEAST_RECORDS, SPEEDS, SHEAR = 10.0, 25.0, 20.0, 3, 60, (6.0, 10.0), 0.2
 LOAD = (0.05, 0.85)
 NAMES = {"unchanged": "No difference", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map",
-         "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
+         "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja", "cfd": "CFD"}
 
 
 def towie(zips: list, t: pd.DataFrame, station: dict, cache: Path) -> dict:
@@ -150,6 +151,26 @@ def score(d: pd.DataFrame, models) -> pd.DataFrame:
     return out
 
 
+def with_cfd(t: pd.DataFrame, d: pd.DataFrame, directions: list, cell_m: float, folder: Path, hub_m: float) -> pd.DataFrame:
+    """The rows of `d` at these directions, with the program's CFD beside the other models. One direction, one run: nothing between them."""
+    from bohemian_wind.flow import cfd  # noqa: PLC0415
+    from bohemian_wind.toolbox import common  # noqa: PLC0415
+    g = common.grid_for(float(t.lat.mean()), float(t.lon.mean()), 12.0, 50.0, "srtm", log=print)
+    half = float(max(abs(t.x).max(), abs(t.y).max())) + 1500.0
+    r = cfd.run(g, directions, folder, half, cfd.Settings(cell_m=cell_m, iterations=1200, workers=1))
+    core = g.crop(half)
+    ratio = cfd.ratios(np.load(folder / "cfd.npz")["speeds"], r["heights"], hub_m, core)
+    xy = dict(zip(t.name, (core.to_xy(a, b) for a, b in zip(t.lat, t.lon))))
+    return beside(d, directions, {n: [float(core.sample(*xy[n], ratio[i])) for i in range(len(directions))] for n in t.name})
+
+
+def beside(d: pd.DataFrame, directions: list, said: dict) -> pd.DataFrame:
+    q = d[d.direction.isin(directions)].copy()
+    q["cfd"] = [said[n][directions.index(a)] for n, a in zip(q.turbine, q.direction)]
+    q["cfd"] /= q.groupby("direction")["cfd"].transform("mean")
+    return q
+
+
 def load(name: str, static: Path, zips: list, out: Path, cache: Path) -> tuple:
     """(the turbines, {turbine: records}) of one of the farms."""
     if name == "towie":
@@ -172,6 +193,8 @@ def main(argv=None) -> int:
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--atlas")
     ap.add_argument("--windninja", action="store_true")
+    ap.add_argument("--cfd", help="directions, with commas")
+    ap.add_argument("--cell", type=float, default=100.0)
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
     cache = a.cache or a.out / "cache"
@@ -192,6 +215,10 @@ def main(argv=None) -> int:
     s = score(d, ["unchanged", *engines])
     s.index = [NAMES[k] for k in s.index]
     print(s.round(2).to_string())
+    if a.cfd:
+        q = with_cfd(t, d, [float(v) for v in a.cfd.split(",")], a.cell, a.out / f"cfd_{a.farm}_{a.cell:g}", float(t.hub_m.mode().iloc[0]))
+        q.round(5).to_csv(a.out / f"flow_{a.farm}_cfd.csv", index=False)
+        print(score(q, ["unchanged", *engines, "cfd"]).round(2).to_string())
     return 0
 
 

@@ -425,7 +425,7 @@ _models.register(_models.Model(
     "Hours of computing; several GB of memory.",
     "OpenFOAM is GPL-3.0 and runs as a separate, unmodified program; the set-up files are MIT", "openfoam.org / openfoam.com",
     label="Experimental", evidence_ref="docs/validation/flow-models.md", evidence="Invented hills with known behaviour. Askervein hill: the shelter behind it right, the top too weak "
-    "(0.66 against 0.88) and not because of the cells (docs/validation/flow-models.md). No comparison with a second mast yet.",
+    "(0.66 against 0.88) and not because of the cells. Between the turbines of a farm on rounded hills, four directions: 3.9 % off, the same as the linear model (docs/validation/flow-models.md).",
     version=_openfoam_version, available=_openfoam_state, adapter=_flow_cfd))
 
 

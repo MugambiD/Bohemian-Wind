@@ -41,6 +41,17 @@ The turbines of a farm are many anemometers at hub height. Where several stand i
 - The roughness map helps at Penmanshiel and Kelmarsh and hurts a little at Hill of Towie. That is no reason to change the default.
 - What is left holds the machines too: two turbines of one type differ by a per cent or two in the same wind.
 
+**CFD on the same farm.** It takes an hour for four directions, so four steps of Hill of Towie were named beforehand: the three with most records in the west and south-west, and one from the south. Cells of 100 m, one run a direction, all four settled.
+
+| Error, % of wind speed | 240° | 270° | 210° | 170° | All four |
+|---|---|---|---|---|---|
+| Turbines | 7 | 8 | 7 | 9 | 31 |
+| No difference between turbines | 7.10 | 5.22 | 5.43 | 8.96 | 6.84 |
+| Linear (the default) | **3.33** | 3.48 | 3.72 | **4.94** | 3.92 |
+| CFD, 100 m cells | 3.61 | **2.97** | **2.69** | 5.52 | **3.86** |
+
+CFD is better in two directions and worse in two. Over all four it is no better than the default, which answers in seconds. On hills as gentle as these it is a second opinion and not a gain.
+
 ## 2. Between masts, five pairs
 
 The pairs are those of [Tests on public masts](public-masts.md#2-from-one-mast-to-another-five-pairs). They had been seen before, so this is a comparison and no blind test. Two things differ from that page: only records that both masts hold are used, and the error of the *cube* of the speed is given beside the mean, because that is what turns into energy.
@@ -119,13 +130,14 @@ Part of the error is the machines. Even so, in hills the rule looks somewhat low
 - **Your site.** Three British farms, four Ethiopian pairs and one Nepalese valley.
 - **Hub heights above 80 m.**
 - **Trees, stable nights, breezes.** The models hold neutral air, and a forest is only a rough surface.
-- **CFD between real turbines or masts.** Not finished yet.
+- **CFD on steep ground between real turbines or masts.** Only four directions on one farm of rounded hills.
 - **An outside eye.** Designed, run and written up by the people who make the program.
 
 ## Repeat them
 
 ```
 python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_metadata.csv 2018.zip
+python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_metadata.csv 2018.zip --cfd 240,270,210,170
 python tools/public_benchmarks/flow_on_farms.py penmanshiel Penmanshiel_WT_static.csv Penmanshiel_SCADA_2018_*.zip
 python tools/public_benchmarks/askervein.py
 bohemian-wind tool run mast_cross_check --masts your_masts.csv
