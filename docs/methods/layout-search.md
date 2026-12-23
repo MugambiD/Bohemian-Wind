@@ -88,6 +88,37 @@ The starts end a little apart. That spread is shown beside every answer. A diffe
 spread may be chance, and the tool says so when today's layout is as good as the search can tell. The wind map itself is far less
 certain than the spread: a gain of 1 % between layouts is a reason to look closer, not a promise.
 
+## Against the program's own placement
+
+Two public demonstrations, their own settings (4.5 MW, 163 m rotor, spacing 3 x 7 rotor diameters, 2.5 km link distance), the same
+number of turbines on the same buildable ground. The question, the method and the pass marks were written down first. The
+program's placement was given all the time it asked for. The search ran at *normal* effort with five seeds and did **not** start
+from the program's layout. Both are judged by the same full wake model. Net energy in GWh a year; time in processor seconds on one
+core.
+
+| Site, turbines | Program's placement | wake loss, % | Search, median of 5 seeds (lowest to highest) | wake loss, % | Gain, % | Spread of the seeds, % | Time: program | search |
+|---|---|---|---|---|---|---|---|---|
+| Sujawal, 10 | 206.5 | 1.5 | 207.9 (207.8 to 207.9) | 0.7 | +0.68 | 0.04 | 4 | 5 |
+| Sujawal, 20 | 406.1 | 3.1 | 411.1 (410.6 to 411.4) | 1.7 | +1.24 | 0.19 | 8 | 20 |
+| Sujawal, 30 | 596.6 | 5.0 | 605.7 (605.3 to 606.0) | 3.4 | +1.52 | 0.12 | 13 | 36 |
+| Mpika, 10 | 156.8 | 1.0 | 157.5 (157.5 to 157.5) | 0.5 | +0.44 | 0.05 | 2 | 4 |
+| Mpika, 20 | 302.7 | 3.8 | 307.4 (306.9 to 307.5) | 2.2 | +1.55 | 0.21 | 9 | 21 |
+| Mpika, 30 | 443.8 | 5.7 | 450.9 (450.6 to 451.1) | 3.6 | +1.60 | 0.11 | 12 | 52 |
+| Sujawal, 20, one invented owner refuses | 405.3 | 3.3 | 410.5 (410.2 to 410.7) | 1.9 | +1.27 | 0.12 | 9 | 20 |
+| Mpika, 20, one invented owner refuses | 302.6 | 3.7 | 306.8 (306.5 to 306.9) | 2.1 | +1.40 | 0.13 | 7 | 18 |
+
+- All pass marks were met: never more than 0.05 % below the program's placement, seeds within 0.3 %, under 120 s.
+- Nearly all of the gain is wake loss avoided. It grows with the number of turbines.
+- On the invented Demo Ridge, a single ridge line with 10 turbines and 0.5 % wake loss, there is **no gain**: the program's
+  placement gives 165.96 and the search, started afresh, 165.89 to 165.91. Started from the program's layout it ends at 165.97.
+- An earlier build of the search gave +0.66, +1.27 and +0.43 % on the first three cases tried (Sujawal 10 and 20, Mpika 10). It was
+  then made faster and all cases were run again.
+- Looked at afterwards, not planned: judged by the two wake models the search did not use, and with the wind rose turned by 10
+  degrees either way, the search's layouts stay ahead in all four cases tried (10 and 20 turbines, both sites), by 0.2 to 2.2 %.
+
+What this does not show: that a wind farm built this way would yield more by these figures. The wind map and the wake model are the
+same in both columns, and neither has been checked against a wind farm at these sites.
+
 ## How it was tested
 
 `tests/test_layout_search.py` and `tests/test_owner_change.py`, on invented sites:
@@ -102,6 +133,7 @@ certain than the spread: a gain of 1 % between layouts is a reason to look close
 | A line of 3,000 m across the wind, 489 m apart, cells of 100 m | 7 turbines, as by hand |
 | Fast against full model, 12 turbines, three wake models | within 0.6 % of the energy; the difference is the same within 0.3 % from layout to layout |
 | The program's cost of energy and the search's | equal |
+| Three goals at once | no layout given is beaten by another |
 | The same seed twice | the same positions and record |
 | Planted breaches: spacing, number, link, caps, fixed turbines, noise | never in an answer, and found by the check itself |
 | Noise at a planted home | equal to the program's own within 0.01 dB |
