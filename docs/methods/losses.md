@@ -21,7 +21,7 @@
 
 | Loss | How it is worked out |
 |---|---|
-| High-wind hysteresis | The turbine stands from the record that reaches cut-out until the wind is under the restart speed. A gap in the record starts afresh, running |
+| High-wind hysteresis | The turbine stands from the record that reaches cut-out until the wind is under the restart speed. A gap in the record starts afresh, running. On the mast's 10-minute records when they are given, with the farm's own output curve; otherwise on the hours |
 | High temperature | The highest power at each air temperature, on straight lines between the rows of a table you give |
 | Curtailment orders | Months, hours, wind speed, direction, temperature; the power still allowed; the share of the turbines told |
 | Export limit | The lower of the output and the limit, one figure or one an hour |
@@ -45,7 +45,7 @@ For setting a degradation rate: 1.6 ± 0.2 % a year was found for farms in the U
 
 ## Limits
 
-- From hourly means, high-wind hysteresis is a lower limit: short gusts past cut-out are hidden.
+- From hourly means, high-wind hysteresis is a lower limit: short gusts past cut-out are hidden. Give the mast's 10-minute records to see them. Their share is then taken evenly off all hours.
 - Every turbine stops, starts and is curtailed on the one wind speed of the series. In a real farm each does so on its own.
 - Outages and fixed percentages are spread evenly over the records. Real outages come in blocks, so an export limit after them is met a little too rarely.
 - An order by night uses clock hours, not sunset and sunrise, and the clock is the series' own.
@@ -54,7 +54,7 @@ For setting a degradation rate: 1.6 ± 0.2 % a year was found for farms in the U
 
 ## How it was tested
 
-`tests/test_losses.py`, 22 tests:
+`tests/test_losses.py`, 23 tests:
 
 - Today's table gives today's loss, 9.1493 %, to the last bit, forwards and back into Layout and energy.
 - Four hours by hand: 22 MWh, less 1.0 for heat, 2.1 for cables and 0.6 for the connection, is 18.3 MWh. The export limit alone would take 3.0, not 0.6.

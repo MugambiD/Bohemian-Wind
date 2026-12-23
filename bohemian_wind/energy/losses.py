@@ -18,7 +18,8 @@ beside it.
 
 Losses that follow the hours (sequence):
 - high-wind hysteresis: a turbine stopped at the cut-out speed starts again only below a lower speed. The records in
-  between are lost. An hourly mean hides short stops: from hourly records the figure is a lower limit.
+  between are lost. An hourly mean hides short stops: from hourly records the figure is a lower limit. Where the mast's
+  10-minute records are at hand the share is worked out on those (hysteresis_pct), with the farm's own output curve.
 - high temperature: a table of air temperature against the highest power the turbine still gives (share of rated).
 - curtailment by a schedule: months, hours, wind speed, direction and temperature, and the power still allowed.
 - turbine availability that is worse in strong wind (an option and an assumption): the share of a record lost grows with
@@ -357,6 +358,17 @@ def stopped_by_wind(ws, cut_out: float, restart: float) -> np.ndarray:
     return (last >= 0) & (state[np.maximum(last, 0)] == 1)
 
 
+def hysteresis_pct(ws, curve: tuple, cut_out: float, restart: float) -> float:
+    """The share of the energy lost to stops after high wind, per cent, from wind speeds at the hub in records of any
+    length and the farm's output curve (speeds, MW): what the records under cut-out would have given while the turbines
+    stood, over what all records under cut-out give."""
+    ws = np.asarray(ws, dtype=float)
+    give = np.where(np.isfinite(ws) & (ws < cut_out), np.interp(np.nan_to_num(ws), *curve), 0.0)
+    if give.sum() <= 0:
+        raise EnergyError("The wind records hold no energy: the loss to stops after high wind cannot be worked out.")
+    return float(100.0 * give[stopped_by_wind(ws, cut_out, restart)].sum() / give.sum())
+
+
 def hot_cap(temp, table: list) -> np.ndarray:
     """The highest share of rated power at each air temperature, from (degrees C, per cent of rated) pairs: between two
     rows on the straight line, outside the table the nearest row. No temperature: no limit."""
@@ -493,13 +505,14 @@ class Timed:
     """What to work out from the records, beside the table's fixed percentages."""
     cut_out: float | None = None
     restart: float | None = None
+    hysteresis: tuple | None = None              # (per cent, in words) worked out on finer records than the series
     derating: list | None = None
     rules: list = field(default_factory=list)
     outage_wind_link: float = 0.0
     export_limit_mw: object = None               # a figure, or one a record
 
     def categories(self) -> tuple:
-        return tuple(k for k in NAMES if (k == "hysteresis" and self.restart is not None) or (k == "high_temperature" and self.derating)
+        return tuple(k for k in NAMES if (k == "hysteresis" and (self.restart is not None or self.hysteresis is not None)) or (k == "high_temperature" and self.derating)
                      or (k in SCHEDULED and any(r.kind == k for r in self.rules)) or (k == "export_limit" and self.export_limit_mw is not None))
 
 
@@ -532,7 +545,9 @@ def sequence(s: Series, items: list, timed: Timed, capacity_mw: float) -> dict:
         return s.ws
     fine = f"{s.step_h * 60:g}-minute" if s.step_h < 1 else "hourly" if abs(s.step_h - 1) < 1e-9 else f"{s.step_h:g}-hour"
     for key, name in CATEGORIES:
-        if key == "hysteresis" and timed.restart is not None:
+        if key == "hysteresis" and timed.hysteresis is not None:
+            take(key, name, lambda p, f=timed.hysteresis[0] / 100.0: p * (1.0 - f), CALCULATED, timed.hysteresis[1])
+        elif key == "hysteresis" and timed.restart is not None:
             cut = timed.cut_out or 25.0
             down = stopped_by_wind(wind("High-wind hysteresis"), cut, timed.restart)
             take(key, name, lambda p, d=down: np.where(d, np.where(np.isfinite(p), 0.0, p), p), CALCULATED,

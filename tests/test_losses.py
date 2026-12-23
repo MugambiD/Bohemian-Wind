@@ -133,6 +133,29 @@ def test_a_turbine_stopped_by_high_wind_waits_for_the_restart_speed():
         losses.stopped_by_wind(ws, 25, 26)
 
 
+def test_short_stops_are_seen_in_the_10_minute_records_and_not_in_the_hours(tmp_path):
+    """One hour of 24, 26, 24, 22, 20 and 24 m/s: past cut-out for ten minutes, then standing for two more records. A
+    mean of 23.3 m/s shows none of it."""
+    hour = [24, 26, 24, 22, 20, 24]
+    curve = ([0, 5, 12, 25], [0, 0, 10, 10])
+    assert losses.hysteresis_pct(hour, curve, 25, 21) == pytest.approx(100 * 2 / 5)               # five records under cut-out, two of them lost
+    assert losses.hysteresis_pct([np.mean(hour)], curve, 25, 21) == 0.0
+    s = of([10, 10], ws=[23.3, 12.0])
+    r = losses.sequence(s, [], losses.Timed(restart=21, hysteresis=(40.0, "on 10-minute records")), 10.0)
+    assert r["rows"][0]["pct"] == pytest.approx(40.0) and r["rows"][0]["source"] == "on 10-minute records" and not r["cautions"]
+    import pandas as pd
+    t = pd.date_range("2024-01-01", periods=24 * 6 * 40, freq="10min")
+    rng = np.random.default_rng(8)
+    ws = 11 * rng.weibull(2.0, len(t))
+    pd.DataFrame({"ws_80m": ws, "sd_80m": 0.1 * ws}, index=pd.Index(t, name="Timestamp")).to_csv(tmp_path / "mast.csv")
+    a = {**toolbox.get("loss_budget").example(tmp_path / "e"), "timeseries": str(tmp_path / "mast.csv")}
+    with pytest.raises(toolbox.ToolError, match="need a factor"):
+        toolbox.run("loss_budget", a, out=tmp_path / "x", log=quiet)
+    row = next(x for x in toolbox.run("loss_budget", {**a, "timeseries_factor": 1.05}, out=tmp_path / "y", log=quiet)["result"]["data"]["steps"] if x["category"] == "hysteresis")
+    s = series.read(a["generation"], "after_wake_mw")
+    assert "10-minute records" in row["source"] and row["pct"] == pytest.approx(losses.hysteresis_pct(ws * 1.05, series.farm_curve(s.ws, s.mw), 25, 21), rel=1e-6) and row["pct"] > 0
+
+
 def test_curtailment_orders_hold_only_where_every_condition_is_met(tmp_path):
     f = tmp_path / "orders.csv"
     f.write_text("name,kind,months,hours,ws_from,ws_to,wd_from,wd_to,temp_from,temp_to,max_power_pct,turbines_pct\n"

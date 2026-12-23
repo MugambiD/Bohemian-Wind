@@ -74,7 +74,25 @@ def _project(folder) -> dict:
     if not lay:
         raise ToolError("This project has no layout yet: run Layout and energy first, or leave the project out and give the figures.")
     return {"table": p.s["layout"].get("losses"), "capacity_mw": lay["capacity_mw"], "after_wake_gwh": lay.get("after_wake_gwh"), "gross_gwh": lay["gross_gwh"],
-            "wake_pct": lay["wake_loss_pct"]}
+            "wake_pct": lay["wake_loss_pct"], "carry": h["carry"] * h["factor"] if (h := lay.get("hourly") or {}).get("carry") and h.get("factor") else None,
+            "height_m": p.climate().get("height_m")}
+
+
+def _fine(a: dict, p: dict, s, timed) -> tuple | None:
+    """High-wind stops on the mast's own records, which are finer than the hours: (per cent, in words)."""
+    from .energy_methods import read_mast  # noqa: PLC0415
+    k = a.get("timeseries_factor") or p.get("carry")
+    if not k:
+        raise ToolError("The mast's records need a factor that carries them to the hub: give one, or a project whose layout has it.")
+    if s.ws is None:
+        raise ToolError(f"{s.name} has no wind speed: the farm's output curve cannot be read from it.")
+    m = read_mast(a["timeseries"], p.get("height_m"))
+    v = m["ws"].to_numpy(dtype=float) * float(k)
+    step = float(np.median(np.diff(m["ws"].index.values).astype("timedelta64[s]").astype(float))) / 60.0
+    if step / 60.0 >= s.step_h:
+        return None                                              # no finer than the output itself
+    pct = losses.hysteresis_pct(v, series.farm_curve(s.ws, s.mw), timed.cut_out, timed.restart)
+    return pct, f"stop at {timed.cut_out:g} m/s, start again below {timed.restart:g} m/s, on the mast's {step:g}-minute records at the hub (x {float(k):.3f})"
 
 
 def _pct(v, d=2) -> str:
@@ -124,6 +142,8 @@ def _run(a: dict, out: Path, log) -> dict:
             s.temp = _numbers(a["temperature"], series.NAMES["temp"], "air temperature")
             if s.temp.size != s.mw.size:
                 raise ToolError(f"{Path(a['temperature']).name} holds {s.temp.size:,} temperatures and the output {s.mw.size:,} records: they must match, record for record.")
+        if a.get("timeseries") and timed.restart is not None:
+            timed.hysteresis = _fine(a, p, s, timed)
         if timed.export_limit_mw is not None and np.ndim(timed.export_limit_mw) and s.mw.size != series.HOURS_YEAR:
             raise ToolError("An export limit by the hour goes with a year of 8,760 hours.")
     if a.get("wake_loss_pct") is not None and starts == losses.GROSS and not any(i.category == "wake_internal" for i in items):
@@ -218,6 +238,8 @@ register(Tool(
      Param("capacity_mw", "Capacity of the farm", "number", unit="MW", low=0.01, high=100000),
      Param("wake_loss_pct", "Wake loss, when starting from gross", "number", unit="%", low=0, high=99),
      Param("restart_ms", "Restart after high wind below", "number", unit="m/s", low=5, high=40, help="Empty: high-wind hysteresis is not worked out."),
+     Param("timeseries", "Time series of the mast", "file", help="timeseries_by_height.csv of the mast data run: stops after high wind are then worked out on its 10-minute records and not on hours."),
+     Param("timeseries_factor", "Mast wind speeds times, to reach the hub", "number", low=0.5, high=3, advanced=True, help="Taken from the project's layout when one is given."),
      Param("cut_out_ms", "Cut-out wind speed", "number", default=25.0, unit="m/s", low=10, high=40, advanced=True),
      Param("derating", "High-temperature derating", "file", help="A CSV with temperature_c and max_power_pct (highest power in per cent of rated). Yours to give: none comes with the program."),
      Param("temperature", "Air temperature", "file", advanced=True, help="A column temperature_c, one value a record, when the hourly output has none."),

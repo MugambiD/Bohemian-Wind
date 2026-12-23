@@ -34,6 +34,8 @@ def test_the_losses_are_the_layouts_own(project, tmp_path):
     d = go(project, "loss_budget", tmp_path)["data"]
     assert d["table_pct"] == pytest.approx(lay["other_loss_pct"], rel=1e-12) and d["total_pct"] == pytest.approx(lay["other_loss_pct"], abs=1e-9)
     assert d["energy_after_gwh"] == pytest.approx(lay["p50_gwh"] * 8760 / 8766, rel=2e-3)                    # the year of the hours
+    w = go(project, "loss_budget", tmp_path / "w", restart_ms=21)["data"]["steps"]
+    assert "on the mast's 10-minute records" in next(x for x in w if x["category"] == "hysteresis")["source"]
     g = toolbox.run("loss_budget", {"project": str(project.folder), "starts_from": "gross"}, out=tmp_path / "g", log=quiet)["result"]["data"]
     assert g["energy_after_gwh"] == pytest.approx(lay["p50_gwh"], rel=1e-9) and g["energy_before_gwh"] == pytest.approx(lay["gross_gwh"])
 
