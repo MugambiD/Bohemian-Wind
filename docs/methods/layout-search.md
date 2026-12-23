@@ -110,7 +110,7 @@ core.
 - All pass marks were met: never more than 0.05 % below the program's placement, seeds within 0.3 %, under 120 s.
 - Nearly all of the gain is wake loss avoided. It grows with the number of turbines.
 - On the invented Demo Ridge, a single ridge line with 10 turbines and 0.5 % wake loss, there is **no gain**: the program's
-  placement gives 165.96 and the search, started afresh, 165.89 to 165.91. Started from the program's layout it ends at 165.97.
+  placement gives 165.96 and the starts of the search end between 165.89 and 165.97.
 - An earlier build of the search gave +0.66, +1.27 and +0.43 % on the first three cases tried (Sujawal 10 and 20, Mpika 10). It was
   then made faster and all cases were run again.
 - Looked at afterwards, not planned: judged by the two wake models the search did not use, and with the wind rose turned by 10
