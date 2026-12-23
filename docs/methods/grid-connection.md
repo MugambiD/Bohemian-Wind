@@ -78,7 +78,7 @@ connection, giving and taking. What the turbines can do themselves is taken off 
 | Line and transformers at 66, 132 and 220 kV | pandapower 3.5.6 | power within 10⁻⁶ MW, voltage within 10⁻⁸ |
 | Open line of 400 km | 1 / cos(βl) | within 10⁻⁶ |
 | Line at its natural load | level voltage, no reactive power | the same |
-| Power over 300 miles against the natural load | St. Clair's curve: about 1.0 | 0.99 to 1.05 |
+| Power over 300 miles against the natural load | St. Clair's curve: about 1.0 | 0.99 |
 | Losses of 80 MW over 10 km | by hand | within 2 % |
 | Energy made | delivered + lost + held back | equal |
 
