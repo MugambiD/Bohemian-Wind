@@ -114,20 +114,47 @@
   const day = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : '–'; };
   const when = s => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/.exec(String(s || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}, ${m[4]}` : ''; };
   const monthName = s => { const m = /^(\d{4})-(\d{2})/.exec(String(s)); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(s); };
-  const fileUrl = (rel, v) => '/files/' + TOKEN + '/' + String(rel).split('/').map(encodeURIComponent).join('/') + (v ? '?v=' + encodeURIComponent(v) : '');
+  const fileUrl = (rel, v) => '/files/' + TOKEN + '/' + shownId() + '/' + String(rel).split('/').map(encodeURIComponent).join('/') + (v ? '?v=' + encodeURIComponent(v) : '');
   const stepOf = key => S.project.steps.find(s => s.key === key);
   // where a run of several calculations is: never "6 of 6", which read as the six steps of old
   const runPos = () => { const n = job.steps.length, i = Math.min(job.done.length + 1, n); return i === n ? 'the last calculation of this run' : `calculation ${i} of ${n} in this run`; };
   const compass = deg => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 
+  // the project this window shows: said with every request, so that the program never changes another one
+  const shownId = () => (S && S.project && S.project.id) || '';
   async function api(path, body) {
-    const opt = { headers: { 'X-BW-Token': TOKEN, 'X-BW-Page': PAGE } };
+    const opt = { headers: { 'X-BW-Token': TOKEN, 'X-BW-Page': PAGE, 'X-BW-Project': shownId() } };
     if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     let r;
     try { r = await fetch(path, opt); } catch (e) { throw new Error('Bohemian Wind is not running. Start it again, then reload this page.'); }
     const data = await r.json().catch(() => ({}));
+    if (r.status === 409 && data.other_project) { otherProject(data.other_project); const e = new Error(data.error); e.other = true; throw e; }
     if (!r.ok) throw new Error(data.error || `The request failed (${r.status}).`);
     return data;
+  }
+
+  // Another window opened (or closed) a project. This one stands still and says so until the user has chosen:
+  // nothing typed here may reach the other project, and nothing of the other project appears here unasked.
+  function otherProject(o) {
+    const box = $('#other');
+    if (!box.hidden && box.dataset.folder === (o.folder || '')) return;
+    const mine = S && S.project;
+    box.dataset.folder = o.folder || '';
+    box.innerHTML = `<div class="other-card" role="alertdialog" aria-modal="true" aria-labelledby="other-h"><h2 id="other-h">${o.name ? `Another window opened ${esc(o.name)}` : 'Another window closed the project'}</h2>
+      <p>${mine ? `This window still shows <strong>${esc(mine.name)}</strong>. ` : ''}The program works on one project at a time. ${o.name ? 'Nothing was changed in it from here.' : 'Nothing was changed.'}</p>
+      <div class="links">${mine ? `<button type="button" class="btn primary" data-other="mine">Work on ${esc(mine.name)} here</button>` : ''}<button type="button" class="btn${mine ? '' : ' primary'}" data-other="open">${o.name ? `Show ${esc(o.name)} here too` : 'Go to the start page'}</button></div></div>`;
+    box.hidden = false; $('#app').inert = true;
+    const b = box.querySelector('button'); if (b) b.focus();
+  }
+  async function leaveOther(which) {
+    const box = $('#other'), mine = S && S.project;
+    try {
+      if (which === 'mine' && mine) S = await api('/api/project', { action: 'open', folder: mine.folder });
+      else { S = null; S = await api('/api/state'); view = 'home'; }
+    } catch (e) { toast(e.message, true); if (!S) S = { project: null, app: {}, recent: [] }; return; }
+    box.hidden = true; box.innerHTML = ''; box.dataset.folder = ''; $('#app').inert = false;
+    job = S.job || null; logLines = []; lastError = null; SEL = null; OV.data = null; SM.cacheFor = null; REP = null; toolResult = null; toolError = null;
+    render(); if (job) poll();
   }
 
   function toast(msg, bad) {
@@ -1836,7 +1863,7 @@
     try { await load3dLib(); } catch (e) { toast(e.message, true); return; }
     D3.on = true; el.hidden = false; note.hidden = false; flat.hidden = true; btn.setAttribute('aria-pressed', 'true'); btn.textContent = 'Back to 2D';
     const [[s0, w0], [n0, e0]] = d.bounds, corner = b => [[b[0][1], b[1][0]], [b[1][1], b[1][0]], [b[1][1], b[0][0]], [b[0][1], b[0][0]]];
-    const style = { version: 8, sources: { dem: { type: 'raster-dem', tiles: ['/terrain3d/' + TOKEN + '/{z}/{x}/{y}.png'], tileSize: 256, encoding: 'mapbox', maxzoom: 15 } },
+    const style = { version: 8, sources: { dem: { type: 'raster-dem', tiles: ['/terrain3d/' + TOKEN + '/' + shownId() + '/{z}/{x}/{y}.png'], tileSize: 256, encoding: 'mapbox', maxzoom: 15 } },
       layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e0' } }, { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.5 } }],
       terrain: { source: 'dem', exaggeration: 1.5 } };
     (d.overlays || []).forEach((o, i) => { style.sources['ov' + i] = { type: 'image', url: fileUrl(o.file) + '?t=' + encodeURIComponent(SM.stamp), coordinates: corner(o.bounds) }; style.layers.push({ id: 'ov' + i, type: 'raster', source: 'ov' + i, paint: { 'raster-opacity': o.base ? 0.85 : 0.75 } }); });
@@ -2204,7 +2231,7 @@
   }
 
   // ---------- events ----------
-  async function act(fn) { try { await fn(); } catch (e) { toast(e.message, true); } }
+  async function act(fn) { try { await fn(); } catch (e) { if (!e.other) toast(e.message, true); } }
 
   // A setting can put this step and the later ones out of date. The fields are left alone, so typing is not
   // interrupted; the status, the run button and the results are drawn again.
@@ -2277,6 +2304,7 @@
     if (e.target.classList && e.target.classList.contains('ask')) ASK.open = e.target.open;
     if (e.target.matches && e.target.matches('[data-asm]')) { ASM.open = e.target.open; if (e.target.open) { const box = e.target.querySelector('.asm-body'); if (ASM.rows) box.innerHTML = assumptionTable(); else loadAssumptions(box); } }
   }, true);
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-other]'); if (b) leaveOther(b.dataset.other); });
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.th-sort'); if (b) { e.preventDefault(); sortTable(b); } });
   document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('tw-filter')) filterTable(e.target); });
   document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rd) { DET.draft = { ...(DET.draft || {}), [e.target.dataset.rd]: e.target.value }; DET.open = true; } });

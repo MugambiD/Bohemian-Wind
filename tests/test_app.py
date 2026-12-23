@@ -357,13 +357,18 @@ def test_intake_news_is_what_changed_not_what_was_recounted():
     assert watch.news(after, after) == [] and watch.news(after, before) == []
 
 
-def _call(url, token=None, body=None, host=None):
+def _call(url, token=None, body=None, host=None, shows=None):
+    """shows: the project the calling window shows. Left out on a change, it is the one that is open, as in one window."""
+    if token and body is not None and shows is None and "/api/" in url and host is None and token != "wrong":
+        shows = ((json.loads(_call(url.split("/api/")[0] + "/api/state", token=token)[1]).get("project")) or {}).get("id") or ""
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"} if body is not None else {})
     if token:
         req.add_header("X-BW-Token", token)
     if host:
         req.add_header("Host", host)
+    if shows is not None:
+        req.add_header("X-BW-Project", shows)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, r.read(), dict(r.headers)
@@ -395,9 +400,10 @@ def test_application_interface_and_its_locks(project, tmp_path, monkeypatch):
         st = json.loads(body)
         assert code == 200 and st["project"]["name"] == demo.NAME and st["recent"][0]["folder"] == str(project.folder)
         rel = project.result("layout")["map"]
-        assert _call(f"{url}files/{app.token}/{rel}")[0] == 200
-        assert _call(f"{url}files/wrong/{rel}")[0] == 403
-        assert _call(f"{url}files/{app.token}/../../../etc/passwd")[0] == 404      # nothing outside the project
+        pid = st["project"]["id"]
+        assert _call(f"{url}files/{app.token}/{pid}/{rel}")[0] == 200
+        assert _call(f"{url}files/wrong/{pid}/{rel}")[0] == 403 and _call(f"{url}files/{app.token}/000000000000/{rel}")[0] == 403
+        assert _call(f"{url}files/{app.token}/{pid}/../../../../etc/passwd")[0] == 404      # nothing outside the project
         code, body, _ = _call(url + "api/settings", token=app.token, body={"section": "layout", "values": {"n_turbines": 6}})
         assert code == 200 and json.loads(body)["project"]["layout"]["n_turbines"] == 6
         assert _call(url + "api/settings", token=app.token, body={"section": "nonsense", "values": {}})[0] == 400

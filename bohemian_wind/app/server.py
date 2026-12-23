@@ -7,6 +7,8 @@ project may ask for (NASA POWER reference data and SRTM terrain tiles).
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import mimetypes
 import os
@@ -122,10 +124,21 @@ class Job:
                 "result": self.result if self.status == "done" else None}
 
 
+def project_id(folder) -> str:
+    """The short name a window calls its project by: the same folder always gives the same one."""
+    return hashlib.sha256(os.path.normcase(str(Path(folder).resolve())).encode("utf-8")).hexdigest()[:12]
+
+
+class OtherProject(ProjectError):
+    """A window asked for something on a project that is not the open one: another window opened or closed one."""
+
+
 class App:
     def __init__(self):
         self.token = secrets.token_urlsafe(24)
         self.project: Project | None = None
+        self.gate = threading.RLock()                # held while a request is matched to its project and carried out
+        self.folders: dict = {}                      # project id -> folder, of the projects opened since the start
         self.jobs: dict = {}
         self.lock = threading.Lock()                 # one piece of work on the project at a time
         self.watch_stop: threading.Event | None = None
@@ -134,6 +147,36 @@ class App:
         self.had_page = False
         self.empty_since: float | None = None        # when the last window was closed
         self.stop = threading.Event()                # set to end the application (the installed start watches it)
+
+    # ---------- which project a window means ----------
+
+    def match(self, asked: str | None, changes: bool) -> None:
+        """Every window says with each request which project it shows. A request for another project than the open one
+        is refused, so that nothing typed in one window reaches the project of another."""
+        now = project_id(self.project.folder) if self.project else ""
+        if asked is None:
+            if changes:
+                raise ProjectError("The page is out of date. Reload it.")
+            return
+        if asked == now or (not asked and not changes):
+            return
+        if self.project:
+            raise OtherProject(f"Another window opened {self.project.s['name']}. Nothing was changed in it from here.")
+        raise OtherProject("Another window closed the project. Nothing was changed.")
+
+    @contextlib.contextmanager
+    def alone(self):
+        """One change at a time. A report being written holds it for a while: the next one is told, and does not hang."""
+        if not self.gate.acquire(timeout=5):
+            raise ProjectError("The program is still at work on the last request (a report takes up to a minute). Try again in a moment.")
+        try:
+            yield
+        finally:
+            self.gate.release()
+
+    def other(self) -> dict:
+        """What the window that was refused can offer: the project that is open now, if any."""
+        return {"name": self.project.s["name"], "folder": str(self.project.folder)} if self.project else {}
 
     # ---------- windows: the installed start stops the application when the last one is closed ----------
 
@@ -240,6 +283,7 @@ class App:
                "project": None, "job": running}
         if self.project:
             out["project"] = self.project.state()
+            out["project"]["id"] = project_id(self.project.folder)
             st = watch.load_status(self.project)
             st["watching"] = bool(self.watch_stop and not self.watch_stop.is_set())
             out["project"]["intake"] = st
@@ -258,6 +302,8 @@ class App:
     def set_project(self, project: Project | None) -> None:
         self.stop_watch()
         self.project = project
+        if project:
+            self.folders[project_id(project.folder)] = project.folder
         self.remember()
         if project and project.s["data"].get("watch"):
             self.start_watch()
@@ -452,7 +498,8 @@ class App:
         return {"tools": toolbox.listing(), "workspaces": list(toolbox.WORKSPACES), "models": models.catalogue(),
                 "recent": recent[:15]}
 
-    def tool_run(self, body: dict) -> dict:
+    def tool_run(self, body: dict, alone: bool = False) -> dict:
+        """alone: the window shows no project, so the run is kept with the tools' own runs, whatever another window has open."""
         from .. import toolbox  # noqa: PLC0415
         if self.busy():
             raise ProjectError("A run is in progress. Wait for it to finish.")
@@ -465,7 +512,7 @@ class App:
         except toolbox.ToolError as e:
             raise ProjectError(str(e)) from e
         out = None
-        if self.project and not example:              # a run on invented data is kept with the tools' own runs, never in the project
+        if self.project and not example and not alone:              # a run on invented data is kept with the tools' own runs, never in the project
             out = self.project.folder / "tools" / f"{tool.key}_{time.strftime('%Y%m%d-%H%M%S')}"
         job = Job([f"tool:{tool.key}"])
         job.tool = tool.key
@@ -819,19 +866,20 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/favicon.ico":
             self._file(STATIC / "img" / "icon.png", STATIC)
         elif path.startswith("/files/"):
-            parts = path.split("/", 3)
-            if len(parts) < 4 or not secrets.compare_digest(parts[2], self.app.token) or not self.app.project:
+            parts = path.split("/", 4)      # /files/<token>/<project id>/<path in it>: a window keeps its own project's files
+            root = self.app.folders.get(parts[3]) if len(parts) == 5 else None
+            if root is None or not secrets.compare_digest(parts[2], self.app.token):
                 self._fail(403, "Not allowed.")
                 return
-            self._file(self.app.project.folder / parts[3], self.app.project.folder)
+            self._file(root / parts[4], root)
         elif path.startswith("/terrain3d/"):   # an elevation tile of the project's own terrain, for the 3D view
             parts = path.split("/")
-            if len(parts) != 6 or not secrets.compare_digest(parts[2], self.app.token) or not self.app.project:
+            if len(parts) != 7 or not secrets.compare_digest(parts[2], self.app.token) or not self.app.project or parts[3] != project_id(self.app.project.folder):
                 self._fail(403, "Not allowed.")
                 return
             from .. import terrain3d  # noqa: PLC0415
             try:
-                z, x, y = int(parts[3]), int(parts[4]), int(parts[5].removesuffix(".png"))
+                z, x, y = int(parts[4]), int(parts[5]), int(parts[6].removesuffix(".png"))
                 self._send(200, terrain3d.tile(self.app.project, z, x, y), "image/png")
             except (ValueError, FileNotFoundError) as e:
                 self._fail(404, str(e))
@@ -860,7 +908,7 @@ class Handler(BaseHTTPRequestHandler):
             from .. import sitemap  # noqa: PLC0415
             self._api(lambda: sitemap.data(self.app.need_project()))
         elif path == "/api/tools":
-            self._api(lambda: self.app.tools())
+            self._api(lambda: self.app.tools(), "any")
         elif path == "/api/reports":
             from .. import reporting  # noqa: PLC0415
             self._api(lambda: {"reports": reporting.status(self.app.need_project()), "details": self.app.report_details()})
@@ -883,7 +931,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/job":
             q = urllib.parse.parse_qs(url.query)
             job = self.app.jobs.get((q.get("id") or [""])[0])
-            self._api(lambda: job.view(int((q.get("since") or ["0"])[0])) if job else {"status": "gone"})
+            self._api(lambda: job.view(int((q.get("since") or ["0"])[0])) if job else {"status": "gone"}, "any")
         else:
             self._fail(404, "Not found.")
 
@@ -927,26 +975,39 @@ class Handler(BaseHTTPRequestHandler):
             "/api/assumption": lambda: app.mark_assumption(body),
             "/api/assistant": lambda: app.set_assistant(body),
             "/api/terrain": lambda: app.terrain_action(body),
-            "/api/tool": lambda: app.tool_run(body),
+            "/api/tool": lambda: app.tool_run(body, alone=self.headers.get("X-BW-Project") == ""),
             "/api/toolrun": lambda: app.tool_record(body),
             "/api/pick": lambda: app.pick(body),
             "/api/reveal": lambda: app.reveal(body),
             "/api/view": lambda: app.set_view(body),
             "/api/quit": lambda: app.quit(),
         }
-        fn = routes.get(urllib.parse.urlsplit(self.path).path)
+        path = urllib.parse.urlsplit(self.path).path
+        fn = routes.get(path)
         if not fn:
             self._fail(404, "Not found.")
             return
-        self._api(fn)
+        free = path in self.ANY_PROJECT or (path == "/api/reveal" and body.get("tool_folder")) or (path == "/api/tool" and self.headers.get("X-BW-Project") == "")
+        self._api(fn, "any" if free else "read" if path in self.READS else "change", hold=path == "/api/project")
 
-    def _api(self, fn) -> None:
+    ANY_PROJECT = ("/api/project", "/api/pick", "/api/assistant", "/api/toolrun", "/api/quit")       # mean no project, or name it themselves
+    READS = ("/api/preview", "/api/ask", "/api/reveal")                                               # change nothing in the project
+
+    def _api(self, fn, kind: str = "read", hold: bool = False) -> None:
+        """kind: "any" (no project meant), "read" or "change" (of the project the window shows). A change is matched to
+        its project and carried out in one piece: no other window can open a project in between."""
         if not self._authorised():
             self._fail(403, "The page is out of date. Reload it.")
             return
         self.app.seen(self.headers.get("X-BW-Page"))
         try:
-            self._json(fn())
+            with self.app.alone() if hold or kind == "change" else contextlib.nullcontext():
+                if kind != "any":
+                    self.app.match(self.headers.get("X-BW-Project"), changes=kind == "change")
+                answer = fn()
+            self._json(answer)
+        except OtherProject as e:
+            self._json({"error": str(e), "other_project": self.app.other()}, 409)
         except ProjectError as e:
             self._fail(400, str(e))
         except Exception as e:  # noqa: BLE001
