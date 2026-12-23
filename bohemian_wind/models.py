@@ -44,7 +44,7 @@ FAMILIES = {"flow": "Wind flow over terrain", "wake": "Wakes and farm energy", "
             "correction": "Wind-map correction by measured masts",
             "density": "Power curve at the site's air density", "suitability": "Turbine suitability screening",
             "civil": "Preliminary civil works", "electrical": "Preliminary electrical works",
-            "ai": "Learned adjustments (optional)", "preview": "Live preview while moving turbines (never a result)"}
+            "economics": "Project economics", "ai": "Learned adjustments (optional)", "preview": "Live preview while moving turbines (never a result)"}
 
 
 @dataclass
@@ -115,7 +115,7 @@ def _load() -> None:
     from .energy import wakes  # noqa: F401, PLC0415
     for name in ("flow.windninja", "energy.floris_engine", "energy.foxes_engine", "environment.noise", "environment.noise_bands", "environment.flicker",
                  "longterm", "resource", "correction", "ai.diagnostics", "preview", "turbines.density", "turbines.suitability", "civil.models",
-                 "electrical.models"):
+                 "electrical.models", "economics.models"):
         try:
             __import__(f"{__package__}.{name}")
         except ImportError:

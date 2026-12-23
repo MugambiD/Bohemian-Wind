@@ -130,7 +130,7 @@ def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that
 def test_every_tool_stays_reachable_from_the_screen_the_command_line_and_the_assistant():
     from bohemian_wind import mcp
     keys = [t["key"] for t in toolbox.listing()]
-    assert len(keys) == len(set(keys)) >= 46                     # tools are added, none is lost (docs/engineering-register.md names each)
+    assert len(keys) == len(set(keys)) >= 50                     # tools are added, none is lost (docs/engineering-register.md names each)
     from bohemian_wind import modules
     assert {i["key"] for m in modules.listing() for i in m["items"] if i["kind"] == "tool"} == {f"tool:{k}" for k in keys}      # each is on its module's page, in its menu and in the left panel
     import json
