@@ -383,8 +383,9 @@ _models.register(_models.Model(
     "Terrain grid, one roughness length, the reference point.",
     "Terrain only, neutral air, gentle slopes: not valid where the ground is steeper than about 30 % (17 degrees).",
     "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
-    evidence="Set against the measured Askervein hill (0.85 against 0.88 on the hill top at 10 m, wrong behind it) and five public mast "
-             "pairs, where it was no better than carrying the wind unchanged for energy (docs/validation/flow-models.md). It knows only the terrain of the map.",
+    evidence="Between the turbines of three operating farms its error was 13 to 41 % smaller than taking the wind as the same everywhere, one of "
+             "them held out. Askervein hill: 0.85 against 0.88 measured on the top, wrong behind the hill. Between masts 5 to 14 km apart it helps with "
+             "the mean wind and not with its energy (docs/validation/flow-models.md). It knows only the terrain of the map.",
     evidence_ref="docs/validation/flow-models.md",
     default=True, version=lambda: linear.__version__, adapter=_flow_linear))
 _models.register(_models.Model(
@@ -394,7 +395,7 @@ _models.register(_models.Model(
     "As the linear model: terrain only, neutral air, gentle slopes. It no longer depends on where the map ends.",
     "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
     evidence="Within 0.4 % of one fine grid over the whole wide area, where the linear model cut off at the map's edge differs by 1 to 27 % "
-    "(docs/validation/flow-models.md). Set against the Askervein hill and five public mast pairs.",
+    "(docs/validation/flow-models.md). Between the turbines of three operating farms it does as the linear model does.",
     version=lambda: linear.__version__, adapter=_flow_linear_wide))
 _models.register(_models.Model(
     "roughness", "flow", "Own linear flow model with a land-cover roughness map",
@@ -403,8 +404,9 @@ _models.register(_models.Model(
     "Terrain grid, a land-cover or roughness GeoTIFF reaching 20 km beyond the map, a table of roughness lengths, the reference point.",
     "Neutral air, gentle slopes, one roughness length for each land-cover class; no canopy height, stability or obstacles.",
     "Under a minute on a laptop.", "MIT (part of Bohemian Wind); ESA WorldCover land cover is CC BY 4.0", "bohemian_wind/flow/roughness.py",
-    label="Experimental", evidence="Hand-worked single changes, uniform ground and the far limit (the program's tests). On five public mast pairs it "
-    "changed the linear model's error by 0.1 points only: land cover round them is nearly uniform (docs/validation/flow-models.md).",
+    label="Experimental", evidence="Hand-worked single changes, uniform ground and the far limit (the program's tests). Between the turbines of three operating farms "
+    "its error was 19 to 38 % smaller than taking the wind as the same everywhere: better than the linear model at one farm, worse at the held-out one "
+    "(docs/validation/flow-models.md).",
     version=lambda: _roughness_version(), available=_rasterio_state, adapter=_flow_roughness))
 _models.register(_models.Model(
     "atlas", "flow", "Global Wind Atlas pattern scaled to the reference",
@@ -412,7 +414,8 @@ _models.register(_models.Model(
     "Global Wind Atlas GeoTIFF files for the area (the user's download), the reference point.",
     "Not a flow model: it repeats the atlas's own pattern, made with a linear model on cells of about 250 m.",
     "Seconds.", "Program code MIT; atlas data CC BY 4.0 (DTU, World Bank Group, Vortex, ESMAP)", "globalwindatlas.info",
-    label="Experimental", evidence="Unit and coordinate checks; no comparison with measurements published.",
+    label="Experimental", evidence="Unit and coordinate checks. Between the turbines of three operating farms its error was 16 to 24 % smaller than taking the wind as "
+    "the same everywhere; between masts 5 to 14 km apart it was best for the energy and worst for the mean (docs/validation/flow-models.md).",
     version=lambda: "Global Wind Atlas 4.0 files", available=_rasterio_state, adapter=_flow_atlas))
 _models.register(_models.Model(
     "cfd", "flow", "CFD with OpenFOAM (steady RANS)",

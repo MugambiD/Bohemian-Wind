@@ -1,0 +1,136 @@
+# Flow models against measurements
+
+A wind map carries the wind of one mast to every turbine. How well do the program's flow models do it? This page sets them against the turbines of three operating wind farms, five pairs of public met masts and one famous hill.
+
+> **[COMPLIANCE]** Developer screening tests on public data. Not an accredited or bankable assessment, and not for financing decisions. No independent reviewer has checked them yet. Every model keeps the label **Experimental**.
+
+## In short
+
+| Test | Default model | Taking the wind as the same everywhere | Result |
+|---|---|---|---|
+| Between turbines on a hilly farm, up to 4 km (Hill of Towie, held out) | **3.8 %** | 6.4 % | **41 % smaller error** (mark set before: 10 %) |
+| Between turbines, second hilly farm (Penmanshiel, used to set the test up) | 4.4 % | 5.0 % | 13 % smaller |
+| Between turbines on gentle ground (Kelmarsh) | 2.7 % | 3.3 % | 18 % smaller |
+| Between masts 5 to 14 km apart, mean wind (10 predictions, seen before) | 2.5 % | 3.0 % | better in 6 of 10 |
+| The same, for the energy in the wind | 16.8 % | 12.9 % | **better in 4 of 10 only** |
+
+**What to take from it.** Within a few kilometres of the measurement, on hills that are not steep, the default model earns its place. At 5 to 14 km it does not: put a second mast there. In a Himalayan valley it is out of its range.
+
+## 1. Between the turbines of operating wind farms
+
+The turbines of a farm are many anemometers at hub height. Where several stand in free wind at once, the ratios between their winds are what the ground does.
+
+**Written down before any result, 23 December 2026:**
+
+- A turbine's wind is its power put back through one curve, the farm's own median curve, the same for all, between 5 and 85 % of rated power.
+- Directions in steps of 10°. A turbine counts when no other stands within 25 rotor diameters upwind, 20° to either side. A step needs three such turbines and 60 records of 6 to 10 m/s.
+- Measured: a turbine's mean wind over the mean of all free turbines. Model: the same. Score: root mean square of the difference, every step the same weight.
+- Hill of Towie was held out: script and models were frozen before its files were opened. One reading fault (records doubled at month ends) was mended before any result appeared.
+
+| Error, % of wind speed | Hill of Towie 2018 (held out) | Penmanshiel 2018 (set-up) | Kelmarsh 2019 |
+|---|---|---|---|
+| Turbines, direction steps, values | 21, 13, 104 | 14, 27, 144 | 6, 31, 118 |
+| No difference between turbines | 6.43 | 5.04 | 3.28 |
+| Linear (the default) | **3.81** | 4.38 | 2.70 |
+| Linear, wide terrain | 3.80 | 4.37 | 2.70 |
+| Linear with a roughness map | 4.01 | **4.00** | **2.65** |
+| Global Wind Atlas pattern | 4.91 | 4.09 | 2.75 |
+| WindNinja | 4.43 | 4.49 | – |
+
+- At Hill of Towie the default model follows the measured pattern with a correlation of 0.82, and is better in 11 of 13 direction steps.
+- The roughness map helps at Penmanshiel and Kelmarsh and hurts a little at Hill of Towie. That is no reason to change the default.
+- What is left holds the machines too: two turbines of one type differ by a per cent or two in the same wind.
+
+## 2. Between masts, five pairs
+
+The pairs are those of [Tests on public masts](public-masts.md#2-from-one-mast-to-another-five-pairs). They had been seen before, so this is a comparison and no blind test. Two things differ from that page: only records that both masts hold are used, and the error of the *cube* of the speed is given beside the mean, because that is what turns into energy.
+
+> **The published wind directions of the Ethiopian masts are turned.** Against a reanalysis (NASA POWER, hourly) they stand off by 68 to 83° at Dire Dawa, Gode and Tulu Guled and by 168 to 173° at Aysha: a steady angle at each mast, and nearly the same at both masts of a pair. Every flow model was therefore given the wrong wind on eight of the ten predictions. Below, each mast's directions are turned back by its own angle. The models' ratios are unchanged.
+
+| Mean absolute error over ten predictions | Mean wind, % | Energy in the wind, % | Better than unchanged: mean, energy |
+|---|---|---|---|
+| Carried across unchanged | 3.0 | 12.9 | |
+| Linear (the default) | 2.5 | 16.8 | 6, 4 of 10 |
+| Linear, wide terrain | 2.5 | 14.9 | 6, 5 |
+| Linear with a roughness map | **2.1** | 13.2 | **8, 8** |
+| Global Wind Atlas pattern | 6.5 | **10.7** | 4, 6 |
+| WindNinja | 3.0 | 10.8 | 6, 6 |
+
+With the directions as published, the linear model's mean error on the Ethiopian pairs is 1.6 % and not 1.1 %, and it beats the unchanged wind in 4 of 8 and not 6 of 8.
+
+- **Dire Dawa carries most of the energy error.** The two masts stand 14 km apart at the foot of an escarpment, with means only 4 % apart and energy 30 % apart. The linear model gets the mean nearly right and the energy 31 to 44 % wrong. The atlas has it within 1 %.
+- **Gode, flat ground:** the difference is a regional change of the wind. The atlas holds it; terrain does not, and roughness explains part.
+- **Kagbeni to Tangbe, Himalayan valley:** the default is 13.5 % low, because its map ends too close. With the terrain far around it is 7 % low, and WindNinja 4 % low.
+
+A model that joins the atlas's regional pattern to the linear model with roughness was built and tried. It was no better between turbines and worse on the mean between masts, so it is not in the program.
+
+## 3. Askervein, a hill measured in 1983
+
+Fifty masts on one Scottish hill, wind from 210°, 10 m above ground. Speed-up: how much faster the wind is than at the flat reference.
+
+| | Speed-up on the top | Error in front and on the crest | Error behind the hill |
+|---|---|---|---|
+| Measured | 0.88 | | |
+| Linear (the default) | 0.85 | 0.07 | 0.37 |
+| CFD, 40 m cells | 0.66 | 0.12 | 0.08 |
+| CFD, 80 m cells | 0.64 | 0.13 | 0.08 |
+| WindNinja | 0.49 | 0.24 | 0.30 |
+
+- The linear model is good up to the crest and wrong behind it, where the real wind breaks away from the ground.
+- CFD holds the shelter behind the hill and is too weak on the top. Halving the cells moves the top by 0.02 only, so the cells are not the reason.
+
+Height over the hill top:
+
+| Height, m | Measured | Linear | CFD, 40 m cells |
+|---|---|---|---|
+| 5 | 1.11 | 0.97 | 0.76 |
+| 8 | 0.95 | 0.90 | 0.71 |
+| 15 | 0.81 | 0.73 | 0.57 |
+| 24 | 0.60 | 0.60 | 0.47 |
+| 34 | 0.44 | 0.50 | 0.41 |
+
+Turbines stand higher than any of these.
+
+## 4. Where the map ends
+
+The default model knows only the terrain of its map, and its answer changes with where the map ends.
+
+| Site | Default model against one fine grid of 60 by 60 km | Two grids ("wide terrain") |
+|---|---|---|
+| Mpika, plateau | 1.4 % | 0.02 % |
+| Kagbeni, Himalayan valley | 27 % | 0.4 % |
+
+Root mean square within 8 km, at 80 m, wind from 210°. Between turbines on a farm the two models agree to 0.1 %.
+
+## 5. How large is the error, against the program's own rule?
+
+The energy calculation gives the carrying of the wind from the mast to a turbine an uncertainty by rule: 2 %, and more with distance and height. This look was not planned beforehand.
+
+| Between two turbines, averaged over directions | Error of the linear model | The rule |
+|---|---|---|
+| Kelmarsh, gentle ground | 2.7 % | 2.2 % |
+| Penmanshiel, hills | 3.7 % | 2.4 % |
+| Hill of Towie, hills | 4.2 % | 2.7 % |
+
+Part of the error is the machines. Even so, in hills the rule looks somewhat low close to the mast, while for masts 5 to 14 km apart it is well above the errors seen in the mean. Nothing was changed because of it.
+
+## What these tests do not show
+
+- **Your site.** Three British farms, four Ethiopian pairs and one Nepalese valley.
+- **Hub heights above 80 m.**
+- **Trees, stable nights, breezes.** The models hold neutral air, and a forest is only a rough surface.
+- **CFD between real turbines or masts.** Not finished yet.
+- **An outside eye.** Designed, run and written up by the people who make the program.
+
+## Repeat them
+
+```
+python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_metadata.csv 2018.zip
+python tools/public_benchmarks/flow_on_farms.py penmanshiel Penmanshiel_WT_static.csv Penmanshiel_SCADA_2018_*.zip
+python tools/public_benchmarks/askervein.py
+bohemian-wind tool run mast_cross_check --masts your_masts.csv
+```
+
+Every value: [`tools/public_benchmarks/results`](../../tools/public_benchmarks/results).
+
+Data, all CC BY 4.0: Hill of Towie (A. Clerc and E. Lingkan, Zenodo 14870023), Penmanshiel and Kelmarsh (Zenodo 5946808 and 5841834, Cubico Sustainable Investments), Askervein (Zenodo 4095052), met masts of the World Bank via ENERGYDATA.info under projects funded by ESMAP, Global Wind Atlas (DTU, World Bank Group, Vortex, ESMAP), ESA WorldCover. Terrain: SRTM, NASA and USGS. Reanalysis: NASA POWER. Methods: [Wind flow](../methods/wind-flow.md).
