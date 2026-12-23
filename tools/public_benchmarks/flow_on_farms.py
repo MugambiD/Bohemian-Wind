@@ -150,6 +150,19 @@ def score(d: pd.DataFrame, models) -> pd.DataFrame:
     return out
 
 
+def load(name: str, static: Path, zips: list, out: Path, cache: Path) -> tuple:
+    """(the turbines, {turbine: records}) of one of the farms."""
+    if name == "towie":
+        m = pd.read_csv(static, encoding="utf-8-sig").rename(columns={"Turbine Name": "Title"}).assign(**{"Elevation (m)": np.nan})
+        m.to_csv(out / "static.csv", index=False)
+        t = wakes.farm(out / "static.csv")
+        data = towie(zips, t, dict(zip(m["Title"], m["Station ID"])), cache)
+    else:
+        t = wakes.farm(static)
+        data = wakes.scada(zips, list(t.name), cache)
+    return t[t.name.isin(list(data))].reset_index(drop=True), data
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("farm", choices=("penmanshiel", "kelmarsh", "towie"))
@@ -162,15 +175,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
     cache = a.cache or a.out / "cache"
-    if a.farm == "towie":
-        m = pd.read_csv(a.static, encoding="utf-8-sig").rename(columns={"Turbine Name": "Title"}).assign(**{"Elevation (m)": np.nan})
-        m.to_csv(a.out / "static.csv", index=False)
-        t = wakes.farm(a.out / "static.csv")
-        data = towie(a.scada, t, dict(zip(m["Title"], m["Station ID"])), cache)
-    else:
-        t = wakes.farm(a.static)
-        data = wakes.scada(a.scada, list(t.name), cache)
-    t = t[t.name.isin(list(data))].reset_index(drop=True)
+    t, data = load(a.farm, a.static, a.scada, a.out, cache)
     data, curve, notes = wakes.prepare(t, data)
     print("\n".join(notes))
     ps = sorted(wakes.pairs(t), key=lambda p: p["spacing_d"])
