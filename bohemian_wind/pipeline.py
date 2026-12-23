@@ -101,7 +101,7 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
 
 def run(input_dir, output_root=None, sympro_path=None, password: str = "", convert: bool = True,
         export_timeseries: bool = True, site_name: str | None = None, settings_path=None,
-        log=print, progress=None, work_height=None) -> dict:
+        log=print, progress=None, work_height=None, exclusions=None) -> dict:
     t0 = time.time()
     input_dir = Path(input_dir)
     if not input_dir.is_dir():
@@ -184,7 +184,8 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         for n in notes:
             say(f"  {n}")
     say("Fingerprinting input files ...")
-    inputs = write_inventory(run_dir / "inputs.csv", input_dir, converted_dir, txt_files, output_root, [("site settings", settings_file)] if settings_file else [])
+    inputs = write_inventory(run_dir / "inputs.csv", input_dir, converted_dir, txt_files, output_root, ([("site settings", settings_file)] if settings_file else [])
+                             + ([("exclusions decided by an engineer", exclusions)] if exclusions else []))
     say(f"  {inputs['files']:,} file{'s' if inputs['files'] != 1 else ''}, SHA-256 in inputs.csv; "
         f"input set fingerprint {inputs['inventory_sha256'][:16]}.")
     sensors = build_sensors(ds)
@@ -207,6 +208,17 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     spells = still_spells(ds.data, sensors, qcr)                    # a dead cup in a calm hour too: every reader has this check
     for r in spells[spells["days"] >= 1.0].to_dict("records") if len(spells) else []:
         say(f"  {r['sensor']}: dead or fixed for {r['days']:.1f} days from {r['from']:%d %b %Y}, reading {r['reading']}")
+    layer = None
+    if exclusions:                                                  # what an engineer decided, after the automatic checks (exclusions.py)
+        from . import exclusions as _exclusions  # noqa: PLC0415
+        try:
+            layer = _exclusions.apply(exclusions, ds, qcr, sensors)
+        except _exclusions.ExclusionError as e:
+            raise PipelineError(str(e)) from e
+        ds, qcr, sensors = layer.ds, layer.qc, layer.sensors
+        _exclusions.write(layer, run_dir)
+        for n in layer.notes + layer.cautions:
+            say(f"  {n}")
     say("Analysing wind statistics ...")
     an = analyse(ds, qcr, sensors)
     advice = {}
@@ -223,7 +235,7 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
            "generated": f"{datetime.now():%Y-%m-%d %H:%M}", "conversion": conversion,
            "recovery": recovery_by_month(qcr, sensors), "flag_summary": flag_summary(qcr),
            "flag_periods": flag_periods(qcr), "changes": channel_changes(ds.channel_history),
-           "log_path": log_path, "height_advice": advice}
+           "log_path": log_path, "height_advice": advice, **({"exclusions": layer.record()} if layer else {})}
     say("Writing report ...")
     out = {"run_dir": run_dir, "report": run_dir / "report.html", "excel": run_dir / "summary.xlsx"}
     write_html(out["report"], ctx)

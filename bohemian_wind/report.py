@@ -250,6 +250,7 @@ def findings(ctx: dict) -> list[str]:
                    + (f" Source: {html.escape(src)}." if src else " No source given: add one to the file."))
     if (ctx.get("height_advice") or {}).get("warning"):
         out.append("<b>Height to work from</b>: " + html.escape(ctx["height_advice"]["warning"]))
+    out += [html.escape(x) for x in (ctx.get("exclusions") or {}).get("notes", []) + (ctx.get("exclusions") or {}).get("cautions", [])]
     chk = ds.site_checks
     if chk.get("spread_m", 0) > SAME_PLACE_M:
         out.append(f"<b>The logger coordinates changed during the campaign</b>, by up to {chk['spread_m']:,.0f} m: "
@@ -617,6 +618,9 @@ def write_excel(path: Path, ctx: dict) -> None:
     sheets["Findings"] = pd.DataFrame({"finding": [html.unescape(re.sub("<[^>]+>", "", x)) for x in findings(ctx)]})
     if len(ctx["ds"].conflicts):
         sheets["Conflicting records"] = ctx["ds"].conflicts
+    if ctx.get("exclusions"):
+        sheets["Exclusions by an engineer"] = pd.DataFrame(ctx["exclusions"]["lines"])
+        sheets["Wind without exclusions"] = pd.DataFrame(ctx["exclusions"]["effect"])
     st = an.get("shear_test", pd.DataFrame())
     if st is not None and not st.empty:
         sheets["Shear test"] = st
