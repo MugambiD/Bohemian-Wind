@@ -19,6 +19,7 @@ Renewables or anyone else: no analytics, no crash reports, no advertising.
 | When | From | What the service receives |
 |---|---|---|
 | Long-term correction | NASA POWER (power.larc.nasa.gov) | the site's latitude and longitude and the years asked for |
+| Long-term methods compared, when you tick the download | NASA POWER (power.larc.nasa.gov) | the mast's latitude and longitude and the years asked for |
 | Terrain for the wind map | the public SRTM tiles on Amazon S3 (elevation-tiles-prod) | which 1° tiles cover the site |
 | Site check, when you let it ask the map | OpenStreetMap through public Overpass servers | the area around your boundary, as a bounding box |
 | "Get buildings" | OpenStreetMap through public Overpass servers; Microsoft's Global ML Building Footprints (Azure storage and its README on GitHub) | the area around the site, as a bounding box or tile names |

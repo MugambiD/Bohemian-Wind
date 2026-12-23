@@ -33,6 +33,7 @@ dependencies = [
 [project.optional-dependencies]
 atlas = ["rasterio>=1.3"]
 wakes = ["floris>=4.0", "foxes>=1.0"]          # second and third wake engines for the model comparison, Experimental
+learned = ["scikit-learn>=1.4"]                 # the learned long-term method, Experimental
 rar = ["unrar2-cffi"]
 test = ["pytest"]
 
