@@ -26,3 +26,10 @@ models.register(models.Model(
     "Three equal phases, steady state, fixed voltage at the grid. Nothing is known of the grid behind it. Example conductors and transformer losses when none are typed.",
     "Seconds.", _MIT, "bohemian_wind/electrical/export.py", label="Calculation-verified", evidence_ref="docs/methods/grid-connection.md",
     evidence="Load flow against pandapower at three voltages, line constants against a textbook case and an open table, line rating against published examples of the standard and the open package linerate.", version=_V1))
+models.register(models.Model(
+    "line_rating", "electrical", "Rating of an overhead conductor in the weather of the hour",
+    "The steady heat balance of a bare conductor (IEEE Std 738): its own losses and the sun against wind, still air and radiation.",
+    "Resistance and diameter of the conductor, air temperature, wind at the line and its angle, sun.",
+    "Steady state; one conductor, one weather record for the whole line; sag, joints and equipment left out.",
+    "Instant.", _MIT, "bohemian_wind/electrical/rating.py", label="Calculation-verified", evidence_ref="docs/methods/line-rating-and-hybrid.md",
+    evidence="Published examples of IEEE Std 738 and CIGRE brochure 601, and the open package linerate in four kinds of weather.", version=_V1))
