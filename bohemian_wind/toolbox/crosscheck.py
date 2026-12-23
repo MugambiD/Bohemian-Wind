@@ -11,7 +11,7 @@ from ..flow import crosscheck as cc
 from ..flow import fields
 from . import Param, Tool, ToolError, common, register
 
-NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "regional": "Linear, roughness and the atlas's regional pattern", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
+NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
 SECTORS = 12
 HEIGHT_TOL_M = 3.0
 
@@ -80,7 +80,11 @@ def read_masts(path, height: float) -> list:
             raise ToolError(f"{r['name']} has no wind speed within {HEIGHT_TOL_M:g} m of {height:g} m: the nearest is {h:g} m. Choose a height that every mast measured: "
                             "carrying one of them up first would test the shear, not the flow model.")
         df = df[~df.index.duplicated()].sort_index()
-        out.append(cc.Mast(r["name"], lat, lon, h, pd.to_numeric(df[wc], errors="coerce"), pd.to_numeric(df[dc], errors="coerce")))
+        try:
+            turn = float(r.get("direction_offset_deg") or 0.0)
+        except ValueError as e:
+            raise ToolError(f"{Path(path).name}, line {i}: direction_offset_deg must be a number of degrees.") from e
+        out.append(cc.Mast(r["name"], lat, lon, h, pd.to_numeric(df[wc], errors="coerce"), (pd.to_numeric(df[dc], errors="coerce") + turn) % 360.0))
     if len(out) < 2:
         raise ToolError("Two masts or more are needed: one predicts, the other judges.")
     return out
@@ -99,7 +103,7 @@ def run(a: dict, out: Path, log) -> dict:
     masts = read_masts(a["masts"], height)
     centres = np.arange(SECTORS) * 360.0 / SECTORS
     limit = float(a["max_km"])
-    engines = ["linear"] + (["linear_wide"] if a["terrain"] == "srtm" else []) + (["roughness"] + (["regional"] if a.get("atlas_dir") else []) if a.get("landcover") or a.get("fetch_landcover") else []) + (["atlas"] if a.get("atlas_dir") else []) + (["windninja"] if a.get("windninja") else [])
+    engines = ["linear"] + (["linear_wide"] if a["terrain"] == "srtm" else []) + (["roughness"] if a.get("landcover") or a.get("fetch_landcover") else []) + (["atlas"] if a.get("atlas_dir") else []) + (["windninja"] if a.get("windninja") else [])
     if a.get("windninja"):
         ok, why = fields._models.get("flow", "windninja").available()
         if not ok:
@@ -200,10 +204,10 @@ def run(a: dict, out: Path, log) -> dict:
         "tiles": [{"k": "Predictions", "v": str(len(pairs)), "s": f"{len(masts)} masts, {height:g} m"}] +
                  [{"k": NAMES[k], "v": f"{v['mean_mae_pct']:.1f} %", "s": f"mean wind; cube {v['cube_mae_pct']:.1f} %"} for k, v in s.items()],
         "tables": tables, "cautions": cautions,
-        "notes": ["Same records at both masts: season and gaps play no part in the errors.", "The cube of the speed stands for the energy in the wind. An error in it is about three times that of the speed when nothing else is wrong.",
+        "notes": ["Same records at both masts: season and gaps play no part in the errors.", "The directions are taken as the files give them. A vane that is off feeds every model the wrong wind: the project's long-term step sets each mast's directions against a reanalysis.", "The cube of the speed stands for the energy in the wind. An error in it is about three times that of the speed when nothing else is wrong.",
                   *([f"Left out: {'; '.join(skipped)}."] if skipped else []), *([fields.GWA_CREDIT] if "atlas" in engines else [])],
         "files": [{"file": "pairs.csv", "what": "Every pair with every figure"}, {"file": "sectors.csv", "what": "Measured and modelled ratios by direction"}],
-        "data": {"summary": s, "pairs": pairs, "skipped": skipped, "lowest_cube_error": best}, "models_used": [f"flow:{k}" for k in engines],
+        "data": {"summary": s, "names": {k: NAMES[k] for k in s}, "pairs": pairs, "skipped": skipped, "lowest_cube_error": best}, "models_used": [f"flow:{k}" for k in engines],
     }
 
 
@@ -215,7 +219,7 @@ def _per_degree(lat: float) -> tuple:
 register(Tool(
     "mast_cross_check", "Test the flow models on your masts", "Design",
     "Each mast predicts the others with every flow model, on the records they share: errors in the mean wind, in its cube and by direction, beside the wind carried unchanged.",
-    [Param("masts", "Mast list (CSV)", "file", required=True, help="Columns name, lat, lon, file. The file is a mast analysis's timeseries_by_height.csv, its folder, or your own CSV with ws_80m and wd_78m."),
+    [Param("masts", "Mast list (CSV)", "file", required=True, help="Columns name, lat, lon, file; direction_offset_deg turns a mast's directions, where its vane is known to be off. The file is a mast analysis's timeseries_by_height.csv, its folder, or your own CSV with ws_80m and wd_78m."),
      Param("height_m", "Height every mast measured", "number", default=80.0, unit="m", low=5, high=300),
      Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat", "invented hill"), help="srtm: downloaded once (NASA/USGS) and kept. The invented hill belongs to the example."),
      Param("fetch_landcover", "Download land cover for the roughness model", "bool", default=False, help="ESA WorldCover, a few MB for each mast, kept on this computer."),

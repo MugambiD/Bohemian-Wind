@@ -147,8 +147,10 @@ Every mast in every run: [`runs.csv`](../../tools/public_mast_tests/runs.csv).
 | Nepal | Tangbe to Kagbeni | 5.5 | 8 | yes | 7.41 | 7.34 | -0.9 | -4.2 |
 
 - **Where the masts stand at different heights** (Aysha, Dire Dawa) the map does its work: about 1 % or less against 4 to 5 %.
-- **Where the ground is flat** (Gode, Tulu Guled) it does slightly worse than no model. What differs there is something it does not hold, such as the roughness of the ground.
+- **Where the ground is flat** (Gode, Tulu Guled) it does slightly worse than no model. What differs there is a slow change of the wind across the region, which it does not hold. Until 23 December this page supposed the roughness of the ground; a roughness map explained only part of it.
 - **In a Himalayan valley** (Kagbeni, Tangbe) it misses by 8 % one way. The program warns there: this model is not for steep ground.
+
+> **Found on 23 December 2026: the published wind directions of the Ethiopian masts are turned** by a steady 68 to 173° against a reanalysis. The flow model was given the wrong wind on the four Ethiopian pairs. The figures above stay as they were run. With each mast's directions turned back, the model beats the unchanged wind in 6 of the 8 Ethiopian predictions and not in 4: see [Flow models against measurements](flow-models.md#2-between-masts-five-pairs). The step from 60 to 80 m does not use directions.
 
 It was better on two pairs and worse on three. Five pairs, four of them in one country, are narrow evidence, so the model keeps its **Experimental** label.
 

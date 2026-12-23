@@ -5,7 +5,7 @@
 
 The turbines of a farm are many anemometers at hub height. Where several of them stand in free wind at once, the ratios
 between their winds are what the ground does, and a flow model should give them. Records are open, CC BY 4.0: Penmanshiel
-and Kelmarsh (Cubico Sustainable Investments; Zenodo 5946808 and 5841834), Hill of Towie (RES and TRIG; Zenodo 14870023).
+and Kelmarsh (Cubico Sustainable Investments; Zenodo 5946808 and 5841834), Hill of Towie (A. Clerc and E. Lingkan; Zenodo 14870023).
 
 Written down before any result (23 December 2026):
 - A turbine's wind speed is its power put back through one curve, the farm's own median curve, the same for all, between
@@ -35,7 +35,7 @@ from wakes import median_curve, wrap  # noqa: E402
 STEP, REACH_D, HALF, LEAST_FREE, LEAST_RECORDS, SPEEDS, SHEAR = 10.0, 25.0, 20.0, 3, 60, (6.0, 10.0), 0.2
 LOAD = (0.05, 0.85)
 NAMES = {"unchanged": "No difference", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map",
-         "regional": "Linear, roughness and the atlas's regional pattern", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
+         "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
 
 
 def towie(zips: list, t: pd.DataFrame, station: dict, cache: Path) -> dict:
@@ -107,7 +107,7 @@ def modelled(t: pd.DataFrame, engines: list, centres, settings: dict, atlas=None
     out = {}
     for key in engines:
         kept = settings
-        if key in ("roughness", "regional"):
+        if key == "roughness":
             f = roughness.fetch_worldcover(lat, lon, float(np.ceil(float(grid.x[-1]) / 1000.0 + roughness.REACH_M / 1000.0)) + 1.0, common.tiles_home().parent / "land cover", print)
             kept = {**settings, "landcover_file": str(f), "roughness_table": ""}
         r = fields._models.get("flow", key).adapter(fields.FlowContext(grid=grid, centres=centres, height_m=hub, z0_m=z0, gwa_dir=atlas, settings=kept))
@@ -179,7 +179,7 @@ def main(argv=None) -> int:
     seen = measured(t, data, speeds(t, data, curve), turn)
     print(f"{len(seen)} direction steps with {LEAST_FREE} free turbines or more; {sum(len(s['free']) for s in seen)} values.")
     centres = np.arange(12) * 30.0
-    engines = ["linear", "linear_wide", "roughness"] + (["regional", "atlas"] if a.atlas else []) + (["windninja"] if a.windninja else [])
+    engines = ["linear", "linear_wide", "roughness"] + (["atlas"] if a.atlas else []) + (["windninja"] if a.windninja else [])
     from bohemian_wind.toolbox import common  # noqa: PLC0415
     models = modelled(t, engines, centres, {"tiles_dir": str(common.tiles_home()), "fetch_tiles": True, "log": print}, a.atlas)
     d = compare(t, seen, models, centres)
