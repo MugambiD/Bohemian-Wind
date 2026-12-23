@@ -91,10 +91,16 @@ def pettitt(x) -> tuple:
     return float(abs(u[k])), k + 1
 
 
-def _shuffled(x: np.ndarray, stat, seen: float, seed: int = 0) -> float:
+def _by_chance(x: np.ndarray, s: float, k: float, seed: int = 0) -> tuple:
+    """How often shuffled years give an S and a K as large as these: (chance of the trend, chance of the step)."""
+    n = len(x)
+    ranks = pd.Series(x).rank().to_numpy()
     rng = np.random.default_rng(seed)
-    hits = sum(abs(stat(rng.permutation(x))) >= abs(seen) - 1e-9 for _ in range(SHUFFLES))
-    return (hits + 1) / (SHUFFLES + 1)
+    r = np.array([rng.permutation(ranks) for _ in range(SHUFFLES)])
+    i, j = np.triu_indices(n, 1)
+    trend = np.abs(np.sign(r[:, j] - r[:, i]).sum(axis=1))
+    step = np.abs(2.0 * np.cumsum(r, axis=1)[:, :-1] - np.arange(1, n) * (n + 1)).max(axis=1)
+    return tuple(float((np.sum(v >= abs(seen) - 1e-9) + 1) / (SHUFFLES + 1)) for v, seen in ((trend, s), (step, k)))
 
 
 def steadiness(years: pd.Series) -> dict | None:
@@ -103,10 +109,11 @@ def steadiness(years: pd.Series) -> dict | None:
         return None
     x = years.to_numpy(dtype=float)
     s, (k, at) = kendall(x), pettitt(x)
+    trend, step = _by_chance(x, s, k)
     return {"years": int(len(x)), "first": int(years.index[0]), "last": int(years.index[-1]),
-            "trend_pct_decade": round(1000.0 * sen_slope(x) / x.mean(), 2), "trend_chance": round(_shuffled(x, kendall, s), 4),
-            "step_after": int(years.index[at - 1]), "step_pct": round(100.0 * (x[at:].mean() / x[:at].mean() - 1.0), 2),
-            "step_chance": round(_shuffled(x, lambda v: pettitt(v)[0], k), 4), "year_to_year_pct": round(100.0 * x.std(ddof=1) / x.mean(), 2)}
+            "trend_pct_decade": round(float(1000.0 * sen_slope(x) / x.mean()), 2), "trend_chance": round(trend, 4),
+            "step_after": int(years.index[at - 1]), "step_pct": round(float(100.0 * (x[at:].mean() / x[:at].mean() - 1.0)), 2),
+            "step_chance": round(step, 4), "year_to_year_pct": round(float(100.0 * x.std(ddof=1) / x.mean()), 2)}
 
 
 def window_spread(monthly: pd.Series, months: int) -> float | None:

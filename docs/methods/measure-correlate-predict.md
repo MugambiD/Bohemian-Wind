@@ -44,6 +44,32 @@ A refusal is shown with its reason. The matrix falls back too: a class below 20 
 
 Everything is compared in UTC, on the reference's own time step (an hour to a day). A step counts when two thirds of the mast's records in it are valid. The program looks for the time shift at which the two fit best, up to 14 hours either way, and reports it: several hours usually mean a logger on local time. Nothing is moved unless you ask.
 
+## What a reference is worth
+
+A reference must see the same wind as the mast, and it must hold still from its first year to its last. Each is judged with one of three words and its reasons.
+
+| Verdict | When |
+|---|---|
+| Rejected | It runs against the mast: a correlation of nothing or less, month by month or day by day. Or mast and reference share fewer than 90 days |
+| Uncertain | One or more doubts, each said in a sentence (below) |
+| Usable | None of them |
+
+A rejected reference is tested and shown like the others. It is never recommended, and no long-term series is written from it. "Usable" speaks about this check only.
+
+What raises a doubt:
+
+- daily correlation below 0.6, or monthly r squared below 0.80 (the limit the monthly index uses before it applies its factor);
+- fewer than 12 calendar months shared, or fewer than 10 whole years in the reference;
+- a trend of 2 % a decade or more, or a step of 3 % or more, in the reference's own yearly means, where shuffled years show as much in fewer than 5 cases of 100;
+- a last month that breaks the usual ratio to the mast (NASA POWER ends its series with another model);
+- a ratio of mast to reference that swings by 15 % or more round the year, a mean day that runs the other way, or two distributions that share less than 80 % once brought to the same mean;
+- a better fit two hours or more away: check the logger's clock;
+- ground 300 m or more above or below the mast's, or 100 km or more between them.
+
+The correlation is also given inside each quarter of the year, and day by day with each month's mean taken out: a reference can score well by knowing summer from winter alone. Two references are set against each other as well. A step in their ratio shows a change in one of them long before either shows it alone, though not in which.
+
+A test on twenty years finds large steps only. No trend found is not proof that there is none.
+
 ## Default values
 
 | Value | Setting | Where it comes from |
@@ -61,9 +87,13 @@ Everything is compared in UTC, on the reference's own time step (an hour to a da
 - The monthly index here gives the program's own long-term mean within 0.2 %, with a whole year and with seven months.
 - Planted relations: two directions with factors 1.4 and 0.8 are found within 0.15 m/s; a rising curve is found by quantile mapping within 1 %; a twenty-year record in which the measured year is over 8 % too windy is put right within 2.5 % by every method but no correction.
 - All other methods carry the label `Experimental`.
+- The trend and step statistics against pymannkendall 1.4.3 and pyhomogeneity 1.1: the same figures. In 120 invented records with nothing in them, a trend or step was called in fewer than 12 of 100 (5 expected).
+- Planted faults in a reference: a 12 % step, a clock four hours off, ground 900 m higher, seasons that run the other way and seven measured months are each found and named. A 3 % step hidden in one reference shows in its ratio to a second.
 
 ## Sources
 
 - A. L. Rogers, J. W. Rogers, J. F. Manwell, "Comparison of the performance of four measure-correlate-predict algorithms", Journal of Wind Engineering and Industrial Aerodynamics 93 (2005) 243-264.
 - J. A. Carta, S. Velázquez, P. Cabrera, "A review of measure-correlate-predict (MCP) methods used to estimate long-term wind characteristics at a target site", Renewable and Sustainable Energy Reviews 27 (2013) 362-400.
 - W. E. Deming, "Statistical Adjustment of Data" (1943).
+- H. B. Mann, Econometrica 13 (1945) 245-259; P. K. Sen, Journal of the American Statistical Association 63 (1968) 1379-1389; A. N. Pettitt, Applied Statistics 28 (1979) 126-135.
+- C. S. Bretherton et al., "The effective number of spatial degrees of freedom of a time-varying field", Journal of Climate 12 (1999) 1990-2009.
