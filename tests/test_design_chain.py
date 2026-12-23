@@ -66,6 +66,29 @@ def test_without_an_entrance_a_connection_or_costs_the_rest_still_runs_and_says_
     assert "no cost of energy" in r["headline"]
 
 
+def test_a_turbine_without_a_road_stops_the_cost(chain, tmp_path, monkeypatch):
+    out, rec = chain
+    a = {k: v for k, v in rec["inputs"].items() if v is not None}
+    real = toolbox.run
+
+    def no_road_to_one(key, values=None, **kw):
+        r = real(key, values, **kw)
+        if key == "access_roads":
+            r["result"]["data"]["unreached"] = ["T03"]
+        return r
+    monkeypatch.setattr(toolbox, "run", no_road_to_one)
+    r = real("design_chain", a, out=tmp_path / "x", log=quiet)["result"]
+    assert "none to 1 of the turbines" in r["headline"] and r["data"]["cost_of_energy"] is None
+    assert "T03" in r["data"]["not_run"]["costs"] and "too low" in r["data"]["not_run"]["costs"]
+
+
+def test_costs_without_roads_say_that_straight_lines_were_priced(chain, tmp_path):
+    _, rec = chain
+    a = {k: v for k, v in rec["inputs"].items() if v is not None and not k.startswith("entrance")}
+    r = toolbox.run("design_chain", a, out=tmp_path / "y", log=quiet)["result"]
+    assert "roads as straight lines" in r["headline"] and "real roads are longer" in r["data"]["not_run"]["roads"]
+
+
 def test_a_project_without_a_layout_is_refused(tmp_path):
     from datetime import date  # noqa: PLC0415
 

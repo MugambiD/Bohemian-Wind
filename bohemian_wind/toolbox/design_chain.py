@@ -87,11 +87,12 @@ def run(a: dict, out: Path, log) -> dict:
 
     # 1 roads, 2 soil, 3 foundations, 4 their quantities
     entrance = a.get("entrance_lat") is not None and a.get("entrance_lon") is not None
-    ground = {"project": folder, "terrain": "project"}
+    ground = {"project": folder, "terrain": a["terrain"]}
     r = stage("roads", {"turbines": turbines, "entrance_lat": a.get("entrance_lat"), "entrance_lon": a.get("entrance_lon"), "existing_roads": a.get("existing_roads"), "max_gradient_pct": a["max_gradient_pct"],
                         "blade_m": float(t["rotor_m"]) / 2.0, **ground},
               "" if entrance or a.get("existing_roads") else "Give the entrance of the site, or a file of existing roads.")
-    roads = str(out / f"1 {STAGES[0][1]}" / "roads.geojson") if r else None
+    missed = list(r["data"]["unreached"]) if r else []
+    roads = str(out / f"1 {STAGES[0][1]}" / "roads.geojson") if r and r["data"]["total_m"] > 0 else None
     size = {"rated_mw": float(t["rated_kw"]) / 1000.0, "rotor_m": t["rotor_m"], "hub_m": t["hub_m"]}
     soil = {"bearing_kpa": a.get("bearing_kpa"), "friction_deg": a["friction_deg"]}
     stage("soil", {"turbines": turbines, "roads": roads, "max_gradient_pct": a["max_gradient_pct"], **ground})
@@ -118,9 +119,14 @@ def run(a: dict, out: Path, log) -> dict:
     qf = out / common.write_csv(out / "quantities.csv", ["item", "quantity", "unit"], quantities) if quantities else None
     bill = str(out / f"4 {STAGES[3][1]}" / "bill_of_quantities.csv") if b else None
     money = {"costs": a.get("costs"), "project": folder, "quantities": str(qf) if qf else None, "civil_bill": bill}
-    no_costs = "" if a.get("costs") else "Give your cost table: the tool Cost table writes an empty one to fill in. The program holds no prices."
+    no_road = f"No road reaches {', '.join(str(u) for u in missed[:6])}{' and more' if len(missed) > 6 else ''}: a cost without {'it' if len(missed) == 1 else 'them'} would be too low." if missed else ""
+    no_costs = no_road if a.get("costs") and no_road else "" if a.get("costs") else "Give your cost table: the tool Cost table writes an empty one to fill in. The program holds no prices."
     k = stage("costs", money, no_costs)
     m = stage("cash", {**money, "tariff_per_mwh": a.get("tariff_per_mwh"), "return_pct": a["return_pct"]}, no_costs or ("The cost table could not be priced." if not k else ""))
+
+    straight = ((k or {}).get("data", {}).get("quantities", {}).get("road") or {}).get("value") if k and not r else None
+    if straight:
+        why["roads"] += f" The costs take the layout's shortest straight length instead, {straight:.1f} km: real roads are longer."
 
     # what the layout assumed, and what the design gives
     beside = []
@@ -142,8 +148,8 @@ def run(a: dict, out: Path, log) -> dict:
                "cable_km": cab["cable_m"] / 1000 if cab else None, "cable_loss_pct": cab["loss_year_pct"] if cab else None, "line_km": km, "line": con[0] if con else None,
                "line_loss_pct": con[1]["loss_year_pct"] if con else None, "electrical_assumed_pct": assumed, "concrete_m3": made["foundations"]["data"]["concrete_m3"] * len(pos) if "foundations" in made else None,
                "capital": m["data"]["capital"] if m else None, "cost_of_energy": m["data"]["cost_of_energy"] if m else None, "irr_pct": m["data"]["irr_pct"] if m else None, "currency": cur or None}
-    end = f"{figures['cost_of_energy']:.1f} {cur} per MWh on your costs" if m else "no cost of energy yet, the table below says why"
-    bits = [f"{figures['road_km']:.1f} km of road" if r else "", f"{figures['cable_km']:.1f} km of cable" if cab else "", f"{km:.1f} km of line" if g else ""]
+    end = f"{figures['cost_of_energy']:.1f} {cur} per MWh on your costs{', with the roads as straight lines' if straight else ''}" if m else "no cost of energy yet, the table below says why"
+    bits = [("no road to any turbine" if len(missed) == len(pos) else f"{figures['road_km']:.1f} km of road" + (f", and none to {len(missed)} of the turbines" if missed else "")) if r else "", f"{figures['cable_km']:.1f} km of cable" if cab else "", f"{km:.1f} km of line" if g else ""]
     return {"headline": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW: " + ", ".join(x for x in bits if x) + ("; " if any(bits) else "") + end + ".",
             "tiles": [{"k": "Net energy, P50" if lay.get("uncertainty") else "Net energy, indication", "v": f"{lay['p50_gwh']:.0f} GWh a year", "s": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW"},
                       *([{"k": "Roads", "v": f"{figures['road_km']:.1f} km", "s": f"steepest {r['data']['steepest_pct']:.0f} %"}] if r else []),
@@ -173,6 +179,7 @@ register(Tool(
      Param("costs", "Your cost table", "file", help="CSV or JSON. The tool Cost table writes an empty one to fill in. Without it the chain stops at the quantities."),
      Param("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=100000, help="Optional: gives the return as well."),
      Param("return_pct", "Return asked for", "number", default=8.0, unit="%", low=0, high=40),
+     Param("terrain", "Terrain heights", "choice", default="project", choices=("project", "srtm"), advanced=True, help="project: the terrain the project already holds; works offline. srtm: public 30 m heights, downloaded once; take it when the entrance lies outside the project's terrain."),
      Param("voltages_kv", "Voltages of the line", "text", default="66, 132", advanced=True),
      Param("max_gradient_pct", "Steepest road", "number", default=12.0, unit="%", low=2, high=30, advanced=True),
      Param("substation_lat", "Substation, latitude", "number", low=-90, high=90, advanced=True, help="Leave empty to put it nearest to all the turbines together."),

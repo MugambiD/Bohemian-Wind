@@ -174,7 +174,7 @@ def run(a: dict, out: Path, log) -> dict:
                       *([{"k": "Blockage", "v": f"{min(q for _, q in block):.1f} to {max(q for _, q in block):.1f} %", "s": "two models, not added in"}] if block else [])],
             "tables": tables, "cautions": cautions,
             "notes": ["Each turbine in its own wind from the wind map, as in the layout. Generic turbines: thrust, not only size, sets a wake.", "Low and high turbulence stand for stable nights and convective days. The year's wind is not split between them here.",
-                      "Tested against two operating wind farms, the program's default wake model came closest of five, and missed its mark in hills (docs/validation/wakes-operating-farms.md)."],
+                      "Tested against operating wind farms, the program's default wake model came closest of five, and missed its mark in hills (docs/validation/wakes-operating-farms.md)."],
             "files": [{"file": "wakes_by_turbine.csv", "what": "Every turbine"}, {"file": "wakes_by_direction.csv", "what": "Every direction"}], "data": data, "models_used": [f"wake:{base}"]}
 
 

@@ -145,6 +145,9 @@ def get(ref: str, folder=None) -> Entry:
     id_ = id_ if (home(folder) / id_).is_dir() and re.fullmatch(r"[a-z0-9.\-]+", id_) else (slug(id_) if id_ else "")
     have = versions(id_, folder) if id_ else []
     if not have:
+        plain = next((e for e in shipped() if e.id == ref.strip().lower()), None)      # "IEA-3.4-130" typed as people say it
+        if plain is not None:
+            return plain
         known = [e.ref for e in entries(folder=folder, reference=True)]
         raise TurbineError(f"There is no turbine {ref!r} in the library on this computer ({home(folder)}). It holds: {', '.join(known[:20])}.")
     if v and (not v.isdigit() or int(v) not in have):

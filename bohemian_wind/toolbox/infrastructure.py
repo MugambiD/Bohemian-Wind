@@ -209,7 +209,7 @@ def own_terrain(project, pts: list):
         raise ToolError("This project holds no terrain yet: run its wind map first, or choose srtm.")
     grid = terrain.Grid.load(f)
     if not all(bool(grid.inside(*grid.to_xy(q["lat"], q["lon"]))) for q in pts):
-        raise ToolError("A turbine or the connection point lies outside the project's terrain. Choose srtm.")
+        raise ToolError("A turbine, the entrance of the roads or the connection point lies outside the project's terrain. Choose srtm for the terrain, or draw the wind map wider.")
     return grid
 
 
