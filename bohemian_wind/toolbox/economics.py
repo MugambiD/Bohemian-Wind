@@ -56,6 +56,13 @@ def _example(folder: Path) -> dict:
 
 def run(a: dict, out: Path, log) -> dict:
     cur = str(a.get("currency") or "USD")[:8]
+    works = None
+    if a.get("civil_bill"):                                     # the user's own bill of the civil works, added to the other capital cost
+        from .quantities import read_total  # noqa: PLC0415
+        works, theirs = read_total(a["civil_bill"])
+        if theirs and theirs != cur:
+            raise ToolError(f"The bill of the civil works is in {theirs} and this run is in {cur}: set the same currency.")
+        a = {**a, "other_capex": float(a["other_capex"]) + works}
     p = open_project(a["project"]) if a.get("project") else None
     lay = p.result("layout") if p else None
     if p and not lay and (a.get("capacity_mw") is None or a.get("energy_gwh") is None):
@@ -148,6 +155,8 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append(f"{b_name} is given the same energy as {a_name}. Another turbine has another power curve, noise and availability: run the layout with it, then give its own energy here.")
     if second and a.get("second_opex_per_mw_year") is None:
         cautions.append(f"{b_name} is given the same running cost as {a_name}. Service, spare parts and warranty differ between makers.")
+    if works is not None:
+        cautions.append(f"The bill of the civil works adds {works:,.0f} {cur}. The capital cost per MW must then hold everything but those works, or they are counted twice.")
     if lay and own and not lay.get("uncertainty"):
         cautions.append("Nobody measured the wind here: the energy is an indication, and so is every figure that rests on it.")
     if p and own and p.status("layout") != "done":
@@ -178,6 +187,7 @@ register(Tool(
      Param("return_pct", "Return you want, a year", "number", default=8.0, unit="%", low=0, high=40, help="Before tax and debt. A provisional starting value."),
      Param("years", "Life", "number", default=25.0, unit="years", low=1, high=60),
      Param("other_capex", "Other capital cost, in all", "number", default=0.0, low=0, high=1e12, help="For example the grid line and the substation."),
+     Param("civil_bill", "Bill of the civil works", "file", advanced=True, help="Optional: the bill_of_quantities.csv of the civil quantities tool. Its total is added to the other capital cost."),
      Param("link_per_m", "Cables and roads, per metre", "number", default=0.0, low=0, high=1e6, help="With a project: costed along the shortest tree between the turbines."),
      Param("opex_per_mwh", "Running cost per MWh", "number", default=0.0, low=0, high=1e5, advanced=True),
      Param("currency", "Currency", "text", default="USD", advanced=True)],

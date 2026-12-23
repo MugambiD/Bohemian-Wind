@@ -25,8 +25,8 @@ Every data check and every folder of permitting evidence is written to a folder 
 | Design | Wind flow modelling | How does the wind change across the site? | Wind map, every model side by side, two maps compared, a map corrected with masts |
 | Design | Micrositing and energy | How many turbines, where, and how much energy? | Layout and energy, scenarios, two wake models compared |
 | Design | Environmental and social screening | Who would hear or see the turbines? | Noise and shadow flicker at every home |
-| Design | Preliminary civil and electrical works | How much road, cable and line would it take? | Road, cable and grid line lengths |
-| Decide | Grid, storage and offtake | Who takes the energy, and when? | Generation against demand, a battery beside the wind farm |
+| Design | Preliminary civil and electrical works | How much road, cable and line would it take? | Road, cable and grid line lengths, access roads with a limit on their gradient, earthworks, foundation size, a bill of quantities at your own rates, collector cables |
+| Decide | Grid, storage and offtake | Who takes the energy, and when? | Generation against demand, a battery beside the wind farm, connections to the grid side by side, a line limit that follows the weather, wind and sun on one connection |
 | Decide | Project economics | At what tariff does it break even, on your own costs? | Your costs, cost of energy and break-even tariff |
 | Decide | Development stage reviews | What is known, what is open, and what comes next? | What is still open, the decision record, stage reviews |
 | Decide | Reporting and handover | What can I hand to someone else today? | Ten reports |

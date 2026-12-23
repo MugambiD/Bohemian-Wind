@@ -70,7 +70,8 @@ class Tool:
 _REGISTRY: dict = {}
 _MODULES = ("mast", "screening", "sitecheck", "sites", "models_compare", "infrastructure", "demand", "storage", "economics", "campaign",
             "baseline_compare", "scenarios", "review", "resource", "correction", "diagnostics", "rights", "losses", "uncertainty", "production",
-            "energy_methods", "repeat", "noise_bands", "noise_receptors", "flicker_schedule", "visibility", "wildlife_stops", "turbines")
+            "energy_methods", "repeat", "noise_bands", "noise_receptors", "flicker_schedule", "visibility", "wildlife_stops", "turbines", "roads",
+            "earthworks", "foundations", "quantities", "collector", "connection", "evacuation")
 
 
 def register(tool: Tool) -> Tool:

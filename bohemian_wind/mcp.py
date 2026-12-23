@@ -108,8 +108,9 @@ TOOLS = [
                          "prefix": {"type": "string"}, "footer": {"type": "string"}}}}, "required": ["folder"]}},
     {"name": "list_tools",
      "description": "The engineering tools that run on their own, without a project: mast analysis, noise, shadow flicker, "
-                    "site check and more. Each with its inputs. Use run_tool to run one.",
-     "inputSchema": {"type": "object", "properties": {}}},
+                    "site check and more. Each with its inputs. A long list leaves out the help of the inputs seldom needed: name one tool "
+                    "to see all of its inputs in full. Use run_tool to run one.",
+     "inputSchema": {"type": "object", "properties": {"tool": {"type": "string", "description": "Key of one tool, to see it in full (optional)."}}}},
     {"name": "run_tool",
      "description": "Run one engineering tool (see list_tools) with named inputs; file inputs are paths on this computer. "
                     "Returns the result with the folder that holds its files and its record (inputs, file marks, versions). "
@@ -140,14 +141,29 @@ def _short(obj, depth=0):
     return round(obj, 4) if isinstance(obj, float) else obj
 
 
+def _tool_list(tools: list) -> str:
+    """The tools as one whole answer. When they do not fit, the inputs seldom needed lose their help, then everything but their
+    names, and last every input but its name: never cut off in the middle, and the answer says what was left out."""
+    def text(rows, left_out=""):
+        return jsonout.dumps({"tools": rows, **({"shortened": left_out + " Name one tool (tool) to see all of its inputs in full."} if left_out else {}), "notice": APP_NOTICE}, separators=(",", ":"), default=str)
+    seldom = lambda f: [{**t, "params": [f(q) if q.get("advanced") else q for q in t["params"]]} for t in tools]      # noqa: E731
+    for make in (lambda: text(tools), lambda: text(seldom(lambda q: {k: v for k, v in q.items() if k != "help"}), "The help of the inputs seldom needed is left out."),
+                 lambda: text(seldom(lambda q: {"key": q["key"], "advanced": True}), "The inputs seldom needed are given by name alone."),
+                 lambda: text([{**t, "params": [{"key": q["key"], **({"required": True} if q.get("required") else {})} for q in t["params"]]} for t in tools], "Inputs are given by name alone.")):
+        out = make()
+        if len(out) <= MAX_TEXT:
+            break
+    return out
+
+
 def call(name: str, args: dict) -> str:
     from . import provenance  # noqa: PLC0415
     from .project import STEP_NAMES, STEPS, Project  # noqa: PLC0415
     if name == "list_tools":
         from . import toolbox  # noqa: PLC0415
         # what a setting does not have is left out: the whole list then fits in one answer, whole
-        tools = [{**t, "params": [{k: v for k, v in q.items() if v not in (None, "", [], (), False)} for q in t["params"]]} for t in toolbox.listing()]
-        return jsonout.dumps({"tools": tools, "notice": APP_NOTICE}, separators=(",", ":"), default=str)[:MAX_TEXT]
+        tools = [{**t, "params": [{k: v for k, v in q.items() if v not in (None, "", [], (), False)} for q in t["params"]]} for t in ([toolbox.get(str(args["tool"])).describe()] if args.get("tool") else toolbox.listing())]
+        return _tool_list(tools)
     if name == "run_tool":
         from . import toolbox  # noqa: PLC0415
         lines: list = []
