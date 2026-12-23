@@ -450,8 +450,8 @@ class App:
 
         def work():
             with self.lock:
-                project.halt = job.halt.is_set
-                end = {"status": "done"}               # said after the reports: until then the run is not over
+                project.halt, project.reports_with_runs = job.halt.is_set, False       # a run calculates; a report is made on the Reports page
+                end = {"status": "done"}
                 with project.reports_at_end(job.say):
                     for step in steps:
                         job.current = step

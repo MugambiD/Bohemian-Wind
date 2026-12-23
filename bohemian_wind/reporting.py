@@ -147,7 +147,9 @@ def status(project, key: str | None = None):
         if nomast and k in NOT_WITHOUT_MAST:
             why = NOT_WITHOUT_MAST[k]
         pts = open_points(project, stg, all_stages)
-        based = ""
+        based, made = "", _files(project, k)
+        newest = max((str((project.result(c["key"]) or {}).get("at") or "") for c in calcs), default="")
+        older = bool(made and newest and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in made).strftime("%Y-%m-%d %H:%M:%S") < newest)
         if k == "site_check" and _site_check(project):
             based = "Site check run of " + _at(_site_check(project) / "run.json")
         elif k == "works_costs" and works[0]:
@@ -158,7 +160,7 @@ def status(project, key: str | None = None):
             based = f"Model comparison of {rec.get('at', '')}" if rec else ""
         rows.append({"key": k, "title": title, "holds": holds, "calculations": calcs, "based_on": based,
                      "up_to_date": all(c["state"] == "done" for c in calcs), "open": len(pts), "open_points": [p for _, p in pts],
-                     "files": _files(project, k), "can_create": not why, "why_not": why})
+                     "files": made, "older": older, "can_create": not why, "why_not": why})
     return rows[0] if key else rows
 
 

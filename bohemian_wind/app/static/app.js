@@ -889,7 +889,7 @@
       const state = !r.can_create ? `<span class="runstate none">${ICON.ring}${esc(r.why_not)}</span>`
         : !r.calculations.length ? `<span class="runstate none">${ICON.ring}No calculation needed first</span>`
         : r.up_to_date ? `<span class="runstate complete">${ICON.check}Calculations up to date</span>` : `<span class="runstate stale">${ICON.warn}Out of date</span>`;
-      const files = r.files.length ? `<div class="links rep-files">${r.files.map(f => `<a href="${fileUrl(f, REP.stamp)}" target="_blank" rel="noopener">${esc(f.split('/').pop())}</a>`).join('')}</div>` : '';
+      const files = r.files.length ? `<div class="links rep-files">${r.files.map(f => `<a href="${fileUrl(f, REP.stamp)}" target="_blank" rel="noopener">${esc(f.split('/').pop())}</a>`).join('')}</div>${r.older ? `<small class="rep-older">${ICON.warn}Written before the last run: create it again to carry today's results.</small>` : ''}` : '';
       return `<tr${r.key === mine ? ' class="cur"' : ''} id="rep-${esc(r.key)}"><td><b>${esc(r.title)}</b>${r.key === mine ? ' <span class="chip cur">This workflow\'s report</span>' : ''}<br><small>${esc(r.holds)}</small>
           ${r.based_on ? `<br><small>${esc(r.based_on)}</small>` : ''}${files}</td>
         <td>${state}${calcWords(r) ? `<br><small>${calcWords(r)}</small>` : ''}</td>
@@ -1687,7 +1687,7 @@
   // what stopped a run stands first on the step's screen, above the canvas and the last completed result
   function alertsFor(key, st) {
     const running = job && job.status === 'running';
-    if (running && pageOf(job.current || job.steps[0]) === key) return '';
+    if (running && pageOf(job.current || job.steps[0]) === key) return workingPanel();      // where the user looks: above the settings, however long they are
     if (lastError && pageOf(lastError.step) === key) return errorPanel();
     if (lastError && (st.redo || []).includes(lastError.step))       // an earlier step, run first for this one, did not finish
       return `<section class="card alert"><h2>${ICON.cross}${esc(STEP[lastError.step].title)} did not finish</h2><p class="note">${esc(lastError.message)}</p>
@@ -1698,7 +1698,7 @@
     const running = job && job.status === 'running';
     const now = running ? (job.current || job.steps[0]) : null;
     let h = '';
-    if (running && (pageOf(now) === key && (job.current || job.steps.length === 1))) return workingPanel();
+    if (running && (pageOf(now) === key && (job.current || job.steps.length === 1))) return '';      // the work itself stands at the top of the page
     if (st.result) h += RESULTS[key](st.result, st);      // out of date: the run bar says so and why
     else if (!(lastError && pageOf(lastError.step) === key) ) {
       const m = STEP[key];
@@ -2176,7 +2176,7 @@
     const shown = !!(toolResult && toolResult.tool === key) && !running && !(toolError && toolError.tool === key), fold = 'tool:' + key;
     const given = shown ? toolResult.example ? 'the invented data of the example' : t.params.filter(p => !['', null, undefined, false].includes(toolResult.inputs[p.key])).slice(0, 4).map(p => ['file', 'folder', 'project'].includes(p.kind) ? fileName(String(toolResult.inputs[p.key])) : `${p.label} ${toolResult.inputs[p.key]}${p.unit ? ' ' + p.unit : ''}`).join('; ') : '';
     const fields = `<section class="card toolform" data-toolform="${esc(key)}">${basic.map(p => toolField(t, p, vals)).join('')}
-      ${adv.length ? `<details class="more"${adv.some(p => vals[p.key] !== undefined && vals[p.key] !== '') ? ' open' : ''}><summary>More settings</summary>${adv.map(p => toolField(t, p, vals)).join('')}</details>` : ''}
+      ${adv.length ? `<details class="more"${adv.some(p => changed(p, vals[p.key])) ? ' open' : ''}><summary>More settings</summary>${adv.map(p => toolField(t, p, vals)).join('')}</details>` : ''}
       <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>${running ? 'Working ...' : 'Run'}</button>
       ${t.has_example ? `<button class="btn" type="button" data-act="tool-example" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>Try it with invented data</button>` : ''}</div></section>`;
     // once it has run, the result comes first and what it ran with folds to one line
@@ -2191,8 +2191,10 @@
     const work = running ? `<section class="card working" aria-live="polite"><h2>Working</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>` : '';
     const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
     return `<div class="page step-page tool-page"><header>${crumb('tool:' + t.key)}<h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
-      ${form}${err}${work}<div class="results" id="results">${blank}${res}</div></div>`;
+      ${err}${work}${form}<div class="results" id="results">${blank}${res}</div></div>`;
   }
+  // a setting the user changed: the starting values of a form are no reason to spring open what was folded away
+  const changed = (p, v) => !['', null, undefined].includes(v) && String(v) !== String(p.default ?? (p.kind === 'bool' ? false : ''));
   function readToolForm(key) {
     const vals = toolValues[key] || (toolValues[key] = {});
     document.querySelectorAll('[data-toolform] [data-tp]').forEach(el => { vals[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); });
@@ -2202,7 +2204,7 @@
     const values = example ? {} : readToolForm(key);
     toolError = null; delete settingsOpen['tool:' + key];
     try { job = await api('/api/tool', { key, values, example }); } catch (e) { toolError = { tool: key, message: e.message }; render(true); return; }
-    logLines = []; toolResult = null; render(true); poll();
+    logLines = []; toolResult = null; render(true); main.scrollTop = 0; poll();      // the work goes on at the top of the page
   }
 
   // ---------- runs ----------
@@ -2226,13 +2228,19 @@
     try { job = await api('/api/run', { steps }); } catch (e) { toast(e.message, true); return; }
     logLines = [];
     render(true);
+    main.scrollTop = 0;
     poll();
   }
 
   async function poll() {
     if (!job) return;
     let j;
-    try { j = await api(`/api/job?id=${job.id}&since=${logLines.length}`); } catch (e) { toast(e.message, true); return; }
+    try { j = await api(`/api/job?id=${job.id}&since=${logLines.length}`); poll.lost = 0; } catch (e) {
+      if (e.other) return;
+      poll.lost = (poll.lost || 0) + 1;                       // a computer at full work can leave a question unanswered: ask again
+      if (poll.lost > 20) { poll.lost = 0; toast(e.message, true); return; }
+      setTimeout(poll, 3000); return;
+    }
     if (j.status === 'gone') { job = null; S = await api('/api/state'); render(true); return; }
     logLines.push(...j.log);
     const moved = j.current !== job.current || j.done.length !== job.done.length;
@@ -2572,7 +2580,7 @@
     else if (what === 'run-workflow' || what === 'run-workflow-again') {
       const go = buildings => act(async () => {
         lastError = null; job = await api('/api/run', { workflow: S.project.workflow.key, again: what === 'run-workflow-again', buildings });
-        logLines = []; render(true); poll();
+        logLines = []; render(true); main.scrollTop = 0; poll();
       });
       const places = S.project.workflow.items.some(i => i.key === 'layout');
       if (!(places && homesFirst(go))) go(false);

@@ -349,6 +349,7 @@ class Project:
             exceedance.hold_back(settings["results"]["layout"])     # no P75 or P90 over complex terrain, old results too
             settings["results"]["layout"]["estimate_note"] = notices.estimate_note(settings["results"]["layout"])     # today's notice, not the one of the day it ran
         self._reports_wait = None    # the steps whose reports are written at the end (reports_at_end); None: after each step
+        self.reports_with_runs = True    # the command line leaves the Word reports beside the results; the application writes one when it is asked for
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
 
@@ -1372,6 +1373,13 @@ class Project:
         ran); never stops a step."""
         if self._reports_wait is not None:
             self._reports_wait.append(step)
+            return
+        if not self.reports_with_runs:             # "Create a report" writes them; those of an earlier run are no part of this one
+            for r in self.s["results"].values():
+                if isinstance(r, dict):
+                    r.pop("reports", None)
+                    r.pop("reports_skipped", None)
+            self.save()
             return
         try:
             if self.result("data") and not self.measured():

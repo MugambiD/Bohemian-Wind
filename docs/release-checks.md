@@ -33,10 +33,10 @@ Then, in the installed window (not from the source code):
 | # | Check | Passes when | Result |
 |---|---|---|---|
 | 4 | Create a project, close the program, open it again | the project reopens from Recent projects; a name with accents survives | |
-| 5 | A demonstration, Run workflow | every calculation ends "Up to date"; three Word reports and the Google Earth files are written | |
+| 5 | A demonstration, Run workflow | every calculation ends "Up to date" and the Google Earth files are written; Reports then creates the three Word reports | |
 | 6 | Both solver programs start | `blockMesh.exe -help` and `simpleFoam.exe -help` in the installed `openfoam` folder print their help | |
 | 7 | Wind map with CFD on flat ground | the run ends and the wind is the same everywhere within the test's tolerance | |
-| 8 | Word report to PDF | each PDF opens and matches the Word report written in the same step | |
+| 8 | Word report to PDF | each PDF opens and matches the Word report created with it | |
 | 9 | A Google Earth file opened with no connection | the mast and turbine symbols show | |
 | 10 | Uninstall | the program is removed; the project folders are still there | |
 

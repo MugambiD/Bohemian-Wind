@@ -6,6 +6,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+- **A run calculates and writes no report.** The three Word reports and their PDFs used to be written after every run, which added a minute or more. *Reports* writes the one you ask for, and says when a report there is older than the last run. A run from the command line still leaves them beside the results.
+- **The work of a run is shown at the top of the page,** for the calculations and for the tools. "More settings" stays folded unless a value in it was changed.
+
 ### Corrected
 - **[COMPLIANCE] Ask Bohemian answers "No" first** to any question about banks, loans, lenders, investors or bankability: these are screening estimates, and they must not be used for financing decisions. It used to say that it did not recognise the question.
 - **Two windows with two projects can no longer mix them.** Every change and every run carries the project it was made for. When another window has opened a different project, the older window says so, changes nothing, and offers to go back to its own project or to show the new one.
