@@ -58,6 +58,8 @@ A refusal is shown with its reason. The matrix falls back too: a class below 20 
 
 Everything is compared in UTC, on the reference's own time step (an hour to a day). A step counts when two thirds of the mast's records in it are valid. The program looks for the time shift at which the two fit best, up to 14 hours either way, and reports it: several hours usually mean a logger on local time. Nothing is moved unless you ask.
 
+It also looks for a clock that was **changed on the way**. For every day, the rise and fall of the mast's thermometer is set against the reference's temperature (or wind against wind, where there is no thermometer). If one clock fits until a certain day and another one after it, two hours or more apart, the result says so and names the day. At nine public masts of Pakistan the thermometer shows such a change, five hours in February 2017, which no header mentions. At the other two, whose thermometers stop earlier, the wind shows it. You can then give the moment and the clock after it. The records themselves stay as they are.
+
 ERA5 gives the wind at the hour itself, the mast's hour is the mean of the sixty minutes from there on. That half hour costs a little correlation. It does not bias the mean.
 
 ## What a reference is worth
@@ -145,6 +147,7 @@ It rests on one assumption that no single campaign can test: what holds from wee
 - All other methods carry the label `Experimental`.
 - The trend and step statistics against pymannkendall 1.4.3 and pyhomogeneity 1.1: the same figures. In 120 invented records with nothing in them, a trend or step was called in fewer than 12 of 100 (5 expected).
 - Planted faults in a reference: a 12 % step, a clock four hours off, ground 900 m higher, seasons that run the other way and seven measured months are each found and named. A 3 % step hidden in one reference shows in its ratio to a second.
+- Clocks: a clock five hours off, and one changed in the middle of a year, are found in invented records from the thermometer and from the wind, the day of the change within five days. A steady clock raises nothing.
 - Leakage: the mast's wind in the part left out was replaced by nonsense. No prediction for that part moved by the last digit, with the time shift searched for or not.
 - Errors against hand calculations and SciPy. The bootstrap gives the spread of 52 independent weeks (1.7 %) within a quarter.
 - A reference of noise leaves no correction as the answer. A relation that hangs on direction is answered by the method that sees direction. A method that is good for the mean and bad for the mean cube does not pass.

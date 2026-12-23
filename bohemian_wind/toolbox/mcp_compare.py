@@ -107,6 +107,30 @@ def _mast_table(path: Path, height_m) -> tuple:
     return column(f"ws_{h:g}m"), column(vanes[min(vanes, key=lambda z: abs(z - h))]) if vanes else None, h
 
 
+def _thermometer(path: Path) -> pd.Series | None:
+    """The mast's temperature, where the time series carries it: the sun's day tells the logger's clock better than the wind does."""
+    head = [str(c) for c in pd.read_csv(path, nrows=0).columns]
+    c = next((c for c in head if c.startswith("TA")), None)
+    if c is None:
+        return None
+    df = pd.read_csv(path, usecols=[head[0], c])
+    t = pd.DatetimeIndex(pd.to_datetime(df[head[0]], errors="coerce"))
+    v = pd.Series(pd.to_numeric(df[c], errors="coerce").to_numpy()[t.notna()], t[t.notna()])
+    return v if v.notna().sum() > 1000 else None
+
+
+def _clock_seen(ws: pd.Series, air: pd.Series | None, refs: dict) -> dict | None:
+    """Whether the mast's clock, as it was read, stays the same to the end (mcp.clock): from the thermometer where mast and reference both have one, else from the wind."""
+    hourly = [r for r in refs.values() if r.step_h <= 1.0]
+    for r in hourly:
+        if air is not None and "t2m_c" in r.table and r.table["t2m_c"].notna().any():
+            got = mcp.clock(air, r.table["t2m_c"])
+            if got:
+                return {**got, "from": "thermometer", "reference": r.name}
+    seen = [{**g, "from": "wind", "reference": r.name} for r in hourly if (g := mcp.clock(ws, r.table["ws"]))]
+    return max(seen, key=lambda g: g["r"]) if seen else None
+
+
 def _references(a: dict, site: dict, ws: pd.Series, log) -> dict:
     near = (site["lat"], site["lon"]) if site.get("lat") is not None and site.get("lon") is not None else None
     out: dict = {}
@@ -213,7 +237,7 @@ def _f(v, d=1) -> str:
     return "–" if v is None else f"{v:.{d}f}"
 
 
-def _to_step(refs: dict, ws, wd, clock: float) -> tuple:
+def _to_step(refs: dict, ws, wd) -> tuple:
     """Everything on the coarsest step among the references. Daily values of local days: the mast's days are cut the same way."""
     step = max(r.step_h for r in refs.values())
     if step > 24:
@@ -224,7 +248,7 @@ def _to_step(refs: dict, ws, wd, clock: float) -> tuple:
         same = abs(r.step_h - step) < 1e-6 and (step < 24 or r.day_offset_h == day)
         tables[n] = r.table[["ws", "wd"]] if same else mcp.average(r.table["ws"], r.table["wd"] if r.table["wd"].notna().any() else None, step, -day)
     try:
-        return mcp.average(ws, wd, step, clock - day), tables, step
+        return mcp.average(ws, wd, step, -day), tables, step
     except ValueError as e:
         raise ToolError(str(e)) from e
 
@@ -233,8 +257,18 @@ def run(a: dict, out: Path, log) -> dict:
     path, site = _mast_file(a)
     ws, wd, height = _mast_table(path, a.get("height_m"))
     refs = _references(a, site, ws, log)
-    clock = float(a["mast_utc_offset_h"] or 0.0)
-    mast, tables, step = _to_step(refs, ws, wd, clock)
+    clock, changed, air = float(a["mast_utc_offset_h"] or 0.0), None, _thermometer(path)
+    if a.get("clock_change"):
+        try:
+            changed = pd.Timestamp(str(a["clock_change"]))
+        except ValueError as e:
+            raise ToolError("The moment the clock was changed must be a date, or a date and a time: 2017-02-08 or 2017-02-08 10:30.") from e
+        if a.get("clock_after_h") is None:
+            raise ToolError("Give the clock after the change too: hours ahead of UTC.")
+    after = None if changed is None else float(a["clock_after_h"])
+    ws, wd, air = (mcp.on_utc(v, clock, changed, after) for v in (ws, wd, air))
+    seen = _clock_seen(ws, air, refs)
+    mast, tables, step = _to_step(refs, ws, wd)
     try:
         c = mcp.concurrent(mast, tables)
     except mcp.Refusal as e:
@@ -395,6 +429,10 @@ def run(a: dict, out: Path, log) -> dict:
     for n, g in lags.items():
         if abs(g["lag_h"]) >= rc.LAG_H and g["r_best"] - g["r_now"] >= rc.LAG_GAIN:
             cautions.append(f"{n} fits better when moved by {g['lag_h']:+g} hours (r {g['r_best']:.2f} against {g['r_now']:.2f}). " + ("It was moved, as you asked." if moved.get(n) else f"Nothing was moved. The mast's clock was read as UTC{clock:+g} h: check it."))
+    if seen and seen["change"]:
+        g = seen["change"]
+        cautions.append(f"The mast's clock seems to have been changed about {g['last_day_before']}, by {g['after_h'] - g['before_h']:+g} hours (seen from the {seen['from']} against {seen['reference']}, day by day). Hours on one side of that day "
+                        "stand against the wrong hours of the reference. Nothing was moved. Look at the site log, then give the moment of the change and the clock after it under the further inputs.")
     for i, n in enumerate(names):
         for o in names[i + 1:]:
             b = rc.between(monthly[n], monthly[o])
@@ -405,7 +443,7 @@ def run(a: dict, out: Path, log) -> dict:
     if yr and key in yr and ("none", "none") in yr:
         cautions.append(f"One year for another, tested {len(tests['years']['parts'])} ways: {title(key)} was off by {yr[key]['mean_error_pct']:.1f} %, no correction by {yr[('none', 'none')]['mean_error_pct']:.1f} %. Two answers prove nothing alone; they are the closest thing to the real question.")
     notes = ["Nothing in the project was changed. Its long-term correction stays the monthly index until you decide otherwise.",
-             *say["why"], f"The mast's records at {height:g} m were read as UTC{clock:+g} h and averaged to {'hours' if step == 1 else f'{step:g} hours' if step < 24 else 'days'}.",
+             *say["why"], f"The mast's records at {height:g} m were read as UTC{clock:+g} h" + (f" until {changed:%Y-%m-%d %H:%M} and UTC{after:+g} h from then on" if changed is not None else "") + f" and averaged to {'hours' if step == 1 else f'{step:g} hours' if step < 24 else 'days'}.",
              *(f"Credit: {r.credit} ({r.licence})" if r.credit else f"{n}: its licence is yours to check." for n, r in refs.items())]
     if not a["learned"]:
         notes.append("A learned method (gradient boosting) can be tested beside these: switch it on under the further inputs. It takes a minute or so.")
@@ -428,7 +466,7 @@ def run(a: dict, out: Path, log) -> dict:
         "images": [{"file": "methods.png", "alt": "Error of every method on time it had not seen"}, {"file": "months.png", "alt": "Mast and references month by month"}, {"file": "years.png", "alt": "Yearly means of the references"}],
         "data": {"recommendation": {**say, "long_term_ms": pick["long_term"], "measured_ms": measured, "change_pct": change, "uncertainty": u}, "series": {"method": chosen[0], "reference": chosen[1], "file": "long_term_series.csv"},
                  "long_term_years": [y0, y1], "height_m": height, "step_h": step, "references": {n: {**refs[n].describe(), "check": {k: v for k, v in checks[n].items() if k != "lag"}, "lag": lags.get(n), "moved_h": moved.get(n, 0.0)} for n in names},
-                 "between_references": between, "deciding_test": deciding, "tests": {d: {**t, "rows": [{k: v for k, v in r.items() if k != "info"} for r in t["rows"]]} for d, t in tests.items()},
+                 "between_references": between, "clock": {"ahead_h": clock, "changed": None if changed is None else str(changed), "after_h": after, "seen": seen}, "deciding_test": deciding, "tests": {d: {**t, "rows": [{k: v for k, v in r.items() if k != "info"} for r in t["rows"]]} for d, t in tests.items()},
                  "fits": {f"{r['method']} | {r['reference']}": r.get("info") for r in main["rows"] if not r["refused"]}, "uncertainty": {f"{k[0]} | {k[1]}": b for k, b in budgets.items()}},
         "models_used": sorted({f"longterm:{r['method']}" for r in main["rows"] if not r["refused"] and r["method"] != "none"})}
 
@@ -464,6 +502,8 @@ register(Tool(
      Param("method", "Method for the series that is written", "choice", default=AUTO, choices=(AUTO, *(m.key for m in mcp.ordered())), help="The comparison is the same; only the hourly file changes.", advanced=True),
      Param("learned", "Also test a learned method", "bool", default=False, help="Gradient boosting. Needs the optional package scikit-learn and about a minute.", advanced=True),
      Param("correct_lag", "Move each reference to the hour at which it fits best", "bool", default=False, help="Off: a shift is only reported. In the tests the shift is found on the learned part alone.", advanced=True),
+     Param("clock_change", "The moment the logger's clock was changed", "text", help="As the logger wrote it: 2017-02-08 or 2017-02-08 10:30. The records themselves stay as they are.", advanced=True),
+     Param("clock_after_h", "Clock after that change, hours ahead of UTC", "number", low=-12, high=14, advanced=True),
      Param("elevation_m", "Ground elevation of the mast", "number", unit="m", low=-430, high=6000, advanced=True),
      Param("reference_height_m", "Height of the wind to take from the reference files", "number", unit="m", low=1, high=300, help="Where a file holds several, such as 100 m and 10 m.", advanced=True),
      Param("reference_column", "Wind speed column of a table the program does not know", "text", advanced=True),

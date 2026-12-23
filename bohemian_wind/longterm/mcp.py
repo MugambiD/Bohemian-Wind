@@ -60,6 +60,7 @@ SCATTER_CLASSES = 10           # tenths of the reference's speed, each with its 
 VEER_MIN_WS = 3.0              # below this the direction is mostly noise
 MIN_VEER = 50                  # hours a sector needs for a turn of its own
 MAX_LAG_H = 14                 # a logger on local time is at most this far from UTC
+CLOCK_STEP_H, CLOCK_GAIN = 2.0, 0.05      # a logger clock was changed: by this many hours, and the daily correlation gains this much
 
 
 class Refusal(ValueError):
@@ -185,6 +186,58 @@ def lag(mast: pd.DataFrame, ref: pd.DataFrame, most_h: float = MAX_LAG_H) -> dic
         return {"lag_h": 0.0, "r_now": None, "r_best": None, "by_lag": {}}
     best = max(rs, key=lambda k: (round(rs[k], 4), -abs(k)))
     return {"lag_h": float(best), "r_now": rs[0.0], "r_best": rs[best], "by_lag": {float(k): round(v, 4) for k, v in rs.items()}}
+
+
+def clock(mast: pd.Series, ref: pd.Series, offsets=range(-12, 15)) -> dict | None:
+    """How far the mast's clock is ahead of UTC, and whether it was changed once on the way. Read off the rise and fall inside each
+    day of something mast and reference (in UTC) both have: the temperature where there is one, for its day is the sun's; else the
+    wind. For every offset, each day's own correlation; then the one offset that fits all days best, and the best two with the day
+    between them. A change counts when the two lie CLOCK_STEP_H apart or more and raise the mean daily correlation by CLOCK_GAIN.
+    A thermometer high on a mast runs up to two hours behind the air near the ground, so a figure can be an hour or two too large; a
+    change is not touched by that. Nothing is moved here. None with fewer than 60 days."""
+    m = pd.to_numeric(mast, errors="coerce").dropna().sort_index()
+    whole = all(float(h).is_integer() for h in offsets)
+    hourly = m.resample("h").mean() if whole else None
+    days = {}
+    for h in offsets:
+        if whole:
+            a = hourly.copy()
+            a.index = a.index - pd.Timedelta(hours=int(h))
+        else:
+            a = m.copy()
+            a.index = a.index - pd.Timedelta(hours=float(h))
+            a = a.resample("h").mean()
+        f = pd.DataFrame({"a": a, "b": ref.reindex(a.index)}).dropna()
+        g = f.groupby(f.index.normalize())
+        d = f - g.transform("mean")
+        d["ab"], d["aa"], d["bb"] = d["a"] * d["b"], d["a"] ** 2, d["b"] ** 2
+        q = d.groupby(d.index.normalize())[["ab", "aa", "bb"]].sum()[g.size() >= 18]
+        days[float(h)] = (q["ab"] / np.sqrt(q["aa"] * q["bb"]).replace(0.0, np.nan)).dropna()
+    s = pd.DataFrame(days).dropna().sort_index()
+    if len(s) < 60:
+        return None
+    best = float(s.mean().idxmax())
+    run, total = s.cumsum(), s.sum()
+    parts = (run.max(axis=1) + (total - run).max(axis=1)).iloc[19:-20]                       # twenty days at least on both sides
+    day = parts.idxmax()
+    before, after = float(run.loc[day].idxmax()), float((total - run.loc[day]).idxmax())
+    gain = float(parts.max() - total.max()) / len(s)
+    out = {"ahead_h": best, "r": round(float(s.mean().max()), 3), "days": int(len(s)), "change": None}
+    if abs(before - after) >= CLOCK_STEP_H and gain >= CLOCK_GAIN:
+        out["change"] = {"last_day_before": f"{day:%Y-%m-%d}", "before_h": before, "after_h": after, "gain": round(gain, 3)}
+    return out
+
+
+def on_utc(series: pd.Series | None, before_h: float, change=None, after_h: float | None = None) -> pd.Series | None:
+    """A mast's series moved to UTC from a clock before_h ahead of it and, from the moment of the change (as the logger wrote it), after_h."""
+    if series is None:
+        return None
+    out, t = series.copy(), pd.DatetimeIndex(series.index)
+    ahead = np.full(len(t), float(before_h))
+    if change is not None and after_h is not None:
+        ahead[t >= pd.Timestamp(change)] = float(after_h)
+    out.index = t - pd.to_timedelta(ahead, unit="h")
+    return out[~out.index.duplicated(keep="last")].sort_index()
 
 
 def shifted(ref: pd.DataFrame, lag_h: float) -> pd.DataFrame:

@@ -111,6 +111,26 @@ def test_a_wrong_clock_is_reported_and_moved_only_when_asked(files, tmp_path, mo
     assert err[1] <= err[0] + 0.1
 
 
+def test_a_clock_changed_on_the_way_is_called_out_and_put_right_when_told(files, tmp_path, monkeypatch):
+    monkeypatch.setattr(testing, "combinations", few("linear"))
+    m = pd.read_csv(files["run"] / "timeseries_by_height.csv", parse_dates=["Timestamp"])
+    late = m["Timestamp"] >= "2024-07-01"
+    m.loc[late, "Timestamp"] -= pd.Timedelta(hours=3)                                                                    # from then on the logger ran on UTC
+    (tmp_path / "timeseries_by_height.csv").write_text(m.to_csv(index=False))
+    base = {"timeseries": str(tmp_path / "timeseries_by_height.csv"), "reference_1": str(files["good"]), "mast_utc_offset_h": 3}
+    r = toolbox.run("mcp_compare", base, out=tmp_path / "a", log=quiet)["result"]
+    seen = r["data"]["clock"]["seen"]["change"]
+    assert seen["after_h"] - seen["before_h"] == -3 and abs(pd.Timestamp(seen["last_day_before"]) - pd.Timestamp("2024-07-01")) < pd.Timedelta(days=8)
+    assert any("clock seems to have been changed" in c and "Nothing was moved" in c for c in r["cautions"])
+    told = toolbox.run("mcp_compare", {**base, "clock_change": "2024-06-30 21:00", "clock_after_h": 0}, out=tmp_path / "b", log=quiet)["result"]
+    assert told["data"]["clock"]["seen"]["change"] is None and not any("clock" in c for c in told["cautions"])
+    assert told["data"]["references"]["good"]["check"]["r_step"] > r["data"]["references"]["good"]["check"]["r_step"] + 0.01
+    with pytest.raises(toolbox.ToolError, match="clock after the change"):
+        toolbox.run("mcp_compare", {**base, "clock_change": "2024-06-30"}, out=tmp_path / "c", log=quiet)
+    with pytest.raises(toolbox.ToolError, match="must be a date"):
+        toolbox.run("mcp_compare", {**base, "clock_change": "in summer", "clock_after_h": 0}, out=tmp_path / "d", log=quiet)
+
+
 def test_daily_values_and_a_download_when_asked(files, tmp_path, monkeypatch):
     monkeypatch.setattr(testing, "combinations", few("monthly_index", "linear", "matrix"))
     rec = toolbox.run("mcp_compare", {"project": str(files["run"]), "mast_utc_offset_h": 3, "reference_1": str(files["daily"])}, out=tmp_path / "a", log=quiet)

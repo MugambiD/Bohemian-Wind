@@ -238,6 +238,30 @@ def test_a_clock_that_is_wrong_is_found_and_the_reference_can_be_moved():
     assert mcp.lag(late, mcp.shifted(ref, g["lag_h"]))["lag_h"] == 0.0
 
 
+def test_a_clock_that_was_changed_on_the_way_is_found_with_its_day_and_a_quiet_one_is_left_alone():
+    ref, mast = long_record()
+    y = mast.loc["2024", "ws"]
+    day = pd.Timestamp("2024-06-10")
+    written = y.copy()                                                                      # five hours ahead of UTC until 9 June, on UTC after it
+    written.index = [t + pd.Timedelta(hours=5) if t < day else t for t in y.index]
+    sun = lambda t: 20 + 6 * np.sin(2 * np.pi * (t.hour.to_numpy() - 8) / 24)  # noqa: E731
+    noise = np.random.default_rng(3)
+    air = pd.Series(sun(y.index) + noise.normal(0, 1, len(y)), written.index)
+    g = mcp.clock(air, pd.Series(sun(ref.index), ref.index))                                # from a thermometer
+    assert (g["change"]["before_h"], g["change"]["after_h"]) == (5.0, 0.0) and abs(pd.Timestamp(g["change"]["last_day_before"]) - day) <= pd.Timedelta(days=2)
+    w = mcp.clock(written, ref["ws"])                                                       # and from the wind, where it follows closely enough
+    assert (w["change"]["before_h"], w["change"]["after_h"]) == (5.0, 0.0) and abs(pd.Timestamp(w["change"]["last_day_before"]) - day) <= pd.Timedelta(days=5)
+    # put right: one clock, and the same hours as before the logger spoilt them (a few hours were written twice)
+    back = mcp.on_utc(written, 5.0, day + pd.Timedelta(hours=5), 0.0)
+    assert mcp.clock(back, ref["ws"])["change"] is None and len(back) > len(y) - 12
+    assert (back - y.reindex(back.index)).abs().max() == 0 or (back.reindex(y.index) - y).abs().gt(0).sum() <= 5
+    steady = mcp.clock(y, ref["ws"])
+    assert steady["ahead_h"] == 0 and steady["change"] is None and mcp.clock(y.iloc[:24 * 30], ref["ws"]) is None
+    half = y.copy()
+    half.index = half.index + pd.Timedelta(hours=5)
+    assert mcp.clock(half, ref["ws"])["ahead_h"] == 5.0
+
+
 def test_methods_refuse_and_say_why(monkeypatch):
     ref, mast = long_record()
     c, _ = pairs(ref, mast)
