@@ -293,16 +293,15 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
         [[s["rule"], f"{s['removed_km2']:.2f}", f"{s['left_km2']:.2f}"] for s in lay["constraints"]["steps"]]))
     sec.append(f"<p>Buildable area after all rules: {lay['constraints']['buildable_km2']:.1f} km². The rules and buffer distances are the "
                "developer's own; confirm them against the requirements that apply to the site.</p>")
-    sec.append(f"""<h2>4. Energy estimate</h2>
-{_table(["Item", "Value"], [["Gross energy (no wakes, no losses)", f"{lay['gross_gwh']:.0f} GWh a year"],
+    levels = ([["P75 and P90", u["instead"]]] if u.get("withheld") else             # complex terrain (energy.exceedance)
+              [["P75 / P90, 10-year average", f"{u['p75_10_year']:.0f} / {u['p90_10_year']:.0f} GWh a year"],
+               ["P90, any single year", f"{u['p90_1_year']:.0f} GWh"]])
+    sec.append("<h2>4. Energy estimate</h2>\n" + _table(["Item", "Value"], [
+        ["Gross energy (no wakes, no losses)", f"{lay['gross_gwh']:.0f} GWh a year"],
         ["Wake loss", f"{lay['wake_loss_pct']:.1f} % ({lay['wake_model_name']})"],
         ["Other losses", f"{lay['other_loss_pct']:.1f} %"], ["Net energy, P50", f"{lay['p50_gwh']:.0f} GWh a year"],
-        ["Capacity factor", f"{100 * lay['capacity_factor']:.1f} %"]]
-        + ([["P75 and P90", u["instead"]]] if u.get("withheld") else             # complex terrain (energy.exceedance)
-           [["P75 / P90, 10-year average", f"{u['p75_10_year']:.0f} / {u['p90_10_year']:.0f} GWh a year"],
-            ["P90, any single year", f"{u['p90_1_year']:.0f} GWh"]]))}
-{f"<p>{_e(u['why'])}</p>" if u.get("withheld") else ""}
-<p>{_e(notices.estimate_note(lay))}</p>""")
+        ["Capacity factor", f"{100 * lay['capacity_factor']:.1f} %"]] + levels)
+        + "\n" + (f"<p>{_e(u['why'])}</p>" if u.get("withheld") else "") + f"\n<p>{_e(notices.estimate_note(lay))}</p>")
     checks = list(dict.fromkeys((lay.get("warnings") or []) + ((lt or {}).get("cautions") or [])))
     if checks:
         sec.append("<div class='flag'><b>Check before relying on these figures</b><ul>"

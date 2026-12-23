@@ -622,16 +622,19 @@ def work_folder() -> Path:
 
 MACHINE_US_16 = 3.1               # microseconds per cell and iteration for a whole 16-thread laptop running sectors side by side
                                   # (measured: 12 sectors of 288,120 cells, 1,200 iterations, 3.5 hours, OpenFOAM's Windows build)
+ONE_SECTOR_US = 5.0               # the same for one sector running alone (measured on two Linux computers with 2 processors:
+                                  # about 3 with nothing else running, 6 to 7 with the computer busy, 23 Dec 2026)
 
 
 def estimate(core_half: float, s: Settings, sectors: int) -> dict:
     """Cells per sector and the run time: likely (most sectors settle after about 60 % of the iteration limit) and
-    at most. The computer's throughput is taken from a measured run and scaled by its processors."""
+    at most. Sectors side by side gain speed until the memory of the computer is the limit: both ends are measured runs,
+    not this computer. While the sectors run, the time left is worked out from their own pace."""
     buffer = s.buffer_m if s.buffer_m is not None else max(3000.0, 0.4 * core_half)
     n = len(axis_nodes(core_half, s.cell_m, core_half + buffer, s.growth, s.max_cell_m)) - 1
     cells = n * n * s.layers
     workers = s.workers or max(1, min((os.cpu_count() or 2) - 1, int(0.6 * memory_gb() / max(0.3, 1.3 * cells / 1e6))))
-    us = MACHINE_US_16 * 16.0 / max(2, os.cpu_count() or 2) * 1e-6
+    us = max(MACHINE_US_16, ONE_SECTOR_US / max(1, min(workers, sectors))) * 1e-6
     full = cells * sectors * s.iterations * us / 3600.0
     return {"cells_per_sector": cells, "workers": workers, "hours": round(0.6 * full, 1), "hours_at_most": round(full, 1)}
 

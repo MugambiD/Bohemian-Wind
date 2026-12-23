@@ -195,7 +195,7 @@ def _hub_table(src: Source) -> list:
         v = budget.vertical_pct(h, top, clean)
         terms = [_meas(src)[0], ltp, v] + ([_ref_pct(src)] if corrected else [])
         total = sum(t * t for t in terms) ** 0.5
-        rows.append([f"{h:g} m" + (" (top anemometer)" if h == top else ""), f"{mean * (h / top) ** alpha:.2f}", f"{v:.1f}", f"{total:.1f}"])
+        rows.append([f"{h:g} m" + (" (the anemometer worked from)" if h == top and _top(c) > top + 0.05 else " (top anemometer)" if h == top else ""), f"{mean * (h / top) ** alpha:.2f}", f"{v:.1f}", f"{total:.1f}"])
     return rows
 
 
@@ -324,7 +324,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
     # 1 summary
     doc.h1(titles[0])
     doc.p(f"This report sets out the wind measured at the met mast of {src.name} and what it means for the long term. "
-          f"The mast's top anemometer stands at {top:g} m. Between {_day(c['period'][0])} and {_day(c['period'][1])} it gave "
+          f"{_heights_text(c)} Between {_day(c['period'][0])} and {_day(c['period'][1])} it gave "
           f"{c['records']:,} valid ten-minute records ({c['recovery_pct']:.1f} % of the period).")
     rows = src.position_rows() + [
         ("Measurement period", f"{_day(c['period'][0])} to {_day(c['period'][1])} ({len(c.get('monthly') or {})} months touched, "
@@ -604,6 +604,18 @@ def _screening_extras(nz: dict, fl: dict) -> list:
     return rows
 
 
+def _top(c) -> float:
+    """The height of the mast's highest anemometer, whichever height the project works from."""
+    return max([float(c["height_m"])] + [float(h["height_m"]) for h in c.get("heights") or [] if h.get("height_m") is not None])
+
+
+def _heights_text(c) -> str:
+    top, used = _top(c), float(c["height_m"])
+    if top > used + 0.05:
+        return f"The mast's top anemometer stands at {top:g} m; this work rests on the anemometer at {used:g} m, the height chosen for the project."
+    return f"The mast's top anemometer stands at {used:g} m."
+
+
 def _open_points(doc, project, stages: tuple) -> None:
     """Every report lists its open points on its first page: the stage reviews' points of the stages it covers."""
     from .. import reporting  # noqa: PLC0415
@@ -632,10 +644,11 @@ def _stage_rows(src: Source) -> list:
 
     mean, what = src.lt_mean()
     lt, wm, lay, env = src.lt, src.map, src.lay, src.env
+    applied = "the reference was not applied" if lt and lt.get("applied") is False else f"factor {lt['factor']:.3f}" if lt else ""
     return [
         ["Mast data", state("data"), f"{c['mean_ws']:.2f} m/s at {c['height_m']:g} m over the valid time; {c['recovery_pct']:.0f} % of the period valid"
          + ("; from summary tables" if _tables(c) else "")],
-        ["Long-term correction", state("longterm"), f"{lt['long_term']:.2f} m/s at {c['height_m']:g} m ({'the reference was not applied' if lt.get('applied') is False else f"factor {lt['factor']:.3f}"})" if lt else "–"],
+        ["Long-term correction", state("longterm"), f"{lt['long_term']:.2f} m/s at {c['height_m']:g} m ({applied})" if lt else "–"],
         ["Wind map", state("map"), f"{wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s at {wm['height_m']:g} m, {ENGINES.get(wm['engine'], wm['engine'])}; "
                                      "Google Earth file written" if wm else "–"],
         ["Layout and energy", state("layout"), f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW; net P50 {lay['p50_gwh']:.1f} GWh a year" if lay else "–"],
@@ -1135,7 +1148,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
 
     doc.h1(titles[1])
     alpha, _ = src.alpha()
-    doc.p(f"The mast's top anemometer stands at {c['height_m']:g} m. "
+    doc.p(f"{_heights_text(c)} "
           + (f"The wind climate rests on monthly summary tables ({_tables(c)['source']}), valid for {c['recovery_pct']:.0f} % of the period; no "
              "ten-minute record was checked. The measured " if _tables(c) else
              f"The data checks kept {c['records']:,} valid ten-minute records. The measured ")

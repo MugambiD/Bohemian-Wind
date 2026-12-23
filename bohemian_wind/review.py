@@ -126,6 +126,35 @@ def homes_points(project) -> list:
     return out
 
 
+LOOK_SHARE_PCT = 25.0              # wind maps more than 5 % apart on this share of the area leave an open point (a screening choice)
+SPREAD_PCT = 5.0                   # flow methods whose mean wind at the turbines differs by more than this do too
+
+
+def flow_points(project) -> list:
+    """Where the project's own model comparisons found the wind maps apart, as open points of Design. A comparison
+    made before the present wind map says nothing about it and is passed over."""
+    from . import workflows  # noqa: PLC0415
+    mp = project.result("map")
+    if not mp or project.stale_reason("map"):
+        return []
+    out = []
+    fresh = lambda rec: bool(rec) and (rec.get("at") or "") >= (mp.get("at") or "")  # noqa: E731
+    rec = workflows.latest_tool_run(project, "flow_compare")
+    d = ((rec or {}).get("result") or {}).get("data") or {}
+    if fresh(rec) and float(d.get("look_share_pct") or 0) >= LOOK_SHARE_PCT:
+        out.append(f"Two wind maps of this site part by more than 5 % on {d['look_share_pct']:g} % of the area "
+                   f"({d.get('name_a')} against {d.get('name_b')}). Neither is shown to be right: a second measurement would tell.")
+    rec = workflows.latest_tool_run(project, "model_lineup")
+    d = ((rec or {}).get("result") or {}).get("data") or {}
+    ws = [r["mean_at_turbines_ms"] if r.get("mean_at_turbines_ms") is not None else r.get("mean_ms") for r in d.get("flow") or []]
+    ws = [float(w) for w in ws if w is not None]
+    if fresh(rec) and len(ws) > 1 and 100.0 * (max(ws) - min(ws)) / min(ws) > SPREAD_PCT:
+        where = "at the turbines" if any(r.get("mean_at_turbines_ms") is not None for r in d["flow"]) else "over the map"
+        out.append(f"{len(ws)} wind flow methods give {min(ws):.2f} to {max(ws):.2f} m/s {where}, {100.0 * (max(ws) - min(ws)) / min(ws):.0f} % "
+                   "apart. The layout and energy rest on one of them.")
+    return out
+
+
 def stages(project, lines: list | None = None, figs: list | None = None) -> list:
     from .project import STEP_NAMES  # noqa: PLC0415
     lines = decide.lines(project) if lines is None else lines
@@ -157,7 +186,7 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
                     opens.append("No long-term correction has been made.")
             opens += warnings_of(project, done)                     # every warning, the most serious first
             if key == "design":
-                opens += homes_points(project)
+                opens += flow_points(project) + homes_points(project)
             missing = [s for s in steps if not project.result(s) and not (s == "longterm" and project.result("data") and not project.measured())]
             if done and missing:
                 opens.append("Not run yet: " + ", ".join(STEP_NAMES[s] for s in missing) + ".")

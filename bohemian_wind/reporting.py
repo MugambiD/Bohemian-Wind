@@ -80,9 +80,15 @@ def slug(project) -> str:
 
 
 def open_points(project, stages: tuple, stg: list | None = None) -> list:
-    """The stage reviews' open points of the stages a report covers, as (stage title, point)."""
+    """The stage reviews' open points of the stages a report covers, as (stage title, point). A report on the wind
+    alone shows the wind map as well, so wind maps that part are named in it too."""
     from . import review  # noqa: PLC0415
-    return [(s["title"], p) for s in (stg if stg is not None else review.stages(project)) if s["key"] in stages for p in s["open"]]
+    stg = stg if stg is not None else review.stages(project)
+    out = [(s["title"], p) for s in stg if s["key"] in stages for p in s["open"]]
+    if "measure" in stages and "design" not in stages:
+        title = next((s["title"] for s in stg if s["key"] == "design"), "Design")
+        out += [(title, p) for p in review.flow_points(project)]
+    return out
 
 
 def _calc_rows(project, keys) -> list:
