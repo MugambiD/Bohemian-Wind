@@ -11,7 +11,7 @@ from ..flow import crosscheck as cc
 from ..flow import fields
 from . import Param, Tool, ToolError, common, register
 
-NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, terrain only", "roughness": "Linear with roughness map", "atlas": "Global Wind Atlas pattern", "cfd": "CFD"}
+NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
 SECTORS = 12
 HEIGHT_TOL_M = 3.0
 
@@ -89,7 +89,7 @@ def read_masts(path, height: float) -> list:
 def _grid(m: cc.Mast, half_km: float, a: dict, log):
     if a["terrain"] == "invented hill":
         from .. import terrain  # noqa: PLC0415
-        east = (36.027 - m.lon) * _per_degree(m.lat)[1]
+        east = (36.027 - m.lon) * _per_degree(m.lat)[0]
         return terrain.from_function(lambda x, y: 90.0 * np.exp(-((x - east) ** 2 + y ** 2) / 900.0 ** 2), m.lat, m.lon, half_km=half_km, res=100.0, source="an invented hill")
     return common.grid_for(m.lat, m.lon, half_km, 50.0 if half_km <= 20 else 90.0, a["terrain"], log=log)
 
@@ -99,14 +99,18 @@ def run(a: dict, out: Path, log) -> dict:
     masts = read_masts(a["masts"], height)
     centres = np.arange(SECTORS) * 360.0 / SECTORS
     limit = float(a["max_km"])
-    engines = ["linear"] + (["roughness"] if a.get("landcover") or a.get("fetch_landcover") else []) + (["atlas"] if a.get("atlas_dir") else [])
+    engines = ["linear"] + (["linear_wide"] if a["terrain"] == "srtm" else []) + (["roughness"] if a.get("landcover") or a.get("fetch_landcover") else []) + (["atlas"] if a.get("atlas_dir") else []) + (["windninja"] if a.get("windninja") else [])
+    if a.get("windninja"):
+        ok, why = fields._models.get("flow", "windninja").available()
+        if not ok:
+            raise ToolError(f"{why}. It is free, from the US Forest Service; install it, or leave this choice off.")
     pairs, skipped, ground, land = [], [], {}, {}
     for m in masts:
         others = []
         for o in masts:
             if o is m:
                 continue
-            my, mx = _per_degree(m.lat)
+            mx, my = _per_degree(m.lat)
             d = float(np.hypot((o.lat - m.lat) * my, (o.lon - m.lon) * mx)) / 1000.0
             if d > limit:
                 skipped.append(f"{m.name} to {o.name}: {d:.0f} km apart, beyond the {limit:g} km asked for")
@@ -117,7 +121,7 @@ def run(a: dict, out: Path, log) -> dict:
         half = max(d for _, d in others) + 4.0
         grid = _grid(m, max(8.0, half), a, log)
         ground[m.name] = (float(grid.sample(0.0, 0.0)), float(grid.steep_share_round(0.0, 0.0)[0]))
-        settings = {}
+        settings = {"tiles_dir": str(common.tiles_home()), "fetch_tiles": True, "log": log} if a["terrain"] == "srtm" else {}
         if "roughness" in engines:
             f = a.get("landcover")
             if not f:
@@ -126,7 +130,7 @@ def run(a: dict, out: Path, log) -> dict:
                     f = roughness.fetch_worldcover(m.lat, m.lon, float(np.ceil(float(grid.x[-1]) / 1000.0 + roughness.REACH_M / 1000.0)) + 1.0, common.tiles_home().parent / "land cover", log)
                 except roughness.RoughnessError as e:
                     raise ToolError(str(e)) from e
-            settings = {"landcover_file": str(f), "roughness_table": a.get("table") or ""}
+            settings = {**settings, "landcover_file": str(f), "roughness_table": a.get("table") or ""}
         ratio = {}
         for key in engines:
             log(f"{m.name}: {NAMES[key]} ...")
@@ -218,6 +222,7 @@ register(Tool(
      Param("landcover", "Or your own land-cover file", "file", help="A GeoTIFF that reaches 20 km beyond the masts."),
      Param("table", "Your own table of roughness lengths", "file", advanced=True),
      Param("atlas_dir", "Folder with Global Wind Atlas files", "folder", help="To test the atlas pattern too."),
+     Param("windninja", "Also WindNinja", "bool", default=False, help="Where the program WindNinja is installed: some minutes for each mast.", advanced=True),
      Param("z0_m", "Roughness length for the linear model", "number", default=0.05, unit="m", low=0.0002, high=2.0, advanced=True),
      Param("max_km", "Longest distance between two masts", "number", default=30.0, unit="km", low=0.1, high=60, advanced=True)],
     run, gives="Errors of each flow model at every mast, beside the wind carried unchanged, and the ratios by direction in a file.", label="Experimental", example=_example))

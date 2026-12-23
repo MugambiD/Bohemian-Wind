@@ -225,7 +225,7 @@ def from_rasters(paths, lat0: float, lon0: float, half_km: float, cell_m: float 
         raise RoughnessError("Reading a land-cover map needs the rasterio package (pip install rasterio).") from e
     from ..terrain import metres_per_degree  # noqa: PLC0415
     table = table or TABLE
-    my, mx = metres_per_degree(lat0)
+    mx, my = metres_per_degree(lat0)
     for p in paths:                                            # a coarse file fills coarse cells: never cells left empty between its own
         with rasterio.open(p) as src:
             cell_m = max(cell_m, 1.5 * abs(src.transform.a) * mx, 1.5 * abs(src.transform.e) * my)
@@ -296,7 +296,7 @@ def fetch_worldcover(lat0: float, lon0: float, half_km: float, dest_dir, log=pri
     out = dest_dir / f"worldcover_{lat0:.4f}_{lon0:.4f}_{half_km:g}km.tif"
     if out.is_file():
         return out
-    my, mx = metres_per_degree(lat0)
+    mx, my = metres_per_degree(lat0)
     e = half_km * 1000.0 + 200.0
     box = (lon0 - e / mx, lat0 - e / my, lon0 + e / mx, lat0 + e / my)
     names, opened = tiles_for(lat0, lon0, half_km + 0.5), []

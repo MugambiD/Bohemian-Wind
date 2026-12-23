@@ -188,3 +188,54 @@ def test_the_land_cover_tool_runs_offline(tmp_path):
     assert r["data"]["largest_effect_pct"] > 5 and (tmp_path / "a" / "roughness_map.png").is_file()
     east, west = r["data"]["by_direction"][3], r["data"]["by_direction"][9]
     assert east["effect_pct"] < 0 < west["effect_pct"] and east["far"] > 0.3 > west["far"]
+
+
+# ---------- the terrain far around the map ----------
+
+def country(x, y):
+    """Broad ridges tens of kilometres long under hills of a kilometre."""
+    return 300 * np.sin(x / 9000.0) * np.cos(y / 14000.0) + 60 * np.exp(-((x - 1500) ** 2 + (y + 800) ** 2) / 500.0 ** 2)
+
+
+def test_two_grids_give_the_answer_of_one_large_fine_grid_and_the_cut_off_map_does_not():
+    from bohemian_wind.flow import linear
+    fine, wide, whole = (terrain.from_function(country, 1.0, 36.0, half_km=h, res=r) for h, r in ((8.0, 100.0), (32.0, 200.0), (32.0, 100.0)))
+    core = fine.crop(6000.0)
+    X, Y = core.mesh()
+    c = fine.crop_slices(6000.0)
+    true = whole.sample(X, Y, linear.speedup(whole.elev, 100.0, 250.0, 80.0, 0.05).speedup)
+    both = linear.Nested(fine, wide).speedup(250.0, 80.0, 0.05).speedup[c]
+    cut = linear.speedup(fine.elev, 100.0, 250.0, 80.0, 0.05).speedup[c]
+    assert np.sqrt(((both - true) ** 2).mean()) < 0.002 and np.sqrt(((cut - true) ** 2).mean()) > 0.02
+    with pytest.raises(ValueError, match="must hold the map"):
+        linear.Nested(whole, fine)
+
+
+def test_a_lone_hill_is_the_same_on_one_grid_and_on_two():
+    from bohemian_wind.flow import linear
+    f = lambda x, y: 100 * np.exp(-(x ** 2 + y ** 2) / 700.0 ** 2)  # noqa: E731
+    fine, wide = terrain.from_function(f, 1.0, 36.0, half_km=8.0, res=50.0), terrain.from_function(f, 1.0, 36.0, half_km=20.0, res=100.0)
+    a, b = linear.speedup(fine.elev, 50.0, 30.0, 80.0, 0.05), linear.Nested(fine, wide).speedup(30.0, 80.0, 0.05)
+    i = fine.crop_slices(4000.0)
+    assert b.speedup[i] == pytest.approx(a.speedup[i], abs=0.004) and b.turning_deg[i] == pytest.approx(a.turning_deg[i], abs=0.3)
+
+
+def test_the_engine_with_wide_terrain_asks_for_it_and_never_changes_the_default():
+    g = terrain.from_function(country, 1.0, 36.0, half_km=8.0, res=100.0)
+    c = fields.FlowContext(grid=g, centres=[0.0, 180.0], height_m=80.0, keep_half_m=6000.0)
+    with pytest.raises(fields.FlowError, match="terrain far around"):
+        fields._flow_linear_wide(c)
+    c.settings = {"wide_grid": terrain.from_function(country, 1.0, 36.0, half_km=32.0, res=200.0)}
+    r = fields._flow_linear_wide(c)
+    i = r.grid.index(0.0, 0.0)
+    assert r.ratio[:, i[0], i[1]] == pytest.approx(1.0) and fields._models.default("flow") == "linear"
+    assert np.allclose(fields._flow_linear(c).ratio, fields.linear_ratios(g, c.centres, 80.0, 0.05))
+
+
+def test_points_east_and_west_of_the_centre_are_held_by_the_grid_far_from_the_equator():
+    """The half-width of the ground a tool takes round its points: a degree of longitude is shorter than one of latitude."""
+    from bohemian_wind.toolbox import common
+    a = [{"lat": 60.0, "lon": 10.0}, {"lat": 60.09, "lon": 10.0}]
+    assert common.span_km(a, a, 60.045, 10.0) == pytest.approx(0.045 * 111.41, rel=0.002)
+    b = [{"lat": 60.0, "lon": 10.0}, {"lat": 60.0, "lon": 10.18}]
+    assert common.span_km(b, b, 60.0, 10.09) == pytest.approx(0.09 * 55.80, rel=0.002)

@@ -97,6 +97,38 @@ def linear_ratios(grid: Grid, centres, height_m: float, z0_m: float, mast_xy=(0.
     return out
 
 
+WIDE_HALF_KM, WIDE_BEYOND_KM, WIDE_RES_M = 30.0, 20.0, 100.0     # how far the terrain round a map is taken, and its cells
+
+
+def wide_terrain(grid: Grid, settings: dict | None) -> Grid | None:
+    """The terrain far around the map: given ready (wide_grid), or cut from the SRTM tiles in tiles_dir. None when the
+    settings name neither. Tiles that are missing are fetched only when the settings say so (fetch_tiles)."""
+    st = settings or {}
+    if st.get("wide_grid") is not None:
+        return st["wide_grid"]
+    if not st.get("tiles_dir"):
+        return None
+    from .. import terrain  # noqa: PLC0415
+    half = max(WIDE_HALF_KM, max(abs(float(grid.x[0])), abs(float(grid.x[-1])), abs(float(grid.y[0])), abs(float(grid.y[-1]))) / 1000.0 + WIDE_BEYOND_KM)
+    try:
+        if st.get("fetch_tiles"):
+            terrain.fetch_tiles(terrain.needed_tiles(grid.lat0, grid.lon0, half), st["tiles_dir"], log=st.get("log") or (lambda m: None))
+        return terrain.from_srtm(st["tiles_dir"], grid.lat0, grid.lon0, half_km=half, res=WIDE_RES_M)
+    except terrain.TerrainError as e:
+        raise FlowError(f"The terrain far around the map is needed ({half:.0f} km each way). {e}") from e
+
+
+def nested_ratios(grid: Grid, wide: Grid, centres, height_m: float, z0_m: float, mast_xy=(0.0, 0.0)) -> np.ndarray:
+    """linear_ratios with the terrain far around the map in it (linear.Nested)."""
+    model = linear.Nested(grid, wide)
+    r0, c0 = grid.index(*mast_xy)
+    out = np.empty((len(centres),) + grid.shape)
+    for i, d in enumerate(centres):
+        s = 1.0 + model.speedup(float(d), height_m, z0_m).speedup
+        out[i] = s / s[r0, c0]
+    return out
+
+
 def find_gwa_layers(folder) -> dict:
     """{height in m: path} of the Global Wind Atlas wind-speed GeoTIFFs in a folder (names like
     KEN_wind-speed_100m.tif)."""
@@ -272,6 +304,15 @@ def _flow_atlas(c: FlowContext) -> FlowResult:
     return FlowResult(ratio, grid, c.keep_half_m, notes, cautions)
 
 
+def _flow_linear_wide(c: FlowContext) -> FlowResult:
+    wide = wide_terrain(c.grid, c.settings)
+    if wide is None:
+        raise FlowError("This model needs the terrain far around the map, from SRTM: open the project where it has an internet connection once.")
+    return FlowResult(nested_ratios(c.grid, wide, c.centres, c.height_m, c.z0_m, c.mast_xy), c.grid, c.keep_half_m,
+                      [f"Bohemian linear flow model v{linear.__version__} with the terrain out to {wide.x[-1] / 1000:.0f} km on {wide.res:g} m cells and the map's own cells for the "
+                       f"detail. Roughness length {c.z0_m:g} m everywhere. No roughness changes, obstacles, stability or flow separation."])
+
+
 def roughness_map(c: FlowContext):
     """The roughness map a run asks for: a land-cover or roughness GeoTIFF of the user's, or the land cover fetched
     for this project before. Nothing is downloaded from here."""
@@ -297,7 +338,8 @@ def _flow_roughness(c: FlowContext) -> FlowResult:
     rmap = roughness_map(c)
     grid, keep = c.grid, c.keep_half_m
     z0 = float(np.exp(rmap.ln_z0.mean()))
-    hill = linear_ratios(grid, c.centres, c.height_m, z0, c.mast_xy)
+    wide = wide_terrain(grid, c.settings)
+    hill = linear_ratios(grid, c.centres, c.height_m, z0, c.mast_xy) if wide is None else nested_ratios(grid, wide, c.centres, c.height_m, z0, c.mast_xy)
     if keep is not None:                                   # the hills need the margin, the roughness does not
         ry, rx = grid.crop_slices(keep)
         grid, hill, keep = grid.crop(keep), hill[:, ry, rx], None
@@ -341,9 +383,19 @@ _models.register(_models.Model(
     "Terrain grid, one roughness length, the reference point.",
     "Terrain only, neutral air, gentle slopes: not valid where the ground is steeper than about 30 % (17 degrees).",
     "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
-    evidence="Flat ground gives the reference wind everywhere and a hill is windier than the plain (the program's tests). No "
-             "analytical speed-up case and no public test against a second mast yet.",
+    evidence="Set against the measured Askervein hill (0.85 against 0.88 on the hill top at 10 m, wrong behind it) and five public mast "
+             "pairs, where it was no better than carrying the wind unchanged for energy (docs/validation/flow-models.md). It knows only the terrain of the map.",
+    evidence_ref="docs/validation/flow-models.md",
     default=True, version=lambda: linear.__version__, adapter=_flow_linear))
+_models.register(_models.Model(
+    "linear_wide", "flow", "Own linear flow model with the terrain far around",
+    "The same linear theory, solved on two grids that add up: the broad terrain out to 30 km or more, and the detail of the map.",
+    "Terrain grid of the map, SRTM terrain round it, one roughness length, the reference point.",
+    "As the linear model: terrain only, neutral air, gentle slopes. It no longer depends on where the map ends.",
+    "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
+    evidence="Within 0.4 % of one fine grid over the whole wide area, where the linear model cut off at the map's edge differs by 1 to 27 % "
+    "(docs/validation/flow-models.md). Set against the Askervein hill and five public mast pairs.",
+    version=lambda: linear.__version__, adapter=_flow_linear_wide))
 _models.register(_models.Model(
     "roughness", "flow", "Own linear flow model with a land-cover roughness map",
     "The terrain speed-up of the linear model, times the effect of roughness that changes upwind: internal boundary layers ring by ring in "
@@ -383,7 +435,7 @@ def engines() -> tuple:
     return tuple(_models.keys("flow"))
 
 
-ENGINES = ("linear", "roughness", "atlas", "cfd")       # those that come with the program; engines() also names those added
+ENGINES = ("linear", "linear_wide", "roughness", "atlas", "cfd")       # those that come with the program; engines() also names those added
 
 
 def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", z0_m: float = 0.05,
@@ -420,7 +472,7 @@ def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", 
     steep = float((grid.slope_pct > STEEP_LIMIT_PCT).mean())
     if steep > 0.02 and engine != "cfd":
         notes.append(f"{100 * steep:.0f} % of the area is steeper than {STEEP_LIMIT_PCT:.0f} % (17 degrees). "
-                     + ("Linear flow models over-predict speed-ups on steep ground" if engine == "linear" else
+                     + ("Linear flow models over-predict speed-ups on steep ground" if engine in ("linear", "linear_wide", "roughness") else
                         "Neither the atlas nor a linear flow model resolves the wind on ground this steep" if engine == "atlas"
                         else "Check that this model is meant for ground this steep")
                      + ": treat the windiest cells with care.")

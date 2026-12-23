@@ -49,7 +49,8 @@ def run(a: dict, out: Path, log) -> dict:
                 raise ToolError("The atlas pattern needs the project's folder of Global Wind Atlas files (the wind map's settings).")
             log(f"{model.name} at {height:g} m ...")
             made[key] = fields.wind_field(grid, clim, height, eng, z0_m=z0, lt_factor=factor, alpha=alpha, gwa_dir=gwa,
-                                          keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset, cfd_dir=p.folder / "cfd")
+                                          keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset, cfd_dir=p.folder / "cfd",
+                                          settings=p.flow_settings(log, eng))
     except (ProjectError, fields.FlowError, models.ModelError) as e:
         raise ToolError(str(e)) from e
     ka, kb = (a["a"], float(a["z0_a"] or m["z0_m"])), (a["b"], float(a["z0_b"] or m["z0_m"]))
@@ -294,7 +295,8 @@ def run_lineup(a: dict, out: Path, log) -> dict:
         try:
             wf = fields.wind_field(grid, clim, height, key, z0_m=float(m["z0_m"]), lt_factor=factor, alpha=alpha,
                                    gwa_dir=p.resolve(m.get("gwa_dir")) if key == "atlas" else None,
-                                   keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset, cfd_dir=p.folder / "cfd")
+                                   keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset, cfd_dir=p.folder / "cfd",
+                                   settings=p.flow_settings(log, key, fetch=False))
         except fields.FlowError as e:
             skipped.append({"model": mod.name, "why": str(e)})
             continue

@@ -39,6 +39,7 @@ from .notices import ESTIMATE_NOTE
 FILE = "project.json"
 STEPS = ("data", "longterm", "map", "layout", "environment", "pack")
 ENGINE_NAMES = {"linear": "Own linear flow model (terrain speed-up)",
+                "linear_wide": "Own linear flow model, with the terrain far around the map",
                 "roughness": "Own linear flow model with a land-cover roughness map",
                 "atlas": "Global Wind Atlas pattern, scaled to the mast",
                 "cfd": "CFD with OpenFOAM (steady RANS; hours of computing)"}
@@ -1128,13 +1129,26 @@ class Project:
         try:
             wf = fields.wind_field(grid, clim, height_m, m["engine"], z0_m=float(m["z0_m"]), lt_factor=factor, alpha=alpha,
                                    gwa_dir=gwa, keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset,
-                                   cfd_dir=self.folder / "cfd", settings=self.roughness_settings() if m["engine"] == "roughness" else None)
+                                   cfd_dir=self.folder / "cfd", settings=self.flow_settings(log))
         except fields.FlowError as e:
             raise ProjectError(str(e)) from e
         self.path("maps", "x")
         wf.save(store)
         meta.write_text(json.dumps(key), encoding="utf-8")
         return wf
+
+    def flow_settings(self, log=None, engine: str | None = None, fetch: bool = True) -> dict | None:
+        """What the flow models that need more than the map's own terrain are given. fetch: terrain tiles that are
+        missing may be downloaded (the user chose this model for the wind map)."""
+        engine = engine or self.s["map"]["engine"]
+        if engine not in ("linear_wide", "roughness"):
+            return None
+        out = self.roughness_settings() if engine == "roughness" else {}
+        demo = bool(self.s.get("demo"))
+        tiles = self.path("terrain", "tiles", "x").parent
+        if engine == "linear_wide" or not demo or any(tiles.glob("*.hgt")):
+            out.update(tiles_dir=str(tiles), fetch_tiles=fetch, log=log)
+        return out
 
     def roughness_settings(self) -> dict:
         """What the roughness model reads: the file of the settings, or the land cover fetched into this project."""
@@ -1535,7 +1549,7 @@ class Project:
         scale = self.speed_scale(clim)
         f_note = scale["basis"]
         _, a_note = self.alpha(clim)
-        short = {"linear": "own linear flow model", "roughness": "own linear flow model with a roughness map", "atlas": "Global Wind Atlas pattern scaled to the mast",
+        short = {"linear": "own linear flow model", "linear_wide": "own linear flow model, wide terrain", "roughness": "own linear flow model with a roughness map", "atlas": "Global Wind Atlas pattern scaled to the mast",
                  "cfd": "CFD (OpenFOAM, steady RANS)"}.get(wf.engine, wf.engine)
         sub = f"{self.s['name']}: {short}; {scale['short']}"
         dark = maps.wind_map(wf.grid, wf.mean_ws, self.path("maps", "wind_map.png"), height_m=height, theme="dark",
