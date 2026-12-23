@@ -494,7 +494,7 @@ class Project:
             if src.resolve() != dest.resolve():
                 shutil.copyfile(src, dest)
         for old in self.path("constraints").glob(f"{kind}.*"):      # the file it replaces, of another type
-            if old.resolve() != dest.resolve() and old.suffix.lower() in (".zip", ".geojson", ".json", ".kml", ".kmz", ".csv", ".gpkg"):
+            if old.resolve() != dest.resolve() and old.suffix.lower() in (".zip", ".geojson", ".json", ".kml", ".kmz", ".csv", ".tsv", ".xlsx", ".xlsm", ".gpkg"):
                 old.unlink(missing_ok=True)
         self.s["layout"][f"{kind}_file"] = self.rel(dest)
         self.save()

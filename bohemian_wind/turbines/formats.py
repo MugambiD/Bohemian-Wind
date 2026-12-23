@@ -24,6 +24,7 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
+from .. import tables
 from . import TurbineError
 from .definition import RHO0, Mode, Provenance, Table, Temperature, Turbine, from_dict, split_class
 
@@ -466,12 +467,10 @@ def _nrel(d: dict) -> dict:
 # ---------- the door ----------
 
 def _text(data: bytes) -> str:
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    raise TurbineError("The file is not text the program can read: save it as CSV (UTF-8).")
+    try:
+        return tables.decode(data)
+    except tables.TableError:
+        raise TurbineError("The file is not text the program can read: save it as CSV (UTF-8).") from None
 
 
 def _csv(data: bytes, given: dict, notes: list) -> Turbine:

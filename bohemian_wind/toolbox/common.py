@@ -9,7 +9,7 @@ import numpy as np
 from .. import terrain
 from . import ToolError, remark
 
-POINT_FILES = "CSV with latitude and longitude, GeoJSON, KML, KMZ, a shapefile (.shp or zipped) or a GeoPackage"
+POINT_FILES = "CSV or Excel with latitude and longitude, GeoJSON, KML, KMZ, a shapefile (.shp or zipped) or a GeoPackage"
 
 
 def tiles_home() -> Path:

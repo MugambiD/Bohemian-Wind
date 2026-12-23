@@ -297,7 +297,7 @@ def read_reference_file(path) -> tuple:
                 raise ValueError(f"{p.name} holds {len(inner)} CSV files; it should hold one")
             raw, name = z.read(inner[0]), f"{p.name} ({inner[0]})"
     else:
-        raw = p.read_bytes()
+        raw = tables.text_of(p).encode("utf-8") if p.suffix.lower() in tables.WORKBOOKS else p.read_bytes()
     try:
         df = pd.read_csv(io.StringIO(tables.plain(raw, p.name)), comment="#", sep=None, engine="python")
     except Exception as e:  # noqa: BLE001

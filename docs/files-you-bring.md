@@ -11,8 +11,11 @@ Every table goes through one reader (`bohemian_wind/tables.py`), so a file that 
 | Letters | UTF-8, Windows-1252, and the "Unicode text" of Excel (UTF-16) |
 | Dates | `2024-01-31 14:10` is best. `31/01/2024`, `31.01.2024` and `01/31/2024` are read too |
 | Lists in a cell | In the columns months, hours, days, directions, sectors and years, `6,7` stays June and July |
+| Excel | `.xlsx`: the first sheet that holds something, wherever a tool asks for a CSV. Values as they stand, not formulas |
 
 A plain comma-separated file passes unchanged.
+
+A table of one column is read with care: `12,5` is one number there. Where the program cannot tell one number from two, or a decimal comma from thousands, it refuses the file and says why.
 
 ## Day or month first?
 

@@ -193,17 +193,17 @@ def read_features(path) -> list:
                 if kml is None:
                     raise ConstraintError(f"{p.name} holds no KML file.")
                 return _read_kml(z.read(kml).decode("utf-8", errors="replace"))
+        if ext in (".csv", ".tsv", *tables.WORKBOOKS):
+            return _check_degrees(_read_csv_points(p), p.name)
         text = p.read_text(encoding="utf-8-sig", errors="replace")
         if ext == ".kml":
             return _read_kml(text)
-        if ext == ".csv":
-            return _check_degrees(_read_csv_points(p), p.name)
         if ext in (".geojson", ".json"):
             return _check_degrees(_read_geojson(text), p.name)
     except (ValueError, ET.ParseError, zipfile.BadZipFile, KeyError) as e:
         raise ConstraintError(f"Could not read {p.name}: {e}") from e
     raise ConstraintError(f"{p.name}: file type not read. Use GeoJSON, KML, KMZ, a shapefile (zipped, or the .shp with its "
-                          ".shx, .dbf and .prj beside it), a GeoPackage, or a CSV of points.")
+                          ".shx, .dbf and .prj beside it), a GeoPackage, or a CSV or Excel file of points.")
 
 
 def no_homes(features: list) -> str:

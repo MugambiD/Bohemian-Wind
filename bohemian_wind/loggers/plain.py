@@ -42,7 +42,7 @@ READER = "plain.py 0.1.0-dev"
 FORMAT = "Plain table (CSV)"
 MAP_FILE = "columns.csv"
 SUFFIXES = (".csv", ".txt", ".tsv")
-WORKBOOKS = (".xlsx", ".xlsm")         # an Excel workbook: the first sheet that holds such a table
+WORKBOOKS = tables.WORKBOOKS           # an Excel workbook: the first sheet that holds such a table
 UNITS = {"V": "m/s", "D": "Deg", "TA": "degC", "PA": "hPa", "RH": "%rH"}
 MISSING = tuple(s * v for s in (1.0, -1.0) for v in (999.0, 9999.0, 99999.0, 999.9, 9999.9, 999.99, 9999.99)) + (-99.0, -99.9, -99.99)
 MOST_MEDIAN = 18.0                     # m/s: no mast in the world has half its records above this
@@ -160,18 +160,8 @@ def _find_head(rows: list, given: dict) -> tuple | None:
 
 
 def _sheets(path, most: int | None = None):
-    """The sheets of a workbook as tab-separated text, times written as 2024-01-31 14:10:00, to the second: Excel keeps a
-    time as a share of a day, and 14:10 can come out a hair before itself."""
-    from datetime import datetime, time, timedelta  # noqa: PLC0415
-
-    import openpyxl  # noqa: PLC0415
-    say = lambda c: "" if c is None else (c + timedelta(milliseconds=500)).replace(microsecond=0).isoformat(" ") if isinstance(c, datetime) else str(c) if isinstance(c, (time, timedelta)) else repr(c) if isinstance(c, float) else str(c).replace("\t", " ").replace("\n", " ")      # noqa: E731
-    book = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    try:
-        for sheet in book.worksheets:
-            yield "\n".join("\t".join(say(c) for c in r) for r in sheet.iter_rows(max_row=most, values_only=True))
-    finally:
-        book.close()
+    for rows in tables.sheets(path, most):
+        yield "\n".join("\t".join(r) for r in rows)
 
 
 def _text(path: Path, given: dict) -> str:

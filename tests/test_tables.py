@@ -52,6 +52,44 @@ def test_a_file_with_points_before_its_decimals_keeps_its_commas():
     assert tables.cells("a;b\n1.5;1,234\n")[1] == ["1.5", "1,234"]
 
 
+@pytest.mark.parametrize("text, want", [("net_mw\n12,5\n0,8\n13\n", [12.5, 0.8, 13.0]), ("net_mw\n12.5\n0.8\n", [12.5, 0.8]), ("mw\n0,125\n1,250\n", [0.125, 1.25]), ("mw\n12\n13\n", [12, 13])])
+def test_one_column_is_never_cut_in_two(tmp_path, text, want):
+    (tmp_path / "t.csv").write_text(text, encoding="utf-8")
+    assert [float(r[0]) for r in tables.cells(tables.text_of(tmp_path / "t.csv"))[1:]] == want
+    assert pd.read_csv(tables.source(tmp_path / "t.csv")).iloc[:, 0].tolist() == want
+
+
+@pytest.mark.parametrize("text", ["12,5\n0,8\n", "mw\n1,250\n2,125\n"])
+def test_a_column_that_can_be_read_in_two_ways_is_refused(text):
+    with pytest.raises(tables.TableError, match="cannot be told"):
+        tables.cells(text)
+
+
+def test_a_generation_file_of_one_column_gives_the_same_energy_in_german(tmp_path):
+    ex = toolbox.get("generation_vs_demand").example(tmp_path)
+    d = pd.read_csv(ex["generation"])
+    col = next(c for c in d.columns if c.endswith("_mw"))
+    d[[col]].round(3).to_csv(tmp_path / "a.csv", index=False)
+    d[[col]].round(3).to_csv(tmp_path / "b.csv", index=False, sep=";", decimal=",")
+    a, b = (toolbox.run("generation_vs_demand", {**ex, "generation": str(tmp_path / f)}, out=tmp_path / f[0], log=quiet)["result"]["data"] for f in ("a.csv", "b.csv"))
+    assert a == b
+
+
+def test_an_excel_workbook_is_read_by_every_tool_like_a_csv(tmp_path):
+    import openpyxl
+    book = openpyxl.Workbook()
+    book.active.title = "Empty"
+    sheet = book.create_sheet("Positions")
+    for r in [["name", "lat", "lon", "hub_m", None], ["T01", -5.0012, 35.25, 120, None], [None] * 5, ["T02", -5.5, 35.125, 119.5, None]]:
+        sheet.append(r)
+    book.save(tmp_path / "t.xlsx")
+    assert tables.rows(tmp_path / "t.xlsx") == [{"name": "T01", "lat": "-5.0012", "lon": "35.25", "hub_m": "120"}, {"name": "T02", "lat": "-5.5", "lon": "35.125", "hub_m": "119.5"}]
+    assert [p.coords[0] for p in constraints.read_features(tmp_path / "t.xlsx")] == [(-5.0012, 35.25), (-5.5, 35.125)]
+    (tmp_path / "bad.xlsx").write_bytes(b"PK no workbook")
+    with pytest.raises(tables.TableError, match="could not be opened as an Excel workbook"):
+        tables.rows(tmp_path / "bad.xlsx")
+
+
 def test_a_file_that_is_no_table_is_refused_in_plain_words(tmp_path):
     (tmp_path / "x.csv").write_bytes(bytes(range(256)) * 20)
     with pytest.raises(tables.TableError, match="not a text table"):

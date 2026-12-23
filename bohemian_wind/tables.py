@@ -11,7 +11,8 @@ What is done, and only this:
 - the decimal comma: only where the separator is no comma, and only when no number in the file has a point before its
   decimals. `1.234,5` is read as 1234.5. Dates, times and words stay as they are, and so do columns that hold lists
   (months, hours, directions, years), where `6,7` is June and July;
-- rows without anything in them are left out.
+- rows without anything in them are left out;
+- an Excel workbook (.xlsx) gives its first sheet that holds something: values as they stand, not formulas or colours.
 
 A table that already is plain comma-separated UTF-8 passes through unchanged, letter for letter.
 """
@@ -23,9 +24,12 @@ import re
 from pathlib import Path
 
 SEPARATORS = (",", ";", "\t")
+WORKBOOKS = (".xlsx", ".xlsm")
 LISTS = {"month", "months", "hour", "hours", "day", "days", "year", "years", "direction", "directions", "sector", "sectors", "covers"}      # columns where 6,7 is two things
 _COMMA_NUMBER = re.compile(r"^\s*[-+]?(\d{1,3}(\.\d{3})+|\d+)?,\d+([eE][-+]?\d+)?\s*%?\s*$")
 _POINT_NUMBER = re.compile(r"^\s*[-+]?\d*\.\d+([eE][-+]?\d+)?\s*%?\s*$")
+_WHOLE = re.compile(r"^\s*[-+]?\d+\s*$")
+_THREE = re.compile(r"^\s*[-+]?[1-9]\d{0,2}(,\d{3})+\s*$")
 _THOUSANDS = re.compile(r"^\s*[-+]?[1-9]\d{0,2}(\.\d{3})+\s*$")
 
 
@@ -52,9 +56,21 @@ def decode(raw: bytes, name: str = "The file") -> str:
 
 
 def separator(text: str) -> str:
-    """The separator of a table: the one that cuts its first line with anything in it into the most cells."""
-    lines = (ln for ln in text.splitlines() if ln.strip(" ,;\t") and not ln.lstrip().startswith("#"))
+    """The separator of a table: the one that cuts its first line with anything in it into the most cells.
+
+    A table of one column has none. There 12,5 is one number and not two, and the semicolon is named so that it is read
+    as one. Where that cannot be told, the file is refused: half a number is worse than no number."""
+    lines = (ln.strip() for ln in text.splitlines() if ln.strip(" ,;\t") and not ln.lstrip().startswith("#"))
     head = next(lines, "")
+    if not any(s in head for s in SEPARATORS) or _COMMA_NUMBER.match(head):
+        body = [ln.strip('"') for _, ln in zip(range(2000), lines)]
+        numbers = [ln for ln in body if _COMMA_NUMBER.match(ln)]
+        if numbers and all(_COMMA_NUMBER.match(ln) or _WHOLE.match(ln) for ln in body):
+            if _COMMA_NUMBER.match(head):
+                raise TableError(f"It cannot be told whether {head} is one number or two. Write a heading over the numbers.")
+            if all(_THREE.match(ln) for ln in numbers):
+                raise TableError(f"It cannot be told whether {numbers[0]} means {numbers[0].replace(',', '.')} or {numbers[0].replace(',', '')}. Write the decimals with a point.")
+            return ";"
     counts = {}
     for s in SEPARATORS:
         try:
@@ -87,8 +103,48 @@ def cells(text: str, sep: str | None = None) -> list:
     return rows
 
 
+def said(cell) -> str:
+    """A workbook's cell in words. Excel keeps a time as a share of a day, and 14:10 can come out a hair before itself:
+    times are rounded to the second."""
+    from datetime import date, datetime, timedelta  # noqa: PLC0415
+    if cell is None:
+        return ""
+    if isinstance(cell, datetime):
+        t = (cell + timedelta(milliseconds=500)).replace(microsecond=0)
+        return t.isoformat(" ")
+    if isinstance(cell, date):
+        return cell.isoformat()
+    if isinstance(cell, float):
+        return repr(int(cell)) if cell.is_integer() and abs(cell) < 1e15 else repr(cell)
+    return str(cell).replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+
+def sheets(path, most: int | None = None):
+    """Every sheet of a workbook, as rows of texts."""
+    import openpyxl  # noqa: PLC0415
+    try:
+        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except Exception as e:  # noqa: BLE001  (damaged, locked with a password, or an old .xls under a new name)
+        raise TableError(f"{Path(path).name} could not be opened as an Excel workbook. Save it again as .xlsx or CSV.") from e
+    try:
+        for sheet in book.worksheets:
+            yield [[said(c) for c in r] for r in sheet.iter_rows(max_row=most, values_only=True)]
+    finally:
+        book.close()
+
+
+def _workbook(path) -> str:
+    rows = next((r for s in sheets(path) if (r := [row for row in s if any(c.strip() for c in row)])), [])
+    wide = max((i + 1 for r in rows for i, c in enumerate(r) if c.strip()), default=0)
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows([r[:wide] for r in rows])
+    return out.getvalue()
+
+
 def text_of(path) -> str:
     """The table as plain comma-separated text with decimal points."""
+    if Path(path).suffix.lower() in WORKBOOKS:
+        return _workbook(path)
     return plain(Path(path).read_bytes(), Path(path).name)
 
 
@@ -108,6 +164,8 @@ def plain(raw: bytes, name: str = "The file") -> str:
 def source(path):
     """What pandas' read_csv should be given: the file itself when it is plain already, else its text made plain."""
     p = Path(path)
+    if p.suffix.lower() in WORKBOOKS:
+        return io.StringIO(_workbook(p))
     with p.open("rb") as f:
         start = f.read(65536)
     try:

@@ -383,7 +383,7 @@ def read(path, near: tuple | None = None, height_m: float | None = None, column:
     p = Path(path)
     if not p.is_file():
         raise ValueError(f"the reference file was not found: {p}")
-    r = _any(p.read_bytes(), p.name, near, height_m, column, utc_offset_h, p)
+    r = _any(tables.text_of(p).encode("utf-8") if p.suffix.lower() in tables.WORKBOOKS else p.read_bytes(), p.name, near, height_m, column, utc_offset_h, p)
     if near and r.lat is not None:
         from .reference_check import distance_km  # noqa: PLC0415
         km = distance_km(near[0], near[1], r.lat, r.lon)

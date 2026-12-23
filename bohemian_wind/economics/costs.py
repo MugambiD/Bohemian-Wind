@@ -26,6 +26,8 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from .. import tables
+
 GROUPS = ("capital", "yearly", "replacement", "end")
 GROUP_NAMES = {"capital": "Capital cost", "yearly": "Yearly cost", "replacement": "Replacements", "end": "At the end"}
 QUOTE, ESTIMATE, ASSUMED, INSIDE, NOT = "quote", "estimate", "assumed", "in another item", "not considered"
@@ -307,6 +309,8 @@ def make(raw: dict, where: str = "", comma: bool = False) -> Item:
 
 def text_of(path) -> str:
     """A text file as a spreadsheet writes it: UTF-8 with or without its mark, or the old Windows code page."""
+    if Path(path).suffix.lower() in tables.WORKBOOKS:
+        return tables.text_of(path)
     b = Path(path).read_bytes()
     if b[:2] == b"PK":
         raise CostTableError(f"{Path(path).name} is a spreadsheet file. Save it as CSV and give that.")

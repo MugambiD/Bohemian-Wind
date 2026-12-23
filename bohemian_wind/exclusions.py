@@ -117,7 +117,7 @@ class Layer:
 
 def _text(path) -> str:
     try:
-        return tables.decode(Path(path).read_bytes(), Path(path).name)
+        return tables.text_of(path) if Path(path).suffix.lower() in tables.WORKBOOKS else tables.decode(Path(path).read_bytes(), Path(path).name)
     except tables.TableError as e:
         raise ExclusionError(str(e)) from e
 
