@@ -183,6 +183,8 @@ def test_a_whole_project_with_a_library_turbine(tmp_path, monkeypatch):
         p.run(step, log=quiet)
     lay = p.result("layout")
     assert lay["turbine"]["library"] == e.project_key and lay["capacity_mw"] == 12.0 and any("not with the program's generic turbine" in w for w in lay["warnings"])
+    said = (p.folder / "layout" / "hourly_output_README.txt").read_text("utf-8")
+    assert "generic" not in said and e.project_key in said and "for a turbine of the library on their computer" in said
     r = toolbox.run("turbine_suitability", {"turbine": e.ref, "project": str(p.folder)}, out=tmp_path / "s", log=quiet)["result"]
     d = r["data"]
     assert [q["id"] for q in d["turbines"]] == ["T01", "T02", "T03"] and "120 m above ground" in r["tables"][0]["title"]        # the project's hub, not the turbine's first

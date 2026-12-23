@@ -1840,7 +1840,7 @@ class Project:
                                climate_height_m=float(clim["height_m"]), hub_m=turbine.hub_m, alpha=float(alpha),
                                scale=float(scale), vane_offset_deg=self.vane_offset()[0], other=float(other),
                                capacity_mw=float(res["capacity_mw"]), p50_gwh=float(res["p50_gwh"]),
-                               site_name=self.s.get("name") or "", log=log)
+                               site_name=self.s.get("name") or "", log=log, library=turbine.library)
         except EnergyError as e:
             log(f"Hourly output not written: {e}")
             return {"error": str(e)}

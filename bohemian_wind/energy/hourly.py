@@ -231,8 +231,9 @@ def calibrate(ws, wd, table: dict, other: float, target_mwh: float) -> tuple:
 
 def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float, alpha: float, scale: float,
           vane_offset_deg: float, other: float, capacity_mw: float, p50_gwh: float, site_name: str = "",
-          log=lambda m: None) -> dict:
-    """Write the hourly files into folder (the project's layout folder) and return what they hold."""
+          log=lambda m: None, library: str = "") -> dict:
+    """Write the hourly files into folder (the project's layout folder) and return what they hold. library: the turbine of the
+    user's library the layout was made with; empty for the generic one."""
     folder = Path(folder)
     for old in FILES:
         (folder / old).unlink(missing_ok=True)
@@ -310,15 +311,15 @@ def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float
                  "settings say which). Match them with the solar data's time zone before combining.")
     readme = folder / "hourly_output_README.txt"
     readme.write_text(_readme(out, site_name, climate_height_m, hub_m, alpha, scale, vane_offset_deg, other,
-                              capacity_mw, p50_gwh), encoding="utf-8")
+                              capacity_mw, p50_gwh, library), encoding="utf-8")
     out["readme"] = readme.name
     return out
 
 
 def _readme(o: dict, site_name: str, top: float, hub: float, alpha: float, scale: float, offset: float,
-            other: float, capacity: float, p50: float) -> str:
+            other: float, capacity: float, p50: float, library: str = "") -> str:
     lines = [f"Hourly wind farm output{': ' + site_name if site_name else ''}", "",
-             f"[COMPLIANCE] {NOTICE}", "",
+             f"[COMPLIANCE] {NOTICE if not library else NOTICE.replace('for a generic turbine', 'for a turbine of the library on their computer')}", "",
              "Files",
              "  hourly_output_typical_year.csv  8,760 hours (no 29 February) for hybrid design tools; its year's net energy "
              "is the P50 scaled to 8,760 hours." if o.get("typical_csv") else
@@ -343,6 +344,6 @@ def _readme(o: dict, site_name: str, top: float, hub: float, alpha: float, scale
              f"  Calibration: every speed times {o['factor']:.4f} so that the typical year gives the P50 of {p50:.2f} GWh "
              "a year (scaled to 8,760 hours)." if o.get("typical_csv") else "  No calibration: no typical year.",
              "", "Notes"] + [f"  - {n}" for n in o["notes"] + o["cautions"]] + [
-             "", "The turbine is generic. A manufacturer's power curve, availability and grid limits change the hourly "
+             "", ("The turbine is generic. A manufacturer's power curve, availability" if not library else f"The turbine is {library}, with the curve kept in that library. Availability") + " and grid limits change the hourly "
              "output: an independent assessment is needed before any financing decision.", ""]
     return "\n".join(lines)
