@@ -286,11 +286,16 @@ def recovery_by_month(qc: dict, sensors: list[Sensor]) -> pd.DataFrame:
     return out * 100.0
 
 
+def _flag_names(f: dict) -> tuple:
+    """The checks' flags in their order, then any a later layer added (exclusions.py: "engineer")."""
+    return FLAG_ORDER + tuple(k for k in f if k not in FLAG_ORDER)
+
+
 def flag_periods(qc: dict, top: int = 200, join_gap_h: float = 24.0) -> pd.DataFrame:
     """Flagged periods per sensor and flag; runs less than join_gap_h apart are merged into one."""
     rows, gap = [], pd.Timedelta(hours=join_gap_h)
     for label, f in qc["flags"].items():
-        for name in FLAG_ORDER:
+        for name in _flag_names(f):
             if name not in f:
                 continue
             cur = None
@@ -315,7 +320,7 @@ def flag_summary(qc: dict) -> pd.DataFrame:
     for label, f in qc["flags"].items():
         n = len(f["missing"])
         row = {"sensor": label, "records": n}
-        for name in FLAG_ORDER:
+        for name in _flag_names(f):
             row[name] = int(f[name].sum()) if name in f else 0
         row["valid_%"] = 100.0 * qc["valid"][label].sum() / max(qc["time"]["expected"], 1)
         rows.append(row)

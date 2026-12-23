@@ -37,7 +37,8 @@ def run(a: dict, out: Path, log) -> dict:
         settings = out / "site_settings.json"
         settings.write_text(json.dumps(vals, indent=1), encoding="utf-8")
     try:
-        r = intake.run_checks(src, out, site_name=a.get("name") or None, settings_path=settings, log=log, work_height=a.get("work_height_m"))
+        r = intake.run_checks(src, out, site_name=a.get("name") or None, settings_path=settings, log=log, work_height=a.get("work_height_m"),
+                              exclusions=a.get("exclusions"))
     except intake.IntakeError as e:
         raise ToolError(str(e)) from e
     if not r.get("climate"):
@@ -59,14 +60,26 @@ def run(a: dict, out: Path, log) -> dict:
                                                 "Weibull A", "k"],
                "rows": [[f"{h['height_m']:g}", f1(h.get("mean_ws")), f1(h.get("momm_ws")), f1(h.get("recovery_pct"), 1),
                          f1(h.get("weibull_A")), f1(h.get("weibull_k"))] for h in r.get("heights") or []]}]
+    x = r.get("exclusions")
+    if x:                                                            # both figures side by side: with what the engineer decided, and without
+        tables.append({"title": "With and without the engineer's exclusions", "head": ["Height, m", "Mean without, m/s", "Mean with, m/s", "Change, %",
+                                                                                       "Valid records without", "Valid records with"],
+                       "rows": [[f"{e['height_m']:g}", f1(e["mean_without"], 3), f1(e["mean_with"], 3), "" if e["change_pct"] is None else f"{e['change_pct']:+.2f}",
+                                 f"{e['records_without']:,}", f"{e['records_with']:,}"] for e in x["effect"]],
+                       "note": f"{x['file']}, applied after the automatic checks. The logger files are unchanged. Delete a line, or put # in front of it, and its effect is gone."})
+        tables.append({"title": "What each line did", "head": ["Line", "Sensor", "Action", "From", "To", "Records", "In use before", "Reason", "Who", "Date"],
+                       "rows": [[e["line"], e["applies_to"], e["action"] + ("" if e["factor"] is None else f" x {e['factor']:g}")
+                                 + ("" if not e["offset"] else f" {e['offset']:+g}"), e["from"][:16], e["to"][:16], f"{e['records_logged']:,}",
+                                 f"{e['in_use_before']:,}", e["reason"], e["who"], e["date"]] for e in x["lines"]]})
     files = [{"file": rel(r[k]), "what": w} for k, w in (("report", "The report of the checks (open in a browser)"),
                                                             ("excel", "Every table as a spreadsheet"),
                                                             ("climate", "The wind climate, for the later steps")) if r.get(k)]
     for name, what in (("timeseries_by_height.csv", "The checked records, one column a height"),
-                       ("timeseries_with_flags.csv", "The records with the checks' flags")):
+                       ("timeseries_with_flags.csv", "The records with the checks' flags"),
+                       ("exclusions_applied.csv", "The engineer's lines with the records each one touched")):
         if (run_dir / name).is_file():
             files.append({"file": rel(run_dir / name), "what": what})
-    cautions = [w for w in (r.get("height_warning"), r.get("shear_warning")) if w]
+    cautions = [w for w in (r.get("height_warning"), r.get("shear_warning")) if w] + (x["cautions"] if x else [])
     if r.get("no_direction"):
         cautions.append("No wind direction was measured.")
     return {"headline": f"{r.get('format') or 'Logger files'}: {r['mean_ws']:.2f} m/s at {r['top_height_m']:g} m over "
@@ -77,7 +90,7 @@ def run(a: dict, out: Path, log) -> dict:
             "files": files, "images": [{"file": rel(f), "alt": Path(f).stem.replace("_", " ")} for f in (r.get("figures") or [])[:8]],
             "data": {k: r.get(k) for k in ("format", "period", "records", "recovery_pct", "top_height_m", "mean_ws", "momm_ws",
                                            "calendar_months", "months_usable", "shear_alpha", "ti15", "density", "weibull_A",
-                                           "weibull_k", "lat", "lon", "elevation_m", "heights", "height_choice")},
+                                           "weibull_k", "lat", "lon", "elevation_m", "heights", "height_choice")} | ({"exclusions": x} if x else {}),
             "climate_file": rel(r["climate"])}
 
 
@@ -92,6 +105,9 @@ register(Tool(
      Param("lon", "Longitude of the mast", "number", low=-180, high=180, advanced=True),
      Param("work_height_m", "Height to work from", "number", unit="m", low=1, high=300, advanced=True,
            help="Leave empty for the highest. The result says when another height has the better record."),
-     Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=6000, advanced=True)],
+     Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=6000, advanced=True),
+     Param("exclusions", "Exclusions and corrections you decided", "file", advanced=True,
+           help="A CSV with one decision a line: from, to, sensor, action (leave out, use other cup, scale, vane offset), factor, offset, "
+                "direction_from, direction_to, reason, who, date. It is applied after the automatic checks and never changes the logger files.")],
     run, gives="Mean wind speed (both means), valid data, shear, turbulence, the faults found, a report and a spreadsheet.",
     label="Calculation-verified", example=_example))

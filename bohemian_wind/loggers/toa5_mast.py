@@ -831,6 +831,7 @@ def main(argv=None, log=None):
     ap.add_argument("--out", required=True, help="Bohemian Wind QC outputs folder")
     ap.add_argument("--name", help="site name for the run folder and outputs")
     ap.add_argument("--settings", help="site settings .json: site_name, elevation_m, source, notes")
+    ap.add_argument("--exclusions", help="CSV of the exclusions and corrections an engineer decided (bohemian_wind.exclusions)")
     ap.add_argument("--extract", action="store_true", help="unpack the archives in the first folder first")
     ap.add_argument("--power-daily", help="NASA POWER daily point JSON (WS50M, WD50M) for the long-term index")
     ap.add_argument("--power-monthly", help="NASA POWER monthly point JSON (WS50M)")
@@ -905,7 +906,7 @@ def main(argv=None, log=None):
     ds.points = {"visits": windows, "excluded": [s.label for s, temp in pts if temp]}
     say("Fingerprinting input files ...")
     extras = ([("header file", c) for i in infos for c in i.get("companions", [])]
-              + [(role, f) for role, f in (("settings", a.settings), ("reference, daily", a.power_daily), ("reference, monthly", a.power_monthly)) if f])
+              + [(role, f) for role, f in (("settings", a.settings), ("exclusions decided by an engineer", a.exclusions), ("reference, daily", a.power_daily), ("reference, monthly", a.power_monthly)) if f])
     if raw.is_dir():
         inputs = write_inventory(run_dir / "inputs.csv", raw, converted, L["paths"], out_root, extras)
     else:
@@ -933,6 +934,17 @@ def main(argv=None, log=None):
     if not any(s.kind == "wind_speed" for s in sensors):
         raise SystemExit("No anemometer in these files has data that can be used"
                          + (": " + "; ".join(f"{lab} ({why})" for lab, why in left.items()) if left else "") + ".")
+    layer, as_logged = None, sensors_all
+    if a.exclusions:                                                # what an engineer decided, after the automatic checks (exclusions.py)
+        from .. import exclusions as _exclusions  # noqa: PLC0415
+        try:
+            layer = _exclusions.apply(a.exclusions, ds, qcr, sensors, sensors_all)
+        except _exclusions.ExclusionError as e:
+            raise SystemExit(str(e)) from e
+        ds, data, qcr, sensors, sensors_all = layer.ds, layer.ds.data, layer.qc, layer.sensors, layer.all_sensors
+        _exclusions.write(layer, run_dir)
+        for n in layer.notes + layer.cautions:
+            say(f"  {n}")
     say("Analysing wind statistics (v0.1.3) ...")
     an = analyse(ds, qcr, sensors)
     hs = an["heights"]
@@ -1062,7 +1074,7 @@ def main(argv=None, log=None):
              f"{L['removed']:,} repeated records in overlapping files merged; {len(L['conflict_times']):,} conflicting.")
     if advice["warning"]:
         F.append(advice["warning"])
-    F += L["notes"]
+    F += L["notes"] + (layer.notes + layer.cautions if layer else [])
     for g0, g1, nrec in sorted(tq["gaps"], key=lambda g: -g[2]):
         if nrec >= 144:
             F.append(f"No data from {g0:%d %b %Y %H:%M} to {g1:%d %b %Y %H:%M} ({nrec * tq['interval_s'] / 86400:.1f} days).")
@@ -1091,7 +1103,7 @@ def main(argv=None, log=None):
                      f"{g['to'].max():%d %b %Y}, {g['still_records'].sum() * step_days:.1f} days in all (the longest "
                      f"{g['days'].max():.1f} days; reading {g['reading'].mode().iloc[0]}); flagged as 'stuck' for each "
                      "spell. The spells are listed in the workbook (Dead sensor spells).")
-    remarks, layers = campaign_layers(infos, sensors_all, data, qcr)
+    remarks, layers = campaign_layers(infos, as_logged, data, qcr)
     for _, r in layers[layers["campaign_only"] > 0].iterrows() if len(layers) else []:
         n = int(r["campaign_only"])
         F.append(f"{r['sensor']}: the campaign marked {n:,} record{'s' if n > 1 else ''} ({r['campaign_reasons']}) that the checks here found "
@@ -1247,6 +1259,8 @@ def main(argv=None, log=None):
             sheets[f"Pair {pr['height']:g} m"] = pr["sectors"].reset_index()
     if len(L["conflicts"]):
         sheets["Conflicting records"] = L["conflicts"]
+    if layer:
+        sheets["Exclusions by an engineer"], sheets["Wind without exclusions"] = layer.table, layer.effect
     with pd.ExcelWriter(run_dir / "summary.xlsx", engine="openpyxl") as xw:
         for nm, df in sheets.items():
             if df is None or not len(df):

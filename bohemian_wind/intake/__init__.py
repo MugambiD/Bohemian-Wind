@@ -188,12 +188,20 @@ def _plain(text: str) -> str:
 
 def run_checks(path, out_root, site_name: str | None = None, settings_path=None, log=print,
                sympro_path=None, password: str = "", channels: dict | None = None, clock: list | None = None,
-               work_height=None) -> dict:
+               work_height=None, exclusions=None) -> dict:
     """Run step 1 on a data folder. Outputs go to <out_root>/runs/<name>_<time>/. Returns summarise(run folder).
     channels: sensor heights and vane offsets by logger port or channel, for formats whose files do not carry them
     or carry them wrongly (Nomad2 ports such as A4, NRG Symphonie channels such as CH7).
     clock: logger clock corrections for periods a logger's clock was wrong (loggers.toa5_mast.clock_rules).
-    work_height: the measurement height every later step works from (none given: the highest; see heights.py)."""
+    work_height: the measurement height every later step works from (none given: the highest; see heights.py).
+    exclusions: a CSV of the exclusions and corrections an engineer decided, applied after the automatic checks
+    (bohemian_wind/exclusions.py); none given: every result is what the checks alone make it."""
+    if exclusions:                               # a mistake in it is said before a long run, not after
+        from ..exclusions import ExclusionError, read  # noqa: PLC0415
+        try:
+            read(exclusions)
+        except ExclusionError as e:
+            raise IntakeError(str(e)) from e
     path = paths.tidy(path)
     out_root = Path(out_root)
     if not path.exists():
@@ -202,6 +210,8 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
     if _summary.find(path):                      # monthly summary tables instead of logger files (intake/summary.py)
         if channels or clock:
             raise IntakeError("Channel settings and clock corrections apply to logger files, not to summary tables. Take them out to check the mast data.")
+        if exclusions:
+            raise IntakeError("Exclusions apply to logger records, and monthly summary tables hold none. Take the file out to check the mast data.")
         try:
             run_dir = _summary.run(path, out_root, site_name=site_name, settings_path=settings_path, log=log, work_height=work_height)
         except _summary.SummaryError as e:
@@ -239,7 +249,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         from ..pipeline import PipelineError, run  # noqa: PLC0415
         try:
             out = run(path, out_root, sympro_path=sympro_path, password=password, site_name=site_name,
-                      settings_path=settings_path, log=log, work_height=work_height)
+                      settings_path=settings_path, log=log, work_height=work_height, exclusions=exclusions)
         except PipelineError as e:
             raise IntakeError(str(e)) from e
         run_dir = Path(out["run_dir"])
@@ -270,6 +280,8 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
             settings_path.write_text(json.dumps(merged, indent=1), encoding="utf-8")
         if settings_path and Path(settings_path).is_file():
             args += ["--settings", str(settings_path)]
+        if exclusions:
+            args += ["--exclusions", str(exclusions)]
         try:
             run_dir = Path(toa5_mast.main(args, log=log))
         except SystemExit as e:
@@ -305,6 +317,8 @@ def summarise(run_dir) -> dict:
         out["findings"] = [re.sub(r"^\d+\.\s*", "", ln).strip() for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if (run_dir / "flags.json").is_file():
         out["flags"] = json.loads((run_dir / "flags.json").read_text(encoding="utf-8"))
+    if (run_dir / "exclusions.json").is_file():
+        out["exclusions"] = json.loads((run_dir / "exclusions.json").read_text(encoding="utf-8"))
     if (run_dir / "figures").is_dir():
         out["figures"] = sorted(str(p) for p in (run_dir / "figures").glob("*.png"))
     if out["climate"]:
