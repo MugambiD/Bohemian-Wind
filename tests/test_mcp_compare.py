@@ -72,7 +72,7 @@ def test_the_example_runs_and_names_a_simple_way_with_its_reasons(tmp_path):
 
 
 def few(*keys):
-    return lambda names, learned=True: [("none", (names[0],))] + [(k, (n,)) for k in keys for n in names]
+    return lambda names, learned=True, rejected=(): [("none", (names[0],))] + [(k, (n,)) for k in keys for n in names]
 
 
 def test_a_run_folder_gives_records_and_position_and_a_reference_against_the_mast_is_never_carried(files, tmp_path, monkeypatch):

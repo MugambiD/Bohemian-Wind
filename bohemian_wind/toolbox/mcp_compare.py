@@ -257,7 +257,7 @@ def run(a: dict, out: Path, log) -> dict:
     # tests on time left out
     whole_year = len(checks[names[0]]["calendar_months"]) == 12
     deciding = "weeks" if whole_year else "seasons"
-    tests = {d: testing.out_of_time(mast, tables, d, correct_lag=bool(a["correct_lag"]), learned=bool(a["learned"]), say=log) for d in ("weeks", "seasons", "years")}
+    tests = {d: testing.out_of_time(mast, tables, d, correct_lag=bool(a["correct_lag"]), learned=bool(a["learned"]), rejected=rejected, say=log) for d in ("weeks", "seasons", "years")}
     main = tests[deciding]
     if moved:
         tables = {n: mcp.shifted(t, moved.get(n, 0.0)) for n, t in tables.items()}
@@ -281,8 +281,8 @@ def run(a: dict, out: Path, log) -> dict:
             continue
         use = tuple(r["references"])
         try:
-            fitted = mcp.fit(r["method"], c if use == c.names else c.only(use[0]))
-            p, d = fitted.predict(target if use == target.names else target.only(use[0]))
+            fitted = mcp.fit(r["method"], c.only(*use))
+            p, d = fitted.predict(target.only(*use))
         except mcp.Refusal as e:
             r["refused"] = str(e)
             continue
@@ -300,7 +300,7 @@ def run(a: dict, out: Path, log) -> dict:
 
     def budget(r) -> dict:
         use = tuple(r["references"])
-        spread = None if mcp.METHODS[r["method"]].slow else testing.learning_spread(c if use == c.names else c.only(use[0]), r["method"], target if use == target.names else target.only(use[0]))
+        spread = None if mcp.METHODS[r["method"]].slow else testing.learning_spread(c.only(*use), r["method"], target.only(*use))
         key = (r["method"], r["reference"])
         share = {d: next((testing.unexplained(t, x) for x in t["rows"] if (x["method"], x["reference"]) == key), None) for d, t in tests.items() if d != "years"}
         return testing.uncertainty(r["method"], spread, share["weeks"], ref_for[(good or names)[0] if r["method"] == "none" else use[0]], months, calendar, apart.get(r["method"], apart.get("linear") if len(use) > 1 else None), share["seasons"])

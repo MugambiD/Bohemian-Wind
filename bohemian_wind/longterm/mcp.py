@@ -86,9 +86,10 @@ class Hours:
     def take(self, mask) -> "Hours":
         return replace(self, t=self.t[mask], X=self.X[mask], D=self.D[mask], y=None if self.y is None else self.y[mask], yd=None if self.yd is None else self.yd[mask])
 
-    def only(self, name: str) -> "Hours":
-        i = self.names.index(name)
-        return replace(self, X=self.X[:, [i]], D=self.D[:, [i]], names=(name,))
+    def only(self, *names) -> "Hours":
+        """The same steps with these references alone."""
+        i = [self.names.index(n) for n in names]
+        return self if tuple(names) == self.names else replace(self, X=self.X[:, i], D=self.D[:, i], names=tuple(names))
 
     @property
     def days(self) -> int:
@@ -616,8 +617,8 @@ def has_learner() -> bool:
     return importlib.util.find_spec("sklearn") is not None
 
 
-def _trees(F, y, *asked) -> list:
-    """Trees with fixed settings fitted to F and y, then their values for every table asked. One thread: on tables this
+def _trees(F, y) -> Callable:
+    """Trees with fixed settings fitted to F and y; returns what gives their values for another table. One thread: on tables this
     small many threads wait for each other (seconds in place of half a second)."""
     if not has_learner():
         raise Refusal("it needs the optional package scikit-learn (pip install scikit-learn)")
@@ -625,7 +626,11 @@ def _trees(F, y, *asked) -> list:
     from threadpoolctl import threadpool_limits  # noqa: PLC0415  (comes with scikit-learn)
     with threadpool_limits(1):
         m = HistGradientBoostingRegressor(max_iter=200, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=100, early_stopping=False, random_state=0).fit(F, y)
-        return [m.predict(a) for a in asked]
+
+    def value(table):
+        with threadpool_limits(1):
+            return m.predict(table)
+    return value
 
 
 @_method("learned", "Gradient boosting (learned)", "Decision trees fitted one after another to speed, direction and hour of the day of the references (scikit-learn).",
@@ -636,12 +641,11 @@ def _learned(c, seed):
     part = (np.arange(len(c)) * 3 // len(c))                                  # three runs of weeks, each predicted from the other two
     unseen = np.empty(len(c))
     for p in range(3):
-        unseen[part == p], = _trees(F[part != p], c.y[part != p], F[part == p])
-    line = _Line(c.y, unseen)
+        unseen[part == p] = _trees(F[part != p], c.y[part != p])(F[part == p])
+    line, whole = _Line(c.y, unseen), _trees(F, c.y)
 
     def speed(big, target, rng):
-        value, = _trees(F, c.y, _features(target))
-        return line.around(np.tile(value, len(big) // len(target)), rng), turn.predict(big.D[:, 0], rng)
+        return line.around(np.tile(whole(_features(target)), len(big) // len(target)), rng), turn.predict(big.D[:, 0], rng)
     return Fitted("learned", speed, {"r_on_hours_not_seen": correlation(unseen, c.y), "learned": True})
 
 

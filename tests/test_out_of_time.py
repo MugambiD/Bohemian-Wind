@@ -131,6 +131,12 @@ def test_a_relation_that_hangs_on_direction_is_worth_the_method_that_sees_it():
     assert ot.recommend(r)["method"] == "sector_linear"
 
 
+def test_a_rejected_reference_is_tried_alone_and_kept_out_of_the_regression_on_several():
+    got = ot.combinations(("A", "B", "C"), learned=False, rejected=("B",))
+    assert ("linear", ("B",)) in got and ("several", ("A", "C")) in got and sum(k == "none" for k, _ in got) == 1
+    assert not any(k == "several" for k, _ in ot.combinations(("A", "B"), rejected=("B",))) and ("several", ("A", "B")) in ot.combinations(("A", "B"))
+
+
 def test_refusals_are_kept_in_the_table():
     ref, mast = long_record()
     r = ot.out_of_time(mast.loc["2024"], {"R": ref[["ws"]]}, "weeks", [("none", ("R",)), ("linear", ("R",)), ("matrix", ("R",))])

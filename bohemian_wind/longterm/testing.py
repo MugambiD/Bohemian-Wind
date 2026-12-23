@@ -147,12 +147,13 @@ def shape(t: pd.DatetimeIndex, y: np.ndarray, p: np.ndarray, step_h: float) -> d
 
 # ---------- the test ----------
 
-def combinations(names: tuple, learned: bool = True) -> list:
-    """[(method, references)]: no correction once, every method of one reference with each, the others with all together."""
-    out = [("none", (names[0],))]
+def combinations(names: tuple, learned: bool = True, rejected=()) -> list:
+    """[(method, references)]: no correction once, every method of one reference with each, the others with all together. A rejected
+    reference is tried by itself, and kept out of those that take several."""
+    out, together = [("none", (names[0],))], tuple(n for n in names if n not in rejected) or tuple(names)
     for m in mcp.ordered(learned):
         if m.several or m.learned:
-            out += [(m.key, tuple(names))] if m.learned or len(names) > 1 else []
+            out += [(m.key, together)] if m.learned or len(together) > 1 else []
         elif m.key != "none":
             out += [(m.key, (n,)) for n in names]
     return out
@@ -162,18 +163,14 @@ def label(refs: tuple, method: str = "") -> str:
     return "none" if method == "none" else " + ".join(refs)
 
 
-def _pick(h: Hours, refs: tuple) -> Hours:
-    return h if refs == h.names else h.only(refs[0])
-
-
 def out_of_time(mast: pd.DataFrame, refs: dict, design: str, combos: list | None = None, correct_lag: bool = False, learned: bool = True,
-                say=lambda m: None) -> dict:
+                rejected=(), say=lambda m: None) -> dict:
     """Test every method and reference on the parts left out. mast, refs: tables on one time step (mcp.average, and ws, wd by
     reference). correct_lag: the time shift of each reference is found on the hours learned from, each time anew.
     Returns {"design", "parts", "rows"}; a row holds the error of every part and their summary, or why the method refused."""
     c = mcp.concurrent(mast, refs)
     parts = folds(c.t, design)
-    combos = combos or combinations(c.names, learned)
+    combos = combos or combinations(c.names, learned, rejected)
     err = {k: [] for k in combos}
     got = {k: ([], [], []) for k in combos}
     refused: dict = {}
@@ -190,7 +187,7 @@ def out_of_time(mast: pd.DataFrame, refs: dict, design: str, combos: list | None
                 continue
             method, names = key
             try:
-                p, _ = mcp.fit(method, _pick(a, names), seed=i).predict(_pick(blind(b), names), DRAWS, seed=i)
+                p, _ = mcp.fit(method, a.only(*names), seed=i).predict(blind(b).only(*names), DRAWS, seed=i)
             except Refusal as e:
                 refused[key] = str(e)
                 continue

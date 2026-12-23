@@ -41,7 +41,7 @@ From the simplest to the most flexible. All learn from the hours that mast and r
 
 **Why the scatter is given back.** A regression line gives the mean mast wind for a reference wind. Read as a wind record it is too narrow: the strong hours are missing, and energy follows the cube of the wind speed. The residuals, taken from the same tenth of the line's values, are drawn again round the line. Each is drawn equally often, so chance adds nothing to the comparison between methods.
 
-**Direction.** In each sector of the reference's direction, the turns between reference and mast seen in the campaign are drawn again. The matrix keeps speed and direction of the same hour together. No correction and the monthly index keep the measured directions.
+**Direction.** In each sector of the reference's direction, the turns between reference and mast seen in the campaign are drawn again. The matrix keeps speed and direction of the same hour together. No correction and the monthly index keep the measured directions. With several references, the direction comes from the first.
 
 **The learned method** needs scikit-learn, an optional package the program does not ship (`pip install scikit-learn`). It knows no wind above the strongest it was shown.
 
@@ -57,6 +57,8 @@ A refusal is shown with its reason. The matrix falls back too: a class below 20 
 ## Time
 
 Everything is compared in UTC, on the reference's own time step (an hour to a day). A step counts when two thirds of the mast's records in it are valid. The program looks for the time shift at which the two fit best, up to 14 hours either way, and reports it: several hours usually mean a logger on local time. Nothing is moved unless you ask.
+
+ERA5 gives the wind at the hour itself, the mast's hour is the mean of the sixty minutes from there on. That half hour costs a little correlation. It does not bias the mean.
 
 ## What a reference is worth
 
