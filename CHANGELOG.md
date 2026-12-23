@@ -66,6 +66,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **From the layout to its cost in one go:** the eight tools from roads to the cost of energy run one after the other, no figure typed twice, and the electrical loss of the design stands beside the one the layout assumed.
 
 ### Added: costs
+- **A Word report of the works, the grid and the costs:** roads, soil, foundations, cables, the line, your costs and the cash flow of the present layout in one document, with every assumption in one table. A run older than the layout is named and left out.
 - **A cost table item by item, the yearly cash flow, what moves the result, and alternatives side by side.** All on your own costs; the program holds no price list. Tax and a loan are illustrations you ask for.
 
 ### Added: Ask Bohemian and other programs

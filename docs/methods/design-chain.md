@@ -30,6 +30,10 @@ Each stage is a run of its own tool, with its own folder and record. Open any of
 - Of the voltages given, the figures at the top are those of the one that loses the least energy.
 - The heights are those of the project. Nothing is downloaded.
 
+## In a report
+
+*Preliminary works, grid and costs*, under Reports, sets these runs out in one Word document: roads, earthworks, foundations, quantities, cables, the line, your costs, the cash flow and, if you ran it, what moves the result. It takes the newest run of each tool for the present layout, alone or from the chain. A run made before the present layout is named and left out. Nothing is worked out anew. Every assumption stands in one table at the end, beside the runs and the files they were given.
+
 ## What it does not do
 
 - It does not change the energy. The electrical loss that the layout assumed stands beside the one worked out here; type the new one under Layout and energy if this design is to count.

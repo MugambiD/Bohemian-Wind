@@ -74,6 +74,7 @@ def test_no_output_of_a_demonstration_names_the_company_and_the_users_name_is_wh
     """Every output of one demonstration, made without a name and then with an invented one."""
     from docx import Document
     from test_workflows import _site_check_run
+    from test_works_report import chain_run
     import socket
 
     def refuse(*a, **k):
@@ -84,6 +85,7 @@ def test_no_output_of_a_demonstration_names_the_company_and_the_users_name_is_wh
         p.run(step, log=quiet)
     workflows.run_one(p, "compare", log=quiet)
     _site_check_run(p)
+    chain_run(p)
     figures = json.dumps({k: p.result(k) for k in ("data", "longterm", "map", "layout", "environment")}, default=str, sort_keys=True)
 
     def write_all():
@@ -119,7 +121,8 @@ def test_no_output_of_a_demonstration_names_the_company_and_the_users_name_is_wh
                 body = z.read("word/document.xml").decode("utf-8")
             assert body.count(NAME) >= 2 and "Prepared by" in body                             # the cover and the document control
             if k != "wind_resource":
-                assert re.search(rf"wind[^<]*\. Prepared by {NAME}", body), k                  # under a map
+                about = "access roads" if k == "works_costs" else "wind"
+                assert re.search(rf"{about}[^<]*\. Prepared by {NAME}", body), k               # under a map
         else:
             html = f.read_text(encoding="utf-8")
             assert f"{NAME}, {ORGANISATION}" in html and issuer.NOT_NAMED not in html, k

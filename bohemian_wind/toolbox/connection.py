@@ -186,7 +186,7 @@ def run(a: dict, out: Path, log) -> dict:
               {"title": "Reactive power, Mvar", "head": ["Connection", "Reaches the grid at full load", "With no wind", f"Wanted for a power factor of {pf:g}", "Add at the busbar to give it", "Add to take it", "Add with no wind for none", "Short of giving", "Short of taking"], "rows": react,
                "note": f"Turbines at unity in the first two columns. Plus gives reactive power (capacitors), minus takes it (reactors). Short: what is left after the turbines give or take what a power factor of {float(a['turbine_pf']):g} allows them."},
               {"title": "What only a grid study can say", "head": ["Point", "Why"], "rows": [list(r) for r in STUDY]}, assumptions(a)]
-    return {"headline": f"{len(data)} connection(s) for {farm:g} MW lose between {first['loss_year_pct']:.1f} and {last['loss_year_pct']:.1f} % of the energy a year." if len(data) > 1 else
+    return {"headline": f"{len(data)} connections for {farm:g} MW lose between {first['loss_year_pct']:.1f} and {last['loss_year_pct']:.1f} % of the energy a year." if len(data) > 1 else
             f"{next(iter(data))}: {first['delivered_mwh'] / 1000:,.1f} GWh a year reach the grid and {first['loss_year_pct']:.1f} % is lost on the way.",
             "tiles": [{"k": k, "v": f"{d['delivered_mwh'] / 1000:,.1f} GWh", "s": f"a year; {d['loss_year_pct']:.1f} % lost, {d['km']:.0f} km at {d['kv']:g} kV"} for k, d in list(data.items())[:5]],
             "tables": tables, "cautions": cautions, "images": [image],

@@ -39,6 +39,9 @@ REPORTS = (
      "One folder for the authorities and consultants: turbine coordinates with tip heights, GIS files, the "
      "constraint record, the noise and shadow flicker tables, maps and a summary page.",
      ("layout", "environment"), (), ("explore", "design")),
+    ("works_costs", "Preliminary works, grid and costs",
+     "The Word report of that name: roads, earthworks, foundations, cables, the line to the grid and your own costs for the "
+     "present layout, from the tools' runs in the project.", ("layout",), (), ("design", "decide")),
     ("scenarios", "Scenario comparison",
      "The scenarios kept in the project, side by side: energy, capacity, wake loss, homes over the limits and what "
      "changed from the one before.", ("layout",), (), ("design", "decide")),
@@ -100,8 +103,9 @@ def _calc_rows(project, keys) -> list:
 def _files(project, key: str) -> list:
     """The report's files as they stand in the project, newest version only."""
     f, s = project.folder, slug(project)
-    if key in ("wind_resource", "layout_energy", "summary"):
-        name = {"wind_resource": f"Wind_Resource_Analysis_{s}", "layout_energy": f"Micrositing_{s}", "summary": f"Project_Wind_Summary_{s}"}[key]
+    if key in ("wind_resource", "layout_energy", "summary", "works_costs"):
+        name = {"wind_resource": f"Wind_Resource_Analysis_{s}", "layout_energy": f"Micrositing_{s}", "summary": f"Project_Wind_Summary_{s}",
+                "works_costs": f"Preliminary_Works_and_Costs_{s}"}[key]
         return [f"reports/{name}{x}" for x in (".docx", ".pdf") if (f / "reports" / f"{name}{x}").is_file()]
     if key == "measurements":
         d = project.result("data") or {}
@@ -136,12 +140,18 @@ def status(project, key: str | None = None):
         if k == "measurements" and project.result("data") and not project.result("data").get("report"):
             why = ("This mast is known from summary tables, so there are no records to report on. The wind resource analysis sets out "
                    "what the tables say.")
+        works = _works(project) if k == "works_costs" and project.result("layout") else ({}, [])
+        if k == "works_costs" and not why and not works[0]:
+            why = (("Every run of roads, foundations, cables, grid or costs in this project is older than the layout. " if works[1] else "")
+                   + "Needs a run of roads, foundations, cables, grid or costs for this layout: \"From the layout to its cost in one go\" makes them all.")
         if nomast and k in NOT_WITHOUT_MAST:
             why = NOT_WITHOUT_MAST[k]
         pts = open_points(project, stg, all_stages)
         based = ""
         if k == "site_check" and _site_check(project):
             based = "Site check run of " + _at(_site_check(project) / "run.json")
+        elif k == "works_costs" and works[0]:
+            based = f"{len(works[0])} tool run{'s' if len(works[0]) != 1 else ''}, the newest of {max(str(r.get('at') or '') for _, r in works[0].values())}"
         elif k == "flow" and project.result("map"):
             from . import workflows  # noqa: PLC0415
             rec = workflows.latest_tool_run(project, "model_lineup")
@@ -158,6 +168,11 @@ def _at(run_json) -> str:
         return str(json.loads(run_json.read_text(encoding="utf-8")).get("at") or "")
     except (OSError, ValueError):
         return ""
+
+
+def _works(project) -> tuple:
+    from .reports import works  # noqa: PLC0415
+    return works.runs(project)
 
 
 def _site_check(project):
@@ -226,12 +241,13 @@ def create(project, key: str, log=print) -> dict:
     f, s = project.folder, slug(project)
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731
     files: list = []
-    if k in ("wind_resource", "layout_energy", "summary"):
-        from .reports import build  # noqa: PLC0415
+    if k in ("wind_resource", "layout_energy", "summary", "works_costs"):
+        from .reports import build, works  # noqa: PLC0415
         from .reports.kit import ReportError as KitError  # noqa: PLC0415
         fn, name = {"wind_resource": (build.wind_resource, f"Wind_Resource_Analysis_{s}.docx"),
                     "layout_energy": (build.micrositing, f"Micrositing_{s}.docx"),
-                    "summary": (build.summary, f"Project_Wind_Summary_{s}.docx")}[k]
+                    "summary": (build.summary, f"Project_Wind_Summary_{s}.docx"),
+                    "works_costs": (works.works_costs, f"Preliminary_Works_and_Costs_{s}.docx")}[k]
         try:
             path = fn(project, project.path("reports", name))
         except (ValueError, KitError, OSError) as x:

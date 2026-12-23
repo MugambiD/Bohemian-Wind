@@ -122,8 +122,10 @@ def test_kagbeni_gives_no_p75_no_p90_and_no_energy_uncertainty_anywhere(kagbeni)
     rows = list(csv.DictReader((folder / "layout" / "turbines.csv").open(encoding="utf-8")))
     assert all(r["uncertainty_pct_of_energy"] == "" and float(r["horizontal_uncertainty_pct_of_wind"]) > 0 for r in rows)
     # every report, page and answer
+    from test_works_report import chain_run  # noqa: PLC0415
+    chain_run(p, costs=True)
     made = [reporting.create(p, k, log=quiet)["files"][0] for k in ("wind_resource", "layout_energy", "summary", "environment",
-                                                                    "decision", "full", "scenarios")]
+                                                                    "decision", "full", "scenarios", "works_costs")]
     for rel in made:
         text = _text_of(folder / rel)
         assert not FIGURE.search(text), (rel, FIGURE.search(text).group(0))
