@@ -152,11 +152,22 @@ class Report:
             self.title("What this document rests on")
             self.kv(basis, caption=None)
 
-    def contents(self, titles: list) -> None:
+    def contents(self) -> None:
+        """The list of chapters. It is filled in when the report is saved, from the chapters it then has."""
         self.title("Contents")
-        for i, t in enumerate(titles, 1):
-            self._para(f"{i}    {t}", after=2)
-        self.page_break()
+        self._contents_end = self.page_break()
+
+    def _fill_contents(self) -> None:
+        from docx.shared import Pt  # noqa: PLC0415
+        end = getattr(self, "_contents_end", None)
+        if end is None:
+            return
+        chapters = [p.text for p in self.doc.paragraphs if p.style.name == "Heading 1"]
+        for i, t in enumerate(chapters, 1):
+            p = end.insert_paragraph_before()
+            p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(0), Pt(2)
+            self._run(p, f"{i}    {t}")
+        self._contents_end = None
 
     def page_break(self):
         from docx.enum.text import WD_BREAK  # noqa: PLC0415
@@ -354,5 +365,6 @@ class Report:
     def save(self, path) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._fill_contents()
         self.doc.save(str(path))
         return path

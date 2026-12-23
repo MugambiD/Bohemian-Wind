@@ -404,7 +404,7 @@ def models_used(project) -> list:
     if res.get("longterm"):
         add("Long-term correction", "longterm", "monthly_index")
     if res.get("map"):
-        add("Wind across the site", "flow", (s.get("map") or {}).get("engine") or "linear")
+        add("Wind across the site", "flow", res["map"].get("engine") or (s.get("map") or {}).get("engine") or "linear")
     if res.get("layout"):
         add("Wakes and energy", "wake", res["layout"].get("wake_model") or (s.get("layout") or {}).get("wake") or "niayifar")
     if res.get("environment"):

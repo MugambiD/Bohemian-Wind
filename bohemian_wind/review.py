@@ -330,7 +330,7 @@ def overview(project) -> dict:
         return None if not f else dict(f, run=f"{step} run {f['ran_at']}")
     lay, env, d = res["layout"], res["environment"], res["data"]
     wake = models.get("wake", lay["wake_model"]) if lay and lay.get("wake_model") in models.keys("wake") else None
-    flow = models.get("flow", project.s["map"]["engine"]) if res["map"] else None
+    flow = models.get("flow", project.flow_model("map")) if res["map"] else None
     energy = None
     if lay:
         energy = fig("layout", "Net energy, P50") or fig("layout", "Net energy, indication (no wind measured)")

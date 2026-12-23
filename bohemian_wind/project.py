@@ -554,6 +554,12 @@ class Project:
         except ProjectError:
             return 200.0, 160.0
 
+    def flow_model(self, step: str = "map") -> str:
+        """The wind map method the step's result was made with; before there is one, the method chosen. A method chosen
+        after the run is not what the map on the screen shows."""
+        r = self.result(step) or {}
+        return r.get("engine") or (r.get("settings_used") or {}).get("engine") or self.s["map"].get("engine") or "linear"
+
     def homes_given(self) -> bool:
         """Does the project hold homes from anywhere: open data, a file, or a site baseline?"""
         L, found = self.s["layout"], self.result("buildings")

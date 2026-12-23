@@ -50,7 +50,7 @@ REPORTS = (
      "decision and who made it.", (), (), ("explore", "measure", "design", "decide")),
     ("summary", "Project summary",
      "The project wind summary Word report: the site, the wind, the layout and the energy, each with what it rests on.",
-     ("data",), ("longterm", "map", "layout", "environment"), ("measure", "design")),
+     ("data",), ("longterm", "map", "layout", "environment"), ("explore", "measure", "design", "decide")),
     ("full", "Full project report",
      "The consolidated report: stage by stage, every figure with the run and the inputs it comes from, what is known "
      "about the site, the models and the assumptions.", (), (), ("explore", "measure", "design", "decide")),
@@ -76,6 +76,11 @@ def _row(key: str) -> tuple:
         if r[0] == key:
             return r
     raise ReportError(f"Unknown report {key!r}. The reports are: {', '.join(KEYS)}.")
+
+
+def stages_of(key: str) -> tuple:
+    """The stage reviews a report covers: its open points, on the Reports page and on its own first page."""
+    return _row(key)[5]
 
 
 def slug(project) -> str:

@@ -111,12 +111,12 @@ def works_costs(project, path, date: datetime | None = None) -> Path:
                        ("Energy", f"{lay['p50_gwh']:.1f} GWh a year, P50" + (" (complex terrain: needs an independent flow study)" if u.get("withheld") else "")),
                        ("Prices", "Those of the user's own cost table. The program holds no price list."),
                        ("Ground", "Terrain from a public or loaded height model. No survey and no soil investigation, unless a part says so.")])
-    _open_points(doc, project, ("design", "decide"))
+    _open_points(doc, project, "works_costs")
     assumed = []
     parts = [(title, [(k, n, m) for k, n, m in tools if k in found]) for title, tools in PARTS]
     parts = [(title, tools) for title, tools in parts if tools]
     titles = ["The figures in short", *[title for title, _ in parts], "What was assumed", "The runs behind this report", "What comes next"]
-    doc.contents(titles)
+    doc.contents()
 
     doc.h1(titles[0])
     rows = [("Turbines", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW")]

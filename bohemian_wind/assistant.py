@@ -155,7 +155,7 @@ def model_best(project, q: str, ids=None) -> dict:
     rec, d, run, _ = _tool(project, "mast_cross_check")
     if rec and d.get("summary") and d.get("pairs"):
         return _from_masts(d, run)
-    used = [models.get("flow", project.s["map"]["engine"])]
+    used = [models.get("flow", project.flow_model("map"))]
     lay = project.result("layout")
     if lay and lay.get("wake_model") in models.keys("wake"):
         used.append(models.get("wake", lay["wake_model"]))

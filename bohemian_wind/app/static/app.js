@@ -421,6 +421,8 @@
   }
   const stateHtml = x => `<span class="runstate ${x.kind}">${x.icon}${esc(x.text)}</span>`;
   // what a screen's results rest on: the models, the state of the run and the source, said once for the whole screen
+  // the method a result was made with; the one chosen in the settings only while there is no result
+  const madeWith = (r, k, chosen) => (r && (r[k] || (r.settings_used || {})[k])) || chosen;
   function evidenceFor(v) {
     if (v.startsWith('tool:')) {
       const t = TB && TB.tools.find(x => x.key === v.slice(5));
@@ -430,11 +432,11 @@
     }
     if (!S.project || !STEP[v] || v === 'buildings') return null;
     const P = S.project, st = stepOf(v), r = st.result, ms = [];
-    const src = P.data.source || 'mast';
+    const src = (r && r.settings_used && v === 'data' && r.settings_used.source) || P.data.source || 'mast';
     if (v === 'data') ms.push(model('resource', src === 'mast' ? 'mast' : src === 'atlas' ? 'atlas_point' : 'table'));
     if (v === 'longterm') ms.push(model('longterm'));
-    if (v === 'map' || v === 'layout') ms.push(model('flow', P.map.engine));
-    if (v === 'layout') ms.push(model('wake', P.layout.wake));
+    if (v === 'map' || v === 'layout') ms.push(model('flow', madeWith(r, 'engine', P.map.engine)));
+    if (v === 'layout') ms.push(model('wake', madeWith(r, 'wake_model', P.layout.wake)));
     if (v === 'environment') ms.push(model('noise'), model('flicker'));
     let source = '';
     if (v === 'data') source = r && r.measured === false ? `Not measured: ${(r.source || {}).name || 'no mast'}` : P.data.folder ? `Measured: ${fileName(P.data.folder)}` : '';
@@ -1061,7 +1063,7 @@
     return `<div class="kpis">`
       + kpiCard('Data recovery', dr && dr.recovery_pct != null ? num(dr.recovery_pct, 1) : null, '%', 'data', dr ? d : null, lab('resource', 'mast'), dr ? (measured ? 'Mast data' : 'No mast: not measured') : 'Mast analysis not run yet')
       + kpiCard('Installed capacity', lr ? num(lr.capacity_mw, 1) : null, 'MW', 'layout', lr ? lay : null, '', lr ? `${lr.n_placed} turbines, Layout and energy` : 'Turbine layout not run yet')
-      + kpiCard(measured ? 'Net energy · P50' : 'Energy indication', lr ? num(lr.p50_gwh, 0) : null, 'GWh/year', 'layout', lr ? lay : null, lab('flow', P.map.engine), lr ? `Energy calculation, wake model ${(model('wake', P.layout.wake) || {}).name || P.layout.wake}` : 'Energy calculation not run yet',
+      + kpiCard(measured ? 'Net energy · P50' : 'Energy indication', lr ? num(lr.p50_gwh, 0) : null, 'GWh/year', 'layout', lr ? lay : null, lab('flow', madeWith(lr, 'engine', P.map.engine)), lr ? `Energy calculation, wake model ${(model('wake', madeWith(lr, 'wake_model', P.layout.wake)) || {}).name || madeWith(lr, 'wake_model', P.layout.wake)}` : 'Energy calculation not run yet',
           lr && OV.data && OV.stamp === ovStamp() && OV.data.energy_caution ? `<span class="kpi-caution">${ICON.warn}${esc(OV.data.energy_caution)}</span>` : '')
       + kpiCard('Homes above a limit', er ? [['noise', er.noise.over_limit], ['flicker', er.flicker.over_limit]].map(([w, n]) => `<span${n > 0 ? ' class="hot"' : ''}>${num(n, 0)}<small> ${w}</small></span>`).join('') : null, '', 'environment', er ? env : null, lab('noise'),
           er ? `Of ${num(er.noise.n_receptors, 0)} homes. Flicker is the astronomical worst case` : 'Noise and flicker screening not run yet', '', 'pair')
