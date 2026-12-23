@@ -62,7 +62,7 @@ MODULES = (
      "outside": "Detailed road, foundation and electrical design."},
     {"key": "grid", "title": "Grid, storage and offtake", "short": "Grid, storage, offtake", "workspace": "Decide",
      "question": "Who takes the energy, and when?",
-     "items": ("tool:generation_vs_demand", "tool:storage"), "reports": (),
+     "items": ("tool:generation_vs_demand", "tool:storage", "tool:grid_connection"), "reports": (),
      "outside": "Grid studies: being near a line says nothing about its capacity."},
     {"key": "economics", "title": "Project economics", "short": "Project economics", "workspace": "Decide",
      "question": "At what tariff does it break even, on your own costs?",

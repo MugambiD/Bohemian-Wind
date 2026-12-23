@@ -19,3 +19,10 @@ models.register(models.Model(
     "Positions of the turbines and the substation, the rating of the largest cable, roads if given.",
     "Good answers found by rule, not proven best ones. Straight lines unless roads are given; no land, soil or crossing of streams.",
     "Seconds for a hundred turbines.", _MIT, "bohemian_wind/electrical/collector.py", version=_V1))
+models.register(models.Model(
+    "grid_connection", "electrical", "Transformers and line to the point of connection",
+    "Transformers in parallel and a line as a pi circuit corrected for its length, solved by the radial load flow; ratings from the heat balance of a conductor in hot, slow air and from the mean air at the transformers.",
+    "Power of the farm, voltage, length, conductor and transformers of each connection, a power factor to reach, an hourly output or a wind climate.",
+    "Three equal phases, steady state, fixed voltage at the grid. Nothing is known of the grid behind it. Example conductors and transformer losses when none are typed.",
+    "Seconds.", _MIT, "bohemian_wind/electrical/export.py", label="Calculation-verified", evidence_ref="docs/methods/grid-connection.md",
+    evidence="Load flow against pandapower at three voltages, line constants against a textbook case and an open table, line rating against published examples of the standard and the open package linerate.", version=_V1))

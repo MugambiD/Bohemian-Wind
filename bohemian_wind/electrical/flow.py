@@ -22,6 +22,7 @@ class Branches:
     r: np.ndarray
     x: np.ndarray
     b: np.ndarray
+    y: np.ndarray | None = None      # siemens to earth at each node, the substation first (the iron of a transformer, a reactor)
 
     def order(self) -> list:
         """Nodes from the substation outwards."""
@@ -50,10 +51,11 @@ def solve(net: Branches, p_mw, q_mvar, kv: float, tol: float = 1e-10, most: int 
     shunt = np.zeros(n + 1)
     np.add.at(shunt, np.arange(1, n + 1), half)
     np.add.at(shunt, np.asarray(net.parent, dtype=int), half)
+    Y = 1j * shunt + (0.0 if net.y is None else np.asarray(net.y, dtype=complex))
     V = np.full((n + 1, L), complex(kv))
     J = np.zeros((n, L), complex)
     for it in range(most):
-        fed = np.conj(S / V[1:]) - 1j * shunt[1:, None] * V[1:]
+        fed = np.conj(S / V[1:]) - Y[1:, None] * V[1:]
         J = fed.copy()
         for k in reversed(order[1:]):
             up = int(net.parent[k - 1])
@@ -67,7 +69,7 @@ def solve(net: Branches, p_mw, q_mvar, kv: float, tol: float = 1e-10, most: int 
         if not np.isfinite(move) or np.abs(V).max() > 3 * kv or np.abs(V).min() < 0.3 * kv:
             break
         if move < tol * kv:
-            root = sum((J[k] for k in range(n) if int(net.parent[k]) == 0), np.zeros(L, complex)) - 1j * shunt[0] * V[0]
+            root = sum((J[k] for k in range(n) if int(net.parent[k]) == 0), np.zeros(L, complex)) - Y[0] * V[0]
             up = np.asarray(net.parent, dtype=int)
             near = J - 1j * half[:, None] * V[up]                    # what reaches the end near the substation
             far = J + 1j * half[:, None] * V[1:]                     # what enters at the far end
