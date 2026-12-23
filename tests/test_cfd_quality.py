@@ -88,3 +88,35 @@ def test_windninja_over_flat_ground_and_a_hill():
     hill = terrain.from_function(lambda x, y: 200 * np.exp(-(x ** 2 + y ** 2) / 600.0 ** 2), 1.0, 36.0, half_km=3.0, res=100.0)
     r = windninja._flow(fields.FlowContext(grid=hill, centres=[270.0], height_m=80.0, mast_xy=(-2500.0, 0.0)))
     assert float(hill.sample(0.0, 0.0, r.ratio[0])) > 1.05
+
+
+# ---------- where the map can be trusted ----------
+
+def test_the_uncertainty_map_is_the_energy_steps_own_rule():
+    from bohemian_wind.energy import budget
+    from bohemian_wind.flow import confidence as cf
+    g = terrain.from_function(lambda x, y: 0.02 * x, 1.0, 36.0, half_km=6.0, res=200.0)
+    X, _ = g.mesh()
+    ws = 7.0 * (1 + X / 1e5)
+    r = cf.uncertainty_map(g, ws, [{"x": 0.0, "y": 0.0}])
+    i, j = g.index(4000.0, 3000.0)
+    assert r["pct"][i, j] == pytest.approx(budget.horizontal_pct(5.0, 80.0, float(ws[i, j]) / 7.0), rel=1e-6)
+    assert r["pct"][g.index(0.0, 0.0)] == pytest.approx(budget.H_BASE_PCT)
+    two = cf.uncertainty_map(g, ws, [{"x": 0.0, "y": 0.0}, {"x": 4000.0, "y": 3000.0}])
+    assert two["pct"][i, j] == pytest.approx(budget.H_BASE_PCT) and two["nearest"][i, j] == 1 and (two["pct"] <= r["pct"] + 1e-9).all()
+
+
+def test_steep_ground_round_a_cell_is_counted_as_the_point_check_counts_it():
+    from bohemian_wind.flow import confidence as cf
+    g = terrain.from_function(lambda x, y: 900 * np.exp(-((x - 2000) ** 2 + y ** 2) / 800.0 ** 2), 1.0, 36.0, half_km=8.0, res=100.0)
+    m = cf.steep_share_map(g)
+    for x, y in ((0.0, 0.0), (2000.0, 0.0), (-3000.0, 1000.0)):
+        assert float(m[g.index(x, y)]) == pytest.approx(float(g.steep_share_round(x, y)[0]), abs=0.6)
+    assert cf.terrain_class(float(m[g.index(2000.0, 0.0)]), 800) == "complex" and cf.terrain_class(0.0, 20) == "flat" and cf.terrain_class(0.0, 90) == "rolling" and cf.terrain_class(5.0, 90) == "hilly"
+
+
+def test_the_tool_draws_it_and_names_a_place_for_one_more_mast(tmp_path):
+    from bohemian_wind import toolbox
+    r = toolbox.run("map_confidence", example=True, out=tmp_path / "a", log=lambda m: None)["result"]
+    d = r["data"]
+    assert (tmp_path / "a" / "wind_map_uncertainty.png").is_file() and d["next_mast"]["mean_then_pct"] < d["next_mast"]["mean_now_pct"] and len(d["turbines"]) == 10
