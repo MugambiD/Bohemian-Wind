@@ -323,7 +323,7 @@ def read_esmap(path, channels: dict | None = None):
     if sheet:
         notes.append(f"ESMAP file: sensor heights from the header sheet {sheet.name}.")
         if head.get("time_zone"):
-            notes.append(f"ESMAP file: time stamps in {head['time_zone']}, as the header sheet gives them.")
+            notes.append(_zone_note(head["time_zone"], "header sheet"))
         notes += [f"ESMAP header sheet: {x.rstrip('.')}." for x in head.get("notes", [])]
     else:
         notes.append("ESMAP file: no header sheet beside it, so heights are taken from the column names (S41 for a cup "
@@ -345,6 +345,12 @@ def read_esmap(path, channels: dict | None = None):
         if m:
             info["site"]["utc_offset_h"] = int(m.group(1)) + (1 if int(m.group(1)) >= 0 else -1) * int(m.group(2) or 0) / 60.0
     return info, out
+
+
+def _zone_note(zone, where: str) -> str:
+    if str(zone).strip().lower() in ("none", "nan", "-", "n/a", "not given"):
+        return f"ESMAP file: the {where} gives no time zone, so the time stamps are kept as published."
+    return f"ESMAP file: time stamps in {zone}, as the {where} gives them."
 
 
 def _remarks(said: pd.Series | None, times: pd.Series, column_map: list) -> list:
@@ -476,7 +482,7 @@ def _read_later(path, channels: dict, layout: str):
     if sheet:
         notes.append(f"ESMAP file: site details from the header file {sheet.name}.")
         if head.get("time_zone"):
-            notes.append(f"ESMAP file: time stamps in {head['time_zone']}, as the header gives them.")
+            notes.append(_zone_note(head["time_zone"], "header"))
         want = sorted({x["height_m"] for x in head.get("sensors", []) if x["kind"].lower() in ("anemometer", "lidar")})
         got = sorted({float(b.split("_")[1].rstrip("m")) for b in base_of.values() if b.startswith("V")})
         if want and want != got:

@@ -280,7 +280,7 @@ NEXT_RULES = (
      "Two sources say different things about {topics}.", "A check on the ground or in the register."),
     ("homes", "Map the homes round the site",
      "No homes are mapped: noise and shadow flicker cannot be screened, and \"none mapped\" is not \"none there\".",
-     "Buildings from open data (Layout and energy, Get buildings) checked against imagery, or a survey."),
+     "Buildings from open data (Land and constraints, Get buildings) checked against imagery, or a survey."),
     ("stale", "Run what is out of date again: {steps}",
      "These results no longer match their settings or the calculations before them, so the overview leaves their figures out.",
      "A completed run of each."),
@@ -318,6 +318,7 @@ def overview(project) -> dict:
     data gaps, recent changes from the run record, and the next investigation with its reason. Drawn from the
     decision record's lines (decide) and the stage reviews (this module); nothing is kept twice."""
     from . import assumptions, layouts, models  # noqa: PLC0415
+    from .project import STEP_NAMES  # noqa: PLC0415
     lines = decide.lines(project)
     figs = figures(project)
     stg = stages(project, lines, figs)
@@ -376,7 +377,7 @@ def overview(project) -> dict:
     if (line.get("homes") or {}).get("state") == ev.NONE_MAPPED:
         applies.append(("homes", {}))
     if stale:
-        applies.append(("stale", {"steps": ", ".join(stale)}))
+        applies.append(("stale", {"steps": ", ".join(STEP_NAMES[s] for s in stale)}))
     if res["map"] and not lay:
         applies.append(("no_layout", {}))
     if lay and not env:

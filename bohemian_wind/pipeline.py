@@ -108,7 +108,7 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
 
 def run(input_dir, output_root=None, sympro_path=None, password: str = "", convert: bool = True,
         export_timeseries: bool = True, site_name: str | None = None, settings_path=None,
-        log=print, progress=None, work_height=None, exclusions=None, unopened=()) -> dict:
+        log=print, progress=None, work_height=None, unopened=(), exclusions=None) -> dict:
     t0 = time.time()
     input_dir = Path(input_dir)
     single = input_dir if input_dir.is_file() else None               # one export given by itself

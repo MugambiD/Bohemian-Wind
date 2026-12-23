@@ -177,7 +177,7 @@ def run(a: dict, out: Path, log) -> dict:
     bits = [("no road to any turbine" if len(missed) == len(pos) else f"{figures['road_km']:.1f} km of road" + (f", and none to {len(missed)} of the turbines" if missed else "")) if r else "", f"{figures['cable_km']:.1f} km of cable" if cab else "", f"{km:.1f} km of line" if g else ""]
     return {"headline": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW: " + ", ".join(x for x in bits if x) + ("; " if any(bits) else "") + end + ".",
             "tiles": [{"k": "Net energy, P50" if lay.get("uncertainty") else "Net energy, indication", "v": f"{lay['p50_gwh']:.0f} GWh a year", "s": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW"},
-                      *([{"k": "Roads", "v": f"{figures['road_km']:.1f} km", "s": f"steepest {r['data']['steepest_pct']:.0f} %"}] if r else []),
+                      *([{"k": "Roads", "v": f"{figures['road_km']:.1f} km", "s": f"steepest stretch {r['data']['steepest_pct']:.0f} %"}] if r else []),
                       *([{"k": "Cables", "v": f"{figures['cable_km']:.1f} km", "s": f"{cab['loss_year_pct']:.2f} % of the energy lost"}] if cab else []),
                       *([{"k": "Line to the grid", "v": f"{km:.1f} km", "s": f"{con[0]}: {con[1]['loss_year_pct']:.2f} % lost with the transformers"}] if con else []),
                       *([{"k": "Cost of energy", "v": f"{figures['cost_of_energy']:.1f} {cur}/MWh", "s": f"capital {figures['capital'] / 1e6:.1f} million, your costs"}] if m else [])],

@@ -24,6 +24,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The Reports page and the report count the same open points,** and the contents list names every chapter, the last one included.
 - **"Choose file" opens a window that shows files,** and one logger file is accepted wherever a folder of them is.
 - **One record that a campaign marked for many sensors is one finding,** and it says what is missing, not eleven findings that say nothing is wrong.
+- **Small things:** the Enter key creates a project, "Switch project" stands beside the project's name, a result says which version made it, a header without a time zone says so, the foot line says "Street map off" and not "Offline", and what is out of date is named as on the screen.
 - **Noise and shadow flicker without homes offers "Get buildings",** and not the same run again. What stopped a run now stands at the top of the page.
 
 ## [0.6.0-dev] - 2026-12-23

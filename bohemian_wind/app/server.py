@@ -516,8 +516,8 @@ class App:
         except toolbox.ToolError as e:
             raise ProjectError(str(e)) from e
         out = None
-        if self.project and not example and not alone:              # a run on invented data is kept with the tools' own runs, never in the project
-            out = self.project.folder / "tools" / f"{tool.key}_{time.strftime('%Y%m%d-%H%M%S')}"
+        if self.project and not example:              # a run on invented data is kept with the tools' own runs, never in the project
+            out = None if alone else self.project.folder / "tools" / f"{tool.key}_{time.strftime('%Y%m%d-%H%M%S')}"
         job = Job([f"tool:{tool.key}"])
         job.tool = tool.key
         self.jobs = {job.id: job}

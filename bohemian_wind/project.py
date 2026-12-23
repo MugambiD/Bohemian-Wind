@@ -704,6 +704,7 @@ class Project:
     def _store(self, step: str, summary: dict) -> dict:
         summary = dict(summary)
         summary["at"] = self._stamp(step)
+        summary["made_with"] = __version__
         summary["based_on"] = {n: (self.result(n) or {}).get("at") for n in NEEDS[step]}
         if step in ("map", "layout"):   # both rest on the long-term mean: a new long-term run marks them out of date
             summary["based_on"]["longterm"] = (self.result("longterm") or {}).get("at")

@@ -174,7 +174,7 @@ def states(project) -> dict:
             state, text = ("done", "Up to date") if project.status("layout", memo) == "done" else ("stale", "Out of date")
         if m["key"] in ("reviews", "reporting") and not ran:
             made = any((project.folder / d).is_dir() and any((project.folder / d).iterdir()) for d in (("decision",) if m["key"] == "reviews" else ("reports", "permitting")))
-            state, text = ("done", "Written before" if m["key"] == "reviews" else "Reports in the project") if made else ("ready" if project.result("data") else "none", "Ready" if project.result("data") else "Not used yet")
+            state, text = ("done", "Written before" if m["key"] == "reviews" else "Reports in the project") if made else ("ready" if project.result("data") else "none", "Can be written" if project.result("data") else "Not used yet")
         out[m["key"]] = {"state": state, "text": text, "fact": says, "ran": {i[5:]: {"at": r.get("at"), "headline": (r.get("result") or {}).get("headline"), "folder": r.get("folder")}
                                                                for i in ran for r in [workflows.latest_tool_run(project, i[5:])]}}
     return out

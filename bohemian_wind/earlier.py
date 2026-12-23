@@ -33,7 +33,7 @@ from . import jsonout
 
 FOLDER = "earlier"
 WRITES = {"longterm": "longterm", "map": "maps", "layout": "layout", "environment": "environment"}      # the folder each step writes
-SAME = ("at", "based_on", "settings_used", "reports", "reports_skipped", "seconds")          # may differ between two runs that say the same (a changed setting shows in "inputs")
+SAME = ("at", "made_with", "based_on", "settings_used", "reports", "reports_skipped", "seconds")          # may differ between two runs that say the same (a changed setting shows in "inputs")
 
 
 def line(step: str, r: dict) -> str:

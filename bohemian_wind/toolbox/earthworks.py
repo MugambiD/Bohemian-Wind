@@ -215,7 +215,9 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append("Along part of these roads a side slope does not meet the ground within 40 m: " + ", ".join(walls) + ". They would need a wall or another line.")
     return {
         "headline": f"{vol(cut)} m³ of cut and {vol(fill)} m³ of fill for " + (f"{len(c['works'])} roads and " if c["works"] else "") + f"{len(turbines)} crane pads; "
-                    + (f"{vol(h['spare'])} m³ left over." if h["spare"] >= 0 else f"{vol(-h['spare'])} m³ to bring in."),
+                    + (f"{vol(h['spare'])} m³ left over." if h["spare"] >= 0 else f"{vol(-h['spare'])} m³ to bring in.")
+                    + (f" The error of the heights makes the cut {vol(bands['Cut in all']['p10'])} to {vol(bands['Cut in all']['p90'])} m³: ground given as smooth is a lower figure."
+                       if bands and cut < bands["Cut in all"]["p10"] else ""),
         "tiles": [{"k": "Cut", "v": f"{vol(cut)} m³", "s": f"roads {vol(tot['cut'][0])}, pads {vol(tot['cut'][1])}"}, {"k": "Fill, compacted", "v": f"{vol(fill)} m³", "s": f"roads {vol(tot['fill'][0])}, pads {vol(tot['fill'][1])}"},
                   {"k": "Left over" if h["spare"] >= 0 else "To bring in", "v": f"{vol(abs(h['spare']))} m³", "s": f"{vol(abs(h['loose_spare']))} m³ on trucks"},
                   {"k": "Topsoil", "v": f"{vol(sum(tot['strip']))} m³", "s": "stripped and kept apart"}, {"k": "Ground opened", "v": f"{sum(tot['area']) / 1e4:.1f} ha", "s": "roads, pads and their slopes"}],

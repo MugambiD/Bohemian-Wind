@@ -105,7 +105,7 @@ def test_the_frame_has_a_top_bar_two_panels_that_fold_a_canvas_and_one_status_li
     assert "const WSS = ['Explore', 'Measure', 'Design', 'Decide'];" in JS and tuple(toolbox.WORKSPACES) == ("Explore", "Measure", "Design", "Decide")
     assert "avatar" not in JS and "Sign in" not in JS                           # no accounts: a settings control, not a person
     foot = JS[JS.index("function renderFoot"):JS.index("function renderTop")]
-    for part in ("Saved locally", "Offline", "Demo data", "Screening estimates", "Not for financing decisions", 'id="coords"', "Working:"):
+    for part in ("Saved locally", "Street map off", "Demo data", "Screening estimates", "Not for financing decisions", 'id="coords"', "Working:"):
         assert part in foot
     assert re.search(r"#app \{[^}]*grid-template-rows: var\(--top\) minmax\(0, 1fr\) var\(--foot\)", CSS)
     assert "localStorage.getItem('bw-ui')" in JS and "try {" in JS[JS.index("const UI = "):JS.index("const keepUI")]     # a failed store never stops the screen

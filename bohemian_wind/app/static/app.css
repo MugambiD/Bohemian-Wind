@@ -288,7 +288,7 @@ details.more[open] summary { margin-bottom: 10px; }
 .pill.bad svg { color: var(--critical); }
 
 /* tiles */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .tile { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; }
 .tile .k { color: var(--ink-2); font-size: 13px; }
 .tile .v { font-size: 24px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
@@ -671,6 +671,7 @@ th.num .th-sort { justify-content: flex-end; width: 100%; }
 /* ---------- doc 60: the project explorer, the inspector and its guided workflow, the home, the demonstrations ---------- */
 #rail .ex-head { padding: 6px 18px 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 #rail .ex-head b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rail .ex-head .linkish { margin-top: 6px; font-size: 13px; }
 #rail .ex-head small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rail .ex-sec { margin: 12px 20px 3px; font-size: 12px; font-weight: 650; color: var(--muted); letter-spacing: 0; text-transform: none; }
 #rail .ex { display: grid; gap: 1px; margin: 0 8px; }

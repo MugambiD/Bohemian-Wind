@@ -374,7 +374,7 @@
     const row = (go, icon, label, more = '') => `<button type="button" data-go="${go}"${here(go)}>${icon}<span class="lbl">${label}</span>${more}</button>`;
     const kind = p.demo_site ? 'Demonstration on public data' : p.demo ? 'Invented demonstration' : shortPath(p.folder, 34);
     const cur = inModule(view), curKey = cur ? cur.key : '';
-    let h = `<div class="ex-head"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(kind)}</small></div>
+    let h = `<div class="ex-head"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(kind)}</small><button type="button" class="linkish" data-act="close">Switch project</button></div>
       <div class="ex">${row('home', ICON.home, 'Overview')}${row('sitemap', ICON.map, 'Site map')}</div>`;
     const sub = i => {
       const st = i.kind === 'calc' ? stepState(i.key) : modState(cur).ran && modState(cur).ran[i.key.slice(5)] ? 'done' : i.key === 'compare' && p.lineup ? 'done' : 'none';
@@ -392,7 +392,7 @@
     if (R.length || D.length) h += `<h2 class="ex-sec">Scenarios</h2><div class="ex">`
       + R.map(r => `<button type="button" data-go="scenarios" class="${r.current ? 'cur' : ''}" title="${r.current ? 'In use' : 'Kept: restore it in Scenarios, without running it again'}"><span class="dot ${r.current ? 'done' : 'none'}" aria-hidden="true"></span><span class="lbl">${esc(r.name)}</span>${r.current ? '<span class="tag">In use</span>' : ''}</button>`).join('')
       + D.map(d => `<button type="button" data-go="scenarios"><span class="dot draft" aria-hidden="true"></span><span class="lbl">${esc(d.name)}</span><span class="tag">Draft</span></button>`).join('') + '</div>';
-    h += `<div class="ex ex-foot">${row('toolbox', ICON.tools, 'All modules')}<button type="button" data-act="close">${ICON.swap}<span class="lbl">Switch project</span></button></div>`;
+    h += `<div class="ex ex-foot">${row('toolbox', ICON.tools, 'All modules')}</div>`;
     rail.innerHTML = h;
   }
 
@@ -454,7 +454,7 @@
     const p = S.project, e = evidenceFor(view), working = job && job.status === 'running';
     const st = p && STEP[view] && view !== 'buildings' ? stepOf(view) : null;
     const warns = st && st.result ? ((st.result.warnings || []).length + (st.result.cautions || []).length) : 0;
-    const bits = [`<span class="st">${ICON.check}Saved locally</span>`, `<span class="st">${SM.online ? 'Online street map on' : 'Offline'}</span>`];
+    const bits = [`<span class="st">${ICON.check}Saved locally</span>`, `<span class="st">${SM.online ? 'Street map on, from the internet' : 'Street map off'}</span>`];
     if (p && p.demo) bits.push('<span class="st">Demo data</span>');
     if (p && p.demo_site) bits.push('<span class="st">Public demonstration data</span>');
     if (working) bits.push(`<span class="st">${ICON.ring}Working: ${esc(job.tool ? 'a tool' : stepTitle(job.current || job.steps[0]).toLowerCase())}</span>`);
@@ -1393,7 +1393,7 @@
       detail = `${esc(st.why || 'Something this works from changed after it ran.')}${st.result ? ` The results below are from ${esc(when(st.result.at))}.` : ''} ${before}`;
     } else if (st.status === 'done') {
       kind = 'done'; icon = ICON.check; head = 'Up to date';
-      detail = `Last run ${esc(when(st.result.at))}.`;
+      detail = `Last run ${esc(when(st.result.at))}, ${st.result.made_with ? `with version ${esc(st.result.made_with)}` : 'with version 0.6.0 or earlier'}.`;
     } else {
       kind = 'new'; icon = ICON.ring; head = 'Not run yet';
       detail = before || (key === 'data' && !S.project.data.folder && (S.project.data.source || 'mast') === 'mast' ? 'Choose the folder with the logger files in the settings below, then check the mast data.' : 'Check the settings, then run it.');
@@ -2620,6 +2620,7 @@
     const m = /^at-(\w+)$/.exec(e.target.id || '');
     if (m && e.target.value.trim()) act(async () => { S = await api('/api/attach', { kind: m[1], path: e.target.value.trim() }); render(true); });
     if (e.target.id === 'op-folder') $('[data-act="open"]').click();
+    if (/^np-/.test(e.target.id) && e.target.tagName === 'INPUT') $('[data-act="new"]').click();
   });
 
   main.addEventListener('change', e => {
