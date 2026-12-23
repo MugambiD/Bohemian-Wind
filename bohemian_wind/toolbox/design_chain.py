@@ -1,0 +1,182 @@
+"""From a layout to the cost of energy in one go: each tool hands its files to the next.
+
+Roads lead to the turbines, the soil is moved along those roads, the foundations are sized, the cables follow the
+roads, the substation gets its line to the grid, and the quantities of all of it are priced with the user's own cost
+table. Every stage is a run of its own tool, with its own folder and record, so that any of them can be opened, changed
+and run again on its own. Where a stage cannot run, the chain says why and goes on with what it has.
+
+Nothing here is new engineering: the methods, limits and tests are those of the tools it runs. What it adds is that no
+figure is typed twice, and that what the layout assumed stands beside what the design gives.
+
+[COMPLIANCE] A first sketch for comparing options. Not a design, not a cost estimate for a lender, and not for
+financing decisions.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import Param, Tool, ToolError, common, register
+from .review import open_project
+
+STAGES = (("roads", "Access roads", "access_roads"), ("soil", "Earthworks", "earthworks"), ("foundations", "Foundations", "foundations"), ("bill", "Civil quantities", "civil_quantities"),
+          ("cables", "Cables between the turbines", "collector_network"), ("grid", "Line to the grid", "grid_connection"), ("costs", "Cost table", "cost_table"), ("cash", "Cost of energy", "cash_flow"))
+ELECTRICAL = "electrical"
+CABLE_LAYOUT = "strings"            # the layout most wind farms are built with; the tool shows the others beside it
+
+
+def _example(folder: Path) -> dict:
+    from datetime import date  # noqa: PLC0415
+
+    from .. import demo  # noqa: PLC0415
+    from ..terrain import metres_per_degree  # noqa: PLC0415
+    from . import econkit  # noqa: PLC0415
+    p = demo.create(folder / "Demo Ridge", today=date(2026, 11, 18))
+    with p.reports_at_end(lambda m: None):
+        for s in ("data", "longterm", "map", "layout"):
+            p.run(s, log=lambda m: None)
+    lay = p.result("layout")["positions"]
+    mx, my = metres_per_degree(lay[0]["lat"])
+    south, west = min(q["lat"] for q in lay), min(q["lon"] for q in lay)
+    costs = econkit.example_files(folder)["costs"] if hasattr(econkit, "example_files") else _costs_example(folder)
+    return {"project": str(p.folder), "entrance_lat": round(south - 1200.0 / my, 6), "entrance_lon": round(west - 900.0 / mx, 6),
+            "connection_lat": round(south - 9000.0 / my, 6), "connection_lon": round(west - 7000.0 / mx, 6), "costs": str(costs), "tariff_per_mwh": 70}
+
+
+def _costs_example(folder: Path) -> str:
+    from . import get  # noqa: PLC0415
+    ex = get("cash_flow").example
+    made = ex(folder / "costs") if callable(ex) else ex
+    return made["costs"]
+
+
+def _loss_assumed(lay: dict) -> float | None:
+    rows = [float(r["pct"]) for r in lay.get("losses") or [] if str(r.get("group") or "").lower().startswith(ELECTRICAL)]
+    return sum(rows) if rows else None
+
+
+def run(a: dict, out: Path, log) -> dict:
+    from . import run as run_tool  # noqa: PLC0415
+    p = open_project(a["project"])
+    lay = p.result("layout")
+    if not lay:
+        raise ToolError("This project has no layout yet: run Layout and energy first.")
+    if p.stale_reason("layout"):
+        raise ToolError(f"The layout is out of date ({p.stale_reason('layout')}). Run Layout and energy again first.")
+    t, pos = lay["turbine"], lay["positions"]
+    folder = str(p.folder)
+    common.write_csv(out / "turbines.csv", ["name", "latitude", "longitude"], [[q["id"], f"{q['lat']:.6f}", f"{q['lon']:.6f}"] for q in pos])
+    turbines = str((out / "turbines.csv").resolve())
+    hourly = p.folder / "layout" / "hourly_output_typical_year.csv"
+    made, why = {}, {}
+
+    def stage(key: str, values: dict, needs: str = "") -> dict | None:
+        i = [s[0] for s in STAGES].index(key)
+        title, tool = STAGES[i][1:]
+        if needs:
+            why[key] = needs
+            return None
+        log(f"--- {title} ---")
+        try:
+            rec = run_tool(tool, {k: v for k, v in values.items() if v not in (None, "")}, out=out / f"{i + 1} {title}", log=log)
+        except (ToolError, ValueError, RuntimeError, OSError) as e:
+            why[key] = str(e)
+            log(f"  {title}: {e}")
+            return None
+        made[key] = rec["result"]
+        return rec["result"]
+
+    # 1 roads, 2 soil, 3 foundations, 4 their quantities
+    entrance = a.get("entrance_lat") is not None and a.get("entrance_lon") is not None
+    ground = {"project": folder, "terrain": "project"}
+    r = stage("roads", {"turbines": turbines, "entrance_lat": a.get("entrance_lat"), "entrance_lon": a.get("entrance_lon"), "existing_roads": a.get("existing_roads"), "max_gradient_pct": a["max_gradient_pct"],
+                        "blade_m": float(t["rotor_m"]) / 2.0, **ground},
+              "" if entrance or a.get("existing_roads") else "Give the entrance of the site, or a file of existing roads.")
+    roads = str(out / f"1 {STAGES[0][1]}" / "roads.geojson") if r else None
+    size = {"rated_mw": float(t["rated_kw"]) / 1000.0, "rotor_m": t["rotor_m"], "hub_m": t["hub_m"]}
+    soil = {"bearing_kpa": a.get("bearing_kpa"), "friction_deg": a["friction_deg"]}
+    stage("soil", {"turbines": turbines, "roads": roads, "max_gradient_pct": a["max_gradient_pct"], **ground})
+    stage("foundations", {"turbines": turbines, "roads": roads, **size, **soil, **ground})
+    b = stage("bill", {"turbines": turbines, "roads": roads, "max_gradient_pct": a["max_gradient_pct"], "crossings": len(r["data"]["crossings"]) if r else None, **size, **soil, **ground})
+
+    # 5 cables, 6 the line to the grid
+    c = stage("cables", {"turbines": turbines, "rated_mw": size["rated_mw"], "substation_lat": a.get("substation_lat"), "substation_lon": a.get("substation_lon"), "generation": str(hourly) if hourly.is_file() else None})
+    cab = (c or {}).get("data", {}).get("layouts", {}).get(CABLE_LAYOUT) if c else None
+    g, km = None, a.get("line_km")
+    if km is None and c and a.get("connection_lat") is not None and a.get("connection_lon") is not None:
+        s = c["data"]["substation"]
+        from ..terrain import metres_per_degree  # noqa: PLC0415
+        mx, my = metres_per_degree(s["lat"])
+        km = 1.1 * (((a["connection_lat"] - s["lat"]) * my) ** 2 + ((a["connection_lon"] - s["lon"]) * mx) ** 2) ** 0.5 / 1000.0          # a line is seldom straight: the grid tool's own factor
+    g = stage("grid", {"farm_mw": lay["capacity_mw"], "length_km": km, "voltages_kv": a["voltages_kv"], "generation": str(hourly) if hourly.is_file() else None, "collector_mvar": cab["charging_mvar"] if cab else None},
+              "" if km else "Give the connection point, or the length of the line.")
+    con = min(g["data"]["connections"].items(), key=lambda kv: kv[1]["lost_mwh"] if not kv[1]["held_back_mwh"] else float("inf")) if g else None
+
+    # 7 and 8 what it costs, on the user's own table
+    quantities = [["road", f"{r['data']['total_m'] / 1000:.3f}", "km"]] if r else []
+    quantities += [["cable", f"{cab['cable_m'] / 1000:.3f}", "km"]] if cab else []
+    quantities += [["line", f"{km:.3f}", "km"]] if km else []
+    qf = out / common.write_csv(out / "quantities.csv", ["item", "quantity", "unit"], quantities) if quantities else None
+    bill = str(out / f"4 {STAGES[3][1]}" / "bill_of_quantities.csv") if b else None
+    money = {"costs": a.get("costs"), "project": folder, "quantities": str(qf) if qf else None, "civil_bill": bill}
+    no_costs = "" if a.get("costs") else "Give your cost table: the tool Cost table writes an empty one to fill in. The program holds no prices."
+    k = stage("costs", money, no_costs)
+    m = stage("cash", {**money, "tariff_per_mwh": a.get("tariff_per_mwh"), "return_pct": a["return_pct"]}, no_costs or ("The cost table could not be priced." if not k else ""))
+
+    # what the layout assumed, and what the design gives
+    beside = []
+    assumed = _loss_assumed(lay)
+    if cab or con:
+        parts = [("cables", cab["loss_year_pct"])] if cab else []
+        parts += [("transformers and line", con[1]["loss_year_pct"])] if con else []
+        beside.append(["Electrical losses, % of the energy", f"{assumed:g}" if assumed is not None else "not in the table", f"{sum(v for _, v in parts):.2f}", " + ".join(f"{n} {v:.2f}" for n, v in parts)])
+    rows = []
+    for key, title, _tool in STAGES:
+        rows.append([title, made[key]["headline"] if key in made else "Not run", why.get(key, "") if key not in made else ""])
+    cautions = [f"{title}: {why[key]}" for key, title, _ in STAGES if key in why]
+    for key, title, _ in STAGES:
+        for w in (made.get(key) or {}).get("cautions") or []:
+            cautions.append(f"{title}: {w}")
+    cur = m["data"]["currency"] if m else ""
+    done = [title for key, title, _ in STAGES if key in made]
+    figures = {"turbines": len(pos), "capacity_mw": lay["capacity_mw"], "energy_gwh": lay["p50_gwh"], "road_km": r["data"]["total_m"] / 1000 if r else None, "unreached": r["data"]["unreached"] if r else None,
+               "cable_km": cab["cable_m"] / 1000 if cab else None, "cable_loss_pct": cab["loss_year_pct"] if cab else None, "line_km": km, "line": con[0] if con else None,
+               "line_loss_pct": con[1]["loss_year_pct"] if con else None, "electrical_assumed_pct": assumed, "concrete_m3": made["foundations"]["data"]["concrete_m3"] * len(pos) if "foundations" in made else None,
+               "capital": m["data"]["capital"] if m else None, "cost_of_energy": m["data"]["cost_of_energy"] if m else None, "irr_pct": m["data"]["irr_pct"] if m else None, "currency": cur or None}
+    end = f"{figures['cost_of_energy']:.1f} {cur} per MWh on your costs" if m else "no cost of energy yet, the table below says why"
+    bits = [f"{figures['road_km']:.1f} km of road" if r else "", f"{figures['cable_km']:.1f} km of cable" if cab else "", f"{km:.1f} km of line" if g else ""]
+    return {"headline": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW: " + ", ".join(x for x in bits if x) + ("; " if any(bits) else "") + end + ".",
+            "tiles": [{"k": "Net energy, P50" if lay.get("uncertainty") else "Net energy, indication", "v": f"{lay['p50_gwh']:.0f} GWh a year", "s": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW"},
+                      *([{"k": "Roads", "v": f"{figures['road_km']:.1f} km", "s": f"steepest {r['data']['steepest_pct']:.0f} %"}] if r else []),
+                      *([{"k": "Cables", "v": f"{figures['cable_km']:.1f} km", "s": f"{cab['loss_year_pct']:.2f} % of the energy lost"}] if cab else []),
+                      *([{"k": "Line to the grid", "v": f"{km:.1f} km", "s": f"{con[0]}: {con[1]['loss_year_pct']:.2f} % lost with the transformers"}] if con else []),
+                      *([{"k": "Cost of energy", "v": f"{figures['cost_of_energy']:.1f} {cur}/MWh", "s": f"capital {figures['capital'] / 1e6:.1f} million, your costs"}] if m else [])],
+            "tables": [{"title": "Stage by stage", "head": ["Stage", "What came out", "Why not"], "rows": rows, "note": "Each stage is a run of its own tool, with its own folder, figures and limits."},
+                       *([{"title": "What the layout assumed, and what this design gives", "head": ["Figure", "Assumed in the layout", "This design", "Made of"], "rows": beside,
+                           "note": "The energy above still rests on the assumed figure. Change it under Layout and energy if this design is to count."}] if beside else [])],
+            "cautions": cautions, "notes": ["Example cables, conductors and transformers stand in where you gave none of your own.", "The foundation rests on a rough rule for the loads and on the soil you gave: a geotechnical study decides.",
+                                            "The costs are yours. The program holds no price list."],
+            "files": [{"file": "turbines.csv", "what": "The positions every stage was given"}, *([{"file": "quantities.csv", "what": "Lengths handed to the cost table"}] if quantities else [])]
+            + [{"file": f"{i + 1} {title}/run.json", "what": f"{title}: the full record"} for i, (key, title, _) in enumerate(STAGES) if key in made],
+            "data": {**figures, "stages": {key: key in made for key, *_ in STAGES}, "not_run": why, "done": done}}
+
+
+register(Tool(
+    "design_chain", "From the layout to its cost in one go", "Design",
+    "Roads, earthworks, foundations, cables, the line to the grid and your own costs, one after the other from a project's layout, each handing its files to the next.",
+    [Param("project", "Project", "folder", required=True, help="A project with an up-to-date layout."),
+     Param("entrance_lat", "Entrance, latitude", "number", low=-90, high=90, help="Where the road comes in from outside."),
+     Param("entrance_lon", "Entrance, longitude", "number", low=-180, high=180),
+     Param("existing_roads", "Or existing roads", "file", help="Lines a delivery could use, in place of an entrance."),
+     Param("connection_lat", "Connection point, latitude", "number", low=-90, high=90, help="Where the farm meets the grid. Or give the length of the line below."),
+     Param("connection_lon", "Connection point, longitude", "number", low=-180, high=180),
+     Param("line_km", "Or the length of the line", "number", unit="km", low=0.05, high=500),
+     Param("costs", "Your cost table", "file", help="CSV or JSON. The tool Cost table writes an empty one to fill in. Without it the chain stops at the quantities."),
+     Param("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=100000, help="Optional: gives the return as well."),
+     Param("return_pct", "Return asked for", "number", default=8.0, unit="%", low=0, high=40),
+     Param("voltages_kv", "Voltages of the line", "text", default="66, 132", advanced=True),
+     Param("max_gradient_pct", "Steepest road", "number", default=12.0, unit="%", low=2, high=30, advanced=True),
+     Param("substation_lat", "Substation, latitude", "number", low=-90, high=90, advanced=True, help="Leave empty to put it nearest to all the turbines together."),
+     Param("substation_lon", "Substation, longitude", "number", low=-180, high=180, advanced=True),
+     Param("friction_deg", "Friction angle of the soil", "number", default=30.0, unit="°", low=0, high=50, advanced=True),
+     Param("bearing_kpa", "Or the soil's allowable pressure", "number", unit="kPa", low=10, high=5000, advanced=True)],
+    run, gives="Every stage's result in one table, the quantities of the whole farm, the losses beside those the layout assumed, and the cost of energy on your costs.", label="Experimental", example=_example))

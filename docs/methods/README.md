@@ -43,6 +43,7 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 
 ## Roads, foundations and cables
 
+- [From the layout to its cost in one go](design-chain.md)
 - [Access roads over the terrain](access-roads.md)
 - [Earthworks of roads and crane pads](earthworks.md)
 - [Foundation size and hard positions](foundations.md)

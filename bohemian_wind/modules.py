@@ -61,7 +61,7 @@ MODULES = (
      "outside": "The environmental and social studies a permit asks for."},
     {"key": "infrastructure", "title": "Preliminary civil and electrical works", "short": "Roads and cables", "workspace": "Design",
      "question": "How much road, cable and line would it take?",
-     "items": ("tool:lengths", "tool:access_roads", "tool:earthworks", "tool:foundations", "tool:civil_quantities", "tool:collector_network"), "reports": (),
+     "items": ("tool:design_chain", "tool:lengths", "tool:access_roads", "tool:earthworks", "tool:foundations", "tool:civil_quantities", "tool:collector_network"), "reports": (),
      "outside": "Detailed road, foundation and electrical design."},
     {"key": "grid", "title": "Grid, storage and offtake", "short": "Grid, storage, offtake", "workspace": "Decide",
      "question": "Who takes the energy, and when?",

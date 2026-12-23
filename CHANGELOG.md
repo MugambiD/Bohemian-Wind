@@ -54,6 +54,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 ### Added: roads, foundations, cables and the grid
 - **Access roads with a limit on their gradient,** earthworks with the band that the height error gives, foundation sizes, and a bill of quantities at your own rates.
 - **Collector cables** in three kinds of layout, sized, with losses. **Connections to the grid side by side,** a line limit that follows the weather, and wind, sun and a battery on one connection.
+- **From the layout to its cost in one go:** the eight tools from roads to the cost of energy run one after the other, no figure typed twice, and the electrical loss of the design stands beside the one the layout assumed.
 
 ### Added: costs
 - **A cost table item by item, the yearly cash flow, what moves the result, and alternatives side by side.** All on your own costs; the program holds no price list. Tax and a loan are illustrations you ask for.

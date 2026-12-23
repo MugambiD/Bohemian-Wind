@@ -325,7 +325,7 @@
     'tool:scenarios': 'Layouts and parcels', 'tool:instrument_diagnostics': 'Instrument diagnostics', 'tool:data_rights': 'Data rights', 'tool:map_correction': 'Correct with masts',
     'tool:flow_compare': 'Two wind maps', 'tool:wake_compare': 'Two wake models', 'tool:lengths': 'Lengths', 'tool:generation_vs_demand': 'Against demand', 'tool:storage': 'Battery',
     'tool:project_economics': 'Break-even tariff', 'tool:project_report': 'Consolidated report', 'tool:decision_record': 'Decision record', 'tool:compare_sites': 'Several sites',
-    'tool:mcp_compare': 'Long-term methods', 'tool:sensor_uncertainty': 'Uncertainty of the cups', 'tool:wind_profiles': 'Wind profile', 'tool:access_roads': 'Access roads',
+    'tool:mcp_compare': 'Long-term methods', 'tool:sensor_uncertainty': 'Uncertainty of the cups', 'tool:wind_profiles': 'Wind profile', 'tool:access_roads': 'Access roads', 'tool:design_chain': 'Layout to cost in one go',
     'tool:collector_network': 'Cables', 'tool:cfd_cell_check': 'CFD cell size', 'tool:civil_quantities': 'Quantities and rates', 'tool:earthworks': 'Earthworks',
     'tool:energy_methods': 'Fitted wind', 'tool:foundations': 'Foundations', 'tool:noise_bands': 'Noise in bands', 'tool:noise_receptors': 'Noise limits and modes',
     'tool:turbine_operation': 'Modes, storms and heat', 'tool:production_tables': 'Output by hour', 'tool:turbine_density': 'Curve in site air', 'tool:flicker_schedule': 'Flicker stops', 'tool:turbine_suitability': 'Beside the design class', 'tool:wildlife_stops': 'Wildlife stops', 'tool:mast_cross_check': 'Test on your masts', 'tool:turbine_compare':

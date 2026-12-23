@@ -1,0 +1,45 @@
+# From the layout to its cost in one go
+
+**What it does.** Runs eight tools one after the other from a project's layout, each handing its files to the next: access roads, earthworks, foundations, civil quantities, cables, the line to the grid, the cost table and the cost of energy.
+
+> **[COMPLIANCE]** A first sketch for comparing options. Not a design, not a cost estimate for a lender, and not for financing decisions.
+
+| | |
+|---|---|
+| Tool | From the layout to its cost in one go (`bohemian-wind tool run design_chain`), module *Preliminary civil and electrical works* |
+| Label | Experimental |
+| Code | `bohemian_wind/toolbox/design_chain.py` |
+| Changes a project's result | No |
+
+## What is handed on
+
+| From | To | What |
+|---|---|---|
+| The project's layout | every stage | Positions, rotor, hub height, rating, hourly output, P50 energy |
+| Access roads | Earthworks, foundations, civil quantities | The roads and the stream crossings |
+| Cables | Line to the grid | Where the substation stands, and the reactive power the cables make |
+| Roads, cables, line, civil quantities | Cost table and cost of energy | Lengths, concrete, steel and soil |
+
+Each stage is a run of its own tool, with its own folder and record. Open any of them, change an input and run it alone.
+
+## Choices it makes
+
+- The cables are counted in strings. The other two layouts stand in that stage's own result.
+- Without a substation of yours, it goes to the point nearest to all the turbines together.
+- Without the length of the line, it is the straight distance to the connection point and a tenth more.
+- Of the voltages given, the figures at the top are those of the one that loses the least energy.
+- The heights are those of the project. Nothing is downloaded.
+
+## What it does not do
+
+- It does not change the energy. The electrical loss that the layout assumed stands beside the one worked out here; type the new one under Layout and energy if this design is to count.
+- It does not move a turbine because its road or its foundation is dear.
+- A stage without what it needs is left out, and the table says why. The program holds no prices: without your cost table the chain stops at the quantities.
+
+## Limits
+
+Those of each tool: [roads](access-roads.md), [earthworks](earthworks.md), [foundations](foundations.md), [civil quantities](civil-quantities.md), [cables](collector-network.md), [grid](grid-connection.md), [cost table](cost-table.md), [cash flow](cash-flow.md).
+
+## Tests
+
+`tests/test_design_chain.py`: each stage gives what its tool gives alone with the same inputs, and the lengths and concrete in the costs are those of the design.
