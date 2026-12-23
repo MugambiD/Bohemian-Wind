@@ -29,7 +29,7 @@ INSUFFICIENT = "Evidence insufficient"
 TURBINE = re.compile(r"\b(T\d{1,3})\b", re.I)
 NUMBER_DBA = re.compile(r"(\d{2,3}(?:\.\d)?)\s*dB", re.I)
 
-EXAMPLES = ("Why is T07 producing less?", "What if I remove T07?", "What if I remove every turbine above 40 dB(A) at the nearest home?",
+EXAMPLES = ("What is the mean wind speed?", "Where does the wind come from?", "How many turbines are there?", "Is everything up to date?", "Why is T07 producing less?", "What if I remove T07?", "What if I remove every turbine above 40 dB(A) at the nearest home?",
             "What am I missing?", "Is my mast representative of the site?", "Which model did best against my second mast?",
             "How much energy does the layout give?", "Which homes are over the noise level?", "Which landowner matters most?",
             "What makes my energy figure uncertain?", "Where do the losses come from?", "How much do the wakes take?", "How good is my wind data?",
@@ -345,7 +345,7 @@ INTENTS = (
     ("wakes", ("wake", "neighbouring wind farm", "neighbouring farm", "other wind farm")),
     ("data_quality", ("wind data", "data quality", "recovery", "my data", "sensor", "anemometer", "mast data", "record good")),
     ("representative", ("representative", "stand for", "mast cover")),
-    ("missing", ("missing", "what next", "next step", "gap", "what should i do", "investigate")),
+    ("missing", ("missing", "what next", "next step", "gap", "what should i do", "investigate", "risk", "open point", "still open", "problem")),
     ("parcels", ("parcel", "land first", "prioritise", "prioritize", "landowner", "land owner", "which owner", "owner leaves", "signature")),
     ("noise", ("noise", "noisy", "loud", "db(a)", "homes over", "home over", "which homes")),
     ("energy", ("energy", "p50", "p90", "gwh", "capacity", "how much")),
@@ -380,11 +380,21 @@ def not_for_banks(project, q: str) -> dict:
 
 
 def intent_of(q: str) -> str | None:
+    """The kind of question, by its words: a tool asked for, an everyday question (everyday.py), then the others."""
+    from . import everyday  # noqa: PLC0415
     low = " " + q.lower() + " "
-    for key, words in INTENTS:
-        if any(w in low for w in words):
-            return key
-    return None
+    known = next((key for key, words in INTENTS if any(w in low for w in words)), None)
+    plain = everyday.intent_of(q)
+    if known in ("remove", "turbine_low", "parcels", "model_best", "uncertainty", "data_quality", "representative") and plain not in ("meaning", "standing"):
+        return known
+    if known == "which_tool" and plain != "reports":
+        return known
+    return plain or known
+
+
+def handlers() -> dict:
+    from . import everyday  # noqa: PLC0415
+    return {**everyday.HANDLERS, **HANDLERS}
 
 
 def _local_model(question: str, url: str, model: str) -> tuple:
@@ -393,7 +403,7 @@ def _local_model(question: str, url: str, model: str) -> tuple:
     host = urllib.parse.urlsplit(url).hostname or ""
     if host not in ("localhost", "127.0.0.1", "::1"):
         raise AskError("Only a model on this computer is used (an address on localhost): nothing about the project leaves it.")
-    prompt = ("Classify the question into exactly one of these intents: " + ", ".join(HANDLERS) +
+    prompt = ("Classify the question into exactly one of these intents: " + ", ".join(handlers()) +
               ". Reply with JSON only: {\"intent\": \"...\", \"turbines\": [\"T07\"]}. Question: " + question)
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0}).encode()
     req = urllib.request.Request(url.rstrip("/") + "/chat/completions", data=body, headers={"Content-Type": "application/json"})
@@ -402,7 +412,7 @@ def _local_model(question: str, url: str, model: str) -> tuple:
     m = re.search(r"\{.*\}", text, re.S)
     got = json.loads(m.group(0)) if m else {}
     k = got.get("intent")
-    return (k if k in HANDLERS else None), [str(t).upper() for t in got.get("turbines") or [] if TURBINE.fullmatch(str(t))]
+    return (k if k in handlers() else None), [str(t).upper() for t in got.get("turbines") or [] if TURBINE.fullmatch(str(t))]
 
 
 def ask(project, question: str, model: dict | None = None) -> dict:
@@ -424,7 +434,7 @@ def ask(project, question: str, model: dict | None = None) -> dict:
                       + ("A tool may answer it: " + "; ".join(f"{t['title']} ({t['workspace']})" for t in got) + ". " if got else "")
                       + "Or try: " + "; ".join(EXAMPLES) + ".", [_fig(f"{t['title']}: {t['summary']}", "list of tools") for t in got])
     else:
-        out = HANDLERS[key](project, q, ids)
+        out = handlers()[key](project, q, ids)
     out["how"] = how
     out["question"] = q
     return out

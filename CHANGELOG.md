@@ -6,6 +6,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **Ask Bohemian answers everyday questions:** the mean wind, where it comes from, how many turbines, the capacity factor, the nearest home, what is up to date, what a word means and more, each from the completed runs. To "Is this a good site?" it gives no verdict.
+
 ### Changed
 - **A run calculates and writes no report.** The three Word reports and their PDFs used to be written after every run, which added a minute or more. *Reports* writes the one you ask for, and says when a report there is older than the last run. A run from the command line still leaves them beside the results.
 - **The work of a run is shown at the top of the page,** for the calculations and for the tools. "More settings" stays folded unless a value in it was changed.
