@@ -112,7 +112,7 @@ def _load() -> None:
     from .flow import fields  # noqa: F401, PLC0415
     from .energy import wakes  # noqa: F401, PLC0415
     for name in ("flow.windninja", "energy.floris_engine", "energy.foxes_engine", "environment.noise", "environment.flicker",
-                 "longterm", "resource", "correction", "ai.diagnostics", "sensors", "preview"):
+                 "longterm", "resource", "correction", "ai.diagnostics", "sensors", "sensor_uncertainty", "preview"):
         try:
             __import__(f"{__package__}.{name}")
         except ImportError:

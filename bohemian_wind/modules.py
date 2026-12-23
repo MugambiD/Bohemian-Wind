@@ -42,7 +42,7 @@ MODULES = (
      "outside": "The mast's structural design and the installation itself."},
     {"key": "measurement", "title": "Measurement analysis and monitoring", "short": "Measurement analysis", "workspace": "Measure",
      "question": "What did the mast really record, and is it typical?",
-     "items": ("data", "longterm", "tool:mast", "tool:instrument_diagnostics", "tool:sensor_health", "tool:data_rights"), "reports": ("wind_resource", "measurements"),
+     "items": ("data", "longterm", "tool:mast", "tool:instrument_diagnostics", "tool:sensor_health", "tool:sensor_uncertainty", "tool:data_rights"), "reports": ("wind_resource", "measurements"),
      "outside": "Calibration of the instruments."},
     {"key": "flow", "title": "Wind flow modelling", "short": "Wind flow", "workspace": "Design",
      "question": "How does the wind change across the site?",

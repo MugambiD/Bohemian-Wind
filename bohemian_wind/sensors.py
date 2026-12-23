@@ -210,6 +210,9 @@ def tower_shadow(xa: pd.Series, xb: pd.Series, wd: pd.Series, boom_a: float | No
             v["difference_deg"] = float(circ_diff(main["centre_deg"], want))
             v["implied_boom_deg"] = (main["centre_deg"] + 180.0) % 360.0
             v["verdict"] = "agrees with the boom" if abs(v["difference_deg"]) <= BOOM_TOL_DEG else "does not fit the boom"
+        # what the shadow takes from this cup's mean when nothing stands in for it
+        v["mean_loss_pct"] = float((np.concatenate([low[_inside(tab.index.to_numpy(), x["from_deg"], x["to_deg"])] * rec[_inside(tab.index.to_numpy(), x["from_deg"], x["to_deg"])]
+                                                    for x in dips]).clip(min=0).sum()) / max(rec.sum(), 1)) if dips else 0.0
         out[k] = v
     shade = {k: np.zeros(len(tab), bool) for k in "ab"}
     for k in "ab":
@@ -897,7 +900,8 @@ def _say_shadow(say, rec) -> None:
                 "Check the vane's north mark and the boom direction: one of the two is wrong.")
         else:
             say("advice", me, base + (" The boom direction agrees." if v["verdict"].startswith("agrees") else f" So its boom points to about {v['implied_boom_deg']:.0f} deg."),
-                f"Use {other} in that sector. The mast analysis already takes, in each direction, the cup that reads higher.")
+                f"Use {other} in that sector. The mast analysis already takes, in each direction, the cup that reads higher."
+                + (f" Alone, {me} would give a mean {v['mean_loss_pct']:.1f} % too low." if v["mean_loss_pct"] >= 0.05 else ""))
     if sh["swing_pct"] >= 1.0:
         say("info", rec["a"], f"{rec['a']} and {rec['b']}: outside the shadow their ratio still swings by {sh['swing_pct']:.1f} % either way as the wind goes round. The cup that has the mast "
             "behind it is slowed a little, and longer booms are the only cure. It is a fair measure of what the mounting costs in accuracy.")
