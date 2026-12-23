@@ -19,3 +19,10 @@ models.register(models.Model(
     "Terrain heights, the roads' lines, the size of the pads, side slopes, topsoil, swell and shrinkage of the soil.",
     "One soil for the whole site; no rock, groundwater, drainage or stability; nothing smaller than a terrain cell.",
     "Seconds to a minute.", _MIT, "bohemian_wind/civil/earthworks.py", version=_V1))
+models.register(models.Model(
+    "gravity_base", "civil", "Round gravity foundation, checked as a rigid body",
+    "Overturning, eccentricity, pressure over Meyerhof's effective area against a typed pressure or his bearing capacity formula, and sliding; the least diameter that passes.",
+    "Loads at the foot of the tower (typed, or a rough rule from power, rotor and hub height), soil friction, cohesion and weight, depth.",
+    "A rigid round slab on one level soil; static loads. No fatigue, reinforcement, settlement, stiffness or earthquake. The rough rule for the loads is not verified.",
+    "Instant.", _MIT, "bohemian_wind/civil/foundations.py", label="Calculation-verified", evidence_ref="docs/methods/foundations.md",
+    evidence="The checks against a published worked example (Demirci, 2023: 2 MW turbine, 19 m base) and Meyerhof's published factors. The loads of the rough rule are not part of it.", version=_V1))
