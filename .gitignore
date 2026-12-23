@@ -39,3 +39,4 @@ site settings/
 test-corpus/
 *Bohemian Wind QC outputs*/
 *.egg-info/
+!tools/public_benchmarks/results/*.csv
