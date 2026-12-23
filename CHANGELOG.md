@@ -90,7 +90,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **The default wake model** passed its mark on gentle ground, narrowly, and missed it in hills. Together with the wind map, on a third farm held out for it, its error is 43 % smaller than alone, and it still misses the first mark in hills. See [wake models](docs/validation/wakes-operating-farms.md).
 - **Wakes in calm and in turbulent air:** on three operating farms the default wake model foretells on average how much deeper wakes are in calm air (0.038, measured 0.039). One turbulence for each record did not bring the total loss closer there, so the layout keeps one for the year. See [the same page](docs/validation/wakes-operating-farms.md#calm-air-and-turbulent-air).
 - **The sector Weibull** that gives the energy missed its 2 % mark by a little, and by much where calms are frequent. See [ways to energy](docs/validation/energy-methods.md).
-- **The published wind directions of the Ethiopian masts are turned** by 68 to 173 degrees. The page on public masts says so now.
+- **The published wind directions of the Ethiopian masts stand far off a reanalysis,** by a steady 68 to 173 degrees at the masts used in pairs. The page on public masts says so now, and what it changes in the test.
 
 ## [0.5.1-dev] - 2026-12-23
 
