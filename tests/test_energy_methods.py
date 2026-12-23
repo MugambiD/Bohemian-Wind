@@ -147,25 +147,22 @@ def test_the_methods_tool_names_the_reason_and_repeats_itself(tmp_path):
         toolbox.run("energy_methods", {**rec["inputs"], "height_m": 40}, out=tmp_path / "d", log=quiet)
 
 
-def test_the_page_on_the_public_masts_says_what_its_table_holds():
-    import csv
+def test_the_page_on_the_public_masts_agrees_with_its_own_table():
+    """The figures in the page's summaries, worked out again from its table of all the masts."""
     import importlib.util
     repo = Path(__file__).resolve().parents[1]
-    f = repo / "tools" / "public_mast_tests" / "energy_methods.py"
-    spec = importlib.util.spec_from_file_location("energy_methods_run", f)
+    spec = importlib.util.spec_from_file_location("energy_methods_run", repo / "tools" / "public_mast_tests" / "energy_methods.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    rows = list(csv.DictReader(open(f.with_suffix(".csv"), encoding="utf-8")))
-    page = (repo / "docs" / "validation" / "energy-methods.md").read_text(encoding="utf-8")
-    got = {(s["way"], s["wind"]): s for s in m.summary(rows)}
-    assert len(rows) == 47 and got[("sectors", "mean 7.5 m/s")]["masts"] == 28
-    names = {"sectors": "**Weibull in each sector, scaled (the program's way)**", "sectors_as_fitted": "Weibull in each sector, as fitted", "one": "One Weibull for all directions, scaled",
-             "kept": "Weibull in each sector that keeps the mean cube, scaled", "histogram": "Histogram in steps of 0.5 m/s", "hourly": "Hourly means, one by one",
-             "density": "Each record with its own air density", "plain": "Every record the same weight, whatever the month"}
-    for k, name in names.items():
-        a, b = got[(k, "as measured")], got[(k, "mean 7.5 m/s")]
-        cells = f"| {name} | {a['mean_abs']:.2f} | {a['largest']:+.1f} | {b['mean_abs']:.2f} | {b['largest']:+.1f} |"
-        assert cells in page.replace(f"**{a['mean_abs']:.2f}**", f"{a['mean_abs']:.2f}").replace(f"**{b['mean_abs']:.2f}**", f"{b['mean_abs']:.2f}"), cells
+    page, rows = (repo / "docs" / "validation" / "energy-methods.md").read_text(encoding="utf-8"), list(m.published().values())
+    a, b = m.summary(rows)                                                                 # as measured, and at 7.5 m/s
+    assert len(rows) == 47 and a["masts"] == b["masts"] == 28 and (b["over_2"], b["over_5"]) == (12, 1)
+    assert f"| **{a['mean_abs']:.2f}** | {a['largest']:+.1f} | **{b['mean_abs']:.2f}** | {b['largest']:+.1f} |" in page
+    assert f"| **{b['mean_abs']:.2f} %** over 28 masts | missed |" in page and b["mean_abs"] > 2                  # the mark was missed, and the page says so
+    few = [float(r["sectors_pct_at_7_5"]) for r in rows if r["calendar_months"] == "12" and float(r["calms_pct"]) <= 10]
+    assert f"| {len(few)} | {abs(sum(few) / len(few)):.1f} | {sum(map(abs, few)) / len(few):.1f} | {max(few, key=abs):+.1f} |" in page
+    for r in rows:
+        assert float(r["of_which_fit_pct_at_7_5"]) + float(r["of_which_seasons_pct_at_7_5"]) == pytest.approx(float(r["sectors_pct_at_7_5"]), abs=0.011), r["mast"]
 
 
 # ---------- when and from where ----------

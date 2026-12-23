@@ -19,4 +19,3 @@ With some of the files only, the tests run on those and say how many. Each line 
 | `extrapolation.csv` | The published result at each of the 47 masts, with the SHA-256 of its file |
 | `runs.csv` | The same masts in each run: the first one, which failed, the one after the fault was mended, and version 0.5.1-dev |
 | `pairs.csv` | The published result at each of the five pairs, in both directions |
-| `energy_methods.csv` | The yearly energy at each of the 47 masts, a fitted wind against the records |

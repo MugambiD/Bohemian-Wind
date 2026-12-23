@@ -3,9 +3,9 @@
     python tools/public_mast_tests/energy_methods.py FOLDER [--out energy_methods_out.csv] [--keep RECORDS]
 
 FOLDER holds the World Bank's mast files as they come from ENERGYDATA.info ("wind-measurements_<country>_<mast>_
-wb-esmap_qc.csv", each with the header sheet published beside it), in any sub-folders. energy_methods.csv holds the
-published figures, one row a mast, with the SHA-256 of the file each came from. --keep puts the checked records of each
-mast in a folder, so that a second run is quick.
+wb-esmap_qc.csv", each with the header sheet published beside it), in any sub-folders. The published figures stand in
+docs/validation/energy-methods.md, one row a mast. extrapolation.csv names the files, with the SHA-256 of each; a file that
+differs is run and marked. --keep puts the checked records of each mast in a folder, so that a second run is quick.
 
 The method, fixed before any result was seen (23 December 2026):
 - the program's own reading and checks give the 10-minute wind speeds at the top height, the directions and the air
@@ -91,13 +91,21 @@ def one(path, keep=None) -> dict:
     return row
 
 
+def published() -> dict:
+    """The figures of the program's way on the page, by mast: {(country, mast): row}."""
+    page = (HERE.parents[1] / "docs" / "validation" / "energy-methods.md").read_text(encoding="utf-8")
+    cells = [[c.strip() for c in line.strip("|").split("|")] for line in page.splitlines() if line.startswith("| ")]
+    keys = ("country", "mast", "calendar_months", "mean_ms", "calms_pct", "weibull_k", "sectors_pct", "sectors_pct_at_7_5", "of_which_fit_pct_at_7_5", "of_which_seasons_pct_at_7_5")
+    return {(c[0], c[1]): dict(zip(keys, c)) for c in cells if len(c) == len(keys) and c[2].isdigit()}
+
+
 def summary(rows: list) -> list:
     """Mean, mean absolute and largest difference of every way over the masts with twelve calendar months."""
     full = [r for r in rows if int(r["calendar_months"]) == 12]
     out = []
     for tag in ("", "_at_7_5"):
         for k in PCT:
-            v = np.array([float(r[f"{k}_pct{tag}"]) for r in full if r[f"{k}_pct{tag}"] not in ("", None)])
+            v = np.array([float(r[f"{k}_pct{tag}"]) for r in full if r.get(f"{k}_pct{tag}") not in ("", None)])
             if len(v):
                 out.append({"way": k, "wind": "as measured" if not tag else "mean 7.5 m/s", "masts": len(v), "mean": v.mean(), "mean_abs": np.abs(v).mean(), "largest": v[np.abs(v).argmax()],
                             "over_2": int((np.abs(v) > 2).sum()), "over_5": int((np.abs(v) > 5).sum())})
@@ -111,7 +119,7 @@ def main(argv=None) -> int:
     a.add_argument("--keep", type=Path)
     a = a.parse_args(argv)
     known = {r["file"]: r for r in csv.DictReader(open(HERE / "extrapolation.csv", encoding="utf-8"))}
-    published = {r["file"]: r for r in csv.DictReader(open(HERE / "energy_methods.csv", encoding="utf-8"))} if (HERE / "energy_methods.csv").is_file() else {}
+    said = published()
     found = {p.name: p for p in sorted(a.folder.rglob("*_qc.csv"))}
     rows = []
     for name, was in known.items():
@@ -125,7 +133,7 @@ def main(argv=None) -> int:
             print(f"{name}: not run ({type(e).__name__}: {e})")
             continue
         rows.append({"country": was["country"], "mast": was["mast"], "file": name, "sha256": sha, **r})
-        old = published.get(name)
+        old = said.get((was["country"], was["mast"]))
         print(f"{was['country']}, {was['mast']}: {r['sectors_pct']:+.2f} % as measured, {r['sectors_pct_at_7_5']:+.2f} % at 7.5 m/s"
               + (f" (published {float(old['sectors_pct']):+.2f}, {float(old['sectors_pct_at_7_5']):+.2f})" if old else "") + ("" if sha == was["sha256"] else "  [another file]"), flush=True)
     if not rows:
