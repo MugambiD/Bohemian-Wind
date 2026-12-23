@@ -41,16 +41,16 @@ The turbines of a farm are many anemometers at hub height. Where several stand i
 - The roughness map helps at Penmanshiel and Kelmarsh and hurts a little at Hill of Towie. That is no reason to change the default.
 - What is left holds the machines too: two turbines of one type differ by a per cent or two in the same wind.
 
-**CFD on the same farm.** It takes an hour for four directions, so four steps of Hill of Towie were named beforehand: the three with most records in the west and south-west, and one from the south. Cells of 100 m, one run a direction, all four settled.
+**CFD on the same farms.** It takes a quarter of an hour a direction, so six steps were named beforehand: four at Hill of Towie (the three with most records in the west and south-west, and one from the south) and two at Penmanshiel. Cells of 100 m, one run a direction, all six settled.
 
-| Error, % of wind speed | 240° | 270° | 210° | 170° | All four |
-|---|---|---|---|---|---|
-| Turbines | 7 | 8 | 7 | 9 | 31 |
-| No difference between turbines | 7.10 | 5.22 | 5.43 | 8.96 | 6.84 |
-| Linear (the default) | **3.33** | 3.48 | 3.72 | **4.94** | 3.92 |
-| CFD, 100 m cells | 3.61 | **2.97** | **2.69** | 5.52 | **3.86** |
+| Error, % of wind speed | Towie 240° | 270° | 210° | 170° | Penmanshiel 250° | 200° | All six |
+|---|---|---|---|---|---|---|---|
+| Turbines | 7 | 8 | 7 | 9 | 4 | 6 | 41 |
+| No difference between turbines | 7.10 | 5.22 | 5.43 | 8.96 | 4.86 | 3.36 | 6.09 |
+| Linear (the default) | **3.33** | 3.48 | 3.72 | **4.94** | **3.00** | 2.36 | 3.56 |
+| CFD, 100 m cells | 3.61 | **2.97** | **2.69** | 5.52 | 3.64 | **2.04** | 3.58 |
 
-CFD is better in two directions and worse in two. Over all four it is no better than the default, which answers in seconds. On hills as gentle as these it is a second opinion and not a gain.
+CFD is better in three directions and worse in three. Over all six it is no better than the default, which answers in seconds. On hills as gentle as these it is a second opinion and not a gain.
 
 ## 2. Between masts, five pairs
 
@@ -132,7 +132,7 @@ Part of the error is the machines. Even so, in hills the rule looks somewhat low
 - **Your site.** Three British farms, four Ethiopian pairs and one Nepalese valley.
 - **Hub heights above 80 m.**
 - **Trees, stable nights, breezes.** The models hold neutral air, and a forest is only a rough surface.
-- **CFD on steep ground between real turbines or masts.** Only four directions on one farm of rounded hills.
+- **CFD on steep ground between real turbines or masts.** Only six directions on two farms of rounded hills.
 - **An outside eye.** Designed, run and written up by the people who make the program.
 
 ## Repeat them

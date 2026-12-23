@@ -42,16 +42,20 @@ def test_the_page_holds_what_the_result_files_give(name, column):
 
 
 def test_the_cfd_table_is_scored_on_the_same_measurements_as_the_others():
-    q, whole = pd.read_csv(RESULTS / "flow_hill_of_towie_2018_cfd.csv"), pd.read_csv(RESULTS / "flow_hill_of_towie_2018.csv")
-    both = q.merge(whole, on=["direction", "turbine"], suffixes=("", "_whole"))
-    assert len(both) == len(q) == 31 and (both["measured"] == both["measured_whole"]).all() and (both["linear"] == both["linear_whole"]).all()
-    assert q.groupby("direction")["cfd"].mean().to_numpy() == pytest.approx(1.0, abs=1e-4)
-    q["unchanged"] = 1.0
-    table = PAGE.split("| Error, % of wind speed | 240°")[1].split("\n\n")[0]
+    both = []
+    for name, n in (("flow_hill_of_towie_2018", 31), ("flow_penmanshiel_2018", 10)):
+        q = pd.read_csv(RESULTS / f"{name}_cfd.csv")
+        m = q.merge(pd.read_csv(RESULTS / f"{name}.csv"), on=["direction", "turbine"], suffixes=("", "_whole"))
+        assert len(m) == len(q) == n and (m["measured"] == m["measured_whole"]).all() and (m["linear"] == m["linear_whole"]).all()
+        assert q.groupby("direction")["cfd"].mean().to_numpy() == pytest.approx(1.0, abs=1e-4)
+        both.append(q)
+    q = pd.concat(both).assign(unchanged=1.0)
+    table = PAGE.split("| Error, % of wind speed | Towie 240°")[1].split("\n\n")[0]
     for k, label in (("unchanged", "No difference between turbines"), ("linear", "Linear (the default)"), ("cfd", "CFD, 100 m cells")):
-        cells = [float(c.strip().strip("*")) for c in next(ln for ln in table.splitlines() if ln.startswith(f"| {label} |")).split("|")[2:7]]
-        want = [ff.score(q[q.direction == a], ["unchanged", k] if k != "unchanged" else [k]).loc[k, "rms_pct"] for a in (240.0, 270.0, 210.0, 170.0)]
-        assert cells == pytest.approx([*want, ff.score(q, ["unchanged", k] if k != "unchanged" else [k]).loc[k, "rms_pct"]], abs=0.011), k
+        cells = [float(c.strip().strip("*")) for c in next(ln for ln in table.splitlines() if ln.startswith(f"| {label} |")).split("|")[2:9]]
+        asked = ["unchanged", k] if k != "unchanged" else [k]
+        want = [ff.score(q[q.direction == a], asked).loc[k, "rms_pct"] for a in (240.0, 270.0, 210.0, 170.0, 250.0, 200.0)]
+        assert cells == pytest.approx([*want, ff.score(q, asked).loc[k, "rms_pct"]], abs=0.011), k
 
 
 def test_the_pairs_table_is_the_mean_of_the_kept_predictions():
