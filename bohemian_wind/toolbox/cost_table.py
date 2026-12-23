@@ -28,9 +28,9 @@ def rows_of(bill: costs.Bill, group: str, energy_gwh=None) -> list:
             value = f"{ln.value * energy_gwh * 1000:,.0f}" if energy_gwh else f"{ln.value:,.2f} per MWh"
         else:
             value = f"{ln.value:,.0f}"
-        by = ln.source if kind == "percent" else f"{energy_gwh * 1000:,.0f} MWh" if kind == "mwh" and energy_gwh else \
+        by = ln.source if kind in ("percent", "bill") else f"{energy_gwh * 1000:,.0f} MWh" if kind == "mwh" and energy_gwh else \
             f"{num(ln.quantity)} {ln.unit}{'s' if ln.unit == 'turbine' and ln.quantity != 1 else ''}" if kind == "quantity" else ""
-        out.append([i.name, num(i.amount), "in all" if kind == "all" else (i.per if kind in ("percent", "revenue") else "per " + i.per), by, value,
+        out.append([i.name, num(i.amount), "in all" if kind == "all" else i.per if kind in ("percent", "revenue") else "times the bill" if kind == "bill" else "per " + i.per, by, value,
                     f"{num(i.low)} to {num(i.high)}" if i.ranged else "none given", i.basis, i.years or "", " ".join(x for x in (i.source, i.date) if x) or "not said"])
     return out
 
@@ -63,7 +63,7 @@ def run(a: dict, out: Path, log) -> dict:
                 "tables": [{"title": "The items", "head": ["Item", "Group", "Counted by, to start from"], "rows": [[label, costs.GROUP_NAMES[g], per] for g, label, per in costs.STANDARD.values()]},
                            {"title": "What to write in each column", "head": ["Column", "What it takes"], "rows": [
                                ["amount", "Your cost, digits only. Leave it empty when you do not consider the item"],
-                               ["per", "in all; turbine; MW; m2 rotor; km of road; m3 of concrete; MWh; % of capital; % of turbines (any other item); % of revenue"],
+                               ["per", "in all; turbine; MW; m2 rotor; km of road; m3 of concrete; MWh; bill (times your priced bill of quantities); % of capital; % of turbines (any other item); % of revenue"],
                                ["years", "capital: 0 is the last year of construction, -1 the one before. replacement: 12; 20. yearly: 1 to 5, or 6 on"],
                                ["basis", ", ".join(costs.BASES)], ["low, high", "The range you believe in: amounts, or changes such as -10% and +25%"],
                                ["shape", "triangular (as when left empty), uniform, or normal (one time in ten below the low, one in ten above the high)"],
@@ -85,13 +85,14 @@ def run(a: dict, out: Path, log) -> dict:
     changes = any(f > 1 or last for f, last, _ in bill.yearly + bill.per_mwh + bill.share)
     head = f"The capital items you gave come to {econkit.money(cap, cur)}" + (f", {cap / mw.value:,.0f} per MW" if mw else "") + f". {len(gone)} item{'s are' if len(gone) != 1 else ' is'} not considered."
     tables = [{"title": f"{costs.GROUP_NAMES[g]}, {cur}" + (" a year" if g == "yearly" else ""), "head": HEAD, "rows": rows_of(bill, g, r.energy_gwh)} for g in costs.GROUPS if any(ln.item.group == g for ln in bill.lines)]
-    used = {costs.counted_by(i.per)[1] for i in t.items if i.counted and costs.counted_by(i.per)[0] == "quantity"}
+    used = costs.names_used(t)
     tables += [econkit.open_items(t),
                {"title": "The quantities", "head": ["Quantity", "Amount", "Unit", "From", "Priced"], "rows": [[q.name, num(q.value), q.unit, q.source, "yes" if n in used else "no price"] for n, q in r.quantities.items()]}]
     cautions = list(r.cautions)
     if gone:
         cautions.append("Not in the total: " + ", ".join(n for n, _ in gone[:8]) + (f" and {len(gone) - 8} more" if len(gone) > 8 else "") + ".")
-    unpriced = [q.name for n, q in r.quantities.items() if n not in used and "layout" not in q.source and q.source != "as given"]
+    billed = {q.source for n, q in r.quantities.items() if n.startswith("bill ")}      # the single lines of a priced bill are inside its parts
+    unpriced = [q.name for n, q in r.quantities.items() if n not in used and "layout" not in q.source and q.source != "as given" and (n.startswith("bill ") or q.source not in billed)]
     if unpriced:
         cautions.append(f"In your quantities and priced nowhere: {', '.join(unpriced)}.")
     zero = [i.name for i in t.items if i.amount == 0]

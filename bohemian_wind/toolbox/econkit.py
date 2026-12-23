@@ -103,7 +103,7 @@ def of_layout(positions: list, capacity_mw, turbines, rotor_m, source: str) -> d
 
 def inputs(a: dict, table: costs.Table | None = None) -> Inputs:
     table = table or costs.read(a["costs"])
-    names = sorted({i.alternative for i in table.items if i.alternative})
+    names = sorted({n for i in table.items for n in i.alternatives})
     if names:
         raise ToolError(f"The cost table holds alternatives ({', '.join(names)}). Compare alternatives reads it; this tool takes one project at a time.")
     r = Inputs(table, {}, notes=list(table.notes))

@@ -60,6 +60,7 @@ _ALIAS = {"turbine supply": "turbines", "turbine": "turbines", "transport and er
 QUANTITY_ALIAS = {"turbines": "turbine", "wtg": "turbine", "capacity": "MW", "capacity_mw": "MW", "mw": "MW", "roads": "road", "access road": "road", "access roads": "road",
                   "cables": "cable", "collector": "cable", "collector cable": "cable", "collector cables": "cable", "export line": "line", "grid line": "line",
                   "overhead line": "line", "land area": "land", "rotor": "rotor", "rotor area": "rotor"}
+BILL_PARTS = {"roads": "roads", "pads": "crane pads", "foundations": "foundations"}      # the part of a priced bill behind an item
 COUNTS = ("no", "no.", "nr", "pcs", "piece", "pieces", "each", "ea", "units", "unit", "count", "-")
 _SCALE = {"m": ("length", 1.0), "km": ("length", 1000.0), "m2": ("area", 1.0), "ha": ("area", 1e4), "km2": ("area", 1e6), "m3": ("volume", 1.0),
           "kg": ("mass", 1.0), "t": ("mass", 1000.0), "mw": ("power", 1.0), "kw": ("power", 1e-3), "gwh": ("energy", 1000.0), "mwh": ("energy", 1.0)}
@@ -83,7 +84,7 @@ class Item:
     low: float | None = None
     high: float | None = None
     shape: str = "triangular"
-    alternative: str = ""                  # the alternative this row belongs to; empty: all of them
+    alternative: str = ""                  # the alternatives this row belongs to, with semicolons; empty: all of them
 
     @property
     def label(self) -> str:
@@ -92,6 +93,13 @@ class Item:
     @property
     def name(self) -> str:
         return self.label + (f" ({self.description})" if self.description else "")
+
+    @property
+    def alternatives(self) -> list:
+        return [x.strip() for x in self.alternative.split(";") if x.strip()]
+
+    def belongs(self, name: str) -> bool:
+        return not self.alternatives or name in self.alternatives
 
     @property
     def counted(self) -> bool:
@@ -118,10 +126,6 @@ class Table:
     currency: str = "USD"
     price_year: int | None = None
     notes: list = field(default_factory=list)
-
-    def only(self, alternative: str) -> Table:
-        """The rows of one alternative: its own, and those that belong to all."""
-        return replace(self, items=[i for i in self.items if i.alternative in ("", alternative)])
 
 
 # ---------- reading ----------
@@ -200,7 +204,8 @@ def years_of(text: str, group: str, where: str = "") -> list | tuple | None:
 
 
 def counted_by(per: str, where: str = "") -> tuple:
-    """What an amount is counted by: ("all",), ("mwh",), ("revenue",), ("percent", item or "") or ("quantity", name, unit)."""
+    """What an amount is counted by: ("all",), ("mwh",), ("revenue",), ("percent", item or ""), ("bill", part or "") or
+    ("quantity", name, unit)."""
     s = re.sub(r"\s+", " ", str(per or "").strip()).replace("²", "2").replace("³", "3")
     s = re.sub(r"^(per|a|an|/)\s+", "", s, flags=re.I)
     s = re.sub(r"\s*(,|and|per|a|/)\s*(year|yr|annum)$", "", s, flags=re.I)
@@ -209,6 +214,9 @@ def counted_by(per: str, where: str = "") -> tuple:
         return ("all",)
     if low == "mwh":
         return ("mwh",)
+    m = re.fullmatch(r"(?:times )?(?:the )?bill(?: of)?(?: (.+))?", low)
+    if m and m[1] != "quantities":
+        return ("bill", m[1] or "")
     m = re.fullmatch(r"(?:%|per cent|percent)(?: of)?(?: the)?(?: (.+))?", low)
     if m:
         of = m[1] or "capital"
@@ -227,7 +235,7 @@ def counted_by(per: str, where: str = "") -> tuple:
     if re.fullmatch(r"[^\d%]+", low) and low not in _SCALE:
         return ("quantity", quantity_name(low), "")
     raise CostTableError(f"{where}: 'per {per}' was not understood. Write: in all, turbine, MW, m2 rotor, km of road, m3 of concrete (a quantity by its unit and name), "
-                         "MWh, % of capital, % of turbines (another item), % of revenue.")
+                         "MWh, bill (times your priced bill of quantities), % of capital, % of turbines (another item), % of revenue.")
 
 
 def item_key(name: str) -> str:
@@ -424,9 +432,11 @@ def _factor(have: str, want: str, name: str) -> float:
     raise CostTableError(f"The quantity '{name}' is in {have or 'no unit'}, and it is priced in {want or 'no unit'}. Give both in the same kind of unit.")
 
 
-def read_quantities(path) -> tuple:
+def read_quantities(path, _inside: bool = False) -> tuple:
     """Quantities from a CSV with item, quantity and unit: ({alternative: {name: Quantity}}, notes). Rows without an
-    alternative stand under "". The lengths.csv of the tool Road, cable and grid line lengths is read as well."""
+    alternative stand under "". Read as well: the lengths.csv of Road, cable and grid line lengths; a bill of quantities
+    with rates (part, item, unit, quantity, rate, amount, currency), whose amounts are summed by part; and a row with the
+    name of another such file under "file", for an alternative that has files of its own."""
     path = Path(path)
     rows, comma = rows_of(text_of(path), path.name)
     if not rows:
@@ -444,8 +454,25 @@ def read_quantities(path) -> tuple:
         return {"": {n: Quantity(n, v / 1000.0, "km", path.name) for n, v in tot.items() if v > 0}}, notes
     if not {"item", "quantity"} <= has:
         raise CostTableError(f"{path.name} needs the columns item, quantity and unit (it has: {', '.join(k for k in rows[0] if k != '_line')}).")
+    is_bill, money, no_rate, own = {"part", "amount"} <= has, {}, [], []
     for r in rows:
-        where = f"{path.name}, line {r['_line']} ({r['item'] or 'no name'})"
+        where = f"{path.name}, line {r['_line']} ({r['item'] or r.get('file') or 'no name'})"
+        alt = r.get("alternative", "")
+        if r.get("file"):
+            if _inside:
+                raise CostTableError(f"{where}: a file named inside another cannot name a third.")
+            f = Path(r["file"]).expanduser()
+            f = f if f.is_absolute() else path.parent / f
+            if not f.is_file():
+                raise CostTableError(f"{where}: the file was not found ({f}).")
+            got, said = read_quantities(f, True)
+            if set(got) - {""}:
+                raise CostTableError(f"{where}: {f.name} holds alternatives of its own.")
+            own += [(alt, q) for q in got.get("", {}).values()]
+            notes += said
+            continue
+        if is_bill and not r["part"]:                     # the sums under a bill
+            continue
         v = number(r["quantity"], where, comma)
         if v is None:
             notes.append(f"{where}: no quantity is written, so the row was left out.")
@@ -457,8 +484,26 @@ def read_quantities(path) -> tuple:
         low, high = (_bound(r.get(k), v, f"{where}, {k}", comma) for k in ("low", "high"))
         if (low is None) != (high is None) or (low is not None and not 0 <= low <= v <= high):
             raise CostTableError(f"{where}: give both a low and a high, with the quantity between them, or neither.")
-        by.setdefault(r.get("alternative", ""), []).append(Quantity(r["item"], v, r.get("unit", ""), path.name, low, high))
-    return {k: quantity_map(v) for k, v in by.items()}, notes
+        name = r["item"].split(",")[0] if is_bill else r["item"]                      # "Concrete, placed" is concrete
+        by.setdefault(alt, []).append(Quantity(name, v, r.get("unit", "").replace(" in the ground", ""), path.name, low, high))
+        if is_bill:
+            amount, key = number(r["amount"], f"{where}, amount", comma), (alt, f"bill {r['part'].lower()}")
+            if amount is None:
+                no_rate.append(f"{r['part'].lower()}: {r['item'].lower()}")
+            else:
+                money[key] = Quantity(key[1], (money[key].value if key in money else 0.0) + amount, r.get("currency", ""), path.name)
+    if money:
+        notes.append(f"{path.name}: the amounts of its parts are used where an item is counted by the bill. Its own contingency is not: the cost table has one.")
+        if no_rate:
+            notes.append(f"{path.name}: without a rate, and in no amount: {'; '.join(no_rate)}.")
+    out = {k: quantity_map(v) for k, v in by.items()}
+    for (alt, name), q in money.items():
+        out.setdefault(alt, {})[name] = q
+    for alt, q in own:
+        if q.name in out.setdefault(alt, {}):
+            raise CostTableError(f"The quantity '{q.name}' of {alt or 'all'} is in {q.source} and in {out[alt][q.name].source}. Keep it in one of the two.")
+        out[alt][q.name] = q
+    return out, notes
 
 
 def basics(capacity_mw=None, turbines=None, rotor_m=None, source: str = "as given") -> dict:
@@ -522,6 +567,18 @@ def missing(table: Table) -> list:
     return out
 
 
+def names_used(table: Table) -> set:
+    """The quantities, and the parts of a bill, that some item is counted by."""
+    out = set()
+    for i in table.items:
+        kind = counted_by(i.per) if i.counted else ("",)
+        if kind[0] == "quantity":
+            out.add(kind[1])
+        elif kind[0] == "bill":
+            out.add("bill " + (kind[1] or BILL_PARTS.get(i.key, i.key.lower())))
+    return out
+
+
 def price(table: Table, quantities: dict, amounts: dict | None = None) -> Bill:
     """The bill of a table for a set of quantities. amounts: {row number: another amount (or an array of them)}."""
     amounts = amounts or {}
@@ -535,6 +592,15 @@ def price(table: Table, quantities: dict, amounts: dict | None = None) -> Bill:
             lines[n] = Line(i, 1.0, "", of(n, i))
         elif kind[0] in ("mwh", "revenue"):
             lines[n] = Line(i, None, "MWh" if kind[0] == "mwh" else "% of revenue", of(n, i) / (1.0 if kind[0] == "mwh" else 100.0))
+        elif kind[0] == "bill":
+            part = kind[1] or BILL_PARTS.get(i.key, i.key.lower())
+            q = quantities.get(f"bill {part}")
+            if q is None:
+                lacking.append(f"'{i.name}' is taken from the bill of quantities, and no bill with rates for '{part}' was given")
+                continue
+            if q.unit.upper() != table.currency.upper():
+                raise CostTableError(f"The bill of quantities is in {q.unit or 'no currency'} and the cost table in {table.currency}. The program converts no currencies.")
+            lines[n] = Line(i, None, "", of(n, i) * q.value, f"{q.value:,.0f} in the bill, {part}")
         elif kind[0] == "quantity":
             q = quantities.get(kind[1])
             if q is None:

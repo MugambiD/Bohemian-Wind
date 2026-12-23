@@ -56,6 +56,7 @@ class Knob:
     shape: str = "triangular"
     drawn: bool = True
     stream: str = ""                       # what names its draws: the same name gives the same draws
+    parts: tuple = ()                      # draws it shares with others: ((their name, the share of its variance they are), ...)
 
     @property
     def is_cost(self) -> bool:
@@ -94,13 +95,11 @@ def cost_name(table: Table, n: int) -> str:
 
 def cost_knobs(table: Table, quantities: dict) -> list:
     """The cost items with a range, and the quantities with one that something is priced on."""
-    out, used = [], set()
+    out, used = [], costs.names_used(table)
     for n, i in enumerate(table.items):
-        kind = costs.counted_by(i.per) if i.counted else ("",)
-        if kind[0] == "quantity":
-            used.add(kind[1])
         if i.ranged:
-            out.append(Knob(("cost", n), f"{cost_name(table, n)}, {'in all' if kind[0] == 'all' else i.per if kind[0] in ('percent', 'revenue') else 'per ' + i.per}", i.amount, i.low, i.high, i.shape, True, f"cost {n}"))
+            kind = costs.counted_by(i.per)[0]
+            out.append(Knob(("cost", n), f"{cost_name(table, n)}, {'in all' if kind == 'all' else i.per if kind in ('percent', 'revenue') else 'times the bill' if kind == 'bill' else 'per ' + i.per}", i.amount, i.low, i.high, i.shape, True, f"cost {n}"))
     for name, q in quantities.items():
         if name in used and q.low is not None and q.high > q.low:
             out.append(Knob(("quantity", name), f"Quantity: {name}, {q.unit or 'number'}", float(q.value), q.low, q.high, "triangular", True, f"quantity {name}"))
@@ -171,6 +170,8 @@ def draws(knobs: list, n: int, seed: int, link: float = 0.0) -> dict:
             z = normals(k.stream or str(k.ref), seed, n) if link < 1 or not k.is_cost else 0.0
             if k.is_cost:
                 z = np.sqrt(link) * together + np.sqrt(1.0 - link) * z
+            elif k.parts:
+                z = sum(np.sqrt(w) * normals(name, seed, n) for name, w in k.parts) + np.sqrt(max(0.0, 1.0 - sum(w for _, w in k.parts))) * z
             out[k.ref] = shaped(z, k.low, k.value, k.high, k.shape)
     return out
 
@@ -245,7 +246,7 @@ def break_even(table: Table, quantities: dict, case: cf.Case) -> list:
     for n, i in enumerate(table.items):
         if i.counted and i.amount > 0:
             kind = costs.counted_by(i.per)[0]
-            unit = f"{table.currency} in all" if kind == "all" else i.per if kind in ("percent", "revenue") else f"{table.currency} per {i.per}"
+            unit = f"{table.currency} in all" if kind == "all" else i.per if kind in ("percent", "revenue") else "times the bill" if kind == "bill" else f"{table.currency} per {i.per}"
             line(f"{cost_name(table, n)}, {unit}", i.amount, lambda x, n=n, i=i: money({("cost", n): x * i.amount}))
     return out
 

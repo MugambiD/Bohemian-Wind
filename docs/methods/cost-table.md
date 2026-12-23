@@ -28,7 +28,7 @@ A CSV or JSON file with one row for each cost. An item can have several rows.
 | `source`, `date`, `description` | In your words |
 | `low`, `high` | Amounts, or changes such as `-10%` and `+25%` |
 | `shape` | `triangular` (when left empty), `uniform` or `normal` |
-| `alternative` | The alternative the row belongs to. Empty: all of them |
+| `alternative` | The [alternatives](alternatives.md) the row belongs to, with semicolons between them. Empty: all of them |
 | `currency`, `price_year` | One of each for the whole table |
 
 The 22 items:
@@ -44,6 +44,7 @@ The 22 items:
 | `in all` | 1 |
 | `turbine`, `MW`, `m2 rotor` | The number of turbines, the capacity, turbines × π D² / 4 |
 | `km of road`, `m3 of concrete`, `ha of land` | The quantity of that name, turned into that unit |
+| `bill` | The amounts of a priced bill of quantities, summed for that part (below) |
 | `% of capital` | For a capital item: the capital items given as amounts, so no percentage is taken of another. For the other groups: the whole capital |
 | `% of turbines` | Any other capital item, by its name |
 | `MWh`, `% of revenue` | The year's energy or revenue. Yearly items only |
@@ -52,10 +53,12 @@ A replacement counts in full in each of its years. A capital item with several y
 
 **Quantities** come from a CSV with `item`, `quantity` and `unit`, from the `lengths.csv` of *Road, cable and grid line lengths*, from what you type, or from a project's layout. Give the totals of the whole wind farm. A layout alone gives the shortest straight tree between its turbines, and the tool warns that real routes are longer. The same quantity in two files is refused.
 
+**A priced bill.** A CSV with `part`, `item`, `unit`, `quantity`, `rate`, `amount` and `currency` gives its quantities, and the sum of the amounts of each part. An item counted by `bill` takes the sum of its part: `Roads` for roads, `Crane pads` for crane pads, `Foundations` for foundations, and `bill of crossings` for any other. The amount in your table multiplies it: 1 for the bill as it stands, with 0.8 and 1.5 as a range. The bill's own contingency is not taken, because the table has one. Lines without a rate are named.
+
 ## What it refuses
 
 - A price on a quantity nobody gave. It is not taken as zero, and it is not left out.
-- Two currencies, or prices of two years. The program converts neither.
+- Two currencies, in the table or between the table and the bill, or prices of two years. The program converts neither.
 - A number that can be read in two ways, such as `1.400` in a file that writes commas for decimals.
 - A low above the amount, a high below it, or one without the other.
 

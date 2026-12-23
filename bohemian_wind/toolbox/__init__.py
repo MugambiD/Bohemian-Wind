@@ -69,7 +69,7 @@ class Tool:
 
 _REGISTRY: dict = {}
 _MODULES = ("mast", "screening", "sitecheck", "sites", "models_compare", "infrastructure", "demand", "storage", "economics", "campaign", "baseline_compare",
-            "scenarios", "review", "resource", "correction", "diagnostics", "rights", "cost_table", "cash_flow", "economics_study")
+            "scenarios", "review", "resource", "correction", "diagnostics", "rights", "cost_table", "cash_flow", "economics_study", "compare_projects")
 
 
 def register(tool: Tool) -> Tool:
