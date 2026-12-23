@@ -34,7 +34,7 @@ MODULES = (
      "outside": "No single score for a site: wind, land, grid and what is unknown are shown apart."},
     {"key": "land", "title": "Land and constraints", "short": "Land and constraints", "workspace": "Explore",
      "question": "Where can turbines stand, and whose land is it?",
-     "items": ("land", "tool:baseline_compare", "tool:scenarios", "tool:screening_profiles"), "reports": (),
+     "items": ("land", "tool:parcels", "tool:baseline_compare", "tool:scenarios", "tool:screening_profiles"), "reports": (),
      "outside": "Legal title and land agreements. The rights in a parcel file are your record, not a title search."},
     {"key": "campaign", "title": "Measurement campaign design", "short": "Campaign design", "workspace": "Measure",
      "question": "Where should the mast go, and what must it carry?",

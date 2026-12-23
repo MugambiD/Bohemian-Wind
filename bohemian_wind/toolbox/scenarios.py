@@ -20,7 +20,7 @@ STATES = ("secured", "in talks", "no rights recorded")
 def rights_state(text) -> str:
     """One of STATES from what a parcel's rights field says. Anything not understood counts as no rights recorded."""
     t = str(text or "").strip()
-    if not t or re.search(r"\b(no|none|not|refus|declin|disput)\w*", t, re.I):
+    if not t or re.search(r"\b(no|none|not|refus|declin|disput|un(signed|secured|leased|agreed))\w*", t, re.I):
         return STATES[2]
     return STATES[0] if SECURED.search(t) else STATES[1] if TALKS.search(t) else STATES[2]
 
