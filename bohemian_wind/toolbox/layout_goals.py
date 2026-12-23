@@ -94,7 +94,13 @@ def _plain(f: dict) -> dict:
 
 def run_goal(a: dict, out: Path, log) -> dict:
     goals = list(dict.fromkeys(GOAL_NAMES[g] for g in (a["goal"], a["second_goal"], a["third_goal"]) if g != NONE))
+    if "places" in goals and not a.get("clear_file"):
+        raise ToolError("The goal 'Farthest from the places to keep clear of' needs a file of those places.")
     S, take, P = _prepare(a, goals[0])
+    if {"cost", "value"} & set(goals) and S.site.costs is None:
+        raise ToolError("To search by cost, enter your costs first (at least the capital cost per MW). The program holds no price list.")
+    if "value" in goals and a.get("tariff_per_mwh") is None:
+        raise ToolError("The net present value needs the tariff per MWh.")
     S.goals = set(goals)
     stay = _stay(S, a.get("stay"))
     rated = S.site.rated_mw

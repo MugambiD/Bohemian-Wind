@@ -273,3 +273,11 @@ def test_no_room_is_said_and_not_hidden():
     x, y = lattice(3, 1, 100.0, 1.0)
     r = search.run(search.Problem(site(), x, y, search.Rules(3)), starts=1, moves=50, seed=1)
     assert len(r["idx"]) == 1                                                            # three places 100 m apart hold one turbine
+
+
+@pytest.mark.parametrize("second, words", [("Farthest from the places to keep clear of", "needs a file of those places"), ("Least cost of energy", "enter your costs first")])
+def test_a_second_goal_without_what_it_needs_says_so(tmp_path, second, words):
+    from bohemian_wind import toolbox
+    ex = toolbox.get("layout_search").example(tmp_path)
+    with pytest.raises(toolbox.ToolError, match=words):
+        toolbox.run("layout_search", {**ex, "second_goal": second}, out=tmp_path / "o", log=lambda m: None)

@@ -163,6 +163,17 @@ def write_lidar(folder):
         "\"Longitude (positive East, decimal degrees)\",39.5\n", encoding="utf-8")
 
 
+def write_plain(folder):
+    """A colleague's table: German separators and dates, a missing-value code, the position above the names."""
+    t, ws, wd, dead = mast()
+    out = {"Datum/Uhrzeit": t.strftime("%d.%m.%Y %H:%M")}
+    for h in HS:
+        v = np.where(dead, 9999.0, ws[h]) if h == 80 else ws[h]
+        out[f"Speed {h} m [m/s]"], out[f"Speed {h} m SD [m/s]"], out[f"Speed {h} m Max [m/s]"] = np.round(v, 3), np.round(0.1 * ws[h], 3), np.round(1.3 * ws[h], 3)
+    out["Direction 78 m [°]"], out["Temperature 5 m [°C]"] = np.round(wd, 1), 20.0 + np.arange(len(t)) % 5
+    (folder / "Testhill.csv").write_text("Latitude = 1.5\nLongitude = 36.5\nElevation = 1200 m\n\n" + pd.DataFrame(out).to_csv(sep=";", decimal=",", index=False, lineterminator="\n"), encoding="utf-8")
+
+
 def write_zip_of_toa5(folder):
     raw = folder.parent / "raw"
     raw.mkdir()
@@ -182,7 +193,7 @@ def write_summary(folder):
 
 FORMATS = {"Campbell TOA5": write_toa5, "NRG SymphoniePRO": write_sympro, "NRG Symphonie text": write_sdr, "Second Wind Nomad2": write_nomad2,
            "ESMAP mast, coded columns": write_esmap_coded, "ESMAP mast, named columns": write_esmap_named, "ESMAP LiDAR": write_lidar,
-           "archive (zip)": write_zip_of_toa5, "monthly summary tables": write_summary}
+           "plain table": write_plain, "archive (zip)": write_zip_of_toa5, "monthly summary tables": write_summary}
 
 
 @pytest.mark.parametrize("name", list(FORMATS))
@@ -230,7 +241,7 @@ def test_a_file_with_one_height_says_there_is_nothing_to_choose(tmp_path):
 
 def test_every_reader_the_program_has_is_in_this_file():
     """A new logger format cannot be added without a line here."""
-    assert set(intake.FORMATS) == {"sympro", "toa5", "nomad2", "sdr", "windpro", "esmap"}
+    assert set(intake.FORMATS) == {"sympro", "toa5", "nomad2", "sdr", "windpro", "esmap", "plain"}
 
 
 # --- the rule, one condition at a time -------------------------------------------------------------------------------

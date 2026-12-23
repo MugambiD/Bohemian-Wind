@@ -239,7 +239,8 @@ def hint(path) -> str:
         return str(e) + "."
     try:
         for _, rows in _split(_start(p)):
-            for i, r in enumerate(rows[:HEAD_LINES]):
+            rows = [r for r in rows if any(r)]
+            for i, r in enumerate(rows):
                 t = _time_columns(r) if len(r) > 2 else None
                 if t and i + 1 < len(rows) and len(rows[i + 1]) == len(r):
                     others = [n for j, n in enumerate(r) if j not in t and n]
