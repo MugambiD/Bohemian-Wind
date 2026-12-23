@@ -79,7 +79,7 @@ class Roads:
         return max([at for c, at in self.leaves.get(k, []) if self.needed(c, out) > 0], default=0.0)
 
     def saved(self, out: set) -> float:
-        return sum(self.length[k] - self.needed(k, out) for k in out if k in self.length)
+        return sum(max(0.0, self.length[k] - self.needed(k, out)) for k in out if k in self.length)
 
     def beyond(self, k) -> set:
         """k and every turbine reached by a road that leaves its road."""
