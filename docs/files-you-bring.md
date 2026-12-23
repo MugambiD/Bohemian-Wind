@@ -28,3 +28,37 @@ The whole column decides. If any first figure is above 12, the day comes first. 
 - **A cost that stands in the table twice,** letter for letter, is counted twice and named.
 
 Logger files, wind atlases, terrain and power curves have readers of their own.
+
+## A mast as a plain table
+
+Most masts reach a developer as a table and not as logger files. Choose its folder in the mast check. CSV, tab-separated text and Excel are read.
+
+**It needs** one line of column names, a time (one column, or a date and a time side by side), and a mean wind speed whose name holds its height. One line of units under the names is fine, and so are lines above them.
+
+| Names like these | are read as |
+|---|---|
+| `ws_80m`, `Speed 80 m [m/s]`, `WS80 Avg`, `Anemometer 80.0m;avg [m/s]`, `V80_mean` | Mean wind speed at 80 m |
+| `sd_80m`, `Speed 80 m SD [m/s]`, `WS80 Std` | Its standard deviation |
+| `Speed 80 m Max`, `Gust 80 m` | The highest value in the record |
+| `TI 80 m [%]` | Turbulence intensity, used where there is no standard deviation |
+| `wd_78m`, `Direction 78 m [°]`, `Vane 78 m` | Wind direction |
+| `Temperature 10 m [°C]`, `Pressure 5 m [hPa]`, `RH 5 m [%]` | Air temperature, pressure, humidity |
+| `WS 80 m NW`, `WS 80 m SE` | Two cups at one height, with their booms |
+
+**Units** in brackets are turned into m/s, °C and hPa: km/h, knots, mph, K, °F, mbar, kPa, Pa, mmHg. Without a unit, wind counts as m/s; a table whose speeds cannot be m/s is refused.
+
+**The result says how every column was read.** Check that line first. A column that is not understood is left out and named, and a height is never guessed.
+
+**Names such as `Ch1Avg`** say nothing of the height. Put a file `columns.csv` beside the table:
+
+```
+column,kind,height_m,statistic,boom_deg
+Ch1Avg,wind speed,80,mean,315
+Ch1SD,wind speed,80,standard deviation,
+Ch7Avg,wind direction,78,mean,
+Ch12Avg,leave out,,,
+```
+
+The kinds are wind speed, wind direction, turbulence intensity, temperature, pressure, humidity, battery and leave out.
+
+**What a table cannot tell:** whether a time marks the start or the end of its record, and what was changed in it before it reached you. Prefer the logger's own files where you can get them. When both stand in one folder, those are read.

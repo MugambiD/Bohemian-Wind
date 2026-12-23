@@ -29,6 +29,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **Search for a layout by the goal you name,** or between two or three goals; see how many turbines are worth it; and choose positions together with quiet modes. On two public sites it gave 0.4 to 1.6 % more energy than the program's placement, by the same wind map and wakes.
 
 ### Added: measurements
+- **A mast that comes as a plain table is read:** CSV, text or Excel from Windographer, Kintech, Ammonit, a database or a colleague, in any language's decimals and dates. It needs a time and names that hold the height, such as `ws_80m` or `Speed 80 m [m/s]`. The result says how every column was read. A public mast gives the same figures from its table as from its own files. See [files you bring](docs/files-you-bring.md).
 - **Your own exclusions and corrections, signed.** A file with one line a decision: sensor, period, reason and who decided. The result shows the mean with and without it. An unsigned line is refused.
 - **Sensor health:** the mast's shadow, steps, slow wear, slipped vanes and a wrong clock, found from the records.
 - **Long-term methods and references compared** on time they have not seen, with the simplest one the evidence supports. ERA5, ERA5-Land, NASA POWER hourly and a second mast are read as they come. A logger clock changed in mid-campaign is noticed.

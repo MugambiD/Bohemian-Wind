@@ -70,13 +70,13 @@ from ..pipeline import extra_rows, new_run_folder, safe_name, write_inventory
 from ..points import Sensor
 from ..qc import FLAG_ORDER, LIDAR_MIN_AVAILABILITY_PCT, _runs, flag_periods, flag_summary, recovery_by_month, run_qc
 from ..sympro import Dataset, distance_m, merge_duplicates
-from . import esmap, nomad2, nrg_sdr, windpro  # text exports of other loggers and tools, read into the same shape as TOA5
+from . import esmap, nomad2, nrg_sdr, plain, windpro  # text exports of other loggers and tools, read into the same shape as TOA5
 
 # formats told apart by their first lines; anything else with a .dat name is taken as TOA5
 TEXT_READERS = ((nomad2.looks_like_nomad2, nomad2.read_nomad2), (nrg_sdr.looks_like_sdr, nrg_sdr.read_sdr),
-                (windpro.looks_like_windpro, windpro.read_windpro), (esmap.looks_like_esmap, esmap.read_esmap))
+                (windpro.looks_like_windpro, windpro.read_windpro), (esmap.looks_like_esmap, esmap.read_esmap), (plain.looks_like_plain, plain.read_plain))
 FORMATS_READ = ("Campbell Scientific TOA5, SecondWind Nomad2 Multi-Track export, NRG Symphonie text export, "
-                "WindPRO time series export, ESMAP wind measurement CSV")
+                "WindPRO time series export, ESMAP wind measurement CSV, a plain table (CSV) with named columns")
 
 
 def text_reader(path):
@@ -228,14 +228,19 @@ def load(folders: list, log=print, channels: dict | None = None, clock: list | N
     moved = [set() for _ in rules]
     def wanted(p: Path) -> bool:
         suf = p.suffix.lower()
-        return p.is_file() and (suf == ".dat" or (suf in (".txt", ".csv") and text_reader(p) is not None))
+        return p.is_file() and (suf == ".dat" or (suf in (".txt", ".csv", ".tsv", ".xlsx", ".xlsm") and text_reader(p) is not None))
 
     paths = sorted({p.resolve() for f in folders if Path(f).is_file() for p in [Path(f)]}
                    | {p.resolve() for f in folders if Path(f).is_dir() for p in Path(f).rglob("*") if wanted(p)})
     frames, infos, errors = [], [], []
+    how = {p: text_reader(p) for p in paths}
+    tables = [p for p in paths if how[p] is plain.read_plain]
+    if tables and len(tables) < len(paths):                     # tables somebody made beside the logger's own files: those files are the source
+        log(f"  {len(tables)} plain table{'' if len(tables) == 1 else 's'} beside the logger files {'was' if len(tables) == 1 else 'were'} not read: the logger's own files are.")
+        paths = [p for p in paths if p not in tables]
     for p in paths:
         try:
-            read = text_reader(p)
+            read = how[p]
             if read is not None:
                 info, df = read(p, channels)
             else:

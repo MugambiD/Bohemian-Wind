@@ -198,7 +198,7 @@ def _others(files: list, log) -> Mast:
     zone = _utc(hdr.get("time_zone"))
     if zone is None:                                              # a header sheet that says "UTC" and no more
         from .loggers.esmap import read_header  # noqa: PLC0415
-        zones = {_utc(read_header(c).get("time_zone")) for i in infos for c in i.get("companions") or []} - {None}
+        zones = {_utc(read_header(c).get("time_zone")) for i in infos for c in i.get("companions") or [] if str(c).lower().endswith(".xlsx")} - {None}
         zone = zones.pop() if len(zones) == 1 else None
     notes = [f"{lab} is left out: dead or fixed for most of its record, or its height label is in doubt." for lab in sorted(gone)]
     return Mast(ds, q, sensors, "", str(infos[0].get("station") or ""), lat, lon, hdr.get("elevation_m"), zone, booms, L["removed"], notes,

@@ -99,7 +99,7 @@ register(Tool(
     "Check a mast's logger files and describe the wind that was measured. No project needed.",
     [Param("data", "Folder with the logger files", "folder", required=True,
            help="One mast per folder, zipped or not: Campbell TOA5, NRG text exports or SymphoniePRO, Nomad2, WindPRO or "
-                "ESMAP files, Kintech and Ammonit exports, a LiDAR export or a plain CSV with named columns."),
+                "ESMAP files, or a plain table (CSV or Excel) with a time and names such as ws_80m or Speed 80 m [m/s]."),
      Param("name", "Name on the report", "text"),
      Param("lat", "Latitude of the mast", "number", low=-90, high=90, advanced=True, help="Only if the files do not carry it."),
      Param("lon", "Longitude of the mast", "number", low=-180, high=180, advanced=True),
