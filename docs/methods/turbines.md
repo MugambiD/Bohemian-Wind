@@ -46,3 +46,23 @@ An **error** stops a turbine from entering the library. A **question** is shown 
 
 The checks see one curve at a time. They cannot tell whether it belongs to the turbine offered, whether it is guaranteed, or for which turbulence and shear it holds.
 
+## Files in and out
+
+| Read | What is expected |
+|---|---|
+| `.json` | the program's own definition, or a dictionary with `wind_speed`, `power` and `thrust_coefficient` (how the program hands its generic curve to a second wake engine, and FLORIS's own layout) |
+| `.csv`, `.txt`, `.xlsx` | a heading row with a wind speed (m/s) and a power (kW, MW or W) column; also a thrust coefficient or thrust force, an air density, an operating mode, a sound power level. Several densities: a density column, or one column each (`Power 1.225 [kW]`). Several modes: a mode column, or a sheet each. Lines such as `Rotor diameter (m): 130` above the table are read |
+| `.wtg` | WAsP turbine files (XML), with a table for each air density; a second table for the same density becomes another mode |
+| `.yaml` | the sheets of NREL's public turbine-models repository with the CSV beside them, windIO turbine files (IEA Wind reference turbines), FLORIS turbines |
+
+Written: `.json` (everything), `.csv` (curves, modes, densities, class, source) and `.wtg` (curves, modes, densities). The program says what the chosen format could not hold.
+
+**What is assumed when a file is silent**, each time named in the notes kept with the turbine:
+
+- no power unit in the heading: kW, and the checks compare the result with the rating;
+- no rating: the highest value of the normal curve;
+- no cut-out: the last wind speed with power;
+- no air density: nothing is assumed, and the turbine cannot enter the library until it is typed. One exception: where the file's own power and power coefficient columns agree with 1.225 kg/m³ within 1 %, that is taken. A coefficient before the generator's losses looks like another density, so no other value is worked out this way.
+
+windPRO's and Openwind's text exports have no public description of their layout, so they are not read. Ask for a `.wtg` or a CSV. An XML file that declares entities of its own is not opened.
+
