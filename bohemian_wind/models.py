@@ -42,6 +42,7 @@ NEEDS_CONDITIONS = ("Measurement-validated", "Recommended")
 FAMILIES = {"flow": "Wind flow over terrain", "wake": "Wakes and farm energy", "noise": "Noise at homes",
             "flicker": "Shadow flicker", "longterm": "Long-term correction", "resource": "Wind resource without a mast",
             "correction": "Wind-map correction by measured masts",
+            "density": "Power curve at the site's air density", "suitability": "Turbine suitability screening",
             "ai": "Learned adjustments (optional)", "preview": "Live preview while moving turbines (never a result)"}
 
 
@@ -112,7 +113,7 @@ def _load() -> None:
     from .flow import fields  # noqa: F401, PLC0415
     from .energy import wakes  # noqa: F401, PLC0415
     for name in ("flow.windninja", "energy.floris_engine", "energy.foxes_engine", "environment.noise", "environment.flicker",
-                 "longterm", "resource", "correction", "ai.diagnostics", "preview"):
+                 "longterm", "resource", "correction", "ai.diagnostics", "preview", "turbines.density", "turbines.suitability"):
         try:
             __import__(f"{__package__}.{name}")
         except ImportError:
