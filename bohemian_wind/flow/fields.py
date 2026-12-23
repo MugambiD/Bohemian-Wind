@@ -361,6 +361,36 @@ def _flow_roughness(c: FlowContext) -> FlowResult:
     return FlowResult(hill * rough, grid, keep, notes, cautions)
 
 
+REGIONAL_SIGMA_M = 3000.0      # one cell of the atlas's mesoscale model: only what is wider than this is taken from the atlas
+
+
+def regional_factor(grid: Grid, local: np.ndarray, layers: dict, height_m: float, mast_xy=(0.0, 0.0), share=None, sigma_m: float = REGIONAL_SIGMA_M) -> np.ndarray:
+    """[row, col] slow correction, 1 at the reference: how the atlas's wind changes across the map beyond what the
+    local model already says, with everything narrower than sigma_m smoothed away. The atlas's own terrain detail is
+    left out: the local model gives it direction by direction."""
+    from scipy.ndimage import gaussian_filter  # noqa: PLC0415
+    w = np.ones(local.shape[0]) / local.shape[0] if share is None else np.asarray(share, dtype=float) / float(np.sum(share))
+    gap = np.log(atlas_ratio(grid, layers, height_m, mast_xy)) - np.log(np.tensordot(w, local, axes=1))
+    ok = np.isfinite(gap)
+    s = sigma_m / grid.res
+    c = gaussian_filter(np.where(ok, gap, 0.0), s, mode="constant") / np.maximum(gaussian_filter(ok.astype(float), s, mode="constant"), 1e-9)
+    r0, c0 = grid.index(*mast_xy)
+    return np.exp(c - c[r0, c0])
+
+
+def _flow_regional(c: FlowContext) -> FlowResult:
+    layers = find_gwa_layers(c.gwa_dir) if c.gwa_dir else {}
+    if not layers:
+        raise FlowError("This model needs a folder of Global Wind Atlas wind-speed GeoTIFFs (names like KEN_wind-speed_100m.tif): give it as 'gwa_dir'.")
+    r = _flow_roughness(c)
+    f = regional_factor(r.grid, r.ratio, layers, c.height_m, c.mast_xy, c.energy_share)
+    return FlowResult(r.ratio * f, r.grid, r.keep_half_m, r.notes + [
+        f"The slow change of the wind across the map is the Global Wind Atlas's: {100 * (float(f.min()) - 1):+.0f} to {100 * (float(f.max()) - 1):+.0f} % of the reference point's wind, "
+        f"smoothed over {REGIONAL_SIGMA_M / 1000:g} km. The terrain and the ground by direction are the program's own."],
+        r.cautions + (["The atlas changes the wind across this map by more than 10 % beyond what terrain and ground explain. Only a second measurement tells whether that is so."]
+                      if max(float(f.max()) - 1.0, 1.0 - float(f.min())) > 0.10 else []))
+
+
 def _openfoam_state() -> tuple:
     from . import cfd  # noqa: PLC0415
     return (True, "") if cfd.available() else (False, "OpenFOAM was not found on this computer")
@@ -407,6 +437,14 @@ _models.register(_models.Model(
     "changed the linear model's error by 0.1 points only: land cover round them is nearly uniform (docs/validation/flow-models.md).",
     version=lambda: _roughness_version(), available=_rasterio_state, adapter=_flow_roughness))
 _models.register(_models.Model(
+    "regional", "flow", "Own linear flow model with roughness, inside the atlas's regional pattern",
+    "The linear model with a roughness map, direction by direction, times the slow change of the wind across the map from the Global Wind Atlas, smoothed over 3 km.",
+    "As the model with a roughness map, and Global Wind Atlas GeoTIFF files for the area.",
+    "As both: neutral air, gentle slopes, and the atlas's regional pattern taken as it is, the same for every direction.",
+    "Under a minute on a laptop.", "MIT (part of Bohemian Wind); atlas data CC BY 4.0; ESA WorldCover land cover is CC BY 4.0", "bohemian_wind/flow/fields.py",
+    label="Experimental", evidence="Turbines of operating farms and five public mast pairs (docs/validation/flow-models.md).",
+    version=lambda: _roughness_version(), available=_rasterio_state, adapter=_flow_regional))
+_models.register(_models.Model(
     "atlas", "flow", "Global Wind Atlas pattern scaled to the reference",
     "The atlas value at each cell over the atlas value at the reference point; the same ratio for every direction.",
     "Global Wind Atlas GeoTIFF files for the area (the user's download), the reference point.",
@@ -435,7 +473,7 @@ def engines() -> tuple:
     return tuple(_models.keys("flow"))
 
 
-ENGINES = ("linear", "linear_wide", "roughness", "atlas", "cfd")       # those that come with the program; engines() also names those added
+ENGINES = ("linear", "linear_wide", "roughness", "regional", "atlas", "cfd")       # those that come with the program; engines() also names those added
 
 
 def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", z0_m: float = 0.05,

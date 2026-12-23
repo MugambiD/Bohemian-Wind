@@ -11,7 +11,7 @@ from ..flow import crosscheck as cc
 from ..flow import fields
 from . import Param, Tool, ToolError, common, register
 
-NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
+NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "regional": "Linear, roughness and the atlas's regional pattern", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
 SECTORS = 12
 HEIGHT_TOL_M = 3.0
 
@@ -99,7 +99,7 @@ def run(a: dict, out: Path, log) -> dict:
     masts = read_masts(a["masts"], height)
     centres = np.arange(SECTORS) * 360.0 / SECTORS
     limit = float(a["max_km"])
-    engines = ["linear"] + (["linear_wide"] if a["terrain"] == "srtm" else []) + (["roughness"] if a.get("landcover") or a.get("fetch_landcover") else []) + (["atlas"] if a.get("atlas_dir") else []) + (["windninja"] if a.get("windninja") else [])
+    engines = ["linear"] + (["linear_wide"] if a["terrain"] == "srtm" else []) + (["roughness"] + (["regional"] if a.get("atlas_dir") else []) if a.get("landcover") or a.get("fetch_landcover") else []) + (["atlas"] if a.get("atlas_dir") else []) + (["windninja"] if a.get("windninja") else [])
     if a.get("windninja"):
         ok, why = fields._models.get("flow", "windninja").available()
         if not ok:
