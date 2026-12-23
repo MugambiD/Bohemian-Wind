@@ -58,3 +58,14 @@ def test_the_cfd_time_no_longer_punishes_a_small_computer():
     assert one["cells_per_sector"] == 288120                                    # the size of both measured runs
     assert many["hours_at_most"] == pytest.approx(3.5, abs=0.2)                   # 3.5 hours measured on a 16-thread laptop, all iterations
     assert one["hours_at_most"] < 7 and two["hours_at_most"] < one["hours_at_most"]          # 17 hours were foretold here, 0.8 taken
+
+
+def test_other_programs_can_read_the_list_of_tools(capsys):
+    from bohemian_wind import toolbox
+    assert toolbox.main(["list", "--json"]) == 0
+    every = json.loads(capsys.readouterr().out)["tools"]
+    assert {t["key"] for t in every} == {t.key for t in toolbox.tools()}
+    assert toolbox.main(["describe", "noise", "--json"]) == 0
+    one = json.loads(capsys.readouterr().out)
+    assert one["key"] == "noise" and one["params"]
+    assert toolbox.main(["describe", "noise"]) == 0 and "Inputs" in capsys.readouterr().out

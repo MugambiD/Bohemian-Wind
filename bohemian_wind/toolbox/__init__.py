@@ -3,7 +3,7 @@
 A tool is a function with named inputs. It can be run on its own, without a project and without the six steps:
 
     bohemian-wind tool list
-    bohemian-wind tool describe flicker
+    bohemian-wind tool describe flicker            (add --json to either for another program to read)
     bohemian-wind tool run flicker --turbines turbines.csv --homes homes.csv --hub_m 120 --rotor_m 150
 
 Every run writes a folder with what it made and a record, run.json: the tool, the inputs as given, a mark (SHA-256)
@@ -290,6 +290,9 @@ def main(argv=None) -> int:
     cmd, rest = argv[0], argv[1:]
     try:
         if cmd == "list":
+            if "--json" in rest:                       # for other programs: every tool with its inputs
+                print(jsonout.dumps({"tools": [t.describe() for t in tools()], "notice": APP_NOTICE}, indent=1, default=str))
+                return 0
             ws = None
             for t in tools():
                 if t.workspace != ws:
@@ -299,7 +302,10 @@ def main(argv=None) -> int:
             print(f"\nbohemian-wind tool describe KEY shows a tool's inputs.\n{APP_NOTICE}")
             return 0
         if cmd == "describe":
-            t = get(rest[0] if rest else "")
+            t = get(next((r for r in rest if not r.startswith("--")), ""))
+            if "--json" in rest:
+                print(jsonout.dumps(t.describe(), indent=1, default=str))
+                return 0
             print(f"{t.title} ({t.key}), {t.workspace}\n{t.summary}\nGives: {t.gives}\n\nInputs")
             for p in t.params:
                 extra = ", ".join(x for x in ("needed" if p.required else "", f"default {p.default}" if p.default not in (None, "") else "",
