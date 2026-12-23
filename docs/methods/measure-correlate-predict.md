@@ -6,6 +6,20 @@ A mast measures a year or two. A reference (a reanalysis such as MERRA-2 or ERA5
 
 The program's own long-term correction, the monthly index, stays the default. The methods here stand beside it.
 
+## Run it
+
+On the screen: **Measurement analysis**, *Long-term methods and references compared*. On the command line:
+
+```
+bohemian-wind tool run mcp_compare --project "FOLDER" --reference_1 era5.zip --download yes --mast_utc_offset_h 3
+bohemian-wind tool run mcp_compare --example
+```
+
+- **The mast:** the project or run folder, or `timeseries_by_height.csv` from a mast data run. Say how far the logger's clock is ahead of UTC.
+- **The references:** one to three files (see [reference data](reference-data.md)), and NASA POWER downloaded when you ask for it. Two references narrow the doubt more than any method does.
+- **What comes out:** what each reference is worth and why; every method's error on time it had not seen; the simplest way the evidence supports, with its reasons and its uncertainty; three charts; and the long-term wind hour by hour in `long_term_series.csv`. The other tables are `references.csv`, `methods.csv` and `method_tests.csv` (every part left out).
+- **What it changes:** nothing. A project's own correction stays the monthly index. Another method can be chosen for the series that is written; the comparison stays the same.
+
 ## The methods
 
 From the simplest to the most flexible. All learn from the hours that mast and reference share, and all give a wind speed and a direction for every hour of the reference.

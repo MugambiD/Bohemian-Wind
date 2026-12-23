@@ -240,9 +240,10 @@ def resampled(c: Hours, rng) -> Hours:
     return c.take(np.concatenate(pick))
 
 
-def learning_spread(c: Hours, method: str, target: Hours, n: int = RESAMPLES, seed: int = 0) -> float | None:
+def learning_spread(c: Hours, method: str, target: Hours, n: int | None = None, seed: int = 0) -> float | None:
     """Standard deviation, in %, of the long-term mean over campaigns drawn again week by week. Few weeks a month understate
     the spread by the root of (k-1)/k, k weeks a month; that is made good."""
+    n = n or RESAMPLES
     rng = np.random.default_rng(seed)
     thin = target.take(np.arange(0, len(target), max(1, _coprime(len(target) // LONG_TARGET))))
     out = []
