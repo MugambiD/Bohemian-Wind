@@ -66,3 +66,35 @@ Written: `.json` (everything), `.csv` (curves, modes, densities, class, source) 
 
 windPRO's and Openwind's text exports have no public description of their layout, so they are not read. Ask for a `.wtg` or a CSV. An XML file that declares entities of its own is not opened.
 
+## The library
+
+A folder on the user's computer (`Bohemian Wind projects/Turbine library`, or the folder named in the environment variable `BOHEMIAN_WIND_TURBINES`), one sub-folder a turbine and one file a version. It needs no connection and nothing is sent anywhere.
+
+- A new import never writes over an earlier one: it becomes the next version. The same content again is recognised and not stored twice.
+- Each file carries its own mark (SHA-256). A file edited by hand is noticed and refused: import the turbine again as a new version.
+- A project names a turbine with its version, so a later import changes no project.
+- A manufacturer's figures count as private until the user records that they may be passed on. An export meant for someone else refuses private figures. An export for the user's own use is allowed and stays marked. The mark is a reminder between honest people, not a lock.
+- A turbine is not copied into a project's folder, because project folders are passed on. On another computer the project says which turbine it needs.
+
+**Reference turbines.** Seven public research designs come with the program: IEA 3.4 MW and 15 MW, NREL 5 MW and 6 MW, and the 4, 5.5 and 7 MW land turbines of NREL's Annual Technology Baseline (these three without a thrust curve). They are nobody's product. Sources, licences and what was changed: [`SOURCES.md`](../../bohemian_wind/turbines/shipped/SOURCES.md). No maker's curve is in the repository.
+
+## How it was tested
+
+`tests/test_turbine_definition.py`, `tests/test_turbine_formats.py` and `tests/test_turbine_library.py`, on invented curves:
+
+- 31 planted faults, each found and named; the Betz and the question limits from both sides (0.519 passes, 0.521 is asked about, 0.594 is an error);
+- JSON brings back every figure; CSV and `.wtg` bring back every mode, density, power and thrust value;
+- PyWake's own `.wtg` reader (DTU) gives the same power and thrust from a file this program wrote;
+- the 76 curves of turbine-models 0.2.2 were read once: 53 pass, 7 are refused because they are normalised and have no power unit, 9 need their air density typed, and 7 small turbines go more than 10 % above their stated rating;
+- a stored version is never overwritten, an edited file is noticed, and a private turbine does not leave by the export for sharing.
+
+## Limits
+
+A power curve holds for the turbulence, shear and inflow it was measured or calculated in; the definition keeps no such conditions. The checks look at physics, not at contracts. Class S limits are what the user types.
+
+## Sources
+
+- A. Betz (1920), *Das Maximum der theoretisch möglichen Ausnützung des Windes durch Windmotoren*.
+- H. Glauert (1935), *Airplane Propellers*, for momentum theory.
+- The layout of `.wtg` files as read and written by PyWake (DTU Wind and Energy Systems, MIT).
+- windIO, plant turbine schema (IEA Wind, Apache 2.0); FLORIS turbine files (NREL, BSD 3-Clause); turbine-models (NREL, BSD 3-Clause).

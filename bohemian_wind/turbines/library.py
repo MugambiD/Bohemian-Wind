@@ -1,0 +1,219 @@
+"""The turbine library: a folder on the user's own computer, one sub-folder a turbine, one file a version.
+
+    Bohemian Wind projects/Turbine library/<turbine>/v001.json, v002.json, ...
+
+A new import never writes over an earlier one: it becomes the next version, and a project that uses a version keeps it.
+Nothing is sent anywhere. The environment variable BOHEMIAN_WIND_TURBINES names another folder.
+
+Beside the user's turbines stand the public reference turbines that come with the program (shipped/, their sources and
+licences in shipped/SOURCES.md). They are read-only and are nobody's product.
+
+A manufacturer's figures are given to a developer under terms. They are marked, they stay on this computer, and an
+export meant for someone else refuses them unless the user has recorded that they may be passed on.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from . import TurbineError
+from .definition import Turbine, check, errors, from_dict
+
+SHIPPED = Path(__file__).with_name("shipped")
+ENV = "BOHEMIAN_WIND_TURBINES"
+PUBLIC = "reference"                       # how a shipped turbine is named: reference:iea-3.4-130
+IN_PROJECT = re.compile(r"\[library ([a-z0-9.\-]+) v(\d+)(?:, mode (.+))?\]$")
+
+
+@dataclass(frozen=True)
+class Entry:
+    id: str
+    version: int
+    turbine: Turbine
+    sha256: str
+    added: str = ""
+    note: str = ""
+    shipped: bool = False
+
+    @property
+    def ref(self) -> str:
+        return f"{PUBLIC}:{self.id}" if self.shipped else f"{self.id}@{self.version}"
+
+    @property
+    def project_key(self) -> str:
+        """The name a project's turbine setting carries, readable and exact."""
+        return f"{self.turbine.name} [library {self.id} v{self.version}]"
+
+    def row(self) -> dict:
+        t = self.turbine
+        return {"ref": self.ref, "name": t.name, "maker": t.maker, "rated_kw": t.rated_kw, "rotor_m": t.rotor_m, "specific_power_w_m2": round(t.specific_power, 1),
+                "hub_heights_m": list(t.hub_heights_m), "design_class": t.iec_class, "modes": [m.name for m in t.modes],
+                "densities_kg_m3": sorted({x.air_density for x in t.mode().tables}), "thrust": all(x.ct is not None for x in t.mode().tables),
+                "sound": any(m.sound for m in t.modes), "source": t.provenance.kind, "document": t.provenance.document, "private": t.private, "version": self.version,
+                "shipped": self.shipped, "added": self.added, "note": self.note, "sha256": self.sha256}
+
+
+def home(folder=None) -> Path:
+    """The library's folder. It is made by the first import, not by looking."""
+    return Path(folder or os.environ.get(ENV) or Path.home() / "Bohemian Wind projects" / "Turbine library").expanduser()
+
+
+def slug(name: str) -> str:
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").lower()
+    s = re.sub(r"[^a-z0-9.]+", "-", s).strip("-.")[:60].strip("-.")
+    if not s:
+        raise TurbineError("The turbine needs a name with letters or figures in it.")
+    if re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", s):      # names Windows keeps for itself
+        s = "t-" + s
+    return s
+
+
+def _load(path: Path) -> Entry:
+    try:
+        d = json.loads(path.read_text("utf-8"))
+        t = from_dict(d["turbine"])
+        e = Entry(path.parent.name, int(path.stem[1:]), t, t.fingerprint(), str(d.get("added") or ""), str(d.get("note") or ""))
+    except (OSError, KeyError, ValueError, TypeError) as ex:
+        raise TurbineError(f"{path.name} of {path.parent.name} in the turbine library cannot be read: {ex}.") from None
+    if d.get("sha256") != e.sha256:
+        raise TurbineError(f"{path.name} of {path.parent.name} in the turbine library was changed after it was stored (its mark does not agree): import the turbine again "
+                           "as a new version instead of editing the file.")
+    return e
+
+
+def versions(id_: str, folder=None) -> list:
+    """The version numbers of a turbine, oldest first."""
+    d = home(folder) / id_
+    return sorted(int(p.stem[1:]) for p in d.glob("v*.json") if re.fullmatch(r"v\d+", p.stem)) if d.is_dir() else []
+
+
+def add(t: Turbine, folder=None, note: str = "") -> tuple:
+    """Store a turbine: (entry, whether it is new). The checks run first, and an error stops it. The same content again gives
+    the version that is there."""
+    bad = errors(check(t))
+    if bad:
+        raise TurbineError("The turbine was not stored. " + " ".join(f"{f.where}: {f.text}" for f in bad[:4]) + (f" And {len(bad) - 4} more." if len(bad) > 4 else ""))
+    id_, mark = slug(t.name), t.fingerprint()
+    old = versions(id_, folder)
+    for v in old:
+        e = _load(home(folder) / id_ / f"v{v:03d}.json")
+        if _same(e.turbine, t):
+            return e, False
+    d = home(folder) / id_
+    d.mkdir(parents=True, exist_ok=True)
+    v = (old[-1] if old else 0) + 1
+    path = d / f"v{v:03d}.json"
+    body = {"turbine": t.to_dict(), "sha256": mark, "added": f"{datetime.now():%Y-%m-%d %H:%M}", "note": note.strip()}
+    with open(path, "x", encoding="utf-8") as fh:                 # "x": never over a file that is there
+        fh.write(json.dumps(body, indent=1, ensure_ascii=False) + "\n")
+    return _load(path), True
+
+
+def _same(a: Turbine, b: Turbine) -> bool:
+    """The same turbine but for the day it was entered."""
+    x, y = a.to_dict(), b.to_dict()
+    for d in (x, y):
+        d["provenance"].pop("entered_on", None)
+    return x == y
+
+
+def shipped() -> list:
+    out = []
+    for p in sorted(SHIPPED.glob("*.json")):
+        t = from_dict(json.loads(p.read_text("utf-8")))
+        out.append(Entry(p.stem, 1, t, t.fingerprint(), shipped=True))
+    return out
+
+
+def get(ref: str, folder=None) -> Entry:
+    """The turbine of a reference: "name" (its newest version), "name@2", "reference:iea-3.4-130", or a project's own key."""
+    ref = str(ref or "").strip()
+    m = IN_PROJECT.search(ref)
+    if m:
+        ref = f"{m.group(1)}@{m.group(2)}"
+    if ref.startswith(f"{PUBLIC}:"):
+        for e in shipped():
+            if e.id == ref.split(":", 1)[1].strip().lower():
+                return e
+        raise TurbineError(f"There is no reference turbine {ref!r}. They are: {', '.join(e.ref for e in shipped())}.")
+    id_, _, v = ref.partition("@")
+    id_ = id_ if (home(folder) / id_).is_dir() and re.fullmatch(r"[a-z0-9.\-]+", id_) else (slug(id_) if id_ else "")
+    have = versions(id_, folder) if id_ else []
+    if not have:
+        known = [e.ref for e in entries(folder=folder, reference=True)]
+        raise TurbineError(f"There is no turbine {ref!r} in the library on this computer ({home(folder)}). It holds: {', '.join(known[:20])}.")
+    if v and (not v.isdigit() or int(v) not in have):
+        raise TurbineError(f"{id_} has no version {v}: it has {', '.join(map(str, have))}.")
+    return _load(home(folder) / id_ / f"v{int(v) if v else have[-1]:03d}.json")
+
+
+def entries(words: str = "", folder=None, every_version: bool = False, reference: bool = True) -> list:
+    """The turbines whose name, maker, class, document or note hold every word given; the user's own first."""
+    out = []
+    root = home(folder)
+    for d in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
+        v = versions(d.name, folder)
+        for n in (v if every_version else v[-1:]):
+            out.append(_load(d / f"v{n:03d}.json"))
+    out += shipped() if reference else []
+    want = [w for w in str(words or "").lower().split() if w]
+
+    def text(e):
+        t = e.turbine
+        return " ".join([e.ref, t.name, t.maker, t.iec_class, t.provenance.kind, t.provenance.document, e.note, f"{t.rated_kw / 1000:g}MW", f"{t.rated_kw:g}kW", f"{t.rotor_m:g}m",
+                         *(m.name for m in t.modes)]).lower()
+    return [e for e in out if all(w in text(e) for w in want)]
+
+
+def differences(a: Turbine, b: Turbine) -> list:
+    """What changed between two turbines or two versions, in words: [(what, first, second)]."""
+    import numpy as np  # noqa: PLC0415
+    f = lambda v: "not given" if v in (None, "", []) else ", ".join(f"{x:g}" for x in v) if isinstance(v, list) else f"{v:g}" if isinstance(v, float) else str(v)  # noqa: E731
+    out = [(k, f(x), f(y)) for k, x, y in (("Name", a.name, b.name), ("Rated power, kW", a.rated_kw, b.rated_kw), ("Rotor diameter, m", a.rotor_m, b.rotor_m),
+                                           ("Hub heights, m", a.hub_heights_m, b.hub_heights_m), ("Design class", a.iec_class, b.iec_class),
+                                           ("Source", a.provenance.kind, b.provenance.kind), ("Document", a.provenance.document, b.provenance.document),
+                                           ("Document date", a.provenance.document_date, b.provenance.document_date)) if x != y]
+    for m in a.modes:
+        n = next((x for x in b.modes if x.name == m.name), None)
+        if n is None:
+            out.append((f"Mode {m.name}", "there", "not there"))
+            continue
+        out += [(f"{m.name}: {k}", f(x), f(y)) for k, x, y in (("cut-in, m/s", m.cut_in, n.cut_in), ("cut-out, m/s", m.cut_out, n.cut_out), ("re-cut-in, m/s", m.recut_in, n.recut_in)) if x != y]
+        ta, tb = ({x.air_density: x for x in q.tables} for q in (m, n))
+        for rho in sorted(set(ta) | set(tb)):
+            if rho not in ta or rho not in tb:
+                out.append((f"{m.name}: table for {rho:g} kg/m³", "there" if rho in ta else "not there", "there" if rho in tb else "not there"))
+                continue
+            x, y = ta[rho], tb[rho]
+            v = np.union1d(x.ws, y.ws)
+            pa, pb = np.interp(v, x.ws, x.power_kw), np.interp(v, y.ws, y.power_kw)
+            i = int(np.argmax(np.abs(pa - pb)))
+            if abs(pa[i] - pb[i]) > 1e-6:
+                out.append((f"{m.name}, {rho:g} kg/m³: power, largest change at {v[i]:g} m/s", f"{pa[i]:,.1f} kW", f"{pb[i]:,.1f} kW"))
+            if (x.ct is None) != (y.ct is None):
+                out.append((f"{m.name}, {rho:g} kg/m³: thrust", "not given" if x.ct is None else "given", "not given" if y.ct is None else "given"))
+            elif x.ct is not None:
+                ca, cb = np.interp(v, x.ws, x.ct), np.interp(v, y.ws, y.ct)
+                j = int(np.argmax(np.abs(ca - cb)))
+                if abs(ca[j] - cb[j]) > 1e-9:
+                    out.append((f"{m.name}, {rho:g} kg/m³: thrust coefficient, largest change at {v[j]:g} m/s", f"{ca[j]:.3f}", f"{cb[j]:.3f}"))
+    out += [(f"Mode {n.name}", "not there", "there") for n in b.modes if n.name not in {m.name for m in a.modes}]
+    return out
+
+
+def export(entry: Entry, path, to_share: bool = True) -> list:
+    """Write a turbine of the library to a file; returns what that format could not hold. to_share: the file is meant for
+    someone else, and a private turbine is refused."""
+    from . import formats  # noqa: PLC0415
+    t = entry.turbine
+    if to_share and t.private:
+        p = t.provenance
+        why = "are marked as not to be passed on" if p.may_share is False else "come from a manufacturer, and nobody has recorded that they may be passed on"
+        raise TurbineError(f"{t.name} was not exported for sharing: its figures {why}. Ask {t.maker or 'the maker'} for that permission and import the turbine again saying so, or "
+                           "export it for your own use.")
+    return formats.write(t, path)

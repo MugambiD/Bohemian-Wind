@@ -289,7 +289,7 @@ def _build(g: dict, modes: list, notes: list, marked: bool = False, typed: dict 
     for m in modes:
         if marked:
             continue
-        for k in ("cut_in", "cut_out", "recut_in"):
+        for k in ("cut_in", "rated_ws", "cut_out", "recut_in"):
             if g.get(k) not in (None, "") and getattr(m, k) is None:
                 setattr(m, k, _float(g[k], k))
         if m.cut_in is None and any(p > 0 for p in m.tables[0].power_kw):
@@ -425,7 +425,7 @@ def _from_mapping(d: dict, path: Path, given: dict, notes: list) -> Turbine:
         return _build(g, [Mode("Normal", "normal", [tab])], notes, typed=own)
     if isinstance(d.get("performance"), dict):                   # windIO
         pf = d["performance"]
-        g = {"name": d.get("name"), "rotor_m": d.get("rotor_diameter"), "hub_heights_m": d.get("hub_height"), "cut_in": pf.get("cutin_wind_speed"),
+        g = {"name": d.get("name"), "rotor_m": d.get("rotor_diameter"), "hub_heights_m": d.get("hub_height"), "cut_in": pf.get("cutin_wind_speed"), "rated_ws": pf.get("rated_wind_speed"),
              "cut_out": pf.get("cutout_wind_speed"), "rated_kw": None if pf.get("rated_power") is None else float(pf["rated_power"]) / 1000.0, **own}
         pc, cp, ct = pf.get("power_curve"), pf.get("Cp_curve"), pf.get("Ct_curve") or {}
         if pc:
@@ -457,7 +457,7 @@ def _from_mapping(d: dict, path: Path, given: dict, notes: list) -> Turbine:
 
 def _nrel(d: dict) -> dict:
     g = {"name": d.get("name"), "rated_kw": d.get("rated_power"), "rotor_m": d.get("rotor_diameter"), "hub_heights_m": d.get("hub_height"), "cut_in": d.get("cut_in_wind_speed"),
-         "cut_out": d.get("cut_out_wind_speed"), "design_class": d.get("iec_class"), "maker": d.get("manufacturer") or "",
+         "rated_ws": d.get("rated_wind_speed"), "cut_out": d.get("cut_out_wind_speed"), "design_class": d.get("iec_class"), "maker": d.get("manufacturer") or "",
          "regulation": "stall" if "stall" in str(d.get("control") or "").lower() else "pitch"}
     return {k: v for k, v in g.items() if v not in (None, "")}
 
