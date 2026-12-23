@@ -73,7 +73,7 @@ for _key, _name, _method, _lim in (
         _key, "wake", _name, _method, "Each turbine's sector Weibull wind, turbulence intensity, the generic turbine, the layout.",
         _lim, "Seconds for tens of turbines.", "PyWake: MIT (DTU Wind Energy)", "topfarm.pages.windenergy.dtu.dk/PyWake",
         label="Calculation-verified", evidence_ref="docs/validation.md", evidence="Single-wake and row cases with known answers, and the three models against each other "
-        "(docs/validation.md). Two operating farms: the default was closest to the power of a turbine behind another, passed its mark on gentle ground and missed it in hills "
+        "(docs/validation.md). Three operating farms: the default passed its mark on gentle ground and missed it in hills; with the wind map its error behind another turbine in hills is 43 % smaller than alone "
         "(docs/validation/wakes-operating-farms.md).", default=_key == "niayifar", version=_pywake_version, available=_pywake_state))
 
 

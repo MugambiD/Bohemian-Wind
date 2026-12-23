@@ -19,6 +19,11 @@ one than "no wake" does? Pass: in at least 80 % of the waked sectors.
 - Directions: every turbine is turned to the farm's median direction, and the farm by one angle, found from the deficit of
   the closest pair. That pair is then left out of the score.
 
+With --ground (BW-11, written down on 23 December 2026 before it was run): each turbine first gets its own wind from the
+program's wind map, as in the program. The map alone is then what the wakes have to beat, by the same mark.
+
+    python tools/public_benchmarks/wakes.py METADATA.csv 2018.zip --farm towie --ground linear roughness
+
 [COMPLIANCE] A developer test on public data. It validates no model for another farm.
 """
 import argparse
@@ -264,16 +269,28 @@ def look(tab: np.ndarray, ws, wd, u, d) -> np.ndarray:
     return (tab[i, j] * (1 - a) + tab[k, j] * a) * (1 - b) + (tab[i, j + 1] * (1 - a) + tab[k, j + 1] * a) * b
 
 
+def grounds(t: pd.DataFrame, engines: list) -> dict:
+    """{engine: [direction in whole degrees, turbine] speed ratio} from the program's wind map, as in flow_on_farms.py."""
+    import flow_on_farms as ff  # noqa: PLC0415
+    from bohemian_wind.toolbox import common  # noqa: PLC0415
+    centres = np.arange(12) * 30.0
+    made = ff.modelled(t, engines, centres, {"tiles_dir": str(common.tiles_home()), "fetch_tiles": True, "log": print})
+    return {k: np.array([ff.at(made[k], centres, float(d)) for d in range(360)]) for k in engines}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("static", type=Path)
     ap.add_argument("scada", type=Path, nargs="+")
     ap.add_argument("--out", type=Path, default=Path("wakes_out"))
     ap.add_argument("--models", nargs="+", default=["niayifar", "jensen075", "turbopark", "bastankhah"])
+    ap.add_argument("--farm", choices=("kelmarsh", "penmanshiel", "towie"), default="kelmarsh")
+    ap.add_argument("--ground", nargs="+", default=[], choices=("linear", "linear_wide", "roughness"))
+    ap.add_argument("--cache", type=Path)
     a = ap.parse_args(argv)
-    t = farm(a.static)
-    data = scada(a.scada, list(t.name), a.out / "cache")
-    t = t[t.name.isin(list(data))].reset_index(drop=True)
+    a.out.mkdir(parents=True, exist_ok=True)
+    import flow_on_farms as ff  # noqa: PLC0415
+    t, data = ff.load(a.farm, a.static, a.scada, a.out, a.cache or a.out / "cache")
     data, curve, notes = prepare(t, data)
     print("\n".join(notes))
     ps = pairs(t)
@@ -288,6 +305,7 @@ def main(argv=None) -> int:
     allti = pd.concat([(j["sd"] / j["ws"]) for _, j in chosen if "sd" in j]) if chosen else pd.Series(dtype=float)
     ti = float(allti.median()) if allti.notna().sum() > 100 else 0.10
     ws, wd, tab = tables(t, curve, ti, a.models)
+    land = grounds(t, a.ground) if a.ground else {}
     print(f"Turbulence intensity of the inflow {100 * ti:.1f} % (median, nacelle anemometer).")
     for p, j in chosen:
         free = free_ratio(p, t, data, curve, turn)
@@ -300,28 +318,35 @@ def main(argv=None) -> int:
             r["free_wind_ratio"] = float(free[lo]) if lo in free.index else np.nan
             for m, v in tab.items():
                 r[m] = float(look(v[p["down"]], ws, wd, q["ws"], q["dir"]).mean() / look(v[p["up"]], ws, wd, q["ws"], q["dir"]).mean())
+            for g, v in land.items():
+                k = np.round(q["dir"]).astype(int) % 360
+                there = q["ws"].to_numpy() * v[k, p["down"]] / v[k, p["up"]]
+                r[f"{g} map"] = float(np.interp(there, *curve, left=0.0).mean() / np.interp(q["ws"], *curve, left=0.0).mean())
+                for m, w in tab.items():
+                    r[f"{g} map, {m}"] = float(look(w[p["down"]], ws, wd, there, q["dir"]).mean() / look(w[p["up"]], ws, wd, q["ws"], q["dir"]).mean())
             rows.append(r)
     d = pd.DataFrame(rows)
-    a.out.mkdir(parents=True, exist_ok=True)
     d.round(4).to_csv(a.out / "wakes.csv", index=False, quoting=csv.QUOTE_MINIMAL)
     s = d[d["used_to_turn"] == "no"]
     report(s, list(tab), "Main score: the power ratio as recorded")
     q = s.dropna(subset=["free_wind_ratio"])
+    for g in a.ground:
+        report(s, [f"{g} map, {m}" for m in tab], f"With the wind map ({g}): what the wakes add to it", f"{g} map")
     if len(q):
         report(q.assign(measured_ratio=q["measured_ratio"] / q["free_wind_ratio"]), list(tab), "Second score: the same, over the ratio of the two turbines when both stand in free wind")
     return 0
 
 
-def report(s: pd.DataFrame, models: list, title: str) -> None:
+def report(s: pd.DataFrame, models: list, title: str, against: str | None = None) -> None:
     sec = s.groupby(["up", "down"])
     print(f"\n{title}")
-    base = sec.apply(lambda g: float((g["measured_ratio"] - 1.0).abs().mean()))
+    base = sec.apply(lambda g: float((g["measured_ratio"] - (g[against] if against else 1.0)).abs().mean()))
     print(f"{len(sec)} waked sectors, {len(s)} bins, {int(s['records'].sum()):,} records. Measured ratio {s['measured_ratio'].mean():.3f} on average.")
-    print(f"{'no wake':14s} MAE of the power ratio {base.mean():.3f}")
+    print(f"{against or 'no wake':14s} MAE of the power ratio {base.mean():.3f}")
     for m in models:
         e = sec.apply(lambda g: float((g["measured_ratio"] - g[m]).abs().mean()))
         bias = float((s[m] - s["measured_ratio"]).mean())
-        print(f"{m:14s} MAE of the power ratio {e.mean():.3f}, bias {bias:+.3f}, better than no wake in {int((e < base).sum())} of {len(e)} sectors ({100 * float((e < base).mean()):.0f} %)")
+        print(f"{m:14s} MAE of the power ratio {e.mean():.3f}, bias {bias:+.3f}, better than {against or 'no wake'} in {int((e < base).sum())} of {len(e)} sectors ({100 * float((e < base).mean()):.0f} %)")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-# Wake models against two operating wind farms
+# Wake models against operating wind farms
 
-Do the wake models say how much power a turbine loses behind another one? Two wind farms publish what each of their turbines recorded, every ten minutes. This page sets five models against them.
+Do the wake models say how much power a turbine loses behind another one? Three wind farms publish what each of their turbines recorded, every ten minutes. This page sets five models against two of them, and the program's wind map and wakes together against all three.
 
 > **[COMPLIANCE]** Developer screening test on public data. Not an accredited or bankable assessment, and not for financing decisions. No independent reviewer has checked it yet.
 
@@ -45,10 +45,30 @@ Power of the turbine behind over that of the one in front. MAE: mean absolute er
 | Default model, bias | −0.004 | −0.043 |
 | Better than no wake | 24 of 27 (89 %) | 41 of 58 (71 %) |
 
+## With the wind map
+
+In the program the wakes never work alone: each turbine first gets its own wind from the wind map. So the test was repeated with both, and a third farm was held out for it. The question and the marks were written down on 23 December 2026 before the run; everything else is as above.
+
+- **First mark:** the map with the wakes is closer to the measured ratio than the map alone, in at least 80 % of the sectors.
+- **Second mark:** its error is at least 10 % smaller than that of the wakes alone.
+
+| Mean absolute error of the power ratio | Kelmarsh 2019 (seen) | Penmanshiel 2018 (seen) | **Hill of Towie 2018 (held out)** |
+|---|---|---|---|
+| Neither | 0.269 | 0.240 | 0.281 |
+| Wakes alone | 0.114 | 0.150 | 0.235 |
+| Wind map alone | 0.255 | 0.150 | 0.170 |
+| **Wind map and wakes, the defaults** | **0.068** | **0.093** | **0.134** |
+| Bias of both | −0.008 | −0.070 | −0.093 |
+| Both closer than the map alone | 24 of 27 (89 %) | 49 of 72 (68 %) | **37 of 58 (64 %)** |
+
+- **First mark: missed.** In hills the wakes improve on the map in two sectors of three, not in four of five.
+- **Second mark: met.** On the held-out farm the error of the two together is 43 % smaller than that of the wakes alone, and half of that with neither.
+- **In hills both together leave the turbine behind 7 to 9 % too little power.** At Hill of Towie the map is the reason: put the measured free-wind ratio in its place, and 1 % is left. At Penmanshiel 4 % is left, and that is the wakes. Over a year the effect is smaller, because most hours have no wake of this kind. See [farm energy](farm-energy.md).
+
 ## What it shows
 
 - The default wake model has the smallest bias of the five at both farms, and all but the smallest error. It takes slightly too much power away.
-- In hills the test does not reach its mark. There the wind differs between turbines for other reasons, and a wake model alone cannot say how much a turbine behind another will lose.
+- In hills the test does not reach its mark, with the wind map or without it. The wind map takes away much of the error, and not all of it.
 - TurbOPark and the older Gaussian model take a tenth too much away here. They were made for other conditions: large farms at sea, and one tuned constant.
 
 ## What it does not show
@@ -64,6 +84,7 @@ The models keep their labels. A label "measurement-validated" would need more fa
 
 ```
 python tools/public_benchmarks/wakes.py Kelmarsh_WT_static.csv Kelmarsh_SCADA_2019_3085.zip
+python tools/public_benchmarks/wakes.py Hill_of_Towie_turbine_metadata.csv 2018.zip --farm towie --ground linear
 ```
 
-The records are open (CC BY 4.0, Cubico Sustainable Investments): [Kelmarsh](https://doi.org/10.5281/zenodo.5841834), [Penmanshiel](https://doi.org/10.5281/zenodo.5946808). Every sector and speed is in [`tools/public_benchmarks/results/`](../../tools/public_benchmarks/results/).
+The records are open (CC BY 4.0, Cubico Sustainable Investments): [Kelmarsh](https://doi.org/10.5281/zenodo.5841834), [Penmanshiel](https://doi.org/10.5281/zenodo.5946808). Hill of Towie: CC BY 4.0, A. Clerc and E. Lingkan, [Zenodo 14870023](https://doi.org/10.5281/zenodo.14870023). Every sector and speed is in [`tools/public_benchmarks/results/`](../../tools/public_benchmarks/results/).

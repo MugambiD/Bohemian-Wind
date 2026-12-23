@@ -89,3 +89,17 @@ def test_the_example_balances_its_soil_and_its_total_reaches_the_cost_of_energy(
     assert linked["data"]["capital"] == pytest.approx(30e6 + d["total"], abs=0.01) and any("counted twice" in c for c in linked["cautions"]) and not any("counted twice" in c for c in plain["cautions"])
     with pytest.raises(toolbox.ToolError, match="same currency"):
         e("d", civil_bill=str(tmp_path / "q" / "bill_of_quantities.csv"), currency="KES")
+
+
+def test_clay_that_cannot_drain_holds_by_its_strength_and_soil_without_any_is_refused(tmp_path):
+    a = {"moment_mnm": 200.0, "horizontal_kn": 2000.0, "vertical_kn": 12000.0, "terrain": "flat"}
+    r = toolbox.run("foundations", {**a, "friction_deg": 0, "cohesion_kpa": 100}, out=tmp_path / "clay", log=quiet)["result"]["data"]
+    c = r["checks"]
+    assert c["sliding"] == pytest.approx(c["area_m2"] * 100.0 / 2000.0, rel=1e-6)
+    with pytest.raises(toolbox.ToolError, match="needs piles"):
+        toolbox.run("foundations", {**a, "friction_deg": 0}, out=tmp_path / "none", log=quiet)
+
+
+def test_a_road_with_vertical_cuts_is_found_too(tmp_path):
+    r = toolbox.run("access_roads", {"side_cut": 0}, out=tmp_path, log=quiet, example=True)["result"]["data"]
+    assert r["total_m"] > 1000 and not r["unreached"]

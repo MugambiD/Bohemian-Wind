@@ -250,7 +250,7 @@ class Ground:
 
     def side(self, cross: np.ndarray) -> np.ndarray:
         """Metres a metre of road counts for on ground of this slope (a ratio) across it."""
-        t = np.minimum(np.abs(cross), 0.95 / self.lim.side_cut)
+        t = np.minimum(np.abs(cross), 0.95 / max(self.lim.side_cut, 1e-6))
         return 1.0 + (self.lim.width_m ** 2 * t / (8.0 * (1.0 - self.lim.side_cut * t))) / SIDE_CUT_M3
 
     def level(self, px, py) -> np.ndarray:

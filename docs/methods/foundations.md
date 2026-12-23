@@ -23,7 +23,7 @@ concrete and soil, less the lift of water when the ground is wet. The moment at 
 | Contact under the extreme load | eccentricity e = M / W at most 0.59 R: half the base stays pressed |
 | Contact in normal operation | e at most R / 4: no edge lifts |
 | Pressure on the soil | W / A at most what the soil may carry |
-| Sliding | W tan(two thirds of the friction angle) / H at least 1.5 |
+| Sliding | W tan(two thirds of the friction angle) / H at least 1.5. With a friction angle of 0, clay that has no time to drain: effective area × cohesion / H (EN 1997-1, 6.5.3) |
 
 A is Meyerhof's effective area, the part of the disc centred on the load: A = 2 (R² arccos(e/R) − e √(R² − e²)).
 

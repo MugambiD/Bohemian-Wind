@@ -154,9 +154,11 @@ def check(shape: Shape, loads: Loads, ground: Ground, rules: Rules, arm_m: float
     else:
         q = bearing_capacity(ground, width, length, shape.depth_m, tilt) if area > 0 else 0.0
         out["capacity_kpa"], out["allowed_kpa"] = q, q / rules.bearing
-    out["sliding"] = float(W * np.tan(np.radians(ground.friction_deg * ground.base_friction)) / loads.horizontal_kn) if loads.horizontal_kn > 0 else np.inf
+    # clay that has no time to drain (friction angle 0) holds by its strength on the effective area (EN 1997-1, 6.5.3), other soil by friction
+    grip = area * ground.cohesion_kpa if ground.friction_deg == 0 else W * np.tan(np.radians(ground.friction_deg * ground.base_friction))
+    out["sliding"] = float(grip / loads.horizontal_kn) if loads.horizontal_kn > 0 else np.inf
     used = {"overturning": rules.overturning / out["overturning"], "contact": e / (rules.contact * R), "contact in operation": loads.normal * e / (R / 4),
-            "pressure": out["pressure_kpa"] / out["allowed_kpa"] if out["allowed_kpa"] else np.inf, "sliding": rules.sliding / out["sliding"]}
+            "pressure": out["pressure_kpa"] / out["allowed_kpa"] if out["allowed_kpa"] else np.inf, "sliding": rules.sliding / out["sliding"] if out["sliding"] > 0 else np.inf}
     out["used"] = {k: float(v) for k, v in used.items()}
     out["governs"] = max(used, key=used.get)
     out["passes"] = bool(max(used.values()) <= 1.0 + 1e-9)
