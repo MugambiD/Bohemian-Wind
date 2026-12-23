@@ -10,8 +10,8 @@ What belongs to the moment and not to the result is left out: when it ran, how l
 """
 from __future__ import annotations
 
-import hashlib
 import json
+import re
 from pathlib import Path
 
 from .. import __version__
@@ -19,6 +19,8 @@ from . import Param, Tool, ToolError, common, file_mark, get, register
 from . import run as run_tool
 
 MOMENT = ("seconds", "at", "folder", "elapsed_s", "generated")
+STAMP = re.compile(r"\d{8}-\d{6}")             # the time in the name of a run folder
+SEALED = (".xlsx", ".docx", ".pdf", ".kmz", ".zip")       # files that hold the time they were made
 ROUNDING = 1e-9               # relative: under this two figures differ in rounding only (another processor or library build)
 
 
@@ -39,12 +41,16 @@ def flat(obj, path: str = "") -> dict:
 
 
 def _plain(v, record: dict):
-    """A text without the run's own folder and time, which differ in every run."""
+    """A text without the run's own folder and time, which differ in every run. Only times on the day of the run go: the
+    dates of the measurements stay."""
     if not isinstance(v, str):
         return v
-    for own, name in ((str(record.get("folder") or "\0"), "<folder>"), (str(record.get("at") or "\0"), "<time>"), (str(record.get("at") or "\0")[:16], "<time>")):
-        v = v.replace(own, name)
-    return v
+    if record.get("folder"):
+        v = v.replace(str(record["folder"]), "<folder>")
+    day = str(record.get("at") or "")[:10]
+    if day:
+        v = re.sub(re.escape(day) + r"([ T]\d\d:\d\d(:\d\d)?)?", "<time>", v)
+    return STAMP.sub("<time>", v)
 
 
 def differences(first: dict, second: dict) -> dict:
@@ -67,8 +73,29 @@ def differences(first: dict, second: dict) -> dict:
     return {"figures": figures, "texts": texts, "rounding": rounding, "different": other}
 
 
-def _sha(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+SAME, STAMPED, CANNOT, DIFFERENT, NOT_MADE, NOT_KEPT = ("the same, byte for byte", "the same but for the time it was made", "cannot tell: it holds the time it was made",
+                                                         "different", "not made", "not kept")
+
+
+def one_file(name: str, src: Path, first: dict, out: Path, second: dict) -> str:
+    """A file of the first run against the one of the second. A folder in its name that carries the time of its run is found
+    under its new time."""
+    p, q = src / name, out / name
+    if not p.is_file():
+        return NOT_KEPT
+    if not q.is_file() and STAMP.search(name):
+        q = next((x for x in out.rglob(Path(name).name) if STAMP.sub("", x.relative_to(out).as_posix()) == STAMP.sub("", Path(name).as_posix())), q)
+    if not q.is_file():
+        return NOT_MADE
+    x, y = p.read_bytes(), q.read_bytes()
+    if x == y:
+        return SAME
+    if p.suffix.lower() in SEALED:
+        return CANNOT
+    try:
+        return STAMPED if _plain(x.decode("utf-8"), first) == _plain(y.decode("utf-8"), second) else DIFFERENT
+    except UnicodeDecodeError:
+        return DIFFERENT
 
 
 def _example(folder: Path) -> dict:
@@ -102,13 +129,10 @@ def run(a: dict, out: Path, log) -> dict:
     second = run_tool(key, {k: v for k, v in inputs.items() if k in known}, out=out / "again", log=log)
     second = json.loads((out / "again" / "run.json").read_text(encoding="utf-8"))
     d = differences(first, second)
-    files = []
-    named = [f["file"] for f in (first["result"].get("files") or []) + (first["result"].get("images") or [])]
-    for name in dict.fromkeys(named):
-        p, q = src / name, out / "again" / name
-        files.append([name, "not kept" if not p.is_file() else "not made" if not q.is_file() else "the same, byte for byte" if _sha(p) == _sha(q) else "different"])
+    named = dict.fromkeys(f["file"] for f in (first["result"].get("files") or []) + (first["result"].get("images") or []))
+    files = [[name, one_file(name, src, first, out / "again", second)] for name in named]
     moved = [[k, was, second["versions"].get(k, "not used")] for k, was in (first.get("versions") or {}).items() if second["versions"].get(k) != was]
-    n_files = sum(f[1] == "different" or f[1] == "not made" for f in files)
+    n_files = sum(f[1] in (DIFFERENT, NOT_MADE) for f in files)
     same = not d["different"] and not n_files
     fmt = lambda v: f"{v:.10g}" if isinstance(v, float) else str(v)[:120]  # noqa: E731
     rows = [[x["where"], fmt(x["first"]), fmt(x["again"]), "" if x["relative"] is None else f"{100 * x['relative']:.3g} %"] for x in d["different"]]
@@ -121,15 +145,15 @@ def run(a: dict, out: Path, log) -> dict:
         [f"The first run had an input this version does not know, left out here: {', '.join(gone)}."] if gone else [])
     if not same and not why:
         cautions.append("Nothing in the inputs or the versions explains the difference. A calculation that is not repeatable is a fault: please report it.")
-    kept = sum(f[1] == "the same, byte for byte" for f in files)
-    head = (f"Same: all {d['figures']:,} figures came out again" + (f", and {kept} of {len(files)} files byte for byte." if files else ".") if same else
+    kept = sum(f[1] in (SAME, STAMPED) for f in files)
+    head = (f"Same: all {d['figures']:,} figures came out again" + (f", and {kept} of {len(files)} files." if files else ".") if same else
             f"Different: {len(d['different'])} of {d['figures'] + d['texts']:,} values" + (f" and {n_files} of {len(files)} files" if n_files else "") + f" did not come out again{'; ' + why if why else ''}.")
     return {
         "headline": head,
         "tiles": [{"k": "Result", "v": "Same" if same else "Different", "s": f"{tool.title}, first run {first.get('at')}"}, {"k": "Figures compared", "v": f"{d['figures']:,}", "s": f"and {d['texts']:,} texts"},
-                  {"k": "Rounding only", "v": str(len(d["rounding"])), "s": "apart by less than a billionth"}, {"k": "Files, byte for byte", "v": f"{kept} of {len(files)}", "s": "made by the tool"}],
+                  {"k": "Rounding only", "v": str(len(d["rounding"])), "s": "apart by less than a billionth"}, {"k": "Files the same", "v": f"{kept} of {len(files)}", "s": "but for the time they were made"}],
         "tables": tables, "cautions": cautions,
-        "notes": ["The first run is not touched. The new one stands in the folder 'again'.", "Left out: when it ran, how long it took and its folder.",
+        "notes": ["The first run is not touched. The new one stands in the folder 'again'.", "Left out: when it ran, how long it took and its folder. Workbooks and documents hold the time they were made, so they cannot be set against each other byte for byte.",
                   "Coming out the same says that the calculation can be repeated, not that it is right."],
         "files": [{"file": "differences.csv", "what": "Every value that differs, with rounding"}],
         "data": {"tool": key, "same": same, "figures": d["figures"], "texts": d["texts"], "rounding_only": len(d["rounding"]), "different": d["different"][:500], "files": files,

@@ -75,6 +75,20 @@ def test_another_version_is_named_and_a_folder_without_a_record_is_refused(tmp_p
         again(tmp_path / "second", tmp_path / "y")
 
 
+def test_a_run_folder_named_after_its_time_is_no_difference(tmp_path):
+    first, second = {"folder": str(tmp_path / "a"), "at": "2026-01-01 10:00:00"}, {"folder": str(tmp_path / "b"), "at": "2026-02-02 11:00:00"}
+    for side, day, stamp in (("a", "2026-01-01 10:00", "20260101-100000"), ("b", "2026-02-02 11:00", "20260202-110000")):
+        d = tmp_path / side / "runs" / f"Mast_{stamp}"
+        d.mkdir(parents=True)
+        (d / "same.csv").write_text("2024-05-01 00:00,7.1\n", encoding="utf-8")
+        (d / "report.html").write_text(f"made {day}, records from 2024-05-01", encoding="utf-8")
+        (d / "book.xlsx").write_bytes(side.encode())
+        (d / "moved.csv").write_text("2024-05-01\n" if side == "a" else "2024-06-01\n", encoding="utf-8")        # a date of the data that changed is a difference
+    got = {n: repeat.one_file(f"runs/Mast_20260101-100000/{n}", tmp_path / "a", first, tmp_path / "b", second) for n in ("same.csv", "report.html", "book.xlsx", "moved.csv", "none.csv")}
+    assert got == {"same.csv": repeat.SAME, "report.html": repeat.STAMPED, "book.xlsx": repeat.CANNOT, "moved.csv": repeat.DIFFERENT, "none.csv": repeat.NOT_KEPT}
+    assert repeat._plain("runs/Mast_20260101-100000/x", first) == repeat._plain("runs/Mast_20260202-110000/x", second)
+
+
 def test_values_are_set_against_each_other_one_by_one():
     a = {"folder": "/a", "at": "2026-01-01 10:00:00", "result": {"x": 1.0, "s": ["in /a at 2026-01-01 10:00", True], "seconds": 3, "gone": 1}}
     b = {"folder": "/b", "at": "2026-02-02 11:00:00", "result": {"x": 1.0, "s": ["in /b at 2026-02-02 11:00", False], "seconds": 9, "new": None}}
