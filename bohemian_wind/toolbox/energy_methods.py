@@ -131,6 +131,9 @@ def _run(a: dict, out: Path, log) -> dict:
     if r["missing_months"]:
         from ..energy.series import MONTHS  # noqa: PLC0415
         cautions.append(f"No records in {', '.join(MONTHS[i - 1] for i in r['missing_months'])}: the other months stand for the year, in every way shown.")
+    thin = 12 - r["calendar_months"] - len(r["missing_months"])
+    if thin > 0:
+        cautions.append(f"{thin} calendar month{'s hold' if thin != 1 else ' holds'} less than 70 % of {'their' if thin != 1 else 'its'} records in every year. The yardstick lets such a month weigh its full days all the same: read the differences with care.")
     turn = "above" if pct["sectors"] > 0 else "below"
     return {
         "headline": f"The program's Weibull in each sector comes out {abs(pct['sectors']):.1f} % {turn} the same records put through the curve one by one.",

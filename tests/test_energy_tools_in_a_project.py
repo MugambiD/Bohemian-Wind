@@ -38,12 +38,9 @@ def test_the_losses_are_the_layouts_own(project, tmp_path):
     assert g["energy_after_gwh"] == pytest.approx(lay["p50_gwh"], rel=1e-9) and g["energy_before_gwh"] == pytest.approx(lay["gross_gwh"])
 
 
-def test_the_levels_are_the_layouts_own_and_none_where_it_gives_none(project, tmp_path):
+def test_the_levels_are_the_layouts_own(project, tmp_path):
     lay = project.result("layout")
-    if lay["uncertainty"].get("withheld"):
-        with pytest.raises(toolbox.ToolError, match=lay["uncertainty"]["instead"]):
-            go(project, "uncertainty_budget", tmp_path)
-        return
+    assert not lay["uncertainty"].get("withheld")                                                           # the demonstration stands on gentle ground
     d = go(project, "uncertainty_budget", tmp_path, draws=20000)["data"]
     for k, old in (("1", "1_year"), ("10", "10_year"), ("long_term", "long_term")):
         for p in ("75", "90"):

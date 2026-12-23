@@ -138,8 +138,34 @@ def test_the_methods_tool_names_the_reason_and_repeats_itself(tmp_path):
     own.write_text("wind_speed_ms,power_kw\n0,0\n3,0\n12,3000\n25,3000\n", encoding="utf-8")
     o = toolbox.run("energy_methods", {**rec["inputs"], "power_curve": str(own), "hub_m": 80}, out=tmp_path / "c", log=quiet)["result"]
     assert "Turbine: curve" in o["notes"][1] and "carried to 80 m." in o["notes"][0]
+    df = pd.read_csv(rec["inputs"]["timeseries"], index_col=0, parse_dates=True)
+    df[(df.index.month == 6) & (df.index.day > 9)] = np.nan                                 # June keeps nine days
+    df.to_csv(tmp_path / "thin.csv")
+    t = toolbox.run("energy_methods", {"timeseries": str(tmp_path / "thin.csv")}, out=tmp_path / "t", log=quiet)["result"]
+    assert t["data"]["calendar_months"] == 11 and any("1 calendar month holds less than 70 %" in c for c in t["cautions"]) and any("only 11 calendar months" in c for c in t["cautions"])
     with pytest.raises(toolbox.ToolError, match="no wind speed at 40 m"):
         toolbox.run("energy_methods", {**rec["inputs"], "height_m": 40}, out=tmp_path / "d", log=quiet)
+
+
+def test_the_page_on_the_public_masts_says_what_its_table_holds():
+    import csv
+    import importlib.util
+    repo = Path(__file__).resolve().parents[1]
+    f = repo / "tools" / "public_mast_tests" / "energy_methods.py"
+    spec = importlib.util.spec_from_file_location("energy_methods_run", f)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    rows = list(csv.DictReader(open(f.with_suffix(".csv"), encoding="utf-8")))
+    page = (repo / "docs" / "validation" / "energy-methods.md").read_text(encoding="utf-8")
+    got = {(s["way"], s["wind"]): s for s in m.summary(rows)}
+    assert len(rows) == 47 and got[("sectors", "mean 7.5 m/s")]["masts"] == 28
+    names = {"sectors": "**Weibull in each sector, scaled (the program's way)**", "sectors_as_fitted": "Weibull in each sector, as fitted", "one": "One Weibull for all directions, scaled",
+             "kept": "Weibull in each sector that keeps the mean cube, scaled", "histogram": "Histogram in steps of 0.5 m/s", "hourly": "Hourly means, one by one",
+             "density": "Each record with its own air density", "plain": "Every record the same weight, whatever the month"}
+    for k, name in names.items():
+        a, b = got[(k, "as measured")], got[(k, "mean 7.5 m/s")]
+        cells = f"| {name} | {a['mean_abs']:.2f} | {a['largest']:+.1f} | {b['mean_abs']:.2f} | {b['largest']:+.1f} |"
+        assert cells in page.replace(f"**{a['mean_abs']:.2f}**", f"{a['mean_abs']:.2f}").replace(f"**{b['mean_abs']:.2f}**", f"{b['mean_abs']:.2f}"), cells
 
 
 # ---------- when and from where ----------
