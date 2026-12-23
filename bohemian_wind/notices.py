@@ -14,6 +14,9 @@ _NOT = "It is not an accredited or bankable energy yield assessment and must not
 DISCLAIMER = (f"Data-quality screening {_BY}. "
               "It is not an accredited or bankable assessment and must not be used for financing decisions.")
 # readable from every screen of the application
+# The first words of the answer to any question about banks, loans, lenders, investors or bankability (assistant.py).
+NOT_FOR_BANKS = ("No. These are screening estimates. They are not an accredited or bankable assessment and must not be used for "
+                 "financing decisions.")
 APP_NOTICE = (f"Screening estimates {_BY}. Nothing here is an accredited or bankable assessment, and it must not be "
               "used for financing decisions.")
 # on the cover and under every estimate of the Word reports, in the Google Earth file and beside the layout's energy

@@ -7,6 +7,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Corrected
+- **[COMPLIANCE] Ask Bohemian answers "No" first** to any question about banks, loans, lenders, investors or bankability: these are screening estimates, and they must not be used for financing decisions. It used to say that it did not recognise the question.
 - **Two windows with two projects can no longer mix them.** Every change and every run carries the project it was made for. When another window has opened a different project, the older window says so, changes nothing, and offers to go back to its own project or to show the new one.
 - **A layout without homes says so first,** on the page, among the open points and in the Micrositing report. No screen writes a distance kept from homes when none are loaded. Before turbines are placed, the program asks: get the buildings from open data, run without homes, or do not run.
 - **Logger files behind a path longer than Windows opens are read.** Windows opens no path of more than 259 characters by itself, and such files were passed over without a word on the screen.

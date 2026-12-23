@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.request
 
 from . import APP_NOTICE
+from .notices import NOT_FOR_BANKS
 
 INSUFFICIENT = "Evidence insufficient"
 TURBINE = re.compile(r"\b(T\d{1,3})\b", re.I)
@@ -354,6 +355,30 @@ HANDLERS = {"turbine_low": turbine_low, "remove": remove, "missing": missing, "m
             "losses": losses, "wakes": wakes, "data_quality": data_quality, "which_tool": which_tool}
 
 
+# [COMPLIANCE] A question about banks, loans, lenders, investors or bankability, in any words, is answered with "No" first.
+_BANKS = re.compile(r"""\b(?:bank(?!s?\s+of\s+the\s+river)\w*|(?:un|non-?)bank\w*|loan\w*|lend\w*|lent|borrow\w*|mortgage\w*|collateral|debt\w*|dscr|creditor\w*|
+    credit[- ]?worth\w*|credit\s+(?:committee|approval|facility|line|agreement)|financ\w*|refinanc\w*|fund(?:s|ed|er|ers|ing|raising)?|
+    invest(?:s|ed|or|ors|ing|able|ment|ments)?|equity|shareholders?|venture\s+capital|raise\s+(?:money|capital)|dfis?|term\s+sheet|due\s+diligence|
+    accredit\w*|benki|mkopo|mikopo|wa?wekezaji|mwekezaji|banque\w*|bancable\w*|banc[oa]\w*|banc[aá]vel|bankf[aä]hig\w*|kredit\w*|darlehen\w*)\b""", re.I | re.X)
+_OTHER_BANKS = re.compile(r"\b(?:river|capacitor|battery|batteries|data|condenser|transformer)\s+banks?\b", re.I)
+_CERTIFIED = re.compile(r"\bcertif(?:ied|ication|y)\b", re.I)
+_A_THING_CERTIFIED = re.compile(r"\b(?:anemometers?|cups?|sensors?|vanes?|calibrat\w*|instruments?|turbines?|blades?|towers?|loggers?)\b", re.I)
+
+
+def about_banks(q: str) -> bool:
+    """Does the question touch banks, loans, lenders, investors or bankability, or ask whether this is certified?"""
+    text = _OTHER_BANKS.sub(" ", str(q))
+    return bool(_BANKS.search(text) or (_CERTIFIED.search(text) and not _A_THING_CERTIFIED.search(text)))
+
+
+def not_for_banks(project, q: str) -> dict:
+    """The plain "No", and after it only the tool that was asked for: no figure of the project stands beside it."""
+    text = NOT_FOR_BANKS
+    if intent_of(q) == "which_tool":
+        text += " " + which_tool(project, q)["answer"]
+    return _answer("not_for_banks", text, would_settle="An energy yield assessment by an independent, accredited body, on the site's own measurements.")
+
+
 def intent_of(q: str) -> str | None:
     low = " " + q.lower() + " "
     for key, words in INTENTS:
@@ -386,6 +411,8 @@ def ask(project, question: str, model: dict | None = None) -> dict:
     q = str(question or "").strip()
     if not q:
         raise AskError("Ask a question about this project.")
+    if about_banks(q):
+        return {**not_for_banks(project, q), "how": "Question recognised by its words; no language model was used", "question": q}
     key, ids, how = intent_of(q), None, "Question recognised by its words; no language model was used"
     if key is None and model and model.get("url"):
         key, ids = _local_model(q, model["url"], model.get("name") or "")
