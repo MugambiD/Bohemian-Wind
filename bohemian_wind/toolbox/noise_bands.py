@@ -186,4 +186,4 @@ def _params():
 register(Tool(
     "noise_bands", "Noise at homes in octave bands", "Design",
     "The noise level at every home, band by band from 63 Hz to 8 kHz, by a named method (UK, Germany, Denmark, New Zealand, ISO 1996 and 2024, CNOSSOS-EU), with the others beside it.",
-    _params(), run, gives="Each home's level and margin, its bands, what the other methods give, a map, lines of equal level and a raster.", label="Calculation-verified", example=_example))
+    _params(), run, gives="Each home's level and margin, its bands, what the other methods give, a map, lines of equal level and a raster.", label="Experimental", example=_example))

@@ -45,7 +45,7 @@ The energy of a turbine is the time in each 0.02 m/s bin, exactly from the Weibu
 | A year's energy | a closed form with the incomplete gamma function | 0.001 % |
 | A year's energy, IEA 3.4 MW at 1.10 kg/m³, A 8.5 m/s, k 2.1 | PyWake: 13,424.1 MWh | 13,424.0 MWh |
 
-**Label:** Calculation-verified. No measured power curve at a high site was available to test it on.
+**Label:** Experimental. The calculation is checked, as below; no higher label has been given. No measured power curve at a high site was available to test it on.
 
 ## Sources
 

@@ -117,4 +117,4 @@ def test_the_tool_with_typed_loads_and_with_positions(tmp_path):
 
 def test_the_catalogue_says_what_is_verified_and_what_is_not():
     m = models.get("civil", "gravity_base")
-    assert m.label == "Calculation-verified" and "rough rule" in m.evidence and toolbox.get("foundations").label == "Experimental"
+    assert m.label == "Experimental" and "rough rule" in m.evidence and toolbox.get("foundations").label == "Experimental"

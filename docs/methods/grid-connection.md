@@ -1,7 +1,7 @@
 # Substation and line to the grid
 
 Tool: `grid_connection` (module Grid, storage and offtake). Label of the tool: Experimental. Label of the calculation
-(`electrical:grid_connection`): Calculation-verified.
+(`electrical:grid_connection`): Experimental. The calculation is checked, as below; no higher label has been given.
 
 [COMPLIANCE] A comparison of connections, not a grid study, and not for financing decisions. The capacity of the grid, short
 circuit, protection, stability, harmonics and the grid code are left out. Any of them can rule a connection out.

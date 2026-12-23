@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Tool | Noise at homes in octave bands (`bohemian-wind tool run noise_bands`), module *Environmental and social screening* |
-| Label | Calculation-verified |
+| Label | Experimental. The calculation is checked, as below; no higher label has been given. |
 | Code | `bohemian_wind/environment/noise_bands.py`, `cnossos.py` and `contours.py` beside it |
 | Changes a project's result | No. *Noise and shadow flicker* keeps its single band at 500 Hz |
 

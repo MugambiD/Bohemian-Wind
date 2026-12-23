@@ -154,7 +154,7 @@ register(Tool(
                                                       help="A manufacturer's figures count as private until you say yes."),
      Param("licence", "Licence of a public source", "text", advanced=True), Param("credit", "Credit it asks for", "text", advanced=True),
      Param("note", "Note for the library", "text"), Param("store", "Keep it in the library", "bool", default=True), LIBRARY],
-    run_import, gives="The errors and questions the checks found, the curves, and the turbine's place in the library.", label="Calculation-verified", example=_import_example))
+    run_import, gives="The errors and questions the checks found, the curves, and the turbine's place in the library.", label="Experimental", example=_import_example))
 
 
 # ---------- the library ----------
@@ -224,7 +224,7 @@ register(Tool(
      Param("purpose", "The export is", "choice", default="to share", choices=("to share", "for my own use"), help="A turbine marked as not to be passed on is refused for sharing."),
      Param("keep", "Copy the reference turbine into my library", "bool", default=False, help="Then it can be chosen in a project's Layout and energy."),
      Param("every_version", "List every version", "bool", default=False, advanced=True), Param("reference", "List the public reference turbines", "bool", default=True, advanced=True), LIBRARY],
-    run_library, gives="A list with each turbine's size, class, source and version; the curves and checks of one; what changed between two.", label="Calculation-verified", example=_library_example))
+    run_library, gives="A list with each turbine's size, class, source and version; the curves and checks of one; what changed between two.", label="Experimental", example=_library_example))
 
 
 # ---------- the wind a tool works on ----------
@@ -364,7 +364,7 @@ register(Tool(
     "Several turbines on one wind climate and in the site's air: gross energy, capacity factor, specific power. In the order you give, never ranked.",
     [Param("turbines", "Turbines", "text", required=True, help="References with ; between them, for example reference:iea-3.4-130; my-turbine@2."),
      Param("hub_m", "Hub heights", "text", help="One for all or one for each, with ; between them. Default: each turbine's first.")] + WIND + [METHOD, LIBRARY],
-    run_compare, gives="A table and the curves in the site's air.", label="Calculation-verified", example=_compare_example))
+    run_compare, gives="A table and the curves in the site's air.", label="Experimental", example=_compare_example))
 
 
 # ---------- the curve in the site's air ----------
@@ -429,7 +429,7 @@ register(Tool(
     "turbine_density", "Power curve in the site's air", "Design",
     "Carry a turbine's curve to the air density of the site, by the maker's tables or by scaling, and see what each way makes of a year's energy.",
     [TURBINE, Param("mode", "Operating mode", "text", help="Default: the normal one."), Param("hub_m", "Hub height", "number", unit="m", low=10, high=300, help="Default: the turbine's first.")] + WIND + [METHOD, LIBRARY],
-    run_density, gives="The curve at the site's density, a year's energy by each way, and how well a scaling finds the maker's own tables.", label="Calculation-verified", example=_density_example))
+    run_density, gives="The curve at the site's density, a year's energy by each way, and how well a scaling finds the maker's own tables.", label="Experimental", example=_density_example))
 
 
 # ---------- modes, storms, hot air ----------

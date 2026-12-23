@@ -139,4 +139,4 @@ def test_what_is_refused_and_what_the_catalogue_says():
                        (lambda: energy.pywake_turbine(library.get("reference:nrel-atb-4-150").turbine, 110, 1.225), "no thrust curve")):
         with pytest.raises(TurbineError, match=text):
             call()
-    assert models.get("density", "iec").label == "Calculation-verified" and models.default("density") == "iec" and not models.get("density", "refined").default
+    assert models.get("density", "iec").label == "Experimental" and models.default("density") == "iec" and not models.get("density", "refined").default

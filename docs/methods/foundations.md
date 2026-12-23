@@ -1,7 +1,7 @@
 # Foundation size and hard positions
 
 Tool: `foundations` (module Preliminary civil and electrical works). Label of the tool: Experimental. Label of the checks
-(`civil:gravity_base`): Calculation-verified, for the checks alone and not for the rough rule that gives the loads.
+(`civil:gravity_base`): Experimental. The calculation is checked, as below; no higher label has been given. The rough rule that gives the loads is not part of that check.
 
 [COMPLIANCE] A screening of size and quantity, not a foundation design. It must not be used for construction or for
 financing decisions. The turbine maker's loads, a soil investigation and a foundation engineer decide.

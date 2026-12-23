@@ -226,7 +226,7 @@ def test_the_tool_sizes_three_layouts_and_its_files_agree(tmp_path):
         assert sum(float(r["loss_year_mwh"]) for r in mine) == pytest.approx(d[key]["loss_year_mwh"], abs=0.2) and max(float(r["load_pct"]) for r in mine) <= 100.0
         assert d[key]["q_idle_mvar"] == pytest.approx(d[key]["charging_mvar"], rel=0.02)
     assert set(rec["models"]) == {"electrical:radial_flow", "electrical:collector_layouts"} and any("invented" in c for c in rec["result"]["cautions"])
-    assert models.get("electrical", "radial_flow").label == "Calculation-verified" and models.get("electrical", "collector_layouts").label == "Experimental"
+    assert models.get("electrical", "radial_flow").label == "Experimental" and models.get("electrical", "collector_layouts").label == "Experimental"
     ex = {k: rec["inputs"][k] for k in ("turbines", "rated_mw")}
     # the user's prices and the value of a loss, an hourly file, no substation given, and along a road
     c = tmp_path / "k.csv"

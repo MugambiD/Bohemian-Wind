@@ -148,7 +148,7 @@ def test_the_tool_compares_and_does_not_rank(tmp_path):
     assert {q[0] for q in next(t for t in r["tables"] if t["title"].startswith("What only a grid study"))["rows"]} >= {"Short circuit", "Protection", "Capacity of the grid"}
     rows = list(csv.DictReader(open(tmp_path / "g" / "connections.csv", encoding="utf-8")))
     assert len(rows) == 4 and float(rows[1]["delivered_mwh"]) == pytest.approx(d["West substation"]["delivered_mwh"], abs=0.1)
-    assert models.get("electrical", "grid_connection").label == "Calculation-verified" and rec["label"] == "Experimental"
+    assert models.get("electrical", "grid_connection").label == "Experimental" and rec["label"] == "Experimental"
 
 
 def test_the_users_own_data_places_costs_and_limits(tmp_path):

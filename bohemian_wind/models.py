@@ -42,7 +42,8 @@ NEEDS_CONDITIONS = ("Measurement-validated", "Recommended")
 FAMILIES = {"flow": "Wind flow over terrain", "wake": "Wakes and farm energy", "noise": "Noise at homes",
             "flicker": "Shadow flicker", "longterm": "Long-term correction", "resource": "Wind resource without a mast",
             "correction": "Wind-map correction by measured masts",
-    for name in ("density", "suitability", "civil", "electrical"):
+            "density": "Power curve at the site's air density", "suitability": "Turbine suitability screening",
+            "civil": "Preliminary civil works", "electrical": "Preliminary electrical works",
             "ai": "Learned adjustments (optional)", "preview": "Live preview while moving turbines (never a result)"}
 
 

@@ -268,4 +268,4 @@ def test_every_method_names_its_document_and_the_catalogue_its_evidence():
     for m in nb.METHODS.values():
         assert m.source and any(c.isdigit() for c in m.where) and m.says and m.screening in ("iso", "tip", "none")
     c = models.get("noise", "octave_bands")
-    assert c.label == "Calculation-verified" and not c.default and "17534-3" in c.evidence and models.default("noise") == "iso9613"
+    assert c.label == "Experimental" and not c.default and "17534-3" in c.evidence and models.default("noise") == "iso9613"

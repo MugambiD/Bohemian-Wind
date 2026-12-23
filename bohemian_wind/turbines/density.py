@@ -192,6 +192,6 @@ for _key, _name, _method, _assume, _default in (
          "The two wind speeds were chosen for turbines rated at 12 to 13 m/s. It is not always closer to a maker's own tables than the plain scaling.", False)):
     _models.register(_models.Model(
         _key, "density", _name, _method, "The turbine's power and thrust table with its air density, and the site's air density.", _assume, "At once.", "MIT (part of Bohemian Wind)",
-        "bohemian_wind/turbines/density.py", label="Calculation-verified", evidence_ref="docs/methods/air-density-power-curve.md",
+        "bohemian_wind/turbines/density.py", label="Experimental", evidence_ref="docs/methods/air-density-power-curve.md",
         evidence="A curve that depends on density x speed cubed alone, for which the answer is exact, and PyWake's own density scaling." if _key == "iec" else
         "The published exponents at and between the two wind speeds, by hand.", default=_default, version=lambda: "1"))

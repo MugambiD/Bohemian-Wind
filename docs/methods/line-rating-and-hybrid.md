@@ -1,7 +1,7 @@
 # Line limit that follows the weather, and wind with sun on one connection
 
 Tools: `line_rating` and `hybrid_connection` (module Grid, storage and offtake). Label of both tools: Experimental. Label of
-the rating of the conductor (`electrical:line_rating`): Calculation-verified.
+the rating of the conductor (`electrical:line_rating`): Experimental. The calculation is checked, as below; no higher label has been given.
 
 [COMPLIANCE] First figures for deciding whether a question is worth a study. The owner of a line sets its rating, and the grid
 company and the regulator say what may share a connection. Not for operating a line, and not for financing decisions.

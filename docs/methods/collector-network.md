@@ -1,7 +1,7 @@
 # Cables from the turbines to the substation
 
 Tool: `collector_network` (module Preliminary civil and electrical works). Label of the tool and of its layouts: Experimental.
-Label of the load flow (`electrical:radial_flow`): Calculation-verified.
+Label of the load flow (`electrical:radial_flow`): Experimental. The calculation is checked, as below; no higher label has been given.
 
 [COMPLIANCE] A comparison of cable layouts, not a design. Short circuit, protection, switching, earthing, joints, soil and
 land are left out. It must not be used for financing decisions.

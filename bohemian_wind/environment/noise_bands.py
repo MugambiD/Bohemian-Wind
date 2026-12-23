@@ -434,6 +434,6 @@ _models.register(_models.Model(
     "Turbine and home positions, hub height, a sound power spectrum (typed, read, or a generic one scaled to the total), terrain heights.",
     "Downwind propagation; a point source at the hub; no trees, buildings or reflections; the generic spectrum comes from turbines up to 2 MW.",
     "Seconds for hundreds of homes.", "MIT (part of Bohemian Wind)", "bohemian_wind/environment/noise_bands.py",
-    label="Calculation-verified", evidence_ref="docs/methods/noise-bands.md",
+    label="Experimental", evidence_ref="docs/methods/noise-bands.md",
     evidence="The published test cases T01 to T04, T06 and T08 of ISO/TR 17534-3, every band within 0.05 dB; TC01 to TC07 of ISO/TR 17534-4 for CNOSSOS-EU, within 0.02 dB; PyWake's own ISO 9613-2 on flat ground; the air table of the standard.",
     version=lambda: "1"))
