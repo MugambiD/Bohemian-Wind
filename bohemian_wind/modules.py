@@ -50,7 +50,7 @@ MODULES = (
      "outside": "An independent flow study, which steep ground needs."},
     {"key": "turbines", "title": "Micrositing and energy", "short": "Micrositing and energy", "workspace": "Design",
      "question": "How many turbines, where, and how much energy?",
-     "items": ("layout", "scenarios", "tool:wake_compare"), "reports": ("layout_energy", "scenarios"),
+     "items": ("layout", "scenarios", "tool:wake_compare", "tool:wake_study"), "reports": ("layout_energy", "scenarios"),
      "outside": "Turbine suitability and loads, and any manufacturer's power curve."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
      "question": "Who would hear or see the turbines?",
