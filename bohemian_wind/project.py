@@ -39,6 +39,7 @@ from .notices import ESTIMATE_NOTE
 FILE = "project.json"
 STEPS = ("data", "longterm", "map", "layout", "environment", "pack")
 ENGINE_NAMES = {"linear": "Own linear flow model (terrain speed-up)",
+                "roughness": "Own linear flow model with a land-cover roughness map",
                 "atlas": "Global Wind Atlas pattern, scaled to the mast",
                 "cfd": "CFD with OpenFOAM (steady RANS; hours of computing)"}
 STEP_NAMES = {"data": "Mast data", "longterm": "Long-term correction", "map": "Wind map", "layout": "Layout and energy",
@@ -82,6 +83,9 @@ def _feed_map(s: dict) -> dict:
         m.pop("gwa_dir", None)
     if m.get("engine") != "cfd":                   # and the CFD cell size only for CFD
         m.pop("cfd_resolution", None)
+    if m.get("engine") != "roughness":             # and the land cover only for the model that reads it
+        for k in ("landcover_file", "landcover_kind", "roughness_table"):
+            m.pop(k, None)
     return {**m, "direction_offset_deg": s["data"].get("direction_offset_deg") or 0.0,
             "shear_alpha": s["data"].get("shear_alpha")}
 
@@ -202,7 +206,10 @@ def defaults() -> dict:
         # 50 m cells: on a real ridge the crests were narrower than 100 m cells, and a layout lost several per cent of its energy
         "map": {"engine": "linear", "height_m": 120.0, "half_km": 8.0, "res_m": 50.0, "z0_m": 0.05, "gwa_dir": "",
                 # CFD cell size over the map: quick 200 m, standard 100 m, fine 50 m (bohemian_wind.flow.cfd)
-                "cfd_resolution": "quick"},
+                "cfd_resolution": "quick",
+                # the roughness model: a land-cover or roughness GeoTIFF (empty: the one the tool "Land cover and roughness"
+                # put in this project), what it holds, and the user's own table of roughness lengths
+                "landcover_file": "", "landcover_kind": "land cover", "roughness_table": ""},
         "layout": {"turbine": "4.5 MW, 163 m rotor", "rated_kw": 4500.0, "rotor_m": 163.0, "hub_m": 120.0,
                    "n_turbines": 10, "cross_d": 3.0, "along_d": 7.0, "link_m": 2500.0, "wake": "niayifar", "refine": True,
                    # what the fine-tuning aims at: "energy", or "cost" (cost of energy; needs the costs below)
@@ -1101,6 +1108,10 @@ class Project:
                "field_version": fields.VERSION}
         if m["engine"] == "cfd":
             key["cfd"] = self.cfd_key(clim, offset)
+        if m["engine"] == "roughness":
+            rough = self.roughness_settings()
+            key["roughness"] = {**{k: v for k, v in rough.items() if not k.endswith(("_file", "_table"))},
+                                **{k: _file_mark(v) if v else None for k, v in rough.items() if k.endswith(("_file", "_table"))}}
         store, meta = self.folder / "maps" / f"windfield_{height_m:g}m.npz", self.folder / "maps" / f"windfield_{height_m:g}m.json"
         stored = self._stored_key(meta) if store.is_file() else {}
         if stored and (stored == key or ({**stored, "cfd": None} == {**key, "cfd": None} and "cfd" in key
@@ -1117,13 +1128,20 @@ class Project:
         try:
             wf = fields.wind_field(grid, clim, height_m, m["engine"], z0_m=float(m["z0_m"]), lt_factor=factor, alpha=alpha,
                                    gwa_dir=gwa, keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset,
-                                   cfd_dir=self.folder / "cfd")
+                                   cfd_dir=self.folder / "cfd", settings=self.roughness_settings() if m["engine"] == "roughness" else None)
         except fields.FlowError as e:
             raise ProjectError(str(e)) from e
         self.path("maps", "x")
         wf.save(store)
         meta.write_text(json.dumps(key), encoding="utf-8")
         return wf
+
+    def roughness_settings(self) -> dict:
+        """What the roughness model reads: the file of the settings, or the land cover fetched into this project."""
+        m, own = self.s["map"], self.folder / "terrain" / "landcover.tif"
+        given, table = self.resolve(m.get("landcover_file")), self.resolve(m.get("roughness_table"))
+        return {"landcover_file": str(given) if given else str(own) if own.is_file() else "",
+                "landcover_kind": str(m.get("landcover_kind") or "land cover"), "roughness_table": str(table) if table else ""}
 
     def cfd_key(self, clim: dict, offset: float) -> dict:
         """What a stored CFD run must match to be used: the terrain, the area, the roughness, the cell size and the
@@ -1517,7 +1535,7 @@ class Project:
         scale = self.speed_scale(clim)
         f_note = scale["basis"]
         _, a_note = self.alpha(clim)
-        short = {"linear": "own linear flow model", "atlas": "Global Wind Atlas pattern scaled to the mast",
+        short = {"linear": "own linear flow model", "roughness": "own linear flow model with a roughness map", "atlas": "Global Wind Atlas pattern scaled to the mast",
                  "cfd": "CFD (OpenFOAM, steady RANS)"}.get(wf.engine, wf.engine)
         sub = f"{self.s['name']}: {short}; {scale['short']}"
         dark = maps.wind_map(wf.grid, wf.mean_ws, self.path("maps", "wind_map.png"), height_m=height, theme="dark",
@@ -1527,6 +1545,9 @@ class Project:
         credits = [terrain.TERRAIN_CREDIT] if "SRTM" in (wf.grid.source or "") else [f"Terrain: {wf.grid.source}."] if wf.grid.source else []
         if wf.engine == "atlas":
             credits.append(fields.GWA_CREDIT)
+        if wf.engine == "roughness" and not m.get("landcover_file"):
+            from .flow import roughness  # noqa: PLC0415
+            credits.append(roughness.CREDIT)
         if wf.engine == "cfd":
             from .flow import cfd  # noqa: PLC0415
             credits.append(cfd.CREDIT)
