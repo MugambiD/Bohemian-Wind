@@ -189,9 +189,10 @@ def call(name: str, args: dict) -> str:
         from . import demo  # noqa: PLC0415
         lines: list = []
         project = demo.open_or_create(folder, log=lines.append)
-        for step in STEPS:
-            lines.append(f"--- {step} ---")
-            project.run(step, log=lines.append)
+        with project.reports_at_end(lines.append):
+            for step in STEPS:
+                lines.append(f"--- {step} ---")
+                project.run(step, log=lines.append)
         return "\n".join(lines[-80:]) + f"\nDemo project ready in {project.folder}\n{APP_NOTICE}"
     project = Project.open(folder)
     if name == "project_status":
@@ -206,9 +207,10 @@ def call(name: str, args: dict) -> str:
         if unknown:
             raise ValueError(f"Unknown step {unknown[0]!r}. The steps are: {', '.join(STEPS)}.")
         lines = []
-        for step in steps:
-            lines.append(f"--- {step} ---")
-            project.run(step, log=lines.append)
+        with project.reports_at_end(lines.append):
+            for step in steps:
+                lines.append(f"--- {step} ---")
+                project.run(step, log=lines.append)
         return "\n".join(lines)[-MAX_TEXT:] + f"\n{APP_NOTICE}"
     if name == "get_results":
         step = str(args.get("step") or "")

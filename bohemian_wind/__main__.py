@@ -132,9 +132,10 @@ def main(argv=None) -> int:
         if args.cmd == "demo":
             from . import demo, demos
             project = demo.open_or_create(args.folder, log=say) if args.invented else demos.open_or_create(args.site, args.folder, log=say)
-            for step in STEPS:
-                say(f"--- {step} ---")
-                project.run(step, log=say)
+            with project.reports_at_end(say):
+                for step in STEPS:
+                    say(f"--- {step} ---")
+                    project.run(step, log=say)
             say(f"Demo project ready in {project.folder}")
             return 0
         project = Project.open(args.folder)
@@ -144,9 +145,10 @@ def main(argv=None) -> int:
             say("Ran: " + (", ".join(ran) or "nothing, every calculation of this workflow is up to date") + ".")
             return 0
         if args.cmd == "run":
-            for step in (args.steps or STEPS):
-                say(f"--- {step} ---")
-                project.run(step, log=say)
+            with project.reports_at_end(say):
+                for step in (args.steps or STEPS):
+                    say(f"--- {step} ---")
+                    project.run(step, log=say)
             return 0
         if args.cmd == "results":
             import json

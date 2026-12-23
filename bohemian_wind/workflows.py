@@ -204,10 +204,11 @@ def todo(project, key: str | None = None, again: bool = False) -> list:
 def run(project, key: str | None = None, log=print, again: bool = False) -> list:
     """Run the workflow's calculations that are missing or out of date; returns what ran."""
     done = []
-    for c in todo(project, key, again):
-        log(f"--- {ITEMS[c][0]} ---")
-        run_one(project, c, log)
-        done.append(c)
+    with project.reports_at_end(log):
+        for c in todo(project, key, again):
+            log(f"--- {ITEMS[c][0]} ---")
+            run_one(project, c, log)
+            done.append(c)
     return done
 
 

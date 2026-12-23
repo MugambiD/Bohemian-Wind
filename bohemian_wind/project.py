@@ -336,6 +336,7 @@ class Project:
             from .energy import exceedance  # noqa: PLC0415
             exceedance.hold_back(settings["results"]["layout"])     # no P75 or P90 over complex terrain, old results too
             settings["results"]["layout"]["estimate_note"] = notices.estimate_note(settings["results"]["layout"])     # today's notice, not the one of the day it ran
+        self._reports_wait = None    # the steps whose reports are written at the end (reports_at_end); None: after each step
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
 
@@ -1304,8 +1305,32 @@ class Project:
             self.save()
         return rel
 
-    def _reports(self, step: str, log=print) -> None:
-        """Write the Word reports the results allow, and note them on the step's result; never stops a step."""
+    @contextlib.contextmanager
+    def reports_at_end(self, log=print):
+        """While several steps run one after the other: the Word reports and their PDF copies are written once, after the
+        last of them, and not again after each. They are written too when a step fails or the run is cancelled, for the
+        steps that finished."""
+        if self._reports_wait is not None:                 # already inside one
+            yield
+            return
+        self._reports_wait = []
+        try:
+            yield
+        finally:
+            steps, self._reports_wait = self._reports_wait, None
+            if steps:
+                halt, self.halt = self.halt, None          # a cancelled run still leaves the reports of what it finished
+                try:
+                    self._reports(steps[-1], log, steps)
+                finally:
+                    self.halt = halt
+
+    def _reports(self, step: str, log=print, steps: list | None = None) -> None:
+        """Write the Word reports the results allow, and note them on the step's result (on each of steps, when several
+        ran); never stops a step."""
+        if self._reports_wait is not None:
+            self._reports_wait.append(step)
+            return
         try:
             if self.result("data") and not self.measured():
                 log("Word reports are not written for a site without a mast: they describe a measurement campaign. The "
@@ -1318,11 +1343,11 @@ class Project:
         except Exception as e:  # noqa: BLE001
             log(f"Reports not written: {e}")
             return
-        r = self.result(step)
-        if r is not None:
-            r["reports"] = out["files"]
-            r["reports_skipped"] = out["skipped"]
-            self.save()
+        for s in dict.fromkeys(steps or [step]):
+            r = self.result(s)
+            if r is not None:
+                r["reports"], r["reports_skipped"] = list(out["files"]), list(out["skipped"])
+        self.save()
 
     # ---------- step 1: mast data ----------
 

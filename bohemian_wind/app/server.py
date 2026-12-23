@@ -401,28 +401,27 @@ class App:
         def work():
             with self.lock:
                 project.halt = job.halt.is_set
-                for step in steps:
-                    job.current = step
-                    try:
-                        if step == "compare":          # the model comparison, run as one of a workflow's calculations
-                            from .. import workflows  # noqa: PLC0415
-                            workflows.run_one(project, "compare", log=job.say)
-                        else:
-                            project.run(step, log=job.say)
-                        job.done.append(step)
-                    except ProjectError as e:
-                        job.error, job.kind, job.status = str(e), error_kind(e), "error"
-                        if type(e).__name__ == "RunCancelled":
-                            job.kind = "cancelled"
-                        break
-                    except Exception as e:  # noqa: BLE001  (shown to the user with the details kept in the log)
-                        job.say(traceback.format_exc())
-                        job.error = f"Something went wrong in this step ({type(e).__name__}: {e}). The details are in the working log."
-                        job.status = "error"
-                        break
-                else:
-                    job.status = "done"
+                end = {"status": "done"}               # said after the reports: until then the run is not over
+                with project.reports_at_end(job.say):
+                    for step in steps:
+                        job.current = step
+                        try:
+                            if step == "compare":          # the model comparison, run as one of a workflow's calculations
+                                from .. import workflows  # noqa: PLC0415
+                                workflows.run_one(project, "compare", log=job.say)
+                            else:
+                                project.run(step, log=job.say)
+                            job.done.append(step)
+                        except ProjectError as e:
+                            end = {"status": "error", "error": str(e), "kind": "cancelled" if type(e).__name__ == "RunCancelled" else error_kind(e)}
+                            break
+                        except Exception as e:  # noqa: BLE001  (shown to the user with the details kept in the log)
+                            job.say(traceback.format_exc())
+                            end = {"status": "error", "error": f"Something went wrong in this step ({type(e).__name__}: {e}). The details are in the working log."}
+                            break
                 project.halt = None
+                for k in sorted(end, key=lambda k: k == "status"):          # the status last: whoever sees it finds the rest in place
+                    setattr(job, k, end[k])
                 job.current, job.finished = None, time.time()
 
         threading.Thread(target=work, daemon=True).start()
