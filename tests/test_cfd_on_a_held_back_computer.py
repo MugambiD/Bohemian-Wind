@@ -249,6 +249,7 @@ def test_this_computer_is_measured_and_the_run_uses_what_was_found(own_folder, m
     got = solvers.measure((1, 2), said.append)
     assert [r["solvers"] for r in got["rows"]] in ([1, 2], [1]) and got["best"] in (1, 2) and got["cells"] > 50000
     assert all(0.2 < r["us_machine"] < 500 and r["us_each"] >= r["us_machine"] and r["slowed"] > 0.3 for r in got["rows"])
+    assert all(0.01 < r["written_mb_min"] < 2000 and r["free_gb"] > 0 for r in got["rows"])       # memory and disk writing are watched
     assert cfd.measured()["best"] == got["best"] and any("from now on" in m for m in said)
     e = cfd.estimate(4000.0, cfd.Settings(cell_m=200.0), 12)
     assert e["workers"] == min(got["best"], max(1, (os.cpu_count() or 2) - 1)) and e["basis"] == "this computer"

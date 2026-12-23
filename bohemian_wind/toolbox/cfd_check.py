@@ -146,16 +146,17 @@ def solvers_run(a: dict, out: Path, log) -> dict:
     if cfd.chosen() and m and cfd.chosen() > m["best"]:
         cautions.append(f"You chose {cfd.chosen()} at a time; the measurement found {m['best']} ({m['why']}). More solvers than that can make the whole computer slow.")
     if rows:
-        common.write_csv(out / "solvers_measured.csv", ["solvers_at_a_time", "microseconds_per_cell_iteration_whole_computer", "microseconds_per_cell_iteration_each_solver", "small_sum_times_slower", "memory_free_gb"],
-                         [[r["solvers"], r["us_machine"], r["us_each"], r["slowed"], r["free_gb"]] for r in rows])
+        common.write_csv(out / "solvers_measured.csv", ["solvers_at_a_time", "microseconds_per_cell_iteration_whole_computer", "microseconds_per_cell_iteration_each_solver", "small_sum_times_slower", "memory_free_gb", "written_to_disk_mb_per_minute"],
+                         [[r["solvers"], r["us_machine"], r["us_each"], r["slowed"], r["free_gb"], r.get("written_mb_min", "")] for r in rows])
     quick = 12 * 288120 * 1200 * 1e-6 / 3600.0
     return {
         "headline": f"On this computer a CFD run solves {count} wind direction{'s' if count != 1 else ''} at a time: {why}.",
         "tiles": [{"k": "At a time", "v": str(count), "s": why[:60]},
                   {"k": "Measured", "v": m["at"] if m else "no", "s": f"{m['best']} at a time found" if m else "a careful count is used"},
                   {"k": "Processors", "v": str(os.cpu_count() or 2), "s": f"{cfd.memory_gb():.0f} GB of memory"}],
-        "tables": ([{"title": "What the measurement found", "head": ["At a time", "Whole computer, microseconds a cell and iteration", "Each solver", "A small sum beside it, times slower", "A quick run of 12 directions, hours at most", "Memory left free, GB"],
-                     "rows": [[r["solvers"], f"{r['us_machine']:.1f}", f"{r['us_each']:.1f}", f"{r['slowed']:.1f}", f"{quick * r['us_machine']:.1f}", f"{r['free_gb']:.1f}"] for r in rows],
+        "tables": ([{"title": "What the measurement found", "head": ["At a time", "Whole computer, microseconds a cell and iteration", "Each solver", "A small sum beside it, times slower", "A quick run of 12 directions, hours at most", "Memory left free, GB", "Written to the disk, MB a minute"],
+                     "rows": [[r["solvers"], f"{r['us_machine']:.1f}", f"{r['us_each']:.1f}", f"{r['slowed']:.1f}", f"{quick * r['us_machine']:.1f}", f"{r['free_gb']:.1f}",
+                               f"{r['written_mb_min']:.1f}" if "written_mb_min" in r else ""] for r in rows],
                      "note": f"One case of {m['cells']:,} cells, {m['iterations']} iterations a solver, at the priority of a real run. A smaller figure for the whole computer is faster. "
                              f"A count is left out when the small sum takes more than {solvers.USABLE:g} times as long, and a larger count is taken only when it is at least {round((solvers.GAIN - 1) * 100)} % faster."}] if rows else []),
         "cautions": cautions,

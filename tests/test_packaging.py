@@ -179,6 +179,12 @@ def test_the_store_package_manifest_its_logos_and_its_identity():
     assert app.getAttribute("Executable") == "python\\pythonw.exe"
     assert app.getAttribute("uap10:Parameters") == '-m bohemian_wind desktop'
     assert app.getAttribute("EntryPoint") == "Windows.FullTrustApplication"
+    apps = doc.getElementsByTagName("Application")                       # the second entry ends a CFD run when its page does not answer
+    assert [a.getAttribute("Id") for a in apps] == ["App", "StopCfd"]
+    assert apps[1].getAttribute("Executable") == "python\\pythonw.exe" and apps[1].getAttribute("uap10:Parameters") == "-m bohemian_wind cfd stop --window"
+    assert apps[1].getElementsByTagName("uap:VisualElements")[0].getAttribute("DisplayName") == "Bohemian Wind - stop the CFD run"
+    iss = (WIN / "installer.iss").read_text(encoding="utf-8")
+    assert '{#AppName} - stop the CFD run"' in iss and '"-m bohemian_wind cfd stop --window"' in iss
     named = set(re.findall(r'"(Assets\\[\w.]+\.png)"', text)) | set(re.findall(r">(Assets\\[\w.]+\.png)<", text))
     sizes = {"StoreLogo": (50, 50), "Square44x44Logo": (44, 44), "Square150x150Logo": (150, 150), "Wide310x150Logo": (310, 150)}
     assert {n.split("\\")[1][:-4] for n in named} == set(sizes)

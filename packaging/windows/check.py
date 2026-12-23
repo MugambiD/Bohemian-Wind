@@ -352,6 +352,25 @@ def msix(out: Path) -> None:
         if not wait_for(lambda: not ping(port), 60):
             raise CheckError("the packaged program did not stop when asked.")
 
+        say("   its second Start-menu entry, \"stop the CFD run\", asks a run to stop")
+        ids = powershell(f"((Get-AppxPackage -Name '{name}' | Get-AppxPackageManifest).Package.Applications.Application | ForEach-Object Id) -join ','",
+                         "the installed package's entries are not listed")
+        if ids != "App,StopCfd":
+            raise CheckError(f"the installed package has the Start-menu entries {ids}, not App and StopCfd.")
+        running, halt = state_file.with_name("cfd-running.json"), state_file.with_name("cfd-stop")
+        halt.unlink(missing_ok=True)
+        running.write_text(json.dumps({"pid": os.getpid(), "started": "the check", "solvers": []}), encoding="utf-8")   # a run that never answers
+        try:
+            powershell(f"Invoke-CommandInDesktopPackage -PackageFamilyName '{family}' -AppId StopCfd "
+                       f"-Command '{where / 'python' / 'python.exe'}' -Args '-m bohemian_wind cfd stop --wait 3'",
+                       "the stop could not be started inside the package")
+            if not wait_for(halt.is_file, 120):
+                raise CheckError("\"stop the CFD run\" of the package did not ask the run to stop (no stop request after two minutes).")
+        finally:
+            time.sleep(5)                                 # its three seconds of waiting are over
+            running.unlink(missing_ok=True)
+            halt.unlink(missing_ok=True)
+
         say("4. The demo project, every calculation and its permitting evidence, inside the package's context")
         # A Store app's writes under AppData go to a private copy; the demo folder is elsewhere, as a user's projects are.
         powershell(f"Invoke-CommandInDesktopPackage -PackageFamilyName '{family}' -AppId App "

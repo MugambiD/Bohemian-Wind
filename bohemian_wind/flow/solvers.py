@@ -60,6 +60,11 @@ def _case(of: dict, folder: Path, stop=None) -> tuple:
     cfd._run(of, folder, ["blockMesh"], "log.blockMesh", 3600, stop)
     cfd.write_points(folder, mesh)
     cfd.write_fields(folder, mesh, s, of)
+    control = folder / "system" / "controlDict"      # the results are written once, at the end, so that their size is known
+    text = control.read_text(encoding="utf-8")
+    if f"writeInterval {cfd.STABILITY_ITERATIONS};" not in text:
+        raise cfd.CfdError("the standard case could not be set to write its results once")
+    control.write_text(text.replace(f"writeInterval {cfd.STABILITY_ITERATIONS};", f"writeInterval {ITERATIONS};", 1), encoding="utf-8")
     nk, nj, ni = mesh.shape
     return nk * nj * ni, s
 
@@ -100,7 +105,8 @@ def _together(of: dict, cases: list, stop=None) -> dict:
             if p.returncode != 0 or "FOAM FATAL" in text or first[i] is None or last[i][1] <= first[i][1]:
                 raise cfd.CfdError("simpleFoam did not finish the measurement:\n" + "\n".join(text.strip().splitlines()[-8:]))
             each.append((last[i][0] - first[i][0]) / (last[i][1] - first[i][1]))
-        return {"each_s": each, "probe_s": _median(probes), "free_gb": min(free) if free else cfd.memory_gb(free=True)}
+        return {"each_s": each, "probe_s": _median(probes), "free_gb": min(free) if free else cfd.memory_gb(free=True),
+                "written_b": sum(_written(c) for c in cases) / len(cases)}
     finally:
         for p in procs:
             if p.poll() is None:
@@ -109,6 +115,15 @@ def _together(of: dict, cases: list, stop=None) -> dict:
             cfd._note_live(p.pid, None)
         for fh in logs:
             fh.close()
+
+
+def _written(case: Path) -> float:
+    """Bytes one solver writes to the disk for one iteration of a real run: its results every STABILITY_ITERATIONS
+    iterations (the size of what it wrote at the end here) and its log."""
+    times = [d for d in case.iterdir() if d.is_dir() and d.name.replace(".", "", 1).isdigit() and float(d.name) > 0]
+    result = max((sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) for d in times), default=0)
+    log = (case / "log.simpleFoam").stat().st_size if (case / "log.simpleFoam").is_file() else 0
+    return result / cfd.STABILITY_ITERATIONS + log / ITERATIONS
 
 
 def choose(rows: list) -> tuple:
@@ -161,11 +176,12 @@ def measure(counts=None, log=print, stop=None, keep: bool = True) -> dict:
                 shutil.rmtree(d, ignore_errors=True)
             each = sum(got["each_s"]) / k * 1e6 / cells
             row = {"solvers": k, "us_each": round(each, 2), "us_machine": round(each / k, 2), "slowed": round(got["probe_s"] / idle, 2) if got["probe_s"] == got["probe_s"] else 1.0,
-                   "free_gb": round(got["free_gb"], 1)}
+                   "free_gb": round(got["free_gb"], 1),
+                   "written_mb_min": round(k * got["written_b"] / (sum(got["each_s"]) / k) * 60 / 1e6, 2)}
             rows.append(row)
             log(f"CFD measure: {k} at a time: {row['us_machine']:.1f} microseconds a cell and iteration for the whole computer "
                 f"({row['us_each']:.1f} for each solver); a small sum took {row['slowed']:.1f} times as long as with nothing running; "
-                f"{row['free_gb']:.1f} GB of memory stayed free.")
+                f"{row['free_gb']:.1f} GB of memory stayed free; at this pace a run writes {row['written_mb_min']:.1f} MB a minute to the disk.")
         best, why = choose(rows)
         out = {"version": VERSION, "at": time.strftime("%Y-%m-%d %H:%M"), "processors": n, "system": sys.platform, "cells": cells, "iterations": ITERATIONS,
                "rows": rows, "best": best, "why": why, "not_tried": [c for c in asked if c not in fit], "power": cfd.power_state(), "openfoam": of["label"]}

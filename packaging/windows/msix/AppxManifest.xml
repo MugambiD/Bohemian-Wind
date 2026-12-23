@@ -2,7 +2,7 @@
 <!-- The Store package of Bohemian Wind (MSIX). build.py msix fills in the four values in braces: the identity comes from
      Partner Center (Product identity) for the Store, or is a test identity for the build server's own check.
      The package holds the same folder as the setup program (Python, the packages, OpenFOAM, the licences); Windows
-     starts the same command as the Start-menu entry of the setup program. -->
+     starts the same commands as the two Start-menu entries of the setup program. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -32,6 +32,15 @@
     <Application Id="App" Executable="python\pythonw.exe" EntryPoint="Windows.FullTrustApplication"
                  uap10:Parameters="-m bohemian_wind desktop">
       <uap:VisualElements DisplayName="Bohemian Wind" Description="Free, open-source wind project development"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+    </Application>
+    <!-- Ends a CFD run when the page does not answer: the program's own stop, as "bohemian-wind cfd stop". -->
+    <Application Id="StopCfd" Executable="python\pythonw.exe" EntryPoint="Windows.FullTrustApplication"
+                 uap10:Parameters="-m bohemian_wind cfd stop --window">
+      <uap:VisualElements DisplayName="Bohemian Wind - stop the CFD run" Description="Ends a CFD run of Bohemian Wind when its page does not answer"
                           BackgroundColor="transparent"
                           Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
