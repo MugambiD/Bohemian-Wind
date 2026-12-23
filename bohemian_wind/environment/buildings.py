@@ -67,6 +67,7 @@ MIN_CELL = 20                # buildings known from one source only before a cel
 CHUNK = 1 << 18
 MB = 1 << 20                 # the list of Microsoft's files gives sizes in these, and so does the progress
 OSM_PART_KM = 6.0            # OpenStreetMap is asked in parts of at most this size: a busy server answers a small question
+OSM_WHOLE_S = 45.0           # but first once for the whole area (0: never): where few buildings are mapped the answer comes in seconds
 OSM_PAUSE_S = 1.0            # between two questions to a public server
 NOT_A_HOME = re.compile(r"^\s*(not a home|remove)\b", re.IGNORECASE)
 ATTRIBUTION = {
@@ -369,6 +370,18 @@ def osm_parts(south: float, west: float, north: float, east: float) -> list:
             for j in range(ny) for i in range(nx)]
 
 
+def _ask_overpass(url: str, box, timeout: float) -> list:
+    """One question to one server: the buildings of a box, or an error that says what came instead."""
+    data = urllib.parse.urlencode({"data": overpass_query(*box)}).encode()
+    with _open(url, data=data, timeout=timeout) as r:
+        obj = json.loads(r.read())
+    if not isinstance(obj, dict) or "elements" not in obj:
+        raise ValueError("no buildings list in the answer")
+    if "error" in str(obj.get("remark") or "").lower():      # a query cut short answers with what it had
+        raise ValueError(str(obj["remark"]))
+    return parse_overpass(obj)
+
+
 def _last_server(note, today: date) -> str:
     """The server that answered last on this computer, for any project, if that was today or yesterday."""
     try:
@@ -390,8 +403,8 @@ def _note_server(note, host: str, today: date) -> None:
 
 def fetch_osm(south: float, west: float, north: float, east: float, *, log=print, timeout: float = OSM_TIMEOUT_S,
               copy=None, today: date | None = None, note=None) -> tuple:
-    """([(lat, lon, id)], server). The area is asked for in parts and each public server is tried in turn, the one
-    that answered last first. When every server is busy the round is tried again after a wait, three times; a server
+    """([(lat, lon, id)], server). The whole area is asked for once; when no answer comes within OSM_WHOLE_S it is
+    asked for in parts, and each public server is tried in turn, the one that answered last first. When every server is busy the round is tried again after a wait, three times; a server
     that stays silent twice is left out for the rest of the go. With copy (a file path) the parts that arrived are
     kept for the day, so a second go asks only for what is missing. With note (a file path) the server that answered
     is remembered between projects for a day: a new project then starts with it, and does not sit out the silence
@@ -415,18 +428,28 @@ def fetch_osm(south: float, west: float, north: float, east: float, *, log=print
             tmp.replace(copy)
 
     parts = osm_parts(south, west, north, east)
-    todo = [(k, b) for k, b in parts if k not in state["parts"]]
+    preferred = state["server"] or (_last_server(note, today) if note is not None else "")
+    servers = sorted(OVERPASS_URLS, key=lambda u: urllib.parse.urlsplit(u).netloc != preferred)
+    if OSM_WHOLE_S and len(parts) > 1 and not state["parts"]:
+        host = urllib.parse.urlsplit(servers[0]).netloc
+        log("  OpenStreetMap buildings, the whole area at once ...")
+        try:
+            state["parts"]["whole"], state["server"] = _ask_overpass(servers[0], (south, west, north, east), min(timeout, OSM_WHOLE_S)), host
+            save()
+            _note_server(note, host, today)
+            return list({r[2]: r for r in state["parts"]["whole"]}.values()), host
+        except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as e:
+            log(f"    no answer for the whole area from {host} ({_short(e)}): in parts then")
+            servers = servers[1:] + servers[:1]          # the one that did not answer goes to the back
+    todo = [] if "whole" in state["parts"] else [(k, b) for k, b in parts if k not in state["parts"]]
     if not todo:
         log("  OpenStreetMap: the answer fetched earlier today is used again.")
     elif len(todo) < len(parts):
         log(f"  OpenStreetMap buildings: {len(parts) - len(todo)} of {len(parts)} parts arrived earlier today; the rest now ...")
     else:
         log(f"  OpenStreetMap buildings, in {len(parts)} parts ..." if len(parts) > 1 else "  OpenStreetMap buildings ...")
-    preferred = state["server"] or (_last_server(note, today) if note is not None else "")
-    servers = sorted(OVERPASS_URLS, key=lambda u: urllib.parse.urlsplit(u).netloc != preferred)
     silences: dict = {}
     for n, (key, b) in enumerate(todo):
-        data = urllib.parse.urlencode({"data": overpass_query(*b)}).encode()
         failure, got = None, False
         for wait in (0.0,) + tuple(OSM_WAITS_S):
             if wait:
@@ -436,12 +459,7 @@ def fetch_osm(south: float, west: float, north: float, east: float, *, log=print
             for url in list(servers):
                 host = urllib.parse.urlsplit(url).netloc
                 try:
-                    with _open(url, data=data, timeout=timeout) as r:
-                        obj = json.loads(r.read())
-                    if not isinstance(obj, dict) or "elements" not in obj:
-                        raise ValueError("no buildings list in the answer")
-                    if "error" in str(obj.get("remark") or "").lower():      # a query cut short answers with what it had
-                        raise ValueError(str(obj["remark"]))
+                    found = _ask_overpass(url, b, timeout)
                 except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as e:
                     failure = e
                     worth_waiting = worth_waiting or _busy(e)
@@ -453,7 +471,7 @@ def fetch_osm(south: float, west: float, north: float, east: float, *, log=print
                     else:
                         log(f"    {host} stays silent: left out for the rest of this go")
                     continue
-                state["parts"][key], state["server"] = parse_overpass(obj), host
+                state["parts"][key], state["server"] = found, host
                 save()
                 _note_server(note, host, today)
                 got = True
@@ -469,8 +487,8 @@ def fetch_osm(south: float, west: float, north: float, east: float, *, log=print
         if n + 1 < len(todo) and OSM_PAUSE_S:
             _sleep(OSM_PAUSE_S)
     seen, rows = set(), []
-    for key, _ in parts:                         # a building on the edge of two parts comes with both: once is enough
-        for lat, lon, ident in state["parts"][key]:
+    for rows_of in ([state["parts"]["whole"]] if "whole" in state["parts"] else [state["parts"][k] for k, _ in parts]):
+        for lat, lon, ident in rows_of:          # a building on the edge of two parts comes with both: once is enough
             if ident not in seen:
                 seen.add(ident)
                 rows.append((lat, lon, ident))

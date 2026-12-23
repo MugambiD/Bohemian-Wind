@@ -253,6 +253,7 @@ def test_openstreetmap_answers_are_read_and_a_query_cut_short_is_refused(monkeyp
 
 
 def test_openstreetmap_is_asked_in_parts_and_what_arrived_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(bld, "OSM_WHOLE_S", 0)                                 # the parts alone: the question for the whole area has its own test
     m_lon, m_lat = metres_per_degree(LAT0)
     box = (LAT0 - 4000 / m_lat, LON0 - 4000 / m_lon, LAT0 + 4000 / m_lat, LON0 + 4000 / m_lon)       # 8 km: four parts
     parts = bld.osm_parts(*box)
@@ -325,7 +326,31 @@ def test_a_new_project_starts_with_the_server_that_answered_the_last_one(tmp_pat
     assert [c[0] for c in net.calls] == [first, second] and json.loads(note.read_text("utf-8"))["server"] == hosts[1]
 
 
+def test_the_whole_area_is_asked_for_once_before_the_parts(tmp_path, monkeypatch):
+    m_lon, m_lat = metres_per_degree(LAT0)
+    box = (LAT0 - 4000 / m_lat, LON0 - 4000 / m_lon, LAT0 + 4000 / m_lat, LON0 + 4000 / m_lon)       # 8 km: four parts
+    pts = [(-2000.0, -2000.0), (2000.0, -2000.0), (-2000.0, 2000.0), (2000.0, 2000.0), (0.0, 0.0)]
+    first, second, _ = bld.OVERPASS_URLS
+    net, copy = Net(), tmp_path / "constraints" / bld.OSM_COPY
+    monkeypatch.setattr(bld, "_open", net)
+    net.pages[first] = overpass_server(pts)
+    rows, server = bld.fetch_osm(*box, log=quiet, copy=copy, today=TODAY)
+    assert len(rows) == 5 and len(net.calls) == 1 and server == urllib.parse.urlsplit(first).netloc
+    assert [tuple(r) for r in bld.fetch_osm(*box, log=quiet, copy=copy, today=TODAY)[0]] == [tuple(r) for r in rows]
+    assert len(net.calls) == 1                                                      # the same day: the kept answer
+    # no answer for the whole area: the same buildings in parts, another server first
+    net, lines = Net(), []
+    monkeypatch.setattr(bld, "_open", net)
+    monkeypatch.setattr(bld, "OSM_PAUSE_S", 0)
+    net.pages[first] = urllib.error.HTTPError(first, 504, "Gateway Timeout", {}, None)
+    net.pages[second] = overpass_server(pts)
+    rows2, _ = bld.fetch_osm(*box, log=lines.append, today=TODAY)
+    assert sorted(r[2] for r in rows2) == sorted(r[2] for r in rows) and len(net.calls) == 1 + 4
+    assert any("in parts then" in ln for ln in lines)
+
+
 def test_busy_servers_are_given_time_and_silent_or_unwilling_ones_are_not(tmp_path, monkeypatch, no_waiting):
+    monkeypatch.setattr(bld, "OSM_WHOLE_S", 0)                                 # the parts alone: the question for the whole area has its own test
     m_lon, m_lat = metres_per_degree(LAT0)
     box = (LAT0 - 4000 / m_lat, LON0 - 4000 / m_lon, LAT0 + 4000 / m_lat, LON0 + 4000 / m_lon)       # four parts
     pts = [(-2000.0, -2000.0), (2000.0, -2000.0), (-2000.0, 2000.0), (2000.0, 2000.0)]
@@ -419,7 +444,7 @@ def test_the_two_sources_are_merged_and_their_gaps_are_named(tmp_path, monkeypat
     # the next day, or for another area, OpenStreetMap is asked again; the footprints still come from the cache
     bld.fetch(LAT0, LON0, 4.0, tmp_path / "constraints", cache_dir=tmp_path / "cache", log=quiet, today=TODAY + timedelta(days=1))
     bld.fetch(LAT0, LON0, 3.0, tmp_path / "constraints", cache_dir=tmp_path / "cache", log=quiet, today=TODAY + timedelta(days=1))
-    assert net.asked("overpass-api.de") == 4 + 4 + 1 and net.asked("quadkey=") == 1 and net.asked("dataset-links") == 1     # 8 km in four parts, 6 km in one
+    assert net.asked("overpass-api.de") == 1 + 1 + 1 and net.asked("quadkey=") == 1 and net.asked("dataset-links") == 1     # the whole area at once, each time
 
 
 def test_one_source_down_is_said_and_both_down_stops(tmp_path, monkeypatch):

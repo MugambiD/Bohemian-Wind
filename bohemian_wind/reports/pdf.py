@@ -111,7 +111,8 @@ def convert(files: list, log=print) -> list:
         why[tried[-1] if tried else "the converter"] = f"it did not finish within {TIMEOUT_S // 60} minutes"
     except (OSError, subprocess.SubprocessError) as e:
         name = tried[-1] if tried else "the converter"
-        why[name] = "PowerShell was not found on this computer" if isinstance(e, FileNotFoundError) and name == "Microsoft Word" else str(e)
+        why[name] = "PowerShell was not found on this computer" if isinstance(e, FileNotFoundError) and name == "Microsoft Word" else \
+            "this computer names it, but the program is not there" if isinstance(e, FileNotFoundError) else str(e)
     made = [f.with_suffix(".pdf") for f in files if _fresh(f.with_suffix(".pdf"), t0)]
     if len(made) < len(files):
         head = "PDF copies not made" + (f" for {len(files) - len(made)} of {len(files)} reports" if made else "") + ": "
