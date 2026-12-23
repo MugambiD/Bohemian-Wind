@@ -40,6 +40,7 @@ class Mast:
     height_m: float
     ws: pd.Series                 # wind speed at height_m, m/s, by time
     wd: pd.Series                 # wind direction, degrees, by time
+    turned: float = 0.0           # degrees already added to the directions, as the list asked
 
 
 def shared(a: Mast, b: Mast) -> pd.DataFrame:

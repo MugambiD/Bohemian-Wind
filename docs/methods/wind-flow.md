@@ -60,6 +60,22 @@ It is a choice, off at first. On the farms and masts of the [flow tests](../vali
 
 The values follow the Davenport classes as revised by Wieringa (1992). They are provisional: a class is not a measured roughness. The tool shows what the ends of the ranges would give.
 
+## Several masts
+
+*Own linear flow model, tied to several masts* takes a list of masts (name, lat, lon, file), the project's own mast among them.
+
+1. The project's mast gives the climate, the long-term level and the wind directions.
+2. For every other mast, the wind it measured over the main mast's wind is taken in each direction, from the records both hold. So the season or the gaps of one mast do not tilt the map. A direction with fewer than 200 shared records takes the model's ratio, corrected by what the other directions show.
+3. The linear model carries each mast's wind over the map, and the maps are joined with weights 1/distance. Beside a mast, that mast decides: the map passes through every one of them.
+
+The tool **Several masts** shows first what the masts say of each other: each is foretold by the others, and each turbine's wind with one mast and with all stands side by side.
+
+- A mast more than 10 % off what the model expects is named: a faulty cup, a wrong height or a wrong place is likelier than such a wind.
+- The ratio between masts is measured at their common height and used at hub height.
+- The uncertainty of the energy does not fall by itself: it still counts the distance to the project's own mast. That is the cautious side.
+
+The test, with a mark that was missed: [flow models against measurements](../validation/flow-models.md#5-two-masts-or-three).
+
 ## Has the CFD map settled, and does it depend on its cells?
 
 - Every direction is watched until the wind round hub height stops moving. A direction that has not settled counts with the share of the wind's energy it brings: above 20 % the map says that its figures are not a result.

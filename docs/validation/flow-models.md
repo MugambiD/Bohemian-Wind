@@ -128,7 +128,26 @@ The masts measured an exponent of 0.31 on average, the ground alone would give 0
 
 **What to take from it.** Never take the shear from the ground. The program uses the shear the mast measured, and this is why.
 
-## 5. Where the map ends
+## 5. Two masts, or three
+
+On a site with several masts, each can carry its wind to the turbines. How should their answers be joined, and what is it worth? Here the turbines of the farms of part 1 play the masts: each one foretells the others with the default model, alone or together with one or two more. Masts and target stand at least 500 m apart.
+
+**Written down before any result:** the way of joining is chosen at Penmanshiel and judged once at Hill of Towie. Two masts joined should be 10 % closer than the nearer one alone, and no more than 2 % worse than their plain mean.
+
+| Error, % of wind speed | Penmanshiel, two masts | three | Hill of Towie, two masts | three |
+|---|---|---|---|---|
+| Nearer mast alone | 5.25 | 5.98 | 5.88 | 5.75 |
+| Plain mean | 4.79 | **5.13** | 5.54 | 5.33 |
+| Weights 1/distance (chosen) | **4.78** | 5.28 | **5.44** | **5.16** |
+| Weights 1/distance² | 4.84 | 5.45 | 5.49 | 5.23 |
+
+- Two masts joined are 7.5 % closer than the nearer one alone: **first mark missed**. The second is met. Three are 10 % closer.
+- **That the masts agree is no proof.** How far their answers lay apart said nothing of the error of the joined one (correlation −0.2 to 0).
+- A part of the gain is the machines: averaging evens out turbines that run a per cent better or worse. Real masts have cups that differ in the same way.
+
+The program's model *tied to several masts* joins them in this way and passes through each mast: [how it works](../methods/wind-flow.md#several-masts).
+
+## 6. Where the map ends
 
 The default model knows only the terrain of its map, and its answer changes with where the map ends.
 
@@ -139,7 +158,7 @@ The default model knows only the terrain of its map, and its answer changes with
 
 Root mean square within 8 km, at 80 m, wind from 210°. Between turbines on a farm the two models agree to 0.1 %.
 
-## 6. How large is the error, against the program's own rule?
+## 7. How large is the error, against the program's own rule?
 
 The energy calculation gives the carrying of the wind from the mast to a turbine an uncertainty by rule: 2 %, and more with distance and height. This look was not planned beforehand.
 
@@ -167,6 +186,7 @@ python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_meta
 python tools/public_benchmarks/flow_on_farms.py penmanshiel Penmanshiel_WT_static.csv Penmanshiel_SCADA_2018_*.zip
 python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_metadata.csv 2018.zip --trees
 python tools/public_benchmarks/askervein.py
+python tools/public_benchmarks/several_masts.py
 python tools/public_mast_tests/shear_from_ground.py FOLDER_WITH_THE_MASTS
 bohemian-wind tool run mast_cross_check --masts your_masts.csv
 ```

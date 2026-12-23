@@ -270,7 +270,7 @@ def mast_facts(name: str, site: dict, clim: dict, longterm: dict | None, height_
             f"the reference follows the mast too loosely)" if lt.get("long_term") and lt.get("applied") is False else
             f"{lt['long_term']:.2f} m/s at {clim['height_m']:g} m, long-term corrected (factor {lt['factor']:.3f})" if lt.get("long_term")
             else f"{(clim.get('momm_ws') or clim['mean_ws']):.2f} m/s at {clim['height_m']:g} m, measured period")
-    how = {"linear": "own linear flow model", "linear_wide": "own linear flow model, wide terrain", "roughness": "own linear flow model with a roughness map", "atlas": "Global Wind Atlas pattern scaled to the mast",
+    how = {"linear": "own linear flow model", "linear_wide": "own linear flow model, wide terrain", "roughness": "own linear flow model with a roughness map", "several": "own linear flow model, several masts", "atlas": "Global Wind Atlas pattern scaled to the mast",
            "cfd": "CFD screening run (OpenFOAM, steady RANS)"}.get(engine, engine)
     # the atlas is drawn on the map's grid but knows no more than its own cells of about 250 m
     cells = f"{cell_m:g} m drawing grid; the atlas's own cells are about 250 m" if engine == "atlas" else f"{cell_m:g} m"

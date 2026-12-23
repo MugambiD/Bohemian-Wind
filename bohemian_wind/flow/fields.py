@@ -10,6 +10,8 @@ atlas    Global Wind Atlas pattern: the atlas value at each cell over the atlas 
 cfd      Steady RANS per sector with OpenFOAM (bohemian_wind.flow.cfd), run beforehand and stored: the speed at
          each cell over the speed at the mast at the same height. Resolves steep ground better than linear
          theory, at hours rather than seconds of computing.
+several    The linear model from every mast of a list, the maps joined with weights 1/d and tied to what each mast
+           measured (bohemian_wind.flow.several). For a site with more than one mast.
 roughness  The linear model for the terrain, times what a land-cover map says about the roughness upwind of every
          cell (bohemian_wind.flow.roughness). For ground where forest, crops, water and bare soil lie side by side.
 
@@ -372,6 +374,47 @@ def _flow_roughness(c: FlowContext) -> FlowResult:
     return FlowResult(hill * rough, grid, keep, notes, cautions)
 
 
+def _flow_several(c: FlowContext) -> FlowResult:
+    from . import crosscheck as cc  # noqa: PLC0415
+    from . import masts as ml  # noqa: PLC0415
+    from . import several  # noqa: PLC0415
+    st = c.settings or {}
+    f = st.get("masts_file")
+    if not f or not Path(str(f)).is_file():
+        raise FlowError("This model needs a list of masts: a CSV with the columns name, lat, lon and file, the project's own mast among them.")
+    try:
+        masts = ml.read_masts(f, float(st.get("masts_height_m") or 80.0))
+        xy = [tuple(float(v) for v in c.grid.to_xy(m.lat, m.lon)) for m in masts]
+        i0 = several.main_of(masts, xy, c.mast_xy)
+        out = [m.name for m, (x, y) in zip(masts, xy) if not bool(np.all(c.grid.inside(x, y)))]
+        if out:
+            raise FlowError(f"Outside the terrain of the map: {', '.join(out)}. Make the map larger, or take the mast out of the list.")
+        main = masts[i0]
+        if not main.turned and st.get("vane_offset_deg"):
+            main.wd = (main.wd + float(st["vane_offset_deg"])) % 360.0
+        whole = linear_ratios(c.grid, c.centres, c.height_m, c.z0_m, c.mast_xy)
+        at = [c.grid.index(*p) for p in xy]
+        order = [i0] + [k for k in range(len(masts)) if k != i0]
+        ties = [several.measured(main, masts[k], whole[:, at[k][0], at[k][1]], c.centres, xy[k]) for k in order[1:]]
+    except (cc.CrossCheckError, several.SeveralError) as e:
+        raise FlowError(str(e)) from e
+    grid, keep = c.grid, c.keep_half_m
+    maps = [whole] + [whole / whole[:, at[k][0], at[k][1]][:, None, None] for k in order[1:]]          # each tied to its own mast
+    X, Y = grid.mesh()
+    ratio = several.join(maps, [np.ones(len(c.centres))] + [t.q for t in ties], several.weights(X, Y, [c.mast_xy, *[xy[k] for k in order[1:]]]))
+    notes = [f"Bohemian linear flow model v{linear.__version__} from {len(masts)} masts, joined with weights 1/distance (v{several.__version__}). "
+             f"{main.name} gives the climate, the directions and the long-term level. Roughness length {c.z0_m:g} m everywhere; no obstacles, stability or flow separation."]
+    cautions = []
+    for t in ties:
+        notes.append(f"{t.name}: on {t.records:,} shared records it measured {t.mean:.2f} m/s, {main.name} {t.main_mean:.2f} m/s. The flow model alone was {100 * (1 / t.bias - 1):+.1f} % off there; the map now passes through both.")
+        if t.months < 12:
+            cautions.append(f"{t.name} and {main.name} share records in {t.months} of the 12 calendar months: the ratio between them can change with the season.")
+        if abs(t.bias - 1.0) > 0.10:
+            cautions.append(f"{t.name} is {100 * abs(t.bias - 1):.0f} % {'windier' if t.bias > 1 else 'calmer'} than the flow model expects from {main.name}: look for a fault of a cup, a wrong height or a wrong place before trusting either.")
+    notes.append("The ratio between the masts was measured at their common height and is used at the map's height.")
+    return FlowResult(ratio, grid, keep, notes, cautions)
+
+
 def _openfoam_state() -> tuple:
     from . import cfd  # noqa: PLC0415
     return (True, "") if cfd.available() else (False, "OpenFOAM was not found on this computer")
@@ -420,6 +463,15 @@ _models.register(_models.Model(
     "Tree heights changed that by less than 5 % either way. Land cover does not foretell the shear a mast measures (docs/validation/flow-models.md).",
     version=lambda: _roughness_version(), available=_rasterio_state, adapter=_flow_roughness))
 _models.register(_models.Model(
+    "several", "flow", "Own linear flow model tied to several masts",
+    "The linear model from each mast, corrected by the wind each measured against the main one on shared records, sector by sector, and joined with weights 1/distance.",
+    "Terrain grid, one roughness length, a list of masts with their series, the project's own mast among them.",
+    "As the linear model between the masts. A mast that measures wrong pulls the map round it. The ratio at the masts' height is used at hub height.",
+    "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/several.py", label="Experimental",
+    evidence_ref="docs/validation/flow-models.md", evidence="Passes through every mast. With the turbines of a held-out hilly farm as masts, two joined were 7.5 % closer than the nearer one alone (mark of 10 % missed), "
+    "three were 10 % closer (docs/validation/flow-models.md).",
+    version=lambda: _several_version(), adapter=_flow_several))
+_models.register(_models.Model(
     "atlas", "flow", "Global Wind Atlas pattern scaled to the reference",
     "The atlas value at each cell over the atlas value at the reference point; the same ratio for every direction.",
     "Global Wind Atlas GeoTIFF files for the area (the user's download), the reference point.",
@@ -440,6 +492,11 @@ _models.register(_models.Model(
     version=_openfoam_version, available=_openfoam_state, adapter=_flow_cfd))
 
 
+def _several_version() -> str:
+    from . import several  # noqa: PLC0415
+    return several.__version__
+
+
 def _roughness_version() -> str:
     from . import roughness  # noqa: PLC0415
     return roughness.__version__
@@ -450,7 +507,7 @@ def engines() -> tuple:
     return tuple(_models.keys("flow"))
 
 
-ENGINES = ("linear", "linear_wide", "roughness", "atlas", "cfd")       # those that come with the program; engines() also names those added
+ENGINES = ("linear", "linear_wide", "roughness", "several", "atlas", "cfd")       # those that come with the program; engines() also names those added
 
 
 def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", z0_m: float = 0.05,
@@ -487,7 +544,7 @@ def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", 
     steep = float((grid.slope_pct > STEEP_LIMIT_PCT).mean())
     if steep > 0.02 and engine != "cfd":
         notes.append(f"{100 * steep:.0f} % of the area is steeper than {STEEP_LIMIT_PCT:.0f} % (17 degrees). "
-                     + ("Linear flow models over-predict speed-ups on steep ground" if engine in ("linear", "linear_wide", "roughness") else
+                     + ("Linear flow models over-predict speed-ups on steep ground" if engine in ("linear", "linear_wide", "roughness", "several") else
                         "Neither the atlas nor a linear flow model resolves the wind on ground this steep" if engine == "atlas"
                         else "Check that this model is meant for ground this steep")
                      + ": treat the windiest cells with care.")

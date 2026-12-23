@@ -41,6 +41,7 @@ STEPS = ("data", "longterm", "map", "layout", "environment", "pack")
 ENGINE_NAMES = {"linear": "Own linear flow model (terrain speed-up)",
                 "linear_wide": "Own linear flow model, with the terrain far around the map",
                 "roughness": "Own linear flow model with a land-cover roughness map",
+                "several": "Own linear flow model, tied to several masts",
                 "atlas": "Global Wind Atlas pattern, scaled to the mast",
                 "cfd": "CFD with OpenFOAM (steady RANS; hours of computing)"}
 STEP_NAMES = {"data": "Mast data", "longterm": "Long-term correction", "map": "Wind map", "layout": "Layout and energy",
@@ -86,6 +87,9 @@ def _feed_map(s: dict) -> dict:
         m.pop("cfd_resolution", None)
     if m.get("engine") != "roughness":             # and the land cover only for the model that reads it
         for k in ("landcover_file", "landcover_kind", "roughness_table", "trees_file"):
+            m.pop(k, None)
+    if m.get("engine") != "several":
+        for k in ("masts_file", "masts_height_m"):
             m.pop(k, None)
     return {**m, "direction_offset_deg": s["data"].get("direction_offset_deg") or 0.0,
             "shear_alpha": s["data"].get("shear_alpha")}
@@ -214,7 +218,10 @@ def defaults() -> dict:
                 # the roughness model: a land-cover or roughness GeoTIFF (empty: the one the tool "Land cover and roughness"
                 # put in this project), what it holds, the user's own table of roughness lengths, and a GeoTIFF of tree
                 # heights (empty: the one the tool put in this project, if it was asked to; "none": without)
-                "landcover_file": "", "landcover_kind": "land cover", "roughness_table": "", "trees_file": ""},
+                "landcover_file": "", "landcover_kind": "land cover", "roughness_table": "", "trees_file": "",
+                # the map tied to several masts: their list (name, lat, lon, file) and the height all of them measured
+                # (empty: the height this project works from)
+                "masts_file": "", "masts_height_m": None},
         "layout": {"turbine": "4.5 MW, 163 m rotor", "rated_kw": 4500.0, "rotor_m": 163.0, "hub_m": 120.0,
                    "n_turbines": 10, "cross_d": 3.0, "along_d": 7.0, "link_m": 2500.0, "wake": "niayifar", "refine": True,
                    # what the fine-tuning aims at: "energy", or "cost" (cost of energy; needs the costs below)
@@ -710,6 +717,8 @@ class Project:
         files = {k: _file_mark(self.resolve(v)) for k, v in feed.items() if k.endswith("_file") and v}
         if step == "map" and feed.get("engine") == "roughness":     # with no file named, the maps a tool put in this project are what it reads
             files.update({k: _file_mark(v) for k, v in self.roughness_settings().items() if k.endswith("_file") and v})
+        if step == "map" and feed.get("engine") == "several":       # the list of masts, and every series it names
+            files["masts"] = self._mast_marks()
         text = json.dumps([_canon(feed), files], sort_keys=True)
         return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]  # noqa: S324 (a change mark, not a secret)
 
@@ -1122,6 +1131,8 @@ class Project:
                "field_version": fields.VERSION}
         if m["engine"] == "cfd":
             key["cfd"] = self.cfd_key(clim, offset)
+        if m["engine"] == "several":
+            key["several"] = {"masts": self._mast_marks(), "height": self.masts_height(clim)}
         if m["engine"] == "roughness":
             rough = self.roughness_settings()
             key["roughness"] = {**{k: v for k, v in rough.items() if not k.endswith(("_file", "_table"))},
@@ -1154,6 +1165,9 @@ class Project:
         """What the flow models that need more than the map's own terrain are given. fetch: terrain tiles that are
         missing may be downloaded (the user chose this model for the wind map)."""
         engine = engine or self.s["map"]["engine"]
+        if engine == "several":
+            f = self.resolve(self.s["map"].get("masts_file"))
+            return {"masts_file": str(f) if f else "", "masts_height_m": self.masts_height(self.climate()), "vane_offset_deg": self.vane_offset()[0]}
         if engine not in ("linear_wide", "roughness"):
             return None
         out = self.roughness_settings() if engine == "roughness" else {}
@@ -1162,6 +1176,15 @@ class Project:
         if engine == "linear_wide" or not demo or any(tiles.glob("*.hgt")):
             out.update(tiles_dir=str(tiles), fetch_tiles=fetch, log=log)
         return out
+
+    def masts_height(self, clim: dict) -> float:
+        given = self.s["map"].get("masts_height_m")
+        return float(given) if given not in (None, "") else float(clim["height_m"])
+
+    def _mast_marks(self) -> list:
+        from .flow import masts  # noqa: PLC0415
+        f = self.resolve(self.s["map"].get("masts_file"))
+        return [_file_mark(x) for x in masts.files(f)] if f else []
 
     def roughness_settings(self) -> dict:
         """What the roughness model reads: the file of the settings, or the land cover fetched into this project."""
@@ -1591,7 +1614,7 @@ class Project:
         scale = self.speed_scale(clim)
         f_note = scale["basis"]
         _, a_note = self.alpha(clim)
-        short = {"linear": "own linear flow model", "linear_wide": "own linear flow model, wide terrain", "roughness": "own linear flow model with a roughness map", "atlas": "Global Wind Atlas pattern scaled to the mast",
+        short = {"linear": "own linear flow model", "linear_wide": "own linear flow model, wide terrain", "roughness": "own linear flow model with a roughness map", "several": "own linear flow model, several masts", "atlas": "Global Wind Atlas pattern scaled to the mast",
                  "cfd": "CFD (OpenFOAM, steady RANS)"}.get(wf.engine, wf.engine)
         sub = f"{self.s['name']}: {short}; {scale['short']}"
         dark = maps.wind_map(wf.grid, wf.mean_ws, self.path("maps", "wind_map.png"), height_m=height, theme="dark",

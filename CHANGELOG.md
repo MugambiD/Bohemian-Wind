@@ -39,6 +39,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - Thirteen ways to carry the wind upwards were compared on 47 public masts. None was shown to be better than the present one.
 
 ### Added: wind flow
+- **Several masts in one wind map.** A list of masts ties the map to what each of them measured, direction by direction, on shared records. A tool first shows what the masts say of each other and what changes at every turbine. With the turbines of a held-out farm as masts, two joined were 7.5 % closer than the nearer one alone, and three 10 %.
 - **Forests with a height.** The roughness model can take a free world map of tree heights, or your own: a forest then lifts the wind as well as slowing it. A choice, off at first. On two hilly farms it changed the error by 1 to 3 %, once each way.
 - **The ground does not foretell the shear.** At 41 public masts the land cover upwind explained hardly any of the shear they measured. The program goes on using the measured shear, and the land-cover tool now says why.
 - **Test the flow models on your own masts.** Each mast predicts the others; the errors stand beside the simplest guess.

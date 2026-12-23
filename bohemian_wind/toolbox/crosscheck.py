@@ -9,12 +9,11 @@ import pandas as pd
 
 from ..flow import crosscheck as cc
 from ..flow import fields
+from ..flow.masts import read_masts
 from . import Param, Tool, ToolError, common, register
-from .. import tables
 
 NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
 SECTORS = 12
-HEIGHT_TOL_M = 3.0
 
 
 def _example(folder: Path) -> dict:
@@ -33,63 +32,6 @@ def _example(folder: Path) -> dict:
         w.writerow(["name", "lat", "lon", "file"])
         w.writerows([["Mast A", 1.0, 36.0, "mast_a.csv"], ["Mast B", 1.0, 36.027, "mast_b.csv"]])
     return {"masts": str(folder / "masts.csv"), "height_m": 80, "terrain": "invented hill"}
-
-
-def _series_file(where: Path) -> Path:
-    """The program's series by height: a file as given, or the newest one in a run's or a project's folder."""
-    if where.is_file():
-        return where
-    if where.is_dir():
-        hits = sorted(where.glob("timeseries_by_height.csv")) or sorted(where.glob("runs/*/timeseries_by_height.csv"), key=lambda p: p.stat().st_mtime)
-        if hits:
-            return hits[-1]
-    raise ToolError(f"No series was found at {where}: give a CSV with a time column, wind speeds named ws_80m and directions named wd_78m, or a folder of a mast analysis.")
-
-
-def _nearest(cols, prefix: str, height: float) -> tuple:
-    best = None
-    for c in cols:
-        try:
-            h = float(c[len(prefix):].rstrip("m")) if c.startswith(prefix) else None
-        except ValueError:
-            h = None
-        if h is not None and (best is None or abs(h - height) < abs(best[0] - height)):
-            best = (h, c)
-    return best or (None, None)
-
-
-def read_masts(path, height: float) -> list:
-    rows, here = tables.rows(path), Path(path).parent
-    need = {"name", "lat", "lon", "file"}
-    if not rows or not need <= set(rows[0]):
-        raise ToolError(f"{Path(path).name} needs the columns name, lat, lon and file, one row a mast.")
-    out = []
-    for i, r in enumerate(rows, 2):
-        f = Path(r["file"]).expanduser()
-        f = _series_file(f if f.is_absolute() else here / f)
-        try:
-            lat, lon = float(r["lat"]), float(r["lon"])
-            df = pd.read_csv(tables.source(f), index_col=0)
-            df.index = pd.DatetimeIndex(tables.times(df.index, f.name))
-        except ValueError as e:
-            raise ToolError(f"{Path(path).name}, line {i}: {e}") from e
-        h, wc = _nearest(df.columns, "ws_", height)
-        hd, dc = _nearest(df.columns, "wd_", height)
-        if wc is None or dc is None:
-            raise ToolError(f"{f.name} ({r['name']}) needs a wind speed column (ws_80m) and a direction column (wd_78m).")
-        if abs(h - height) > HEIGHT_TOL_M:
-            raise ToolError(f"{r['name']} has no wind speed within {HEIGHT_TOL_M:g} m of {height:g} m: the nearest is {h:g} m. Choose a height that every mast measured: "
-                            "carrying one of them up first would test the shear, not the flow model.")
-        df = df[df.index.notna()]
-        df = df[~df.index.duplicated()].sort_index()
-        try:
-            turn = float(r.get("direction_offset_deg") or 0.0)
-        except ValueError as e:
-            raise ToolError(f"{Path(path).name}, line {i}: direction_offset_deg must be a number of degrees.") from e
-        out.append(cc.Mast(r["name"], lat, lon, h, pd.to_numeric(df[wc], errors="coerce"), (pd.to_numeric(df[dc], errors="coerce") + turn) % 360.0))
-    if len(out) < 2:
-        raise ToolError("Two masts or more are needed: one predicts, the other judges.")
-    return out
 
 
 def _grid(m: cc.Mast, half_km: float, a: dict, log):

@@ -290,6 +290,9 @@ def run_lineup(a: dict, out: Path, log) -> dict:
         if key == "atlas" and not p.resolve(m.get("gwa_dir")):
             skipped.append({"model": mod.name, "why": "needs the project's folder of Global Wind Atlas files (the wind map's settings)"})
             continue
+        if key == "several" and not p.resolve(m.get("masts_file")):
+            skipped.append({"model": mod.name, "why": "needs a list of masts (the wind map's settings)"})
+            continue
         log(f"{mod.name} at {height:g} m ...")
         t0 = _time.perf_counter()
         try:
