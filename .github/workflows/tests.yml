@@ -4,6 +4,7 @@ on:
   push:
     paths-ignore: ["docs/**", "*.md", "CITATION.cff", "tools/public_mast_tests/**", "tests/test_documents.py", ".gitignore", ".github/workflows/documents.yml"]
   pull_request:
+  workflow_dispatch:            # by hand: the full tests on a commit that changed the pages alone
 jobs:
   test:
     runs-on: ${{ matrix.os }}
