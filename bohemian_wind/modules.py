@@ -74,7 +74,7 @@ MODULES = (
      "outside": "The decision itself, which stays yours."},
     {"key": "reporting", "title": "Reporting and handover", "short": "Reports", "workspace": "Decide",
      "question": "What can I hand to someone else today?",
-     "items": ("reports",), "reports": ("summary", "full"),
+     "items": ("reports", "tool:repeat_run"), "reports": ("summary", "full"),
      "outside": "An assessment for a lender, which only an independent accredited assessor can give."},
 )
 KEYS = tuple(m["key"] for m in MODULES)
