@@ -36,7 +36,8 @@ Each stage is a run of its own tool, with its own folder and record. Open any of
 
 ## What it does not do
 
-- It does not change the energy. The electrical loss that the layout assumed stands beside the one worked out here; type the new one under Layout and energy if this design is to count.
+- It does not change the layout. The electrical loss that the layout assumed stands beside the one worked out here, with the net energy that each gives. `losses.csv` holds the layout's table with this design's figures in place of the assumed ones: the tool *Losses of the wind farm* reads it. The costs take them only if you ask for it.
+- When the line would hold energy back, the design's losses are not used: that is a limit of the connection and no loss of a cable.
 - It does not move a turbine because its road or its foundation is dear.
 - A turbine that no road reaches stops the cost: without its road the figure would be too low. Without any entrance, the costs take the layout's shortest straight length, and say so.
 - A stage without what it needs is left out, and the table says why. The program holds no prices: without your cost table the chain stops at the quantities.

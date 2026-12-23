@@ -96,3 +96,28 @@ def test_a_project_without_a_layout_is_refused(tmp_path):
     p = demo.create(tmp_path / "Demo Ridge", today=date(2026, 11, 18))
     with pytest.raises(toolbox.ToolError, match="no layout"):
         toolbox.run("design_chain", {"project": str(p.folder)}, out=tmp_path / "o", log=quiet)
+
+
+def test_the_losses_of_the_design_go_into_a_table_and_into_the_costs_only_when_asked(chain, tmp_path):
+    from bohemian_wind.energy import budget, losses
+    from bohemian_wind.project import Project
+    out, rec = chain
+    d, lay = rec["result"]["data"], Project.open(rec["inputs"]["project"]).result("layout")
+    ours = losses.read(out / "run" / "losses.csv")
+    mine = [i for i in ours if i.category == "electrical"]
+    assert [i.basis for i in mine] == ["calculated"] * 2 and [i.pct for i in mine] == pytest.approx([d["cable_loss_pct"], d["line_loss_pct"]])
+    others = [(i.item, i.pct) for i in losses.from_budget(lay["losses"]) if i.category != "electrical"]
+    assert [(i.item, i.pct) for i in ours if i.category != "electrical"] == others
+    before = lay["p50_gwh"] / budget.loss_factor(lay["losses"])                                          # after wakes, before any other loss
+    assert d["energy_own_losses_gwh"] == pytest.approx(before * losses.factor(ours), rel=1e-9)
+    assert d["energy_for_costs_gwh"] == lay["p50_gwh"] == stage(out, 8)["result"]["data"]["energy_gwh"]  # nothing changes unless asked
+    a = {k: v for k, v in rec["inputs"].items() if v is not None}
+    own = toolbox.run("design_chain", {**a, "losses": design_chain.DESIGN}, out=tmp_path / "own", log=quiet)["result"]
+    assert own["data"]["energy_for_costs_gwh"] == pytest.approx(d["energy_own_losses_gwh"], rel=1e-9)
+    cheaper = d["energy_own_losses_gwh"] > lay["p50_gwh"]
+    assert (own["data"]["cost_of_energy"] < d["cost_of_energy"]) == cheaper and own["data"]["energy_gwh"] == lay["p50_gwh"]
+    part = toolbox.run("design_chain", {"project": a["project"], "losses": design_chain.DESIGN}, out=tmp_path / "part", log=quiet)["result"]
+    assert part["data"]["energy_own_losses_gwh"] is None and any("need both the cables and the line" in c for c in part["cautions"])
+    got = toolbox.run("loss_budget", {"project": a["project"], "losses": str(out / "run" / "losses.csv")}, out=tmp_path / "loss", log=quiet)["result"]
+    assert got["data"]["energy_after_gwh"] == pytest.approx(d["energy_own_losses_gwh"], rel=2e-3)          # the tool for losses comes to the same energy
+
