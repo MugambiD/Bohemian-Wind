@@ -1402,7 +1402,7 @@ class Project:
         if not folder:
             raise ProjectError("Choose the folder that holds the mast's logger files.")
         src = self.resolve(folder)
-        if not src.exists():
+        if not paths.reach(src).exists():
             raise ProjectError(f"The data folder was not found: {src}{paths.too_long(src)}")
         settings_path = None
         s = self.s["site"]

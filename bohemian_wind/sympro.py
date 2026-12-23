@@ -8,13 +8,14 @@ Ch<n>_<Type>_<Height>m_<Bearing>_<Stat>_<Units>, e.g. Ch1_Anem_80.00m_N_Avg_m/s.
 from __future__ import annotations
 
 import io
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from . import paths as paths_
 
 SECTIONS = ("Export Parameters", "Site Properties", "Logger History", "iPack History", "Sensor History")
 ENCODINGS = ("utf-8-sig", "cp1252", "latin-1")
@@ -72,6 +73,7 @@ class Dataset:
     channel_history: pd.DataFrame
     duplicates_removed: int = 0
     read_errors: list = field(default_factory=list)
+    unread: list = field(default_factory=list)          # the same files as (path, why), for the first finding (unopened.py)
     source_format: str = ""
     # per record: index into file_info of the file it was read from
     source: pd.Series | None = None
@@ -169,13 +171,22 @@ def looks_like_export(path) -> bool:
     return b"Timestamp" in head and (b"\nData\n" in head or b"\nData\r\n" in head)
 
 
-def find_exports(folder) -> list[Path]:
-    """All .txt files under folder that look like SymphoniePRO measurement exports."""
+def find_exports(folder, blocked: list | None = None) -> list[Path]:
+    """All .txt files under folder that look like SymphoniePRO measurement exports. blocked: a list that takes the
+    files that cannot be opened, each as (path, why)."""
     out = []
-    for dirpath, _dirs, files in os.walk(folder):
+    for here, _dirs, files in paths_.walk(folder):
         for f in files:
-            if f.lower().endswith(".txt") and looks_like_export(Path(dirpath) / f):
-                out.append(Path(dirpath) / f)
+            if f.lower().endswith(".txt"):
+                p = paths_.reach(here / f)
+                if looks_like_export(p):
+                    out.append(p)
+                elif blocked is not None:
+                    try:
+                        with open(p, "rb"):
+                            pass
+                    except OSError as e:
+                        blocked.append((p, e.strerror or type(e).__name__))
     return sorted(out)
 
 
@@ -307,7 +318,7 @@ def merge_duplicates(data: pd.DataFrame, names: list) -> tuple:
 
 
 def read_dataset(paths, log=print, progress=None) -> Dataset:
-    frames, history, errors, per_file, file_info = [], [], [], [], []
+    frames, history, errors, per_file, file_info, unread = [], [], [], [], [], []
     site, loggers, ipacks, fmt = {}, [], [], ""
     paths = list(paths)
     for i, p in enumerate(paths):
@@ -315,6 +326,7 @@ def read_dataset(paths, log=print, progress=None) -> Dataset:
             ef = read_export(p)
         except Exception as e:  # keep going; report the file
             errors.append(f"{Path(p).name}: {e}")
+            unread.append((p, str(getattr(e, "strerror", None) or e) or type(e).__name__))
             continue
         prefixes = {}
         for c in ef.data.columns:
@@ -354,7 +366,7 @@ def read_dataset(paths, log=print, progress=None) -> Dataset:
         log(f"  {len(errors)} file(s) could not be read; see the report.")
     return Dataset(files=[Path(p) for p in paths], data=data, columns=columns, site=site,
                    loggers=loggers, ipacks=ipacks, channel_history=hist,
-                   duplicates_removed=removed, read_errors=errors, source_format=fmt,
+                   duplicates_removed=removed, read_errors=errors, unread=unread, source_format=fmt,
                    source=source, file_info=file_info, conflict_times=conflict_times,
                    conflict_rows=conflict_rows, conflicts=conflicts, site_checks=checks,
                    site_logged=dict(site))

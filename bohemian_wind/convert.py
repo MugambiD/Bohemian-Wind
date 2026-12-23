@@ -10,6 +10,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from . import paths
+
 CANDIDATE_PATHS = [
     r"C:\Program Files (x86)\Renewable NRG Systems\SymPRO Desktop\SymPRODesktop.exe",
     r"C:\Program Files\Renewable NRG Systems\SymPRO Desktop\SymPRODesktop.exe",
@@ -42,10 +44,10 @@ def is_sympro_running() -> bool:
 def find_rld_folders(root: str | Path) -> dict[Path, list[Path]]:
     """Group every .rld file under root by the folder it sits in."""
     groups: dict[Path, list[Path]] = {}
-    for dirpath, _dirs, files in os.walk(root):
-        rlds = sorted(Path(dirpath) / f for f in files if f.lower().endswith(".rld"))
+    for here, _dirs, files in paths.walk(root):
+        rlds = sorted(here / f for f in files if f.lower().endswith(".rld"))
         if rlds:
-            groups[Path(dirpath)] = rlds
+            groups[here] = rlds
     return dict(sorted(groups.items()))
 
 

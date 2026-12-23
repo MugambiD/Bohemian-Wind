@@ -9,6 +9,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Corrected
 - **Two windows with two projects can no longer mix them.** Every change and every run carries the project it was made for. When another window has opened a different project, the older window says so, changes nothing, and offers to go back to its own project or to show the new one.
 - **A layout without homes says so first,** on the page, among the open points and in the Micrositing report. No screen writes a distance kept from homes when none are loaded. Before turbines are placed, the program asks: get the buildings from open data, run without homes, or do not run.
+- **Logger files behind a path longer than Windows opens are read.** Windows opens no path of more than 259 characters by itself, and such files were passed over without a word on the screen.
+- **A logger file that cannot be opened is the first finding and an open point,** with its folder, its dates and the reason. The days it covers used to be reported as a gap in the measurements.
 - **Noise and shadow flicker without homes offers "Get buildings",** and not the same run again. What stopped a run now stands at the top of the page.
 
 ## [0.6.0-dev] - 2026-12-23

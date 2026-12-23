@@ -79,7 +79,7 @@ def severity(text: str, kind: str = "warnings") -> int:
     """How serious a warning is, for the order of the open points: a model used outside its range first, then the
     other warnings, then the cautions. The steps' own order is kept within each."""
     t = str(text).lower()
-    if t.startswith("no homes are loaded"):        # a turbine beside a home nobody knows of comes before everything else
+    if t.startswith("no homes are loaded") or "data folder could not be opened" in t:       # what is missing comes before everything else
         return -1
     if "outside its range" in t or "outside the range" in t:
         return 0
@@ -193,6 +193,7 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
             if done and missing:
                 opens.append("Not run yet: " + ", ".join(STEP_NAMES[s] for s in missing) + ".")
             state = NOT_STARTED if not done and not stale else OUT_OF_DATE if stale and not done else POINTS_OPEN if opens else UP_TO_DATE
+        opens.sort(key=lambda o: severity(o) >= 0)                  # what is missing first: homes nobody loaded, files that did not open
         mine = [o for o in dict.fromkeys(opens) if o not in seen]   # a point repeated by a later stage is counted once
         seen.update(mine)
         out.append({"key": key, "title": title, "state": state, "open": mine,

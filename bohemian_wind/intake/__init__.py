@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .. import DISCLAIMER, __version__
 from .. import climate as _climate
-from .. import jsonout, paths
+from .. import jsonout, paths, unopened
 from . import unpack
 
 FORMATS = {"sympro": "NRG SymphoniePRO", "toa5": "Campbell Scientific TOA5", "nomad2": "SecondWind Nomad2 export",
@@ -52,7 +52,7 @@ def _head(path: Path) -> tuple:
         with open(path, "rb") as fh:
             return fh.read(8), ""
     except OSError as e:
-        return None, (e.strerror or type(e).__name__) + paths.too_long(path)
+        return None, (e.strerror or type(e).__name__) + ("" if str(path).startswith(paths.EXTENDED) else paths.too_long(path))
 
 
 def detect(path, also=None) -> dict:
@@ -62,19 +62,20 @@ def detect(path, also=None) -> dict:
     themselves are only counted here; run_checks opens them (unpack.py)."""
     from ..loggers import esmap, nomad2, nrg_sdr, plain, windpro  # noqa: PLC0415
     from ..sympro import looks_like_export  # noqa: PLC0415
-    p = paths.tidy(path)
+    p = paths.reach(paths.tidy(path))
     if not p.exists():
         raise IntakeError(f"Not found: {p}{paths.too_long(p)}")
     files = [p] if p.is_file() else []
+    shut = []                                  # files (and folders) that are there but cannot be opened, each with the reason
     if p.is_dir():
-        for dirpath, dirs, names in os.walk(p):
+        for here, dirs, names in paths.walk(p, onerror=lambda e: shut.append((e.filename, f"the folder cannot be read: {e.strerror or e}"))):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in ("_to_delete", "converted", "runs")]
-            files += [Path(dirpath) / n for n in names if n.lower().endswith(DATA_SUFFIXES)]
+            files += [paths.reach(here / n) for n in names if n.lower().endswith(DATA_SUFFIXES) and not unopened.ignore(n)]
             if len(files) > SCAN_LIMIT:
                 break
     if also is not None and Path(also).is_dir():
-        files += sorted(f for f in Path(also).rglob("*") if f.is_file() and f.name.lower().endswith(DATA_SUFFIXES)
-                        and not any(part.startswith(".") for part in f.relative_to(also).parts))
+        files += sorted(f for f in paths.files(also) if f.name.lower().endswith(DATA_SUFFIXES)
+                        and not any(part.startswith(".") for part in Path(paths.shown(f)).relative_to(also).parts))
     counts = {"rld": 0, "sympro_txt": 0, "toa5": 0, "nomad2": 0, "sdr": 0, "windpro": 0, "esmap": 0, "plain": 0, "archives": 0, "rwd": 0}
     listed = {k: [] for k in FILE_LISTED}
     unread = {}                                # files with a data-like name that no reader recognised, by suffix
@@ -91,6 +92,7 @@ def detect(path, also=None) -> dict:
         if head is None:                       # not a matter of format: said as what it is
             blocked += 1
             why_blocked = why_blocked or why
+            shut.append((f, why))
         elif suf == ".rld":
             counts["rld"] += 1
         elif suf == ".rwd":                    # NRG Symphonie raw files: only Symphonie Data Retriever opens them
@@ -161,7 +163,7 @@ def detect(path, also=None) -> dict:
                                      ("ESMAP CSV", counts["esmap"])) if n]
     return {"format": fmt, "label": FORMATS.get(fmt, "not recognised"), "counts": counts, "nomad2_files": listed["nomad2"],
             "read_files": listed.get(fmt, []), "mixed": families if len(families) > 1 else [],
-            "found": found or "no data files at all", "files": len(files), "unread": unread, "blocked": blocked}
+            "found": found or "no data files at all", "files": len(files), "unread": unread, "blocked": blocked, "unopened": shut}
 
 
 SUMMARY_FILES = ("wind_summary.json",)    # see intake/summary.py; a direction file beside it is named in it
@@ -170,7 +172,7 @@ SUMMARY_FILES = ("wind_summary.json",)    # see intake/summary.py; a direction f
 def folder_signature(path) -> str:
     """Changes when a logger file, or the header sheet published beside one, is added, removed or rewritten."""
     import hashlib  # noqa: PLC0415
-    p = Path(path)
+    p = paths.reach(path)
     rows = []
     if p.is_file():
         from ..loggers.esmap import header_sheet  # noqa: PLC0415
@@ -179,14 +181,14 @@ def folder_signature(path) -> str:
                 st = f.stat()
                 rows.append(f"{f.name}|{st.st_size}|{int(st.st_mtime)}")
     else:
-        for dirpath, dirs, names in os.walk(p):
+        for here, dirs, names in paths.walk(p):
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d.lower() not in ("_to_delete", "converted", "runs"))
             for n in sorted(names):
-                if (n.lower().endswith(DATA_SUFFIXES) or (dirpath == str(p) and n.lower() in SUMMARY_FILES)
+                if (n.lower().endswith(DATA_SUFFIXES) or (here == p and n.lower() in SUMMARY_FILES)
                         or ("header" in n.lower() and n.lower().endswith(".xlsx"))):
-                    f = Path(dirpath) / n
+                    f = here / n
                     try:
-                        st = f.stat()
+                        st = paths.reach(f).stat()
                     except OSError:
                         continue
                     rows.append(f"{f.relative_to(p).as_posix()}|{st.st_size}|{int(st.st_mtime)}")
@@ -213,7 +215,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
             read(exclusions)
         except ExclusionError as e:
             raise IntakeError(str(e)) from e
-    path = paths.tidy(path)
+    path = paths.reach(paths.tidy(path))
     out_root = Path(out_root)
     if not path.exists():
         raise IntakeError(f"Not found: {path}{paths.too_long(path)}")
@@ -260,7 +262,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         from ..pipeline import PipelineError, run  # noqa: PLC0415
         try:
             out = run(path, out_root, sympro_path=sympro_path, password=password, site_name=site_name,
-                      settings_path=settings_path, log=log, work_height=work_height, exclusions=exclusions)
+                      settings_path=settings_path, log=log, work_height=work_height, exclusions=exclusions, unopened=det["unopened"])
         except PipelineError as e:
             raise IntakeError(str(e)) from e
         run_dir = Path(out["run_dir"])
@@ -294,7 +296,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         if exclusions:
             args += ["--exclusions", str(exclusions)]
         try:
-            run_dir = Path(toa5_mast.main(args, log=log))
+            run_dir = Path(toa5_mast.main(args, log=log, unopened=det["unopened"]))
         except SystemExit as e:
             raise IntakeError(str(e.code if e.code not in (None, 0) else "The reader stopped without a message.")) from e
         from .mast_report import write_report  # noqa: PLC0415
@@ -309,9 +311,11 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
                            "not_opened": [list(x) for x in opened["failed"]]}
         if opened["failed"]:                   # said where the findings are read, not only in the working log
             n, (name, why) = len(opened["failed"]), opened["failed"][0]
-            out["findings"].insert(0, (f"The archive {name} in the data folder could not be opened ({why})" if n == 1 else
-                                       f"{n:,} archives in the data folder could not be opened (the first, {name}: {why})")
-                                   + ": the records they hold are missing from this check.")
+            text = ((f"The archive {name} in the data folder could not be opened ({why})" if n == 1 else
+                     f"{n:,} archives in the data folder could not be opened (the first, {name}: {why})")
+                    + ": the records they hold are missing from this check.")
+            out["findings"].insert(0, text)
+            out["warnings"] = [*out.get("warnings", []), text]
     return out
 
 
@@ -326,6 +330,9 @@ def summarise(run_dir) -> dict:
     f = run_dir / "findings.txt"
     if f.is_file():
         out["findings"] = [re.sub(r"^\d+\.\s*", "", ln).strip() for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    shut = unopened.finding(unopened.load(run_dir))
+    if shut:                                   # an open point of the stage review and of the reports, not a line of the log
+        out["warnings"] = [shut]
     if (run_dir / "flags.json").is_file():
         out["flags"] = json.loads((run_dir / "flags.json").read_text(encoding="utf-8"))
     if (run_dir / "exclusions.json").is_file():

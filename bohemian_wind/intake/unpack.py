@@ -58,9 +58,9 @@ def kind(path) -> str | None:
 def find(folder) -> list:
     """The archives under a data folder, in a fixed order. Output folders kept inside it are left out."""
     out = []
-    for dirpath, dirs, names in os.walk(folder):
+    for here, dirs, names in paths.walk(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d.lower() not in SKIP_DIRS)
-        out += [Path(dirpath) / n for n in sorted(names) if kind(n) and (VOLUME.search(n) is None or int(VOLUME.search(n).group(1)) == 1)]
+        out += [paths.reach(here / n) for n in sorted(names) if kind(n) and (VOLUME.search(n) is None or int(VOLUME.search(n).group(1)) == 1)]
         if len(out) > SCAN_LIMIT:
             break
     return out
@@ -175,7 +175,7 @@ def _tally(names: list, other: dict) -> None:
 # ---------- one archive ----------
 
 def _copy(src, target: Path, budget: list) -> None:
-    with open(target, "wb") as out:
+    with open(paths.reach(target), "wb") as out:
         while True:
             block = src.read(1 << 20)
             if not block:
@@ -427,7 +427,7 @@ def unpack(archives: list, base, dest, log=print, keep=None) -> dict:
             old = json.loads((out / MARK).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             old = None
-        if old and all(old.get(k) == v for k, v in state.items()) and all((out / f).is_file() for f in old.get("files", [])):
+        if old and all(old.get(k) == v for k, v in state.items()) and all(paths.reach(out / f).is_file() for f in old.get("files", [])):
             res["opened"] += 1                # unpacked in an earlier run, and unchanged since
             res["files"] += len(old["files"])
             for suf, n in (old.get("other") or {}).items():

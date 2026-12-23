@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import unopened as _unopened
 from .qc import build_sensors, run_qc
 from .sympro import Dataset
 
@@ -122,6 +123,9 @@ def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = N
     log(f"Logger format: {det['label']} ({det['found']}).")
     m = _sympro(folders, log) if det["format"] == "sympro" else _others(det["read_files"] if det["format"] in intake.FILE_LISTED else folders, log)
     m.format = det["label"]
+    shut = _unopened.finding(_unopened.rows([*det["unopened"], *m.ds.unread]))
+    if shut:
+        m.notes.insert(0, shut)
     if booms:
         low = {k.casefold(): v for k, v in booms.items()}
         named = {s.label: next((low[k] for k in (s.label.casefold(), s.label.split(" ")[0].casefold(), f"ch{s.channel}") if k in low), None) for s in m.cups()}
@@ -174,7 +178,7 @@ def _others(files: list, log) -> Mast:
     pos, hdr = tm.gps_position(data), tm.header_site(infos)
     lat, lon = (pos["lat"], pos["lon"]) if pos else (hdr.get("lat"), hdr.get("lon"))
     ds = Dataset(files=L["paths"], data=data, columns={}, site={"Elevation": hdr.get("elevation_m", "")}, loggers=[], ipacks=[], channel_history=pd.DataFrame(),
-                 duplicates_removed=L["removed"], read_errors=L["errors"], source_format=L["format"], source=L["source"],
+                 duplicates_removed=L["removed"], read_errors=L["errors"], unread=L["unread"], source_format=L["format"], source=L["source"],
                  conflict_times=L["conflict_times"], conflict_rows=L["conflict_rows"], conflicts=L["conflicts"], settings={})
     ds.points = {"visits": windows, "excluded": [s.label for s, temp in pts if temp]}
     q = run_qc(ds, every)

@@ -18,6 +18,7 @@ import matplotlib.dates as mdates  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
 from . import APP_NAME, DISCLAIMER, __version__, jsonout  # noqa: E402
+from . import unopened as _unopened  # noqa: E402
 from .points import VISIT_PAD  # noqa: E402
 from .qc import (FLAG_ORDER, FLAG_TEXT, NO_SIGNAL_V, PRESSURE_BAND_HPA, STUCK_RECORDS,  # noqa: E402
                  maintenance_mask, site_pressure)
@@ -241,6 +242,9 @@ def findings(ctx: dict) -> list[str]:
     """Plain-language list of what needs checking, most important first."""
     ds, qcr, an = ctx["ds"], ctx["qc"], ctx["an"]
     out, pts = [], ds.points
+    shut = ctx.get("unopened") or []
+    if shut:                                   # first of all: the mast measured, and the file is there
+        out.append(html.escape(_unopened.finding(shut)))
     fs = ctx["flag_summary"].set_index("sensor") if not ctx["flag_summary"].empty else pd.DataFrame()
     maint = max((int(f["maintenance"].sum()) for f in qcr["flags"].values()), default=0)
     if ds.settings.get("changes"):
@@ -318,7 +322,7 @@ def findings(ctx: dict) -> list[str]:
     for g0, g1, nrec in sorted(tq["gaps"], key=lambda g: -g[2]):
         days = nrec * tq["interval_s"] / 86400.0
         if days >= 3:
-            out.append(f"<b>No data from {g0:%d %b %Y} to {g1:%d %b %Y}</b> ({days:.1f} days).")
+            out.append(f"<b>No data from {g0:%d %b %Y} to {g1:%d %b %Y}</b> ({days:.1f} days)." + html.escape(_unopened.beside(shut, g0, g1)))
     dens = an.get("density", {})
     if dens.get("estimated"):
         out.append("<b>Air density uses an estimated pressure</b> (standard atmosphere at the site elevation), because "

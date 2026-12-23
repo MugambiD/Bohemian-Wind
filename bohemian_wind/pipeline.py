@@ -11,7 +11,9 @@ from pathlib import Path
 
 from . import APP_NAME, __version__
 from . import heights as _heights
+from . import paths
 from . import settings as site_settings
+from . import unopened as _unopened
 from .analysis import analyse
 from .points import VISIT_PAD
 from .convert import convert_tree, find_rld_folders, find_sympro, is_sympro_running, pending_rld
@@ -71,15 +73,18 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
     rows, skip = [], Path(output_root).resolve()
     # outputs kept inside the data folder are not inputs; a data folder kept inside a project folder is all input
     data_inside_outputs = Path(input_dir).resolve().is_relative_to(skip)
-    for p in sorted(input_dir.rglob("*")):
-        if not p.is_file():
-            continue
+    top = Path(paths.shown(input_dir))
+    for p in sorted(paths.files(input_dir)):
         try:
-            if not data_inside_outputs and p.resolve().is_relative_to(skip):
+            if not data_inside_outputs and Path(paths.shown(p.resolve())).is_relative_to(skip):
                 continue
         except OSError:
             continue
-        rows.append(("data folder", p.relative_to(input_dir).as_posix(), p.stat().st_size, _sha256(p)))
+        try:
+            mark = _sha256(p)
+        except OSError:                        # named in the findings; the list of inputs says that it was not read
+            mark = "not opened"
+        rows.append(("data folder", Path(paths.shown(p)).relative_to(top).as_posix(), p.stat().st_size, mark))
     conv = converted_dir.resolve() if converted_dir.exists() else None
     for p in txt_files:
         if conv is not None and p.resolve().is_relative_to(conv):
@@ -101,7 +106,7 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
 
 def run(input_dir, output_root=None, sympro_path=None, password: str = "", convert: bool = True,
         export_timeseries: bool = True, site_name: str | None = None, settings_path=None,
-        log=print, progress=None, work_height=None, exclusions=None) -> dict:
+        log=print, progress=None, work_height=None, exclusions=None, unopened=()) -> dict:
     t0 = time.time()
     input_dir = Path(input_dir)
     if not input_dir.is_dir():
@@ -122,7 +127,8 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     converted_dir = output_root / "converted" / safe_name(input_dir.name)
     rld_groups = find_rld_folders(input_dir)
     n_rld = sum(len(v) for v in rld_groups.values())
-    txt_in = find_exports(input_dir)
+    shut = list(unopened)                      # files that could not be opened, each with the reason (unopened.py)
+    txt_in = find_exports(input_dir, blocked=shut)
     say(f"Found {n_rld} RLD files in {len(rld_groups)} folders and {len(txt_in)} TXT files.")
     conversion = None
     if n_rld and convert and not pending_rld(input_dir, converted_dir):
@@ -148,6 +154,8 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
             for e in conversion["errors"]:
                 say(f"  WARNING {e}")
             say(f"  {conversion['txt_files']} TXT files available; {len(conversion['failure_logs'])} conversion failure logs.")
+    if n_rld and convert:                      # NRG's own program converts the RLD files, and it does not take a path this long
+        shut += [(f, f"NRG's converter does not take a path of {len(paths.shown(f))} characters") for f in pending_rld(input_dir, converted_dir) if paths.too_long(f)]
     # every export in the input folder, plus converted files not already exported there
     txt_files = list(txt_in)
     seen = {p.name.lower() for p in txt_in}
@@ -161,6 +169,10 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         ds = read_dataset(txt_files, log=say, progress=progress)
     except ValueError as e:
         raise PipelineError(str(e)) from e
+    shut = _unopened.rows([*shut, *ds.unread])
+    if shut:
+        _unopened.save(run_dir, shut)
+        say(f"  {_unopened.finding(shut)}")
     say(f"  {len(ds.data):,} records, {ds.data.index[0]:%Y-%m-%d} to {ds.data.index[-1]:%Y-%m-%d}; "
         f"{len(ds.columns)} data columns; {ds.duplicates_removed:,} repeated records merged.")
     if len(ds.conflict_times):
@@ -235,7 +247,7 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
            "generated": f"{datetime.now():%Y-%m-%d %H:%M}", "conversion": conversion,
            "recovery": recovery_by_month(qcr, sensors), "flag_summary": flag_summary(qcr),
            "flag_periods": flag_periods(qcr), "changes": channel_changes(ds.channel_history),
-           "log_path": log_path, "height_advice": advice, **({"exclusions": layer.record()} if layer else {})}
+           "log_path": log_path, "height_advice": advice, "unopened": shut, **({"exclusions": layer.record()} if layer else {})}
     say("Writing report ...")
     out = {"run_dir": run_dir, "report": run_dir / "report.html", "excel": run_dir / "summary.xlsx"}
     write_html(out["report"], ctx)

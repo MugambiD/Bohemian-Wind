@@ -66,6 +66,8 @@ from .. import report as rp
 from ..analysis import analyse, rose, sector, ti_bins, weibull_fit
 from .. import heights as _heights
 from .. import jsonout
+from .. import paths as _paths
+from .. import unopened as _unopened
 from ..pipeline import extra_rows, new_run_folder, safe_name, write_inventory
 from ..points import Sensor
 from ..qc import FLAG_ORDER, LIDAR_MIN_AVAILABILITY_PCT, _runs, flag_periods, flag_summary, recovery_by_month, run_qc
@@ -230,9 +232,10 @@ def load(folders: list, log=print, channels: dict | None = None, clock: list | N
         suf = p.suffix.lower()
         return p.is_file() and (suf == ".dat" or (suf in (".txt", ".csv", ".tsv", ".xlsx", ".xlsm") and text_reader(p) is not None))
 
-    paths = sorted({p.resolve() for f in folders if Path(f).is_file() for p in [Path(f)]}
-                   | {p.resolve() for f in folders if Path(f).is_dir() for p in Path(f).rglob("*") if wanted(p)})
-    frames, infos, errors = [], [], []
+    # a file deeper than Windows opens by itself is read all the same (paths.py)
+    paths = sorted({_paths.reach(p.resolve()) for f in folders if _paths.reach(f).is_file() for p in [_paths.reach(f)]}
+                   | {_paths.reach(p.resolve()) for f in folders if Path(f).is_dir() for p in _paths.files(f) if wanted(p)})
+    frames, infos, errors, unread = [], [], [], []
     how = {p: text_reader(p) for p in paths}
     tables = [p for p in paths if how[p] is plain.read_plain]
     if tables and len(tables) < len(paths):                     # tables somebody made beside the logger's own files: those files are the source
@@ -247,11 +250,12 @@ def load(folders: list, log=print, channels: dict | None = None, clock: list | N
                 info, df = read_toa5(p)
         except Exception as e:  # keep going; report the file
             errors.append(f"{p.name}: {e}")
+            unread.append((p, str(getattr(e, "strerror", None) or e) or type(e).__name__))
             continue
         if df.empty:
             continue
         df = apply_clock(df, info, rules, moved)
-        info.update(file=str(p), first=df.index[0], last=df.index[-1], records=len(df))
+        info.update(file=_paths.shown(p), first=df.index[0], last=df.index[-1], records=len(df))
         df["_src"] = len(infos)
         infos.append(info)
         frames.append(df)
@@ -288,7 +292,7 @@ def load(folders: list, log=print, channels: dict | None = None, clock: list | N
         notes.append(f"Logger clock corrected as set in the project: {len(m):,} records written {span} moved "
                      f"{r['minutes']:+d} minutes" + (f" ({r['note']})." if r["note"] else ".") if m else
                      f"The clock correction for {span} matched no record: check its times and program name.")
-    return {"paths": paths, "infos": infos, "errors": errors, "programs": programs, "prog": prog, "source": source,
+    return {"paths": paths, "infos": infos, "errors": errors, "unread": unread, "programs": programs, "prog": prog, "source": source,
             "format": formats[0], "notes": notes,
             "data": data, "removed": removed, "conflict_times": conflict_times, "conflict_rows": conflict_rows,
             "conflicts": conflicts, "clock": applied}
@@ -301,7 +305,7 @@ def file_inventory(path: Path, files: list, extras=()) -> dict:
     rows = []
     for p in sorted(Path(f) for f in files):
         h = hashlib.sha256()
-        with open(p, "rb") as fh:
+        with open(_paths.reach(p), "rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 h.update(chunk)
         rows.append(("data file", p.name, p.stat().st_size, h.hexdigest()))
@@ -829,7 +833,7 @@ def _xl(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def main(argv=None, log=None):
+def main(argv=None, log=None, unopened=()):
     """log: where progress lines go (default: print). Problems the user can fix are raised as SystemExit."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folders", nargs="+", help="data folders holding TOA5 .dat files (and archives of them with --extract)")
@@ -1077,12 +1081,19 @@ def main(argv=None, log=None):
     F.append(f"Data: {len(data):,} ten-minute records from {data.index[0]:%d %b %Y %H:%M} to {data.index[-1]:%d %b %Y %H:%M}; "
              f"{tq['missing']:,} of {tq['expected']:,} expected timestamps missing ({100 * tq['missing'] / tq['expected']:.1f}%). "
              f"{L['removed']:,} repeated records in overlapping files merged; {len(L['conflict_times']):,} conflicting.")
+    read = {i["file"] for i in infos}                               # a file that opened at the second try is not missing
+    shut = _unopened.rows([*[u for u in unopened if _paths.shown(Path(u[0]).resolve()) not in read], *L["unread"]])
+    if shut:                                                        # first of all: the mast measured, and the file is there
+        F.insert(0, _unopened.finding(shut))
+        _unopened.save(run_dir, shut)
+        say(f"  {F[0]}")
     if advice["warning"]:
         F.append(advice["warning"])
     F += L["notes"] + (layer.notes + layer.cautions if layer else [])
     for g0, g1, nrec in sorted(tq["gaps"], key=lambda g: -g[2]):
         if nrec >= 144:
-            F.append(f"No data from {g0:%d %b %Y %H:%M} to {g1:%d %b %Y %H:%M} ({nrec * tq['interval_s'] / 86400:.1f} days).")
+            F.append(f"No data from {g0:%d %b %Y %H:%M} to {g1:%d %b %Y %H:%M} ({nrec * tq['interval_s'] / 86400:.1f} days)."
+                     + _unopened.beside(shut, g0, g1))
     step_days = tq["interval_s"] / 86400.0
     by_sensor = {lab: g for lab, g in spells.groupby("sensor", sort=False)} if len(spells) else {}
     for _, d in dropped.iterrows() if len(dropped) else []:
