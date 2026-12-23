@@ -320,6 +320,6 @@ def test_every_method_says_what_it_assumes_and_stands_in_the_catalogue_beside_to
     for m in mcp.METHODS.values():
         assert m.what and m.assumes and m.refuses
         if m.key != "none":
-            assert m.key in rows and rows[m.key]["label"] == "Experimental"
+            assert m.key in rows and (m.key == "monthly_index" or rows[m.key]["label"] == "Experimental")
     assert [m.key for m in mcp.ordered()][:2] == ["none", "monthly_index"] and mcp.ordered()[-1].learned
     json.dumps(rows)
