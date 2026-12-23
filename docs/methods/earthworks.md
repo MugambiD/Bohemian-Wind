@@ -57,7 +57,7 @@ itself a finding: on gentle ground, the volume read from public heights is mostl
 
 ## How it was tested
 
-`tests/test_earthworks.py`, 8 tests:
+`tests/test_earthworks.py`, 9 tests:
 
 | Case | Known answer | Got |
 |---|---|---|

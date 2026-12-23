@@ -194,3 +194,56 @@ def test_the_tool_says_which_turbine_has_no_road_and_why(tmp_path):
     alone.write_text("name,latitude,longitude\nT01,-5.0,35.0\n", encoding="utf-8")
     with pytest.raises(toolbox.ToolError, match="entrance"):
         toolbox.run("access_roads", {"turbines": str(alone), "terrain": "flat"}, out=tmp_path / "e", log=quiet)
+
+
+def test_the_tool_goes_round_a_nest_uses_a_road_that_exists_and_counts_a_mapped_stream(tmp_path):
+    import zipfile
+    from bohemian_wind import gis
+    from bohemian_wind.environment import baseline as bl
+    lat0, lon0 = -5.0, 35.0
+    mx, my = terrain.metres_per_degree(lat0)
+    ll = lambda pts: [(lat0 + y / my, lon0 + x / mx) for x, y in pts]  # noqa: E731
+    rec = dict(Category="Sensitive habitat, nest or roost", ID="B01", Source="Field visit", Buffer_m=None, NoBuild="", Receptor="", Status="", Photo="", Notes="")
+    area = ll([(-2500, -2500), (2500, -2500), (2500, 2500), (-2500, 2500), (-2500, -2500)])
+    nest = tmp_path / "20261222_TEST_Baseline2_Rev00.zip"
+    with zipfile.ZipFile(nest, "w") as z:
+        for name, kind, feats, fields in (("ProjectArea", "polygon", [gis.GFeature("polygon", [area], dict(ID="PA", Source="Other", Notes=""))], bl.AREA_FIELDS), ("Point", "point", [gis.GFeature("point", ll([(0, 0)]), rec)], bl.TEMPLATE_FIELDS)):
+            for q in gis.write_shapefile(tmp_path / "w" / name, kind, feats, fields, gis.crs_for(lat0, lon0)):
+                z.write(q, q.name)
+
+    def line(name, pts):
+        f = tmp_path / name
+        f.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": name.split(".")[0]}, "geometry": {"type": "LineString", "coordinates": [[lo, la] for la, lo in ll(pts)]}}]}), encoding="utf-8")
+        return str(f)
+    t = tmp_path / "t.csv"
+    t.write_text("name,latitude,longitude\n" + "".join(f"T{i + 1},{la:.7f},{lo:.7f}\n" for i, (la, lo) in enumerate(ll([(1000, 0), (1000, 600)]))), encoding="utf-8")
+    gate = dict(zip(("entrance_lat", "entrance_lon"), ll([(-1000, 0)])[0]))
+    a = {"turbines": str(t), "terrain": "flat", **gate, "streams": line("Dry river.geojson", [(-700, -2000), (-700, 2000)])}
+    free = toolbox.run("access_roads", a, out=tmp_path / "a", log=quiet)["result"]["data"]
+    r = toolbox.run("access_roads", {**a, "baseline": str(nest)}, out=tmp_path / "b", log=quiet)["result"]
+    assert free["roads"][0]["length_m"] == pytest.approx(2000, rel=0.01) and [c["stream"] for c in free["crossings"]] == ["Dry river"]
+    # T2 is joined first: two tangents to the circle of 500 m and the arc between them; then T1, 600 m further
+    far = np.hypot(1000.0, 600.0)
+    arc = np.pi - np.arctan2(600.0, 1000.0) - np.arccos(500.0 / 1000.0) - np.arccos(500.0 / far)
+    by_hand = np.sqrt(1000.0 ** 2 - 500.0 ** 2) + np.sqrt(far ** 2 - 500.0 ** 2) + 500.0 * arc
+    length = {q["to"]: q["length_m"] for q in r["data"]["roads"]}
+    assert length["T2"] == pytest.approx(by_hand, rel=0.02) and length["T1"] == pytest.approx(600.0, rel=0.02) and any("Kept out of" in n for n in r["notes"])
+    pts = np.array([c for f in json.loads((tmp_path / "b" / "roads.geojson").read_text(encoding="utf-8"))["features"] if f["geometry"]["type"] == "LineString" for c in f["geometry"]["coordinates"]])
+    assert np.hypot((pts[:, 0] - lon0) * mx, (pts[:, 1] - lat0) * my).min() > 470.0
+    # with no entrance the roads leave from the one that exists, at its nearest point
+    old = toolbox.run("access_roads", {k: a[k] for k in ("turbines", "terrain")} | {"existing_roads": line("track.geojson", [(-2000, -400), (2000, -400)])}, out=tmp_path / "c", log=quiet)["result"]["data"]
+    assert old["roads"][0]["from"] == "the existing road" and old["roads"][0]["length_m"] == pytest.approx(400, abs=35)
+
+
+def test_the_roads_file_feeds_the_other_tools(tmp_path):
+    ex = toolbox.get("access_roads").example(tmp_path / "in")
+    toolbox.run("access_roads", {**ex, "cell_m": 60, "smooth_m": 60}, out=tmp_path / "r", log=quiet)
+    a = {"turbines": ex["turbines"], "roads": str(tmp_path / "r" / "roads.geojson")}
+    ground_ = {"terrain": "project", "project": ex["project"]}
+    e = toolbox.run("earthworks", {**a, **ground_, "redraws": 0}, out=tmp_path / "e", log=quiet)["result"]["data"]
+    b = toolbox.run("civil_quantities", {**a, **ground_, "redraws": 0, "rate_cut_m3": 1}, out=tmp_path / "b", log=quiet)["result"]["data"]
+    assert e["road_m"] == pytest.approx(b["road_m"]) and b["crossings"] == 2 and sum(q["amount"] for q in b["lines"] if q["what"] == "Cut") == pytest.approx(e["cut_m3"])
+    p = toolbox.run("foundations", {**a, **ground_, "rated_mw": 5, "rotor_m": 126, "hub_m": 90}, out=tmp_path / "p", log=quiet)["result"]["data"]["positions"]
+    assert all(q["road_m"] < 5 for q in p)
+    c = toolbox.run("collector_network", {**a, "rated_mw": 5, "substation_lat": ex["entrance_lat"], "substation_lon": ex["entrance_lon"]}, out=tmp_path / "c", log=quiet)["result"]["data"]["layouts"]
+    assert c["tree"]["trench_m"] == pytest.approx(e["road_m"], rel=0.12)                 # one trench along the roads; the pads take a little of them

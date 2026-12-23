@@ -147,3 +147,11 @@ def test_flat_ground_needs_only_its_topsoil_and_a_road_of_another_site_is_refuse
     g = terrain.from_function(lambda x, y: 0.1 * x, -5.0, 35.0, half_km=1.0, res=30.0)
     # the road runs north: the ground rises to its right, so the slope across, read to its left, is -10 %
     assert ew.cross_slope(g, [0, 0, 0], [0, 10, 20])[1] == pytest.approx(-0.1)
+
+
+def test_the_terrain_holds_every_point_far_from_the_equator(tmp_path):
+    from bohemian_wind.toolbox import civilkit
+    t = tmp_path / "north.csv"
+    t.write_text("name,latitude,longitude\nT1,60.0,10.0\nT2,60.18,10.0\n", encoding="utf-8")         # 20 km apart, north to south
+    pts, _, grid = civilkit.site({"turbines": str(t), "terrain": "flat"}, res=200.0)
+    assert all(bool(grid.inside(p["x"], p["y"])) for p in pts) and pts[1]["y"] - pts[0]["y"] == pytest.approx(20_054, abs=5)

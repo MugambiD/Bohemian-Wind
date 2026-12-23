@@ -81,13 +81,14 @@ All are provisional screening values. The transport manual of the turbine chosen
 - The public heights have cells of 30 m and an error of several metres. A gully, a bank or a rock face narrower than a cell is
   not seen. A road found here may not be buildable, and a missing road may exist.
 - Public roads, bridges, junction shapes, passing places, sight lines and drainage are not looked at.
+- An area kept clear is kept to within a cell of the search: a road may cut its edge by up to 30 m.
 - One radius and one gradient hold for the whole site. Curves are circles without transition curves.
 - A drainage line from the terrain is not a mapped stream, and a dry channel counts as one.
 - Where no road is found, the reason is worked out by loosening one limit at a time.
 
 ## How it was tested
 
-`tests/test_access_roads.py`, 14 tests:
+`tests/test_access_roads.py`, 16 tests:
 
 | Case | Expected | Got |
 |---|---|---|
@@ -98,6 +99,7 @@ All are provisional screening values. The transport manual of the turbine chosen
 | Widening at R = 50 m, L = 15 m | 2.303 m by hand | 2.303 m |
 | FAO rule 37/R for a low-boy | 37/R | within 3 % for R from 30 to 80 m |
 | Valley of known area | one crossing, its drained area | one crossing, area within 8 % |
+| Round a nest buffer of 500 m | 2,133 m by hand | 2,141 m, and never nearer than 470 m |
 | Step of 10 m at a limit of 10 % | a 100 m ramp, 5 m of cut and 5 m of fill | within 0.5 m |
 
 It has not been compared with a built road.

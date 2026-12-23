@@ -33,7 +33,8 @@ def site(a: dict, extra: list = (), *, res: float = 30.0, margin_km: float = 1.5
     extra = [p for p in extra if p]
     pts = turbines + extra
     lat0, lon0 = common.centre_of(pts)
-    half = common.span_km(pts, pts, lat0, lon0) + margin_km
+    mx, my = terrain.metres_per_degree(lat0)
+    half = max(max(abs(p["lat"] - lat0) * my, abs(p["lon"] - lon0) * mx) for p in pts) / 1000.0 + margin_km
     if half > 45:
         raise ToolError("The points spread over more than 80 km: are latitude and longitude the right way round?")
     grid = own_terrain(a.get("project"), pts) if a["terrain"] == "project" else common.grid_for(lat0, lon0, half, res, a["terrain"], log=log)
