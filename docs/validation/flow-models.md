@@ -73,6 +73,8 @@ With the directions as published, the linear model's mean error on the Ethiopian
 - **Gode, flat ground:** the difference is a regional change of the wind. The atlas holds it; terrain does not, and roughness explains part.
 - **Kagbeni to Tangbe, Himalayan valley:** the default is 13.5 % low, because its map ends too close. With the terrain far around it is 7 % low, and WindNinja 4 % low.
 
+**CFD in the valley did not settle.** At Kagbeni, with cells of 200 m and 1,200 rounds, the wind from 210° had all but settled (0.2 % in the last 100 rounds) and the wind from 180° had not (1.1 %). By the program's own rule that is no result, so CFD has no figure in this table.
+
 A model that joins the atlas's regional pattern to the linear model with roughness was built and tried. It was no better between turbines and worse on the mean between masts, so it is not in the program.
 
 ## 3. Askervein, a hill measured in 1983
