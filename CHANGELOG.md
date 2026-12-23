@@ -11,6 +11,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A layout without homes says so first,** on the page, among the open points and in the Micrositing report. No screen writes a distance kept from homes when none are loaded. Before turbines are placed, the program asks: get the buildings from open data, run without homes, or do not run.
 - **Logger files behind a path longer than Windows opens are read.** Windows opens no path of more than 259 characters by itself, and such files were passed over without a word on the screen.
 - **A logger file that cannot be opened is the first finding and an open point,** with its folder, its dates and the reason. The days it covers used to be reported as a gap in the measurements.
+- **A CFD run leaves the computer usable.** Its solvers run below the priority of other programs, a third of the processors stays free, and the memory that is free counts, not the total. "Stop" waits for nothing and ends the run within seconds.
 - **Noise and shadow flicker without homes offers "Get buildings",** and not the same run again. What stopped a run now stands at the top of the page.
 
 ## [0.6.0-dev] - 2026-12-23

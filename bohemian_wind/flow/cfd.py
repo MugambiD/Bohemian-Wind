@@ -33,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -73,7 +74,7 @@ class Settings:
     top_above_m: float = 2500.0        # flat top this far above the highest ground
     z0_m: float = 0.05
     iterations: int = 1200
-    workers: int | None = None         # sectors run side by side (default: processors less one)
+    workers: int | None = None         # sectors run side by side (default: side_by_side, which leaves the computer usable)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -443,13 +444,26 @@ def _last_iteration(log: Path) -> int | None:
     return int(hits[-1]) if hits else None
 
 
+NO_WINDOW, BELOW_NORMAL = 0x08000000, 0x00004000               # Windows: no console flashing; every other program goes first
+_READING = threading.Lock()                                    # one direction at a time is meshed or read in this program itself: its
+                                                               # own page has to answer in between, and it would be no faster side by side
+
+
+def _command(of: dict, case: Path, args: list) -> list:
+    """The command of one OpenFOAM program. On Linux it starts through "nice", which hands over to it: below the
+    priority of the programs the user works with, as BELOW_NORMAL does on Windows."""
+    exe = Path(of["bin"]) / (args[0] + (".exe" if os.name == "nt" else ""))
+    cmd = [str(exe) if exe.is_file() else args[0]] + args[1:] + ["-case", str(case)]
+    nice = None if os.name == "nt" else shutil.which("nice")
+    return [nice, "-n", "10", *cmd] if nice else cmd
+
+
 def _run(of: dict, case: Path, args: list, logname: str, timeout: float | None = None, stop=None, on_progress=None,
          check=None) -> str:
     """Runs one OpenFOAM program. check: called every half second while it runs; when it returns True the program
     is ended there (its last complete result is used) and no error is raised."""
-    exe = Path(of["bin"]) / (args[0] + (".exe" if os.name == "nt" else ""))
-    cmd = [str(exe) if exe.is_file() else args[0]] + args[1:] + ["-case", str(case)]
-    flags = 0x08000000 if os.name == "nt" else 0               # CREATE_NO_WINDOW: no console flashing on Windows
+    cmd = _command(of, case, args)
+    flags = NO_WINDOW | BELOW_NORMAL if os.name == "nt" else 0
     log = Path(case) / logname
     with open(log, "w", encoding="utf-8", errors="replace") as fh:
         p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env=of["env"], cwd=str(case), creationflags=flags)
@@ -457,9 +471,11 @@ def _run(of: dict, case: Path, args: list, logname: str, timeout: float | None =
         while p.poll() is None:
             if stop is not None and stop():
                 p.kill()
+                p.wait()                                       # gone before its folder is cleared away
                 raise CfdError("stopped")
             if timeout and time.time() - t0 > timeout:
                 p.kill()
+                p.wait()
                 raise CfdError(f"{args[0]} took longer than {timeout / 3600:.1f} hours")
             if on_progress is not None and time.time() - last > 30.0:
                 last = time.time()
@@ -495,24 +511,34 @@ def run_sector(case: Path, grid: Grid, direction_deg: float, core_half: float, s
     case = Path(case)
     if case.exists():
         shutil.rmtree(case, ignore_errors=True)
-    mesh = build_mesh(grid, direction_deg, core_half, s)
-    write_case(case, mesh, s, of)
+
+    def go_on() -> None:
+        if stop is not None and stop():
+            raise CfdError("stopped")
+    with _READING:
+        go_on()
+        mesh = build_mesh(grid, direction_deg, core_half, s)
+        write_case(case, mesh, s, of)
     _run(of, case, ["blockMesh"], "log.blockMesh", 3600, stop)
-    write_points(case, mesh)
-    write_fields(case, mesh, s, of)
+    with _READING:
+        go_on()
+        write_points(case, mesh)
+        write_fields(case, mesh, s, of)
     nk, nj, ni = mesh.shape
     hag = cell_heights(mesh)
     core = (np.abs(0.5 * (mesh.xs[1:] + mesh.xs[:-1]))[None, :] <= core_half) & (np.abs(0.5 * (mesh.ys[1:] + mesh.ys[:-1]))[:, None] <= core_half)
     hub = [i for i, h in enumerate(heights) if 60 <= h <= 160] or list(range(len(heights)))
 
     def column_speeds(tdir) -> np.ndarray:
-        U, _ = _read_list(tdir / "U", "vector")
-        speed = np.hypot(U[:, 0], U[:, 1]).reshape(nk, nj, ni)
-        out = np.empty((len(heights), nj, ni))
-        for j in range(nj):
-            for i in range(ni):
-                out[:, j, i] = np.interp(heights, hag[:, j, i], speed[:, j, i])
-        return out
+        with _READING:
+            go_on()
+            U, _ = _read_list(tdir / "U", "vector")
+            speed = np.hypot(U[:, 0], U[:, 1]).reshape(nk, nj, ni)
+            out = np.empty((len(heights), nj, ni))
+            for j in range(nj):
+                for i in range(ni):
+                    out[:, j, i] = np.interp(heights, hag[:, j, i], speed[:, j, i])
+            return out
 
     def time_dirs() -> list:
         return sorted((float(p.name), p) for p in case.iterdir() if p.is_dir() and re.fullmatch(r"\d+(\.\d+)?", p.name) and p.name != "0")
@@ -535,7 +561,7 @@ def run_sector(case: Path, grid: Grid, direction_deg: float, core_half: float, s
             return False
         try:
             sp = column_speeds(tdir)
-        except (CfdError, OSError, ValueError):
+        except (CfdError, OSError, ValueError):       # a stop asked for meanwhile is seen at the next look, half a second on
             return False
         if seen["speeds"] is not None:
             seen["moved"], seen["prev_at"] = moved(sp, seen["speeds"]), seen["at"]
@@ -585,9 +611,9 @@ def to_grid(sector: dict, direction_deg: float, grid: Grid) -> np.ndarray:
     return out
 
 
-def memory_gb() -> float:
-    """Physical memory of this computer in GB (8 when it cannot be read). simpleFoam needs about 1.3 GB a million
-    cells, so the memory as well as the processors sets how many sectors run side by side."""
+def memory_gb(free: bool = False) -> float:
+    """Physical memory of this computer in GB, or what is free of it now (8 and 4 when it cannot be read). simpleFoam
+    needs about 1.3 GB a million cells, so the memory as well as the processors sets how many sectors run side by side."""
     try:
         if os.name == "nt":
             import ctypes  # noqa: PLC0415
@@ -600,10 +626,23 @@ def memory_gb() -> float:
             m = MS()
             m.dwLength = ctypes.sizeof(MS)
             ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-            return m.ullTotalPhys / 1e9
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
+            return (m.ullAvailPhys if free else m.ullTotalPhys) / 1e9
+        if free:                                      # what programs can have without swapping, the files kept in memory included
+            hit = re.search(r"MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text())
+            if hit:
+                return int(hit.group(1)) * 1024 / 1e9
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_AVPHYS_PAGES" if free else "SC_PHYS_PAGES") / 1e9
     except (OSError, ValueError, AttributeError):
-        return 8.0
+        return 4.0 if free else 8.0
+
+
+def side_by_side(cells: int, sectors: int, processors: int | None = None, total: float | None = None, free: float | None = None) -> int:
+    """How many sectors run at a time, so that the computer can still be worked on: a third of the processors, and two
+    at least, stay free; the solvers take at most 60 % of the memory and 80 % of what is free of it now."""
+    n = processors or os.cpu_count() or 2
+    need = max(0.3, 1.3 * cells / 1e6)
+    room = min(0.6 * (memory_gb() if total is None else total), 0.8 * (memory_gb(free=True) if free is None else free))
+    return max(1, min(n - max(2, math.ceil(n / 3)), int(room / need), sectors))
 
 
 def work_folder() -> Path:
@@ -633,8 +672,8 @@ def estimate(core_half: float, s: Settings, sectors: int) -> dict:
     buffer = s.buffer_m if s.buffer_m is not None else max(3000.0, 0.4 * core_half)
     n = len(axis_nodes(core_half, s.cell_m, core_half + buffer, s.growth, s.max_cell_m)) - 1
     cells = n * n * s.layers
-    workers = s.workers or max(1, min((os.cpu_count() or 2) - 1, int(0.6 * memory_gb() / max(0.3, 1.3 * cells / 1e6))))
-    us = max(MACHINE_US_16, ONE_SECTOR_US / max(1, min(workers, sectors))) * 1e-6
+    workers = min(s.workers, max(1, sectors)) if s.workers else side_by_side(cells, sectors)
+    us = max(MACHINE_US_16, ONE_SECTOR_US / max(1, workers)) * 1e-6
     full = cells * sectors * s.iterations * us / 3600.0
     return {"cells_per_sector": cells, "workers": workers, "hours": round(0.6 * full, 1), "hours_at_most": round(full, 1)}
 
@@ -674,7 +713,7 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
     work = work_folder()
     centres = [float(c) for c in centres]
     est = estimate(core_half, s, len(centres))
-    log(f"CFD: {len(centres)} wind directions, {est['cells_per_sector']:,} cells each, {est['workers']} at a time; "
+    log(f"CFD: {len(centres)} wind directions, {est['cells_per_sector']:,} cells each, {est['workers']} at a time, below the priority of your other programs; "
         f"likely about {est['hours']:g} hours, at most {est['hours_at_most']:g}.")
     ry, rx = grid.crop_slices(core_half)
     cg = grid.crop(core_half)
@@ -682,7 +721,7 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
     infos = [None] * len(centres)
     t0 = time.time()
 
-    abort = __import__("threading").Event()            # one sector failed, or the user stopped: end the others too
+    abort = threading.Event()            # one sector failed, or the user stopped: end the others too
 
     def halted() -> bool:
         return abort.is_set() or bool(stop and stop())
@@ -696,7 +735,6 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
 
     def report():
         """Every few minutes while the sectors run: where they are, and the time left at the pace so far."""
-        import threading  # noqa: PLC0415
         tick = threading.Event()
         while not tick.wait(PROGRESS_EVERY_S):
             if abort.is_set() or len(finished) == len(centres):
@@ -713,7 +751,7 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
                 f"{lo}" + (f" to {hi}" if hi != lo else "") + f" of at most {s.iterations}. At most about {max(left, 0) / 60:.0f} minutes "
                 "left at the pace so far; a direction ends sooner once its wind has settled.")
 
-    watcher = __import__("threading").Thread(target=report, daemon=True)
+    watcher = threading.Thread(target=report, daemon=True)
     watcher.start()
     if keep_awake(True):
         log("CFD: the computer is asked to stay awake until the run ends (it can still be put to sleep by hand).")

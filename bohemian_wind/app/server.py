@@ -992,22 +992,22 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(404, "Not found.")
             return
         free = path in self.ANY_PROJECT or (path == "/api/reveal" and body.get("tool_folder")) or (path == "/api/tool" and self.headers.get("X-BW-Project") == "")
-        self._api(fn, "any" if free else "read" if path in self.READS else "change", hold=path == "/api/project")
+        self._api(fn, "any" if free else "read" if path in self.READS else "stop" if path == "/api/stop" else "change", hold=path == "/api/project")
 
     ANY_PROJECT = ("/api/project", "/api/pick", "/api/assistant", "/api/toolrun", "/api/quit")       # mean no project, or name it themselves
     READS = ("/api/preview", "/api/ask", "/api/reveal")                                               # change nothing in the project
 
     def _api(self, fn, kind: str = "read", hold: bool = False) -> None:
-        """kind: "any" (no project meant), "read" or "change" (of the project the window shows). A change is matched to
+        """kind: "any" (no project meant), "read", "change" or "stop" (of the project the window shows). A change is matched to
         its project and carried out in one piece: no other window can open a project in between."""
         if not self._authorised():
             self._fail(403, "The page is out of date. Reload it.")
             return
         self.app.seen(self.headers.get("X-BW-Page"))
         try:
-            with self.app.alone() if hold or kind == "change" else contextlib.nullcontext():
+            with self.app.alone() if hold or kind == "change" else contextlib.nullcontext():      # "Stop" never waits for another request
                 if kind != "any":
-                    self.app.match(self.headers.get("X-BW-Project"), changes=kind == "change")
+                    self.app.match(self.headers.get("X-BW-Project"), changes=kind != "read")
                 answer = fn()
             self._json(answer)
         except OtherProject as e:
