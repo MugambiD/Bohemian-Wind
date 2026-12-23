@@ -206,6 +206,22 @@ def read_features(path) -> list:
                           ".shx, .dbf and .prj beside it), a GeoPackage, or a CSV or Excel file of points.")
 
 
+NO_HOMES = ("No homes are loaded: no distance was kept from any, and a turbine may stand close to one. Get the buildings from open data "
+            "or give a homes file under 'Land and constraints', then place the turbines again.")
+
+
+def homes_loaded(layout: dict) -> int:
+    """How many homes the project held when this layout was made, on the wind map and beyond its edge."""
+    o = layout.get("receptor_origin") or {}
+    return int(o.get("inside") or 0) + int(o.get("outside") or 0) if o else int(layout.get("receptors_in_area") or 0)
+
+
+def say_no_homes(layout: dict) -> None:
+    """Put it first among a layout's warnings that no homes were loaded. A layout made by an earlier version gets it too."""
+    rest = [w for w in layout.get("warnings") or [] if w != NO_HOMES]
+    layout["warnings"] = ([] if homes_loaded(layout) else [NO_HOMES]) + rest
+
+
 def no_homes(features: list) -> str:
     """What a homes file holds that does not count: outlines and lines. A home is a point; which outline is a house,
     a field or a village only its owner knows. Empty when everything counts."""

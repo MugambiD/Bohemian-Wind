@@ -87,7 +87,7 @@ def projects_home() -> Path:
 
 def error_kind(e: BaseException) -> str:
     """What sort of trouble stopped a run, so that the screen can say what is missing and how to go on:
-    "import" (the files could not be read), "terrain" (no terrain for the area), "noise_input" (no sound power),
+    "import" (the files could not be read), "terrain" (no terrain for the area), "no_homes" (none in the project), "noise_input" (no sound power),
     or "" for anything else."""
     seen = e
     for _ in range(6):
@@ -96,6 +96,8 @@ def error_kind(e: BaseException) -> str:
         name = type(seen).__name__
         if name == "IntakeError":
             return "import"
+        if name == "NoHomes":
+            return "no_homes"
         if name == "TerrainError":
             return "terrain"
         seen = seen.__cause__ or seen.__context__
@@ -392,6 +394,8 @@ class App:
             raise ProjectError(str(e)) from e
         if not steps:
             raise ProjectError("Every calculation of this workflow is up to date. Create a report, or run it again from the menu.")
+        if body.get("buildings") and "layout" in steps:       # the user was asked: homes first, then the turbines
+            steps = ["buildings", *steps]
         return self.start(steps)
 
     def create_report(self, body: dict) -> dict:

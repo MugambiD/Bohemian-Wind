@@ -337,6 +337,8 @@ ul.findings li::before { background: var(--warning); }
 .alert h2 { display: flex; gap: 8px; align-items: center; }
 .alert h2 svg { width: 18px; height: 18px; color: var(--critical); }
 .warnbox { box-shadow: 0 0 0 1px var(--stale-line), var(--shadow); }
+.homes-note { margin-bottom: 14px; }
+.homes-note .links { margin-top: 12px; }
 .warnbox h2 svg { width: 18px; height: 18px; color: var(--warning); vertical-align: -3px; margin-right: 6px; }
 
 /* charts */

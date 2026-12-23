@@ -309,6 +309,8 @@ def project_rows(project, steps=None) -> list:
             kind, source = USER, mark.get("source") or "set in this project"
         rows.append({**_row(step, label, value, unit, kind, source, shipped, basis, replace), "path": path,
                      "marked": mark.get("kind") or ""})
+        if path == "layout.rules.receptor_setback_m" and not project.homes_given():
+            rows[-1]["shown"] = "no homes loaded: kept from none"
 
     if not want or "data" in want:
         a = _at(s, "data.shear_alpha")

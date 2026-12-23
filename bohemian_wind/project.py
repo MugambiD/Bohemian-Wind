@@ -185,6 +185,10 @@ class ProjectError(RuntimeError):
     """A problem the user can fix; the message says how."""
 
 
+class NoHomes(ProjectError):
+    """Noise and shadow flicker asked for in a project that holds no homes."""
+
+
 class RunCancelled(ProjectError):
     """The user stopped the run: the last completed result and its files stand as they were."""
 
@@ -378,6 +382,10 @@ class Project:
             raise ProjectError(f"{f} cannot be read ({e.msg}, line {e.lineno}).") from None
         p = cls(folder, _merge(defaults(), raw))
         p.seen = seen
+        lay = (p.s.get("results") or {}).get("layout")
+        if isinstance(lay, dict) and lay.get("positions"):
+            from .environment import constraints  # noqa: PLC0415
+            constraints.say_no_homes(lay)          # 0.6.0 and before did not say that a layout knew of no homes
         return p
 
     def save(self) -> None:
@@ -544,6 +552,11 @@ class Project:
             return float(t.hub_m + t.rotor_m / 2.0), float(t.rotor_m)
         except ProjectError:
             return 200.0, 160.0
+
+    def homes_given(self) -> bool:
+        """Does the project hold homes from anywhere: open data, a file, or a site baseline?"""
+        L, found = self.s["layout"], self.result("buildings")
+        return bool((L.get("buildings_file") and (not found or found.get("n"))) or L.get("receptors_file") or L.get("baseline_file"))
 
     def baseline(self):
         """The site baseline of the project (environment.baseline.Baseline), or None when there is none."""
@@ -1014,7 +1027,7 @@ class Project:
             f = self.folder / rel
             if not f.is_file():
                 raise ProjectError(f"The buildings file is missing from the project: {rel}. Get the buildings again, or "
-                                   "remove them under 'Layout and energy'.")
+                                   "remove them under 'Land and constraints'.")
             try:
                 fetched = buildings.load(f)
             except buildings.BuildingsError as e:
@@ -1724,6 +1737,8 @@ class Project:
                 [f"it took {origin['taken_out']:,} buildings out"] if origin["taken_out"] else [])
             log(f"Homes: {origin['fetched']:,} buildings from open data and {origin['yours']:,} of your own file"
                 + ("; " + " and ".join(did) if did else "") + ".")
+        if not receptors and not outside:
+            log(constraints.NO_HOMES)
         if outside:
             log(f"{_homes(len(receptors), 'is', 'are')} on the wind map and {len(outside):,} beyond its edge.")
         sb = rules.receptor_setback_m           # a home just beyond the wind map still keeps turbines away from its edge
@@ -1868,6 +1883,7 @@ class Project:
         if left:
             res["warnings"].append(left)
         res["receptor_origin"] = origin
+        constraints.say_no_homes(res)
         if bl is not None:
             bs = self.s["results"]["baseline"]
             res["baseline"] = {"file": L["baseline_file"], "features": bs["features"], "receptors": bs["receptors"],
@@ -1979,10 +1995,9 @@ class Project:
                                "the terrain of the wind map, so there is nothing to assess. Draw the wind map over a wider "
                                "area and place the turbines again, or check the positions in the homes file.")
         if not receptors:
-            raise ProjectError("There are no homes in the project yet. Under 'Layout and energy', get the buildings from "
-                               "open data, or choose a file with one "
-                               "point per home (GeoJSON, KML, CSV or a shapefile), or a site baseline with its receptors, run "
-                               "the layout again, then come back.")
+            raise NoHomes("There are no homes in the project yet, so there is nothing to screen. Get the buildings from open data, or under "
+                          "'Land and constraints' choose a file with one point per home (GeoJSON, KML, CSV or a shapefile) or a site baseline "
+                          "with its receptors. Then place the turbines again: a layout made without homes kept no distance from them.")
         log(f"Noise at {len(receptors)} homes from {len(turbines)} turbines ...")
         gpg = bool(E.get("terrain_corrections"))
         nz = noise.at_receptors(grid, turbines, receptors, hub, lw, limit=limit, terrain_corrections_on=gpg, rotor_m=rotor)

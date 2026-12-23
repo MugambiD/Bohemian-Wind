@@ -804,9 +804,9 @@
     const alerts = lastError && lastError.step === 'buildings' ? errorPanel() : '';
     const steps = r && r.constraints ? r.constraints.steps : null;
     const first = steps && steps.length ? steps[0].removed_km2 + steps[0].left_km2 : null;
-    return `${busy ? workingPanel() : alerts}
+    return `${busy ? workingPanel() : alerts}${homesNote()}
       ${steps ? `<div class="tiles">${tile('Land left for turbines', `${num(r.constraints.buildable_km2, 1)} <small>km²</small>`, `of ${num(first, 1)} km² looked at; ${st.status === 'done' ? 'up to date' : 'out of date'}`, true)}
-          ${tile('Kept from homes', `${num(L.rules.receptor_setback_m, 0)} <small>m</small>`, 'a screening value you can change')}
+          ${homesKnown(r) ? tile('Kept from homes', `${num(L.rules.receptor_setback_m, 0)} <small>m</small>`, 'a screening value you can change') : tile('Kept from homes', '<span class="tile-words">No homes loaded</span>', 'no distance was kept from any')}
           ${tile('Steepest ground used', `${num(L.rules.slope_max_pct, 0)} <small>%</small>`, 'steeper ground is ruled out')}
           ${o && o.land ? tile('Land rights', `<span class="tile-words">${esc(o.land.state)}</span>`, esc(o.land.note || '')) : ''}</div>`
         : `<p class="note">${ICON.ring}The land left is worked out when the layout runs. Set what is kept clear here first.</p>`}
@@ -817,10 +817,26 @@
       ${baselineResult()}${buildingsCard()}
       ${o ? card('What is known about the land', table(['Topic', 'State'], o.constraints.concat(o.land ? [o.land] : []).map(x => [esc(x.topic), state_(/confirmed|adequate/.test(x.state) ? 'ok' : 'near', x.state)])) + '<p class="hint">Unknown means nobody has checked. "None mapped" is never "none there".</p>') : ''}`;
   }
+  // the homes the project holds now, and those a layout was made with
+  const noneMapped = () => !!S.project.buildings && !(S.project.buildings.n > 0);      // the open data were asked and hold no building here
+  const homesGiven = () => { const L = S.project.layout; return !!((L.buildings_file && !noneMapped()) || L.receptors_file || L.baseline_file); };
+  const homesKnown = r => { const o = r && r.receptor_origin; return o ? (o.inside || 0) + (o.outside || 0) > 0 : !!(r && r.receptors_in_area); };
+  const homesLine = () => homesGiven() ? `${num(S.project.layout.rules.receptor_setback_m, 0)} m from homes` : 'no homes loaded: no distance kept from any';
+  // first on the page of the layout and of the land, as long as the project holds no homes
+  function homesNote() {
+    const r = stepOf('layout').result, given = homesGiven(), off = job && job.status === 'running' ? ' disabled' : '';
+    if (given && (!r || homesKnown(r))) return '';
+    if (given) return `<section class="card warnbox homes-note"><h2>${ICON.warn}This layout was made without homes</h2><p class="note">No distance was kept from any. The project holds homes now: place the turbines again.</p>
+      <div class="links"><button class="btn primary" type="button" data-run="layout"${off}>Place the turbines again</button></div></section>`;
+    if (noneMapped()) return `<section class="card warnbox homes-note"><h2>${ICON.warn}No homes are loaded</h2><p class="note">The open data hold no building in this area, and that does not mean that nobody lives there. Check on imagery or on site, and give a file with a point for each home.</p>
+      <div class="links"><button class="btn primary" type="button" data-go="mod:land">Use a homes file</button></div></section>`;
+    return `<section class="card warnbox homes-note"><h2>${ICON.warn}No homes are loaded</h2><p class="note">${r ? 'No distance was kept from any: a turbine may stand close to one.' : 'No distance would be kept from any.'} “Get buildings” asks OpenStreetMap and Microsoft for the buildings of this area, so the area is sent with the question.</p>
+      <div class="links"><button class="btn primary" type="button" data-run="buildings"${off}>Get buildings</button><button class="btn" type="button" data-go="mod:land">Use a homes file</button></div></section>`;
+  }
   function landLine() {
     const L = S.project.layout, B = S.project.buildings;
     return [L.baseline_file ? 'Site baseline ' + fileName(L.baseline_file) : '', L.boundary_file ? 'boundary set' : 'no boundary set', L.exclusions_file ? 'zones set' : L.baseline_file ? '' : 'no zones set',
-      B ? `${num(B.n, 0)} buildings from open data` : L.receptors_file ? 'homes set' : 'no homes set', `${num(L.rules.receptor_setback_m, 0)} m from homes`].filter(Boolean).join('; ');
+      B ? `${num(B.n, 0)} buildings from open data` : L.receptors_file ? 'homes set' : '', homesLine()].filter(Boolean).join('; ');
   }
   // Project economics, for the open project: its own costs, and the cost of energy they give beside the layout
   function costsPanel() {
@@ -1012,6 +1028,9 @@
       acts: '<button class="btn primary" type="button" data-act="load-terrain">Load local terrain</button>' }),
     cancelled: () => ({ head: 'This run didn’t finish.',
       more: '<p class="note">You cancelled it. What it had written was put back, so nothing was replaced.</p>', acts: '' }),
+    no_homes: () => ({ head: 'No homes are loaded, so there is nothing to screen.',
+      more: '<p class="note">The layout kept no distance from any home. With the buildings loaded, the turbines are placed again and then screened. “Get buildings” asks OpenStreetMap and Microsoft for this area, so the area is sent with the question.</p>', again: false,
+      acts: '<button class="btn primary" type="button" data-act="homes-then-all">Get buildings, then place and screen again</button><button class="btn" type="button" data-go="mod:land">Use a homes file</button>' }),
     noise_input: () => ({ head: 'The turbines have no sound power data. Add it to calculate noise.',
       more: '<p class="note">No noise result is shown: a missing input is never counted as no homes over the level. Shadow flicker does not need it and can run on its own.</p>',
       acts: '<button class="btn primary" type="button" data-act="review-noise">Review the sound power</button><button class="btn" type="button" data-go="tool:flicker">Run shadow flicker on its own</button>' }),
@@ -1022,7 +1041,7 @@
     return `<section class="card alert recover" role="alert"><h2>${ICON.warn}${esc(R.head)}</h2>
       <p class="note"><b>${esc(STEP[E.step].title)}:</b> ${esc(E.message)}</p>${R.more}
       ${had ? `<p class="note">Your last completed result is kept${st.status === 'done' ? '' : ', marked out of date,'} and shown below. What you entered is kept too.</p>` : '<p class="note">What you entered is kept.</p>'}
-      <div class="links">${R.acts}<button class="btn${R.acts ? '' : ' primary'}" type="button" data-act="retry">Retry</button><button class="btn quiet" type="button" data-act="dismiss-error">${had ? 'Return to the last result' : 'Dismiss'}</button></div>
+      <div class="links">${R.acts}${R.again === false ? '' : `<button class="btn${R.acts ? '' : ' primary'}" type="button" data-act="retry">Retry</button>`}<button class="btn quiet" type="button" data-act="dismiss-error">${had ? 'Return to the last result' : 'Dismiss'}</button></div>
       ${E.log.length ? `<details class="more"><summary>Show the working log</summary><div class="logbox" style="font-size:13px;color:var(--ink-2);display:grid;gap:3px">${E.log.map(l => `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(l)}</div>`).join('')}</div></details>` : ''}</section>`;
   }
 
@@ -1448,7 +1467,7 @@
         : [L.exclusions_file && 'zones', (L.receptors_file || P.buildings) && 'homes', L.boundary_file && 'boundary'].filter(Boolean);
       const wake = (S.app.wake_models.find(w => w.key === L.wake) || { name: L.wake }).name;
       return join([L.positions_file ? `Your turbine positions, ${size}` : `${num(L.n_turbines, 0)} turbines of ${size}`, `hub ${num(L.hub_m, 0)} m`,
-        L.baseline_file ? 'buffers by feature' : `${num(L.rules.receptor_setback_m, 0)} m from homes`, given.length ? `${given.join(', ')} given` : 'no constraints given', wake,
+        L.baseline_file ? 'buffers by feature' : homesLine(), given.length ? `${given.join(', ')} given` : 'no constraints given', wake,
         ok((L.costs || {}).capex_per_mw) ? 'costs entered' : '']);
     }
     if (key === 'environment') {
@@ -1691,8 +1710,8 @@
   function viewStep(key) {
     const st = stepOf(key), m = STEP[key];
     return `<div class="page step-page"><header>${crumb(key)}<h1>${m.title}</h1><p>${m.why}</p></header>
-      ${runBar(key, st)}${settingsFold(key, st)}
-      <div class="results" id="results"><div id="alerts" class="results">${alertsFor(key, st)}</div>${canvasBlock(key, st)}${resultsFor(key, st)}${earlierCard(key)}</div></div>`;
+      <div id="alerts" class="results">${alertsFor(key, st)}</div>${key === 'layout' || (key === 'environment' && !lastError) ? homesNote() : ''}${runBar(key, st)}${settingsFold(key, st)}
+      <div class="results" id="results">${canvasBlock(key, st)}${resultsFor(key, st)}${earlierCard(key)}</div></div>`;
   }
   // what the calculation gave before it was run again: kept in the project, read by nothing
   function earlierCard(key) {
@@ -2186,7 +2205,22 @@
   }
 
   // ---------- runs ----------
+  // Turbines are about to be placed and no home is known: ask once for each project, before the run and not after it.
+  const homesAsked = new Set();
+  function homesFirst(go) {
+    const p = S.project;
+    if (!p || homesGiven() || noneMapped() || homesAsked.has(p.id)) return false;
+    const box = $('#other');
+    box.dataset.folder = '';
+    box.innerHTML = `<div class="other-card" role="alertdialog" aria-modal="true" aria-labelledby="other-h"><h2 id="other-h">No homes are loaded</h2>
+      <p>The turbines would be placed without keeping a distance from any home. “Get buildings” asks OpenStreetMap and Microsoft for the buildings of this area, so the area is sent with the question. It takes a few minutes.</p>
+      <div class="links"><button type="button" class="btn primary" data-homes="get">Get buildings, then run</button><button type="button" class="btn" data-homes="none">Run without homes</button><button type="button" class="btn quiet" data-homes="no">Do not run</button></div></div>`;
+    box.hidden = false; $('#app').inert = true; box.querySelector('button').focus();
+    homesFirst.go = w => { box.hidden = true; box.innerHTML = ''; $('#app').inert = false; if (w === 'no') return; if (w === 'none') homesAsked.add(p.id); go(w === 'get'); };
+    return true;
+  }
   async function runSteps(steps) {
+    if (steps.includes('layout') && !steps.includes('buildings') && homesFirst(get => runSteps(get ? ['buildings', ...steps] : steps))) return;
     lastError = null;
     try { job = await api('/api/run', { steps }); } catch (e) { toast(e.message, true); return; }
     logLines = [];
@@ -2304,7 +2338,8 @@
     if (e.target.classList && e.target.classList.contains('ask')) ASK.open = e.target.open;
     if (e.target.matches && e.target.matches('[data-asm]')) { ASM.open = e.target.open; if (e.target.open) { const box = e.target.querySelector('.asm-body'); if (ASM.rows) box.innerHTML = assumptionTable(); else loadAssumptions(box); } }
   }, true);
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-other]'); if (b) leaveOther(b.dataset.other); });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-other]'); if (b) leaveOther(b.dataset.other);
+    const h = e.target.closest && e.target.closest('[data-homes]'); if (h && homesFirst.go) homesFirst.go(h.dataset.homes); });
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.th-sort'); if (b) { e.preventDefault(); sortTable(b); } });
   document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('tw-filter')) filterTable(e.target); });
   document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rd) { DET.draft = { ...(DET.draft || {}), [e.target.dataset.rd]: e.target.value }; DET.open = true; } });
@@ -2533,10 +2568,15 @@
     }
     else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; SEL = null; render(); });
     else if (what === 'runall') runSteps(ORDER);
-    else if (what === 'run-workflow' || what === 'run-workflow-again') act(async () => {
-      lastError = null; job = await api('/api/run', { workflow: S.project.workflow.key, again: what === 'run-workflow-again' });
-      logLines = []; render(true); poll();
-    });
+    else if (what === 'run-workflow' || what === 'run-workflow-again') {
+      const go = buildings => act(async () => {
+        lastError = null; job = await api('/api/run', { workflow: S.project.workflow.key, again: what === 'run-workflow-again', buildings });
+        logLines = []; render(true); poll();
+      });
+      const places = S.project.workflow.items.some(i => i.key === 'layout');
+      if (!(places && homesFirst(go))) go(false);
+    }
+    else if (what === 'homes-then-all') runSteps(['buildings', 'layout', 'environment']);
     else if (what === 'create-report') { view = 'reports'; menuOpen = null; render(); const g = S.project && S.project.workflow; setTimeout(() => { const r = g && g.report && document.getElementById('rep-' + g.report.key); if (r) r.scrollIntoView({ block: 'nearest' }); }, 60); }
     else if (what === 'open-points') { const c = $('#still-open'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     else if (what === 'cancel-run') act(async () => { a.disabled = true; await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); });

@@ -79,6 +79,8 @@ def severity(text: str, kind: str = "warnings") -> int:
     """How serious a warning is, for the order of the open points: a model used outside its range first, then the
     other warnings, then the cautions. The steps' own order is kept within each."""
     t = str(text).lower()
+    if t.startswith("no homes are loaded"):        # a turbine beside a home nobody knows of comes before everything else
+        return -1
     if "outside its range" in t or "outside the range" in t:
         return 0
     return 1 if kind == "warnings" else 2
@@ -108,7 +110,7 @@ def energy_caution(project) -> str | None:
     """The most serious caution the energy figure rests on, in one line (shown under the P50)."""
     if not project.result("layout"):
         return None
-    w = warnings_of(project, ["layout", "map"])
+    w = [x for x in warnings_of(project, ["layout", "map"]) if severity(x) >= 0]      # homes say nothing of the energy
     return key_sentence(w[0]) if w else None
 
 
