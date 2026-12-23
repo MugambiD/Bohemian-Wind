@@ -30,7 +30,9 @@ NUMBER_DBA = re.compile(r"(\d{2,3}(?:\.\d)?)\s*dB", re.I)
 
 EXAMPLES = ("Why is T07 producing less?", "What if I remove T07?", "What if I remove every turbine above 40 dB(A) at the nearest home?",
             "What am I missing?", "Is my mast representative of the site?", "Which model did best against my second mast?",
-            "How much energy does the layout give?", "Which homes are over the noise level?", "Which parcels should I prioritise?")
+            "How much energy does the layout give?", "Which homes are over the noise level?", "Which parcels should I prioritise?",
+            "What makes my energy figure uncertain?", "Where do the losses come from?", "How much do the wakes take?", "How good is my wind data?",
+            "Which tool checks an anemometer?")
 
 
 class AskError(ValueError):
@@ -131,8 +133,27 @@ def missing(project, q: str, ids=None) -> dict:
     return _answer("missing", text + " (From the overview's fixed rules, not a guess.)", figs)
 
 
+def _tool(project, key: str, after: str = "") -> tuple:
+    """(the newest run of a tool in this project, its data, its run name, why it is out of date or ''). after: a step
+    whose newer run makes the tool's run old."""
+    from . import workflows  # noqa: PLC0415
+    rec = workflows.latest_tool_run(project, key)
+    if not rec:
+        return None, {}, "", ""
+    at, step = str(rec.get("at") or ""), project.result(after) if after else None
+    old = f"{after} ran again on {step['at']}" if step and str(step.get("at") or "") > at else ""
+    return rec, (rec.get("result") or {}).get("data") or {}, f"{key} run {at}", old
+
+
+def _short(name: str) -> str:
+    return re.sub(r"\s*\([^)]*\)", "", str(name)).strip()
+
+
 def model_best(project, q: str, ids=None) -> dict:
     from . import models  # noqa: PLC0415
+    rec, d, run, _ = _tool(project, "mast_cross_check")
+    if rec and d.get("summary") and d.get("pairs"):
+        return _from_masts(d, run)
     used = [models.get("flow", project.s["map"]["engine"])]
     lay = project.result("layout")
     if lay and lay.get("wake_model") in models.keys("wake"):
@@ -141,7 +162,108 @@ def model_best(project, q: str, ids=None) -> dict:
     return _answer("model_best", f"{INSUFFICIENT}: no measurement withheld from the models is on record for this project (a second mast "
                    "neither model was tied to). Without one, no model can be said to have done best here, and agreement between "
                    "models is not accuracy.", figs, insufficient=True,
-                   would_settle="A second mast or LiDAR that the maps are not tied to, then the model comparison against it.")
+                   would_settle="A second mast or LiDAR that the maps are not tied to, then 'Test the flow models on your masts' (Design).")
+
+
+def _from_masts(d: dict, run: str) -> dict:
+    """The models as the masts judged them: closest on the mean of the cube, which is what turns into energy, and
+    never without the simplest guess beside it."""
+    names = d.get("names") or {}
+    rows = sorted(d["summary"].items(), key=lambda kv: kv[1]["cube_mae_pct"])
+    call = lambda k: "the wind carried across unchanged" if k == "unchanged" else str(names.get(k) or k)  # noqa: E731
+    n = len(d["pairs"])
+    figs = [_fig(f"{names.get(k) or k}: off by {v['mean_mae_pct']:.1f} % on the mean wind and {v['cube_mae_pct']:.1f} % on the mean of the cube", run) for k, v in rows]
+    best, none = rows[0], d["summary"].get("unchanged")
+    if best[0] == "unchanged":
+        text = f"None of them: over {n} predictions between your masts, {call('unchanged')} came closest to the energy in the wind, ahead of every model."
+    else:
+        text = f"Over {n} predictions between your masts, {call(best[0])} came closest to the energy in the wind"
+        text += f": {best[1]['cube_mae_pct']:.1f} % off, against {none['cube_mae_pct']:.1f} % with {call('unchanged')}." if none else "."
+    if n < 6:
+        text += " So few predictions cannot prove a model: another pair of masts could turn the order round."
+    return _answer("model_best", text, figs, would_settle="More masts, or a longer time that they share.")
+
+
+def uncertainty(project, q: str, ids=None) -> dict:
+    lay, run, stale = _run(project, "layout")
+    if not lay or not lay.get("uncertainty"):
+        why = "there is no layout yet" if not lay else "no wind was measured here, so there is a range and no uncertainty budget"
+        return _answer("uncertainty", f"{INSUFFICIENT}: {why}.", insufficient=True, would_settle="A mast's record checked, then a run of Layout and energy.")
+    u = lay["uncertainty"]
+    terms = sorted((u.get("terms_energy_pct") or {}).items(), key=lambda t: -t[1])
+    total = sum(v * v for _, v in terms) or 1.0
+    figs = [_fig(f"{k}: {v:.1f} % of the energy, {100 * v * v / total:.0f} % of the variance", run, stale) for k, v in terms[:5]]
+    if u.get("withheld"):
+        text = f"No P75 or P90 is given: {u['why']}"
+    else:
+        text = f"1 sigma is {u['sigma_pct']['10_year']:.0f} % of the energy over ten years. The largest part: {_short(terms[0][0]).lower()}."
+    rec, d, brun, bold = _tool(project, "uncertainty_budget", "layout")
+    if rec:
+        figs.append(_fig(rec["result"].get("headline") or "Uncertainty budget run", brun, bold))
+    return _answer("uncertainty", text + " Most of these terms are assumptions of the program, not findings of the site.", figs,
+                   would_settle="The table can be changed and linked in 'Uncertainty and exceedance levels' (Design).")
+
+
+def losses(project, q: str, ids=None) -> dict:
+    lay, run, stale = _run(project, "layout")
+    if not lay:
+        return _answer("losses", f"{INSUFFICIENT}: there is no layout yet.", insufficient=True, would_settle="A run of Layout and energy.")
+    rows = sorted(lay.get("losses") or [], key=lambda r: -float(r["pct"]))
+    figs = [_fig(f"Wakes: {lay['wake_loss_pct']:.1f} % (calculated)", run, stale)] + [_fig(f"{r['item']}: {float(r['pct']):g} % (assumed: {r['basis']})", run, stale) for r in rows if float(r["pct"])]
+    rec, d, brun, bold = _tool(project, "loss_budget", "layout")
+    if rec:
+        figs.append(_fig(rec["result"].get("headline") or "Loss table run", brun, bold))
+    return _answer("losses", f"Wakes take {lay['wake_loss_pct']:.1f} % and the other losses {lay['other_loss_pct']:.1f} %. The other losses come from the "
+                   "table of assumptions, not from this site.", figs, would_settle="'Losses of the wind farm' (Design) works out the ones that follow the hours.")
+
+
+def wakes(project, q: str, ids=None) -> dict:
+    lay, run, stale = _run(project, "layout")
+    if not lay:
+        return _answer("wakes", f"{INSUFFICIENT}: there is no layout yet.", insufficient=True, would_settle="A run of Layout and energy.")
+    worst = sorted((p for p in lay["positions"] if p.get("wake_loss_pct") is not None), key=lambda p: -p["wake_loss_pct"])[:3]
+    figs = [_fig(f"Wake loss of the farm: {lay['wake_loss_pct']:.1f} % ({lay.get('wake_model_name') or lay['wake_model']})", run, stale)]
+    figs += [_fig(f"{p['id']}: {p['wake_loss_pct']:.1f} %", run, stale) for p in worst]
+    rec, d, wrun, wold = _tool(project, "wake_study", "layout")
+    if rec:
+        figs.append(_fig(rec["result"].get("headline") or "Wake study run", wrun, wold))
+    settle = "" if rec and not wold else "'What the wake loss rests on' (Design) adds other wind farms, calm and turbulent air, and blockage."
+    return _answer("wakes", f"The turbines' own wakes take {lay['wake_loss_pct']:.1f} %."
+                   + ("" if d.get("external_pct") else " Other wind farms nearby are not in that figure."), figs, would_settle=settle)
+
+
+def data_quality(project, q: str, ids=None) -> dict:
+    d, run, stale = _run(project, "data")
+    if not d:
+        return _answer("data_quality", f"{INSUFFICIENT}: no mast data has been checked.", insufficient=True, would_settle="A run of the mast data step.")
+    if not project.measured():
+        return _answer("data_quality", f"{INSUFFICIENT}: no wind was measured at this site.", insufficient=True, would_settle="A mast or a LiDAR.")
+    figs = [_fig(f"{d['recovery_pct']:.1f} % valid at {d['top_height_m']:g} m, {d['calendar_months']} of 12 calendar months, {d['period'][0][:10]} to {d['period'][1][:10]}", run, stale)]
+    for w in (d.get("height_warning"), d.get("shear_warning")):
+        if w:
+            figs.append(_fig(str(w), run, stale))
+    kinds = {"no_signal": "no signal", "stuck": "stuck", "range": "out of range", "spike": "a spike", "inconsistent": "inconsistent", "conflict": "in conflict", "profile": "against the profile"}
+    flags = []
+    for f in d.get("flags") or []:
+        why = {name: int(f.get(k) or 0) for k, name in kinds.items() if int(f.get(k) or 0)}
+        if why:
+            flags.append((sum(why.values()), f["sensor"], ", ".join(f"{n:,} {name}" for name, n in sorted(why.items(), key=lambda t: -t[1]))))
+    figs += [_fig(f"{s}: {what}", run, stale) for _, s, what in sorted(flags, reverse=True)[:6]]
+    enough = d["recovery_pct"] >= 90 and int(d["calendar_months"]) >= 12
+    text = ("The record holds all twelve calendar months with " if int(d["calendar_months"]) >= 12 else f"The record holds {d['calendar_months']} of twelve calendar months with ")
+    text += f"{d['recovery_pct']:.0f} % valid data at the height in use" + ("." if enough else ": short of the year at 90 % that is usual practice.")
+    if flags:
+        text += f" Records of {len(flags)} sensor{'s' if len(flags) != 1 else ''} were set aside as faulty: a check of the sensors shows whether more is wrong than was found."
+    return _answer("data_quality", text, figs)
+
+
+def which_tool(project, q: str, ids=None) -> dict:
+    from .ai import find_tool  # noqa: PLC0415
+    got = find_tool.rank(q)
+    if not got:
+        return _answer("which_tool", "No tool's description shares a word with that question. The list of tools is under Tools.")
+    return _answer("which_tool", "These fit the question best: " + "; ".join(f"{t['title']} ({t['workspace']})" for t in got) + ". (Found by the words they share with it.)",
+                   [_fig(f"{t['title']}: {t['summary']}", "list of tools") for t in got])
 
 
 def representative(project, q: str, ids=None) -> dict:
@@ -194,17 +316,23 @@ def parcels(project, q: str, ids=None) -> dict:
 
 
 INTENTS = (
+    ("which_tool", ("which tool", "what tool", "is there a tool", "tool for", "tool to ", "how do i ", "how can i ", "where do i ")),
     ("remove", ("what if i remove", "remove ", "without t", "take out", "drop t")),
     ("turbine_low", ("producing less", "produce less", "lowest", "worst turbine", "why is t", "least energy", "underperform")),
     ("model_best", ("did best", "best model", "which model", "most accurate", "validated")),
+    ("uncertainty", ("uncertain", "how sure", "p75", "exceedance", "sigma", "limits my", "confidence")),
+    ("losses", ("losses", "other loss", "availability", "curtail", "where is energy lost", "energy is lost")),
+    ("wakes", ("wake", "neighbouring wind farm", "neighbouring farm", "other wind farm")),
+    ("data_quality", ("wind data", "data quality", "recovery", "my data", "sensor", "anemometer", "mast data", "record good")),
     ("representative", ("representative", "stand for", "mast cover")),
     ("missing", ("missing", "what next", "next step", "gap", "what should i do", "investigate")),
     ("parcels", ("parcel", "land first", "prioritise", "prioritize")),
-    ("noise", ("noise", "db(a)", "homes over", "home over", "which homes")),
+    ("noise", ("noise", "noisy", "loud", "db(a)", "homes over", "home over", "which homes")),
     ("energy", ("energy", "p50", "p90", "gwh", "capacity", "how much")),
 )
 HANDLERS = {"turbine_low": turbine_low, "remove": remove, "missing": missing, "model_best": model_best,
-            "representative": representative, "energy": energy, "noise": noise, "parcels": parcels}
+            "representative": representative, "energy": energy, "noise": noise, "parcels": parcels, "uncertainty": uncertainty,
+            "losses": losses, "wakes": wakes, "data_quality": data_quality, "which_tool": which_tool}
 
 
 def intent_of(q: str) -> str | None:
@@ -244,7 +372,11 @@ def ask(project, question: str, model: dict | None = None) -> dict:
         key, ids = _local_model(q, model["url"], model.get("name") or "")
         how = f"Question recognised by the local model {model.get('name') or ''}: it chose the kind of question only; every figure is the program's"
     if key is None:
-        out = _answer("none", "I answer from this project's completed runs, and did not recognise that question. Try: " + "; ".join(EXAMPLES) + ".")
+        from .ai import find_tool  # noqa: PLC0415
+        got = find_tool.rank(q)
+        out = _answer("none", "I answer from this project's completed runs, and did not recognise that question. "
+                      + ("A tool may answer it: " + "; ".join(f"{t['title']} ({t['workspace']})" for t in got) + ". " if got else "")
+                      + "Or try: " + "; ".join(EXAMPLES) + ".", [_fig(f"{t['title']}: {t['summary']}", "list of tools") for t in got])
     else:
         out = HANDLERS[key](project, q, ids)
     out["how"] = how
