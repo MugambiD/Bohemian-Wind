@@ -146,3 +146,16 @@ def test_a_question_it_does_not_know_points_to_a_tool():
         folder = Path("/nowhere")
     r = assistant.ask(Empty(), "battery against an export limit")
     assert r["intent"] == "none" and "Battery beside the wind farm" in r["answer"]
+
+
+def test_landowners_are_answered_from_the_projects_own_runs(project):
+    q = "Which landowner matters most?"
+    r = assistant.ask(project, q)
+    assert r["intent"] == "parcels" and r["insufficient"] and "An owner leaves or joins" in r["would_settle"]
+    own = lambda n, st, lost, gwh: {"owner": n, "status": [st], "turbines_lost": lost, "change_gwh": gwh, "placed_again": len(lost)}  # noqa: E731
+    _file(project, "owner_change", "2099-01-01 00:00:00", {"owners": [own("Owner A (invented)", "in negotiation", ["T06", "T07"], -33.2), own("Owner B (invented)", "signed", ["T01"], -16.0), own("Owner C (invented)", "signed", [], 0.0)]})
+    _file(project, "signed_land", "2099-01-01 00:00:00", {"next": [["Owner D (invented)", "in negotiation", "544", 10, "+1", "+8.0"]]})
+    r = assistant.ask(project, q)
+    assert not r["insufficient"] and "Owner A (invented) matters most" in r["answer"] and "Not signed yet, with turbines on it: Owner A" in r["answer"] and "Owner D (invented) would bring most" in r["answer"]
+    assert r["figures"][0]["text"].startswith("Without Owner A (invented) (in negotiation): T06, T07 lost, -33.2 GWh a year; 2 of 2 can stand elsewhere")
+    assert not any("Owner C" in f["text"] for f in r["figures"]) and all(f["run"].split()[0] in ("owner_change", "signed_land") for f in r["figures"])

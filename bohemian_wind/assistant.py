@@ -30,7 +30,7 @@ NUMBER_DBA = re.compile(r"(\d{2,3}(?:\.\d)?)\s*dB", re.I)
 
 EXAMPLES = ("Why is T07 producing less?", "What if I remove T07?", "What if I remove every turbine above 40 dB(A) at the nearest home?",
             "What am I missing?", "Is my mast representative of the site?", "Which model did best against my second mast?",
-            "How much energy does the layout give?", "Which homes are over the noise level?", "Which parcels should I prioritise?",
+            "How much energy does the layout give?", "Which homes are over the noise level?", "Which landowner matters most?",
             "What makes my energy figure uncertain?", "Where do the losses come from?", "How much do the wakes take?", "How good is my wind data?",
             "Which tool checks an anemometer?")
 
@@ -309,10 +309,29 @@ def noise(project, q: str, ids=None) -> dict:
 
 
 def parcels(project, q: str, ids=None) -> dict:
-    return _answer("parcels", f"{INSUFFICIENT}: this project holds no parcels with their land rights, so there is nothing to rank "
+    """Which land matters most: from the project's own runs of the landowner tools, never a rank of its own."""
+    rec, d, run, old = _tool(project, "owner_change", "layout")
+    rec2, d2, run2, old2 = _tool(project, "signed_land", "layout")
+    figs, said = [], []
+    owners = [o for o in d.get("owners") or [] if o.get("turbines_lost")]
+    if owners:
+        for o in owners[:6]:
+            back = o.get("placed_again")
+            figs.append(_fig(f"Without {o['owner']} ({', '.join(o.get('status') or []) or 'status not given'}): {', '.join(o['turbines_lost'])} lost, {o['change_gwh']:+.1f} GWh a year"
+                             + (f"; {back} of {len(o['turbines_lost'])} can stand elsewhere" if isinstance(back, int) else ""), run, old))
+        open_ = [o for o in owners if "signed" not in (o.get("status") or [])]
+        said.append(f"{owners[0]['owner']} matters most to today's layout: {len(owners[0]['turbines_lost'])} turbines stand or fall with that land."
+                    + (f" Not signed yet, with turbines on it: {', '.join(o['owner'] for o in open_[:4])}." if open_ else " Every owner with a turbine has signed."))
+    if d2.get("next"):
+        for r in d2["next"][:4]:
+            figs.append(_fig(f"If {r[0]} ({r[1]}) signed next: {r[4]} turbines and {r[5]} GWh a year on signed land", run2, old2))
+        said.append(f"On signed land alone, the signature of {d2['next'][0][0]} would bring most.")
+    if said:
+        return _answer("parcels", " ".join(said) + " This is about energy and turbines only: rent, access and people are yours to weigh.", figs)
+    return _answer("parcels", f"{INSUFFICIENT}: this project holds no run that sets its turbines beside the landowners, so there is nothing to rank "
                    "them by.", insufficient=True,
-                   would_settle="A parcel file with a land-rights field, then 'Layouts and land side by side' (Decide), which shows the "
-                                "turbines on each parcel and their energy.")
+                   would_settle="A parcel file with owners and their agreements, then 'An owner leaves or joins' or 'Layouts on signed land' (Explore), which show "
+                                "the turbines on each owner's land and what the project is without it.")
 
 
 INTENTS = (
@@ -326,7 +345,7 @@ INTENTS = (
     ("data_quality", ("wind data", "data quality", "recovery", "my data", "sensor", "anemometer", "mast data", "record good")),
     ("representative", ("representative", "stand for", "mast cover")),
     ("missing", ("missing", "what next", "next step", "gap", "what should i do", "investigate")),
-    ("parcels", ("parcel", "land first", "prioritise", "prioritize")),
+    ("parcels", ("parcel", "land first", "prioritise", "prioritize", "landowner", "land owner", "which owner", "owner leaves", "signature")),
     ("noise", ("noise", "noisy", "loud", "db(a)", "homes over", "home over", "which homes")),
     ("energy", ("energy", "p50", "p90", "gwh", "capacity", "how much")),
 )
