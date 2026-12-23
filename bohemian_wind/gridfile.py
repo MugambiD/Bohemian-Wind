@@ -35,7 +35,7 @@ def write(stem, grid, values, use_rasterio: bool | None = None) -> Path:
     return write_geo(stem, geometry(grid), values, use_rasterio)
 
 
-def write_geo(stem, g: dict, values, use_rasterio: bool | None = None, quantity: str = "mean wind speed") -> Path:
+def write_geo(stem, g: dict, values, use_rasterio: bool | None = None, quantity: str = "mean wind speed", units: str = "m/s") -> Path:
     """As write, for a grid given by its geometry (west, south, north, dlon, dlat, nx, ny): values[row, col], row 0 the
     southern edge."""
     stem = Path(stem)
@@ -55,7 +55,7 @@ def write_geo(stem, g: dict, values, use_rasterio: bool | None = None, quantity:
                            crs="EPSG:4326", transform=from_origin(g["west"], north, g["dlon"], g["dlat"]),
                            nodata=NODATA, compress="deflate") as dst:
             dst.write(top_down, 1)
-            dst.update_tags(1, units="m/s", quantity=quantity)
+            dst.update_tags(1, units=units, quantity=quantity)
         return path
     path = stem.with_suffix(".asc")
     head = (f"ncols {g['nx']}\nnrows {g['ny']}\nxllcorner {g['west']:.10f}\nyllcorner {g['south']:.10f}\n"
