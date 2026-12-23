@@ -6,6 +6,8 @@ neighbours      the loss with and without the turbines of other wind farms: what
 direction       the loss and the energy of every wind direction
 turbulence      calm nights have little turbulence and long wakes, hot days much and short ones: the loss at a low and a
                 high turbulence intensity stands for the two (a proxy for the stability of the air, not a model of it)
+the record's    the same farm in every record of the mast, once with one turbulence for the year and once with the record's
+own turbulence  own, and the loss over the hours of the day
 adding up       overlapping wakes added linearly, as squares, or by the deepest one only
 blockage        the wind slows in front of a farm too. Two engineering models of the induction in front of rotors, solved
                 with every turbine acting on every other. No agreement exists on its size; shown apart, never added in
@@ -29,6 +31,9 @@ from . import EnergyError
 from .wakes import WD_BINS, WS_BINS
 
 ADDING = {"as the model": None, "linear": "LinearSum", "squares": "SquaredSum", "deepest": "MaxSum"}
+TI_GRID = np.array([0.03, 0.05, 0.07, 0.09, 0.11, 0.13, 0.16, 0.20, 0.25, 0.32])     # the farm is worked out at these, linear between
+RECORD_WD, RECORD_WS = np.arange(0.0, 360.0, 5.0), np.arange(3.0, 26.0, 1.0)
+LEAST_RECORDS = 4000                                                                 # about a month of ten-minute records
 BLOCKAGE = {"self-similar induction": "SelfSimilarityDeficit2020", "hybrid induction": "HybridInduction"}
 
 
@@ -126,3 +131,46 @@ def with_stops(build, x, y, kinds, own: int, stops: list) -> dict:
         r = run(build(), x[on], y[on], kinds[on], len(mine))                # every direction, so that the bins keep their width
         net[mine] += r["net_wt_wd"][:, ds].sum(1)
     return {"net": net, "base": base, "hours_share": float(still.any(0).mean())}
+
+
+def power_by_turbulence(build, x, y, kinds, own: int, turbine_power) -> tuple:
+    """(with wakes [turbulence, direction, speed], without [direction, speed]) in MW, of the project's turbines.
+    build(ti) gives the farm model at one turbulence; turbine_power(speeds [turbine, direction, speed]) their own power, W."""
+    x, y, kinds = np.asarray(x, float), np.asarray(y, float), np.asarray(kinds, int)
+    net, free = [], None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for ti in TI_GRID:
+            sim = build(float(ti))(x, y, type=kinds, wd=RECORD_WD, ws=RECORD_WS)
+            net.append(sim.Power.transpose("wt", "wd", "ws").values[:own].sum(0) / 1e6)
+            if free is None:
+                free = np.asarray(turbine_power(sim.WS.broadcast_like(sim.WS_eff).transpose("wt", "wd", "ws").values[:own]), float).sum(0) / 1e6
+    return np.array(net), free
+
+
+def power_of_records(net: np.ndarray, u, d, ti) -> np.ndarray:
+    """The farm's power in each record: the nearest direction, linear in speed and in turbulence. Outside the speeds: nothing."""
+    u, d, ti = np.asarray(u, float), np.asarray(d, float), np.asarray(ti, float)
+    i = np.clip(np.searchsorted(TI_GRID, ti) - 1, 0, len(TI_GRID) - 2)
+    a = np.clip((ti - TI_GRID[i]) / (TI_GRID[i + 1] - TI_GRID[i]), 0.0, 1.0)
+    return (1 - a) * _at(net, i, u, d) + a * _at(net, i + 1, u, d)
+
+
+def _at(tab, i, u, d) -> np.ndarray:
+    j = np.clip(np.floor(u - RECORD_WS[0]).astype(int), 0, len(RECORD_WS) - 2)
+    b, k = np.clip(u - RECORD_WS[0] - j, 0.0, 1.0), np.round(d / (RECORD_WD[1] - RECORD_WD[0])).astype(int) % len(RECORD_WD)
+    return np.where((u >= RECORD_WS[0]) & (u <= RECORD_WS[-1]), tab[i, k, j] * (1 - b) + tab[i, k, j + 1] * b, 0.0)
+
+
+def over_the_records(net, free, u, d, ti, hour, year_ti: float) -> dict:
+    """The wake loss of the records with one turbulence for the year and with each record's own, and the latter by the time of day."""
+    u, d, ti, hour = (np.asarray(v, float) for v in (u, d, ti, hour))
+    gross = _at(free[None], np.zeros(u.size, int), u, d)
+    own, one = power_of_records(net, u, d, ti), power_of_records(net, u, d, np.full(u.size, year_ti))
+    if not gross.sum() > 0:
+        raise EnergyError("None of the mast's records has wind in which the turbines run.")
+    part = np.floor(hour / 3.0).astype(int) % 8
+    day = [{"from": 3 * q, "to": 3 * q + 3, "records": int(m.sum()), "turbulence": float(np.median(ti[m & (u >= 5) & (u <= 11)])) if (m & (u >= 5) & (u <= 11)).any() else None,
+            "energy_share_pct": float(100 * gross[m].sum() / gross.sum()), "loss_pct": float(100 * (1 - own[m].sum() / gross[m].sum())) if gross[m].sum() > 0 else 0.0}
+           for q in range(8) for m in [part == q]]
+    return {"records": int(u.size), "one_pct": float(100 * (1 - one.sum() / gross.sum())), "own_pct": float(100 * (1 - own.sum() / gross.sum())), "day": day}

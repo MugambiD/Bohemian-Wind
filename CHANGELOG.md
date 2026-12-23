@@ -23,6 +23,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **OpenStreetMap is asked once for the whole area** before it is asked in parts, which took minutes where few buildings are mapped.
 - **Blockage works with the Jensen wake as well,** and a limit of a design class typed with a slip (16 for 0.16) is refused with its range.
 - **The privacy page names every service the program can ask,** the new downloads of land cover and tree heights among them. A test now compares the page with the code.
+- **The turbine and wake tools find the scatter of the wind in every mast file.** The records of some loggers were kept without it.
 - **The time foretold for a CFD run** comes from measured runs. On a small computer it was many times too long.
 
 ### Added: land and layouts
@@ -51,7 +52,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 ### Added: turbines, wakes and energy
 - **Your own turbines:** bring in curve files, checked and kept in a library on your computer, with seven public reference turbines beside them. Curves follow the site's air density.
 - **A site beside a turbine's design class,** item by item and never as a verdict.
-- **What the wake loss rests on:** neighbouring farms, wind direction, calm and turbulent air, how wakes add up, blockage, and turbines stopped for some directions.
+- **What the wake loss rests on:** neighbouring farms, wind direction, calm and turbulent air, how wakes add up, blockage, and turbines stopped for some directions. It also shows the wake loss by day and by night, from the mast's own records.
 - **Every loss in one table,** none counted twice, with those that follow the hours worked out.
 - **An uncertainty table you can change and link,** P50 to P99 for one year, several and the long term, worked out in two ways. No P90 over complex terrain or without a mast, as before.
 - **Output by month, hour and direction.** A fitted wind against the records themselves. **Repeat a run** and see whether the same figures come out.
@@ -83,6 +84,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **The whole chain on three operating farms:** with the wind map and the wakes together, the energy of a turbine is 3 to 9 % off on average, against 8 to 14 % with neither. On the held-out farm the total came out 6 % low and missed its 5 % mark. See [farm energy](docs/validation/farm-energy.md).
 - **Ten long-term methods on 20 public masts:** none was better than the present one. How well the reference follows the mast matters more than the method. See [long-term methods](docs/validation/long-term-methods.md).
 - **The default wake model** passed its mark on gentle ground, narrowly, and missed it in hills. Together with the wind map, on a third farm held out for it, its error is 43 % smaller than alone, and it still misses the first mark in hills. See [wake models](docs/validation/wakes-operating-farms.md).
+- **Wakes in calm and in turbulent air:** on three operating farms the default wake model foretells on average how much deeper wakes are in calm air (0.038, measured 0.039). One turbulence for each record did not bring the total loss closer there, so the layout keeps one for the year. See [the same page](docs/validation/wakes-operating-farms.md#calm-air-and-turbulent-air).
 - **The sector Weibull** that gives the energy missed its 2 % mark by a little, and by much where calms are frequent. See [ways to energy](docs/validation/energy-methods.md).
 - **The published wind directions of the Ethiopian masts are turned** by 68 to 173 degrees. The page on public masts says so now.
 

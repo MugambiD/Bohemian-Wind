@@ -44,3 +44,41 @@ def test_adding_the_map_did_not_move_the_wakes_alone(name):
 def test_the_first_table_is_that_of_the_files(name, row, column):
     d = scored(f"wakes_{name}")
     assert float(cells("| **Model** |", row)[column]) == pytest.approx(mae(d, "niayifar").mean(), abs=6e-4)
+
+
+AIR = ("kelmarsh_2019", "penmanshiel_2018", "hill_of_towie_2018")
+
+
+def air(name: str) -> pd.DataFrame:
+    return pd.read_csv(RESULTS / f"wakes_air_{name}.csv")
+
+
+@pytest.mark.parametrize("column, name", enumerate(AIR))
+def test_the_tables_on_calm_and_turbulent_air_are_those_of_the_files(column, name):
+    d, one, two = air(name), "| Calm half against turbulent half |", "| All records together |"
+    number = lambda start, label: float(cells(start, label)[column].replace("−", "-").replace(" %", ""))  # noqa: E731
+    assert number(one, "*D* measured") == pytest.approx(d.d_measured.mean(), abs=6e-4)
+    assert number(one, "*D* of the default model") == pytest.approx(d.d_model.mean(), abs=6e-4)
+    assert number(one, "Mean absolute error of *D*") == pytest.approx((d.d_model - d.d_measured).abs().mean(), abs=6e-4)
+    assert number(one, "The same with one turbulence for both halves") == pytest.approx((d.d_one_turbulence - d.d_measured).abs().mean(), abs=6e-4)
+    assert number(one, "Sectors with *D* above zero") == pytest.approx(100 * (d.d_measured > 0).mean(), abs=0.6)
+    for way, words in (("one", "one turbulence"), ("own", "each record its own")):
+        e = d[f"ratio_{way}_turbulence"] - d.ratio_measured
+        assert number(two, f"Mean absolute error, {words}") == pytest.approx(e.abs().mean(), abs=1e-3)
+        assert number(two, f"Bias, {words}") == pytest.approx(e.mean(), abs=1e-3)
+
+
+def test_the_marks_on_calm_and_turbulent_air_are_told_as_they_fell():
+    d = pd.concat([air(n) for n in AIR])
+    assert len(d) == 149 and "in 76 % of the 149 sectors" in PAGE and round(100 * (d.d_measured > 0).mean()) == 76
+    of_d = 1 - (d.d_model - d.d_measured).abs().mean() / (d.d_one_turbulence - d.d_measured).abs().mean()
+    whole = 1 - (d.ratio_own_turbulence - d.ratio_measured).abs().mean() / (d.ratio_one_turbulence - d.ratio_measured).abs().mean()
+    assert round(100 * of_d) == 29 and "is 29 % smaller" in PAGE and round(100 * whole) == 2 and "The error is 2 % smaller" in PAGE
+
+
+def test_the_calculation_on_the_masts_is_told_as_the_file_has_it():
+    d = pd.read_csv(ROOT / "tools" / "public_mast_tests" / "wake_turbulence.csv")
+    more = d.wake_loss_own_pct - d.wake_loss_one_pct
+    assert (len(d), round(more.mean(), 1), round(more.min(), 1), round(more.max(), 1)) == (46, 0.9, 0.2, 2.3) and (more > 0).all()
+    assert round(more[d.country == "Zambia"].mean(), 1) == 1.5
+    assert "46 public masts" in PAGE and "0.9 points" in PAGE and "from 0.2 to 2.3" in PAGE and "Zambia, 1.5 on average" in PAGE

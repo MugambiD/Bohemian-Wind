@@ -46,6 +46,27 @@ def neighbours(path, own) -> list:
     return out
 
 
+def _records(p, clim: dict, hub_m: float, alpha: float, scale: float) -> tuple:
+    """(speed at hub height, direction as in the layout, turbulence, hour) of the mast's checked records, or a sentence on why there are none."""
+    from ..energy import hourly  # noqa: PLC0415
+    data = p.result("data") or {}
+    if not p.measured(clim) or not data.get("run_dir"):
+        return None, "The project has no mast records, so the wakes were not worked out record by record."
+    h = float(clim["height_m"])
+    try:
+        ws, wd, sd, _ = hourly._read_series(p.path(data["run_dir"]), h, scatter=True)      # noqa: SLF001 (the reader of the hourly output)
+    except EnergyError as e:
+        return None, str(e)
+    if wd is None or sd is None:
+        return None, f"The records hold no {'direction' if wd is None else 'standard deviation of the speed'}, so the wakes were not worked out record by record."
+    ok = (ws > 0.5) & (sd > 0) & wd.notna()
+    if int(ok.sum()) < ws_.LEAST_RECORDS:
+        return None, f"Only {int(ok.sum()):,} records have speed, scatter and direction. The wakes record by record need {ws_.LEAST_RECORDS:,}."
+    ws, wd, sd = ws[ok], wd[ok], sd[ok]
+    u = ws * (hub_m / h) ** alpha * scale
+    return (u.to_numpy(), ((wd + p.vane_offset()[0]) % 360.0).to_numpy(), (sd / ws).clip(upper=1.0).to_numpy(), ws.index.hour.to_numpy()), ""
+
+
 def run(a: dict, out: Path, log) -> dict:
     from .. import climate as _climate  # noqa: PLC0415
     from ..energy import wakes  # noqa: PLC0415
@@ -123,6 +144,16 @@ def run(a: dict, out: Path, log) -> dict:
                 for name in ws_.BLOCKAGE:
                     r = ws_.run(study(base, blockage=name), X, Y, kinds, n, wd=wd, ws=wsp)
                     block.append((name, 100.0 * (1.0 - r["net"].sum() / ref["net"].sum())))
+            seen, why = _records(p, clim, own.hub_m, float(alpha), float(scale)) if a["records"] else (None, "")
+            by_record = None
+            if seen:
+                log(f"Every one of {len(seen[0]):,} records with its own turbulence ...")
+                same = turbines(ti)                                    # one power curve: only the wakes differ
+
+                def of_own(speeds):
+                    return np.stack([np.asarray(same.power(speeds[i], type=0) if len(lst) > 1 else same.power(speeds[i])) for i in range(n)])
+                net, free = ws_.power_by_turbulence(lambda v: ws_.farm_model(base, wakes.site_for(ratio, wf.centres, f, A, k, v), same), X, Y, kinds, n, of_own)
+                by_record = ws_.over_the_records(net, free, *seen, ti)
             stopped, stops = None, []
             if a.get("stops"):
                 for part in [q for q in a["stops"].split(";") if q.strip()]:
@@ -151,6 +182,22 @@ def run(a: dict, out: Path, log) -> dict:
         tables.insert(1, {"title": "Blockage: the wind slowing in front of the farm", "head": ["Model of the induction", "Energy taken, % (minus: a gain)"], "rows": [[nm, f"{q:.2f}"] for nm, q in block],
                           "note": "The turbines behind slow the wind of those in front, and the air pushed aside speeds up beside them, so the sum can go either way. Not part of any figure above, and not in the layout's energy. Engineers do not agree on its size."})
     cautions = []
+    if by_record:
+        more = by_record["own_pct"] - by_record["one_pct"]
+        day = by_record["day"]
+        common.write_csv(out / "wakes_by_time_of_day.csv", ["from_hour", "to_hour", "records", "median_turbulence_5_to_11ms_pct", "energy_share_pct", "wake_loss_pct"],
+                         [[q["from"], q["to"], q["records"], "" if q["turbulence"] is None else round(100 * q["turbulence"], 1), round(q["energy_share_pct"], 2), round(q["loss_pct"], 2)] for q in day])
+        tables[1:1] = [{"title": "With each record's own turbulence", "head": ["The mast's records", "Wake loss, %"],
+                        "rows": [[f"One turbulence for the year, {100 * ti:.1f} %", f"{by_record['one_pct']:.2f}"], ["Each record its own", f"{by_record['own_pct']:.2f}"], ["Difference, points", f"{more:+.2f}"]],
+                        "note": f"{by_record['records']:,} records of the mast, carried to the hub height. Their loss can differ a little from that of the year's statistics above, so read the difference. The layout keeps one turbulence for the year: "
+                                "on three operating farms in Britain the record's own did not bring the total closer (docs/validation/wakes-operating-farms.md). No farm where nights are much calmer than days has been tested."},
+                       {"title": "Over the day", "head": ["Hours", "Turbulence, %", "Share of the energy, %", "Wake loss, %"],
+                        "rows": [[f"{q['from']:02d} to {q['to']:02d}", "–" if q["turbulence"] is None else f"{100 * q['turbulence']:.1f}", f"{q['energy_share_pct']:.0f}", f"{q['loss_pct']:.1f}"] for q in day],
+                        "note": "The clock of the mast's logger. Turbulence: the median between 5 and 11 m/s."}]
+        if more >= 0.5:
+            cautions.append(f"With each record's own turbulence the wakes take {more:.1f} points more than with one figure for the year: the calm hours at this mast weigh. That is a calculation, not a measured result.")
+    elif why:
+        cautions.append(why)
     if stopped is not None:
         lost = 100.0 * (1.0 - stopped["net"].sum() / everyone["net"].sum())
         tables.append({"title": "With the stops", "head": ["", "GWh a year"], "rows": [["Without stops", f"{everyone['net'].sum() / 1000:.2f}"], ["With them", f"{stopped['net'].sum() / 1000:.2f}"],
@@ -167,15 +214,15 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append(f"The layout's own wake loss is {lay['wake_loss_pct']:.2f} %, and here {internal:.2f} %: the layout may be out of date.")
     data = {"internal_pct": internal, "external_pct": external if others else None, "all_pct": total, "sectors": sectors, "turbulence": [[float(v), float(q)] for v, q in turb], "adding": add, "blockage_pct": dict(block),
             "turbines": [{"id": ids[i], "internal_pct": float(each_i[i]), "all_pct": float(each_t[i]), "ti_with_wakes_pct": float(100 * ti_at[i])} for i in range(n)], "neighbours": len(others),
-            "stops_cost_pct": None if stopped is None else 100.0 * (1.0 - stopped["net"].sum() / everyone["net"].sum())}
+            "by_record": by_record, "stops_cost_pct": None if stopped is None else 100.0 * (1.0 - stopped["net"].sum() / everyone["net"].sum())}
     return {"headline": f"Wakes of the farm's own turbines take {internal:.1f} %" + (f", the neighbours another {external:.1f} %" if others else "") + f". The other choices put the total between {min(spread):.1f} and {max(spread):.1f} %.",
             "tiles": [{"k": "Own wakes", "v": f"{internal:.1f} %", "s": f"{n} turbines"}, *([{"k": "Neighbours' wakes", "v": f"{external:.1f} %", "s": f"{len(others)} turbines within {float(a['reach_km']):g} km"}] if others else []),
                       {"k": "Spread of the choices", "v": f"{min(spread):.1f} to {max(spread):.1f} %", "s": "turbulence and adding up"},
                       *([{"k": "Blockage", "v": f"{min(q for _, q in block):.1f} to {max(q for _, q in block):.1f} %", "s": "two models, not added in"}] if block else [])],
             "tables": tables, "cautions": cautions,
-            "notes": ["Each turbine in its own wind from the wind map, as in the layout. Generic turbines: thrust, not only size, sets a wake.", "Low and high turbulence stand for stable nights and convective days. The year's wind is not split between them here.",
+            "notes": ["Each turbine in its own wind from the wind map, as in the layout. Generic turbines: thrust, not only size, sets a wake.", "Low and high turbulence stand for stable nights and convective days, each for a whole year. The mix of the two is in the table of the records.",
                       "Tested against operating wind farms, the program's default wake model came closest of five, and missed its mark in hills (docs/validation/wakes-operating-farms.md)."],
-            "files": [{"file": "wakes_by_turbine.csv", "what": "Every turbine"}, {"file": "wakes_by_direction.csv", "what": "Every direction"}], "data": data, "models_used": [f"wake:{base}"]}
+            "files": [{"file": "wakes_by_turbine.csv", "what": "Every turbine"}, {"file": "wakes_by_direction.csv", "what": "Every direction"}, *([{"file": "wakes_by_time_of_day.csv", "what": "The hours of the day"}] if by_record else [])], "data": data, "models_used": [f"wake:{base}"]}
 
 
 register(Tool(
@@ -187,6 +234,7 @@ register(Tool(
      Param("stops", "Turbines stopped for some directions", "text", help="For example T03: 250-290; T05: 80-100 (degrees, clockwise)."),
      Param("ti_low_pct", "Low turbulence intensity", "number", default=6.0, unit="%", low=2, high=30, help="Calm, stable nights."),
      Param("ti_high_pct", "High turbulence intensity", "number", default=16.0, unit="%", low=2, high=40, help="Hot days with rising air."),
+     Param("records", "Also every record with its own turbulence", "bool", default=True, help="Needs the mast's records with their standard deviation. Takes ten runs of the wake model.", advanced=True),
      Param("reach_km", "Neighbours counted within", "number", default=15.0, unit="km", low=0.5, high=100, advanced=True),
      Param("blockage", "Also the blockage of the farm", "bool", default=True, advanced=True)],
     run, gives="Own and neighbours' wake loss, loss by direction and turbine, the turbulence each turbine meets, and how far other choices move the total.", label="Experimental", example=_example))

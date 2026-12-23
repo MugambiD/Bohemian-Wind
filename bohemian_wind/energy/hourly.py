@@ -75,8 +75,9 @@ def farm_table(site, wt, x, y, model: str, centres, f) -> dict:
     return {"ws": ws, "wd": wd, "gross_mw": gross, "net_mw": net, "weights": w}
 
 
-def _read_series(run_dir: Path, height_m: float) -> tuple:
-    """(speed, direction or None, file name): the checked records at the climate's height from step 1's time series."""
+def _read_series(run_dir: Path, height_m: float, scatter: bool = False) -> tuple:
+    """(speed, direction or None, file name): the checked records at the climate's height from step 1's time series.
+    With scatter also the standard deviation within each record, or None where the file has none, before the file name."""
     run_dir = Path(run_dir)
     path = next((run_dir / n for n in TIMESERIES if (run_dir / n).is_file()), None)
     if path is None:
@@ -95,7 +96,8 @@ def _read_series(run_dir: Path, height_m: float) -> tuple:
     if abs(h - height_m) > 0.6:
         raise EnergyError(f"The mast data check's time series has no wind speed at {height_m:g} m, the height of the wind climate: "
                           "check the mast data again.")
-    cols = [0] + sorted({head.index(speeds[h])} | {head.index(c) for c in vanes})     # by position: an unnamed time column too
+    spread = next((c for c in (f"sd_{h:g}m", f"SD_{h:g}m_combined") if c in head), None) if scatter else None
+    cols = [0] + sorted({head.index(speeds[h])} | {head.index(c) for c in (*vanes, *([spread] if spread else []))})     # by position: an unnamed time column too
     df = pd.read_csv(tables.source(path), usecols=cols, index_col=0)
     df.index = pd.to_datetime(df.index, errors="coerce")
     df = df[df.index.notna()].sort_index()
@@ -105,6 +107,8 @@ def _read_series(run_dir: Path, height_m: float) -> tuple:
     for c in sorted(vanes, key=lambda c: abs(vanes[c] - height_m)):        # nearest vane first, the others fill its gaps
         d = pd.to_numeric(df[c], errors="coerce")
         wd = d if wd is None else wd.fillna(d)
+    if scatter:
+        return ws, wd, pd.to_numeric(df[spread], errors="coerce") if spread else None, path.name
     return ws, wd, path.name
 
 

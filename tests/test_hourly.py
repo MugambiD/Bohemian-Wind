@@ -58,6 +58,25 @@ def test_both_kinds_of_step_1_time_series_are_read(tmp_path):
         hourly._read_series(tmp_path, 80.0)
 
 
+def test_the_scatter_comes_with_the_records_where_the_file_has_it(tmp_path):
+    from bohemian_wind import report
+    t = pd.date_range("2025-01-01", periods=12, freq="10min")
+    pd.DataFrame({"ws_80m": 8.0, "sd_80m": 0.9, "wd_78m": 90.0}, index=t).rename_axis("Timestamp").to_csv(tmp_path / "timeseries_by_height.csv")
+    assert hourly._read_series(tmp_path, 80.0, scatter=True)[2].iloc[3] == 0.9
+    b = tmp_path / "b"
+    b.mkdir()
+    one = pd.Series(8.0, index=t)
+
+    class Ds:
+        data = pd.DataFrame({"Ch1": 8.0}, index=t)
+    ctx = {"ds": Ds, "qc": {"valid": {}}, "an": {"heights": {80.0: {"ws": one, "sd": one / 10, "wd": one}, 60.0: {"ws": one, "sd": one * np.nan, "wd": None}}}}
+    report.write_timeseries(b / "timeseries_with_flags.csv", ctx)
+    assert hourly._read_series(b, 80.0, scatter=True)[2].iloc[0] == pytest.approx(0.8)
+    assert hourly._read_series(b, 60.0, scatter=True)[2] is None and len(hourly._read_series(b, 80.0)) == 3
+    from bohemian_wind.turbines import series
+    assert "sd" in str(series.__dict__.get("_KINDS")) and "SD_80m_combined" in pd.read_csv(b / "timeseries_with_flags.csv").columns
+
+
 def test_output_reads_the_table_between_speeds_and_without_a_direction():
     tab = _table()
     g, n = hourly.output([6.0, 6.25, 6.0, 30.0], [90.0, 90.0, 0.0, 90.0], tab)

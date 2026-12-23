@@ -10,6 +10,7 @@ A layout gives one wake loss. This tool takes the same layout and wind and chang
 | Neighbours' wakes | The same turbines with the listed turbines of other farms also standing. The difference is the external loss | As above |
 | By direction | Energy and loss of each 30° sector | |
 | Low and high turbulence | The whole year at 6 % and at 16 % turbulence intensity, or other values given. Low turbulence stands for stable nights and gives long wakes | Niayifar and Porté-Agel (2016): the wake widens with turbulence |
+| Each record's own turbulence | The farm's power is worked out at ten turbulences from 3 to 32 %, for every 5° and 1 m/s. Each record of the mast is read from that table twice: with the year's one turbulence, and with its own. The difference is given, and the loss over the hours of the day | The mast's records and their standard deviation; the model's response to turbulence as in Niayifar and Porté-Agel (2016) |
 | Overlapping wakes | Added linearly, as the root of the squares, or by the deepest one only | Lissaman (1979); Katić et al. (1986) |
 | Turbulence at the turbine | Site turbulence and the largest of the wakes' own, joined as squares, at 15 m/s | Crespo and Hernández (1996) |
 | Blockage | Two models of the wind slowing in front of rotors, every turbine acting on every other | Troldborg and Meyer Forsting (2017) with the 2023 revision; PyWake's hybrid induction |
@@ -23,7 +24,9 @@ A project with a layout. For neighbours, any point file; a CSV may also hold `hu
 
 - Generic thrust and power curves. The thrust sets the wake, so a real curve can move every figure here.
 - The wind of the mast where a neighbour stands outside the wind map.
-- Low and high turbulence are two whole years, not a mix. The year is not split between stable and unstable hours.
+- Low and high turbulence are two whole years, not a mix. The mix is in the table of the records, for a mast whose records hold the standard deviation.
+- The mast's turbulence is used at hub height as it is. It is usually a little lower up there, and the wakes then a little longer.
+- The records weigh as they are. A record of less than a year leans to its months.
 - Neighbours run all the time.
 
 ## Where it stops
@@ -36,4 +39,5 @@ A project with a layout. For neighbours, any point file; a CSV may also hold `hu
 
 - With no neighbour and the layout's own choices it gives the same energy as the layout, to nine figures.
 - A neighbour takes energy only from its own direction, calm air makes longer wakes, and linear adding takes more than squares, which take more than the deepest wake alone.
-- The default wake model against two operating farms: [Wake models against operating wind farms](../validation/wakes-operating-farms.md). The other parts of this tool have not been set against measurements.
+- The default wake model against two operating farms: [Wake models against operating wind farms](../validation/wakes-operating-farms.md). The model's dependence on turbulence is right on average there. Giving each record its own turbulence did not bring the total closer on three British farms, so it is told beside the layout's figure and does not replace it. On public masts in Africa and Asia it makes 0.2 to 2.3 points of difference. The other parts of this tool have not been set against measurements.
+- With the same turbulence in every record the two losses are the same, and a record at a point of the table gets the power that the wake model itself gives.

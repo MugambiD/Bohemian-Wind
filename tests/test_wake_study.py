@@ -111,3 +111,57 @@ def test_the_tool_gives_the_layouts_own_wake_loss_and_names_what_it_left_out(tmp
     with pytest.raises(toolbox.ToolError):
         toolbox.run("wake_study", {**a, "stops": "nonsense"}, out=tmp_path / "d", log=quiet)
     json.dumps(res["data"])
+
+
+# ---------- the mast's records, each with its own turbulence ----------
+
+def _row():
+    x, y = np.arange(4) * 5 * D, np.zeros(4)
+    wt = generic_model(T, 1.1, 0.1)
+    return (x, y, *w.power_by_turbulence(lambda v: w.farm_model("niayifar", _site(4, v), wt), x, y, [0] * 4, 4, wt.power))
+
+
+def test_a_record_gets_the_power_that_the_wake_model_gives_for_its_wind():
+    x, y, net, free = _row()
+    sim = w.farm_model("niayifar", _site(4, 0.09), generic_model(T, 1.1, 0.1))(x, y, wd=[270.0], ws=[8.0])
+    assert w.power_of_records(net, [8.0], [270.0], [0.09])[0] == pytest.approx(float(sim.Power.sum()) / 1e6, rel=1e-6)
+    between = w.power_of_records(net, [8.0] * 3, [270.0] * 3, [0.09, 0.10, 0.11])
+    assert between[1] == pytest.approx((between[0] + between[2]) / 2) and between[0] < between[2]          # calm air: less left behind the first
+    assert w.power_of_records(net, [2.0, 26.0], [270.0] * 2, [0.1] * 2).tolist() == [0.0, 0.0]
+    assert w.power_of_records(net, [8.0], [359.0], [0.1])[0] == pytest.approx(w.power_of_records(net, [8.0], [0.0], [0.1])[0])
+
+
+def test_the_mix_of_calm_and_turbulent_hours_takes_more_than_their_mean():
+    _, _, net, free = _row()
+    n = 4800
+    u, d, hour = np.full(n, 8.0), np.full(n, 270.0), np.arange(n) % 24
+    even = w.over_the_records(net, free, u, d, np.full(n, 0.12), hour, 0.12)
+    assert even["own_pct"] == pytest.approx(even["one_pct"]) and even["one_pct"] > 5
+    ti = np.where(hour < 12, 0.05, 0.19)
+    mixed = w.over_the_records(net, free, u, d, ti, hour, 0.12)
+    assert mixed["one_pct"] == pytest.approx(even["one_pct"]) and mixed["own_pct"] > mixed["one_pct"] + 0.5
+    assert [q["records"] for q in mixed["day"]] == [600] * 8 and sum(q["energy_share_pct"] for q in mixed["day"]) == pytest.approx(100)
+    assert mixed["day"][0]["loss_pct"] > mixed["day"][7]["loss_pct"] and mixed["day"][0]["turbulence"] == pytest.approx(0.05)
+    with pytest.raises(w.EnergyError):
+        w.over_the_records(net, free, np.zeros(n), d, ti, hour, 0.12)
+
+
+def test_the_tool_works_out_every_record_and_says_when_it_cannot(tmp_path):
+    from bohemian_wind import toolbox
+    from bohemian_wind.project import Project
+    a = toolbox.get("wake_study").example(tmp_path)
+    plain = {"project": a["project"], "blockage": False}
+    res = toolbox.run("wake_study", plain, out=tmp_path / "a", log=quiet)["result"]
+    got = res["data"]["by_record"]
+    assert got["one_pct"] == pytest.approx(res["data"]["all_pct"], abs=0.25)                               # the records and the year's statistics agree
+    assert (tmp_path / "a" / "wakes_by_time_of_day.csv").is_file() and any(t["title"] == "Over the day" for t in res["tables"])
+    off = toolbox.run("wake_study", {**plain, "records": False}, out=tmp_path / "b", log=quiet)["result"]
+    assert off["data"]["by_record"] is None and off["data"]["all_pct"] == res["data"]["all_pct"]
+    p = Project.open(a["project"])
+    f = p.path(p.result("data")["run_dir"]) / "timeseries_by_height.csv"
+    import pandas as pd
+    d = pd.read_csv(f)
+    d.drop(columns=[c for c in d if c.startswith("sd_")]).to_csv(f, index=False)
+    none = toolbox.run("wake_study", plain, out=tmp_path / "c", log=quiet)["result"]
+    assert none["data"]["by_record"] is None and any("no standard deviation" in c for c in none["cautions"])
+    assert none["data"]["all_pct"] == res["data"]["all_pct"]

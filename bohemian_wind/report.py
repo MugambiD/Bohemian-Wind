@@ -646,6 +646,8 @@ def write_timeseries(path: Path, ctx: dict) -> None:
         out[f"valid | {label}"] = v.astype(int)
     for h, d in an.get("heights", {}).items():
         out[f"WS_{h:g}m_combined"] = d["ws"]
+        if d.get("sd") is not None and d["sd"].notna().any():      # the scatter within each record: the turbine and wake tools read it
+            out[f"SD_{h:g}m_combined"] = d["sd"]
         if d.get("wd") is not None:            # the direction used at this height (nearest vane, gaps from the others)
             out[f"WD_{h:g}m_combined"] = d["wd"]
     out.to_csv(path, float_format="%.4f")
