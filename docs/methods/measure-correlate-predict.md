@@ -152,6 +152,7 @@ It rests on one assumption that no single campaign can test: what holds from wee
 - Errors against hand calculations and SciPy. The bootstrap gives the spread of 52 independent weeks (1.7 %) within a quarter.
 - A reference of noise leaves no correction as the answer. A relation that hangs on direction is answered by the method that sees direction. A method that is good for the mean and bad for the mean cube does not pass.
 - In invented worlds of twenty years with one year measured, the errors of the long-term mean had the size the uncertainty says.
+- **On public masts:** [one year learned, the months after it predicted, at 20 masts](../validation/long-term-methods.md). No method did better than both no correction and the monthly index as the program ships it, so the default stays. The tool's own recommendation was not told apart from either.
 
 ## Sources
 

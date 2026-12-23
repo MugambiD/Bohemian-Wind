@@ -445,6 +445,8 @@ def run(a: dict, out: Path, log) -> dict:
     notes = ["Nothing in the project was changed. Its long-term correction stays the monthly index until you decide otherwise.",
              *say["why"], f"The mast's records at {height:g} m were read as UTC{clock:+g} h" + (f" until {changed:%Y-%m-%d %H:%M} and UTC{after:+g} h from then on" if changed is not None else "") + f" and averaged to {'hours' if step == 1 else f'{step:g} hours' if step < 24 else 'days'}.",
              *(f"Credit: {r.credit} ({r.licence})" if r.credit else f"{n}: its licence is yours to check." for n, r in refs.items())]
+    notes.append("How far to trust a recommendation: at 20 public masts, one year learned and the months after it predicted, it did no better than the project's own monthly index with the closer of two references. "
+                 "What mattered was how well the reference follows the mast (docs/validation/long-term-methods.md).")
     if not a["learned"]:
         notes.append("A learned method (gradient boosting) can be tested beside these: switch it on under the further inputs. It takes a minute or so.")
     if chosen != key:
