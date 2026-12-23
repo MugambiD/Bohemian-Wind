@@ -25,6 +25,7 @@ for financing belongs with an independent assessor.
 from __future__ import annotations
 
 import concurrent.futures as cf
+import ctypes
 import gzip
 import json
 import math
@@ -458,6 +459,27 @@ def _command(of: dict, case: Path, args: list) -> list:
     return [nice, "-n", "10", *cmd] if nice else cmd
 
 
+_LIVE = {}                                                     # process number -> program, of the solvers at work now
+_LIVE_LOCK = threading.Lock()
+
+
+def _note_live(pid: int, name: str | None) -> None:
+    """Keeps the list of this program's solvers, in memory and in the file a stop from outside the page reads."""
+    with _LIVE_LOCK:
+        if name is None:
+            _LIVE.pop(pid, None)
+        else:
+            _LIVE[pid] = name
+        f = running_file()
+        try:
+            if f.is_file():
+                d = json.loads(f.read_text(encoding="utf-8"))
+                d["solvers"] = [{"pid": k, "program": v} for k, v in sorted(_LIVE.items())]
+                f.write_text(json.dumps(d), encoding="utf-8")
+        except (OSError, ValueError):
+            pass                                               # the list is a help for stopping from outside, never a reason to fail
+
+
 def _run(of: dict, case: Path, args: list, logname: str, timeout: float | None = None, stop=None, on_progress=None,
          check=None) -> str:
     """Runs one OpenFOAM program. check: called every half second while it runs; when it returns True the program
@@ -467,26 +489,32 @@ def _run(of: dict, case: Path, args: list, logname: str, timeout: float | None =
     log = Path(case) / logname
     with open(log, "w", encoding="utf-8", errors="replace") as fh:
         p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env=of["env"], cwd=str(case), creationflags=flags)
-        t0 = last = time.time()
-        while p.poll() is None:
-            if stop is not None and stop():
-                p.kill()
-                p.wait()                                       # gone before its folder is cleared away
-                raise CfdError("stopped")
-            if timeout and time.time() - t0 > timeout:
-                p.kill()
-                p.wait()
-                raise CfdError(f"{args[0]} took longer than {timeout / 3600:.1f} hours")
-            if on_progress is not None and time.time() - last > 30.0:
-                last = time.time()
-                n = _last_iteration(log)
-                if n is not None:
-                    on_progress(n)
-            if check is not None and check():
-                p.kill()
-                p.wait()
-                return log.read_text(encoding="utf-8", errors="replace")
-            time.sleep(0.5)
+        _note_live(p.pid, args[0])
+        try:
+            t0 = last = time.time()
+            while p.poll() is None:
+                if stop is not None and stop():
+                    p.kill()
+                    p.wait()                                   # gone before its folder is cleared away
+                    raise CfdError("stopped")
+                if timeout and time.time() - t0 > timeout:
+                    p.kill()
+                    p.wait()
+                    raise CfdError(f"{args[0]} took longer than {timeout / 3600:.1f} hours")
+                if on_progress is not None and time.time() - last > PACE_EVERY_S:
+                    last = time.time()
+                    n = _last_iteration(log)
+                    if n is not None:
+                        on_progress(n)
+                if check is not None and check():
+                    p.kill()
+                    p.wait()
+                    return log.read_text(encoding="utf-8", errors="replace")
+                time.sleep(0.5)
+        finally:
+            _note_live(p.pid, None)
+    if stop is not None and stop():                            # ended from outside the page (stop_from_outside): a stop, not a failure
+        raise CfdError("stopped")
     text = log.read_text(encoding="utf-8", errors="replace")
     if p.returncode != 0 or "FOAM FATAL" in text:
         tail = "\n".join(text.strip().splitlines()[-12:])
@@ -533,12 +561,7 @@ def run_sector(case: Path, grid: Grid, direction_deg: float, core_half: float, s
         with _READING:
             go_on()
             U, _ = _read_list(tdir / "U", "vector")
-            speed = np.hypot(U[:, 0], U[:, 1]).reshape(nk, nj, ni)
-            out = np.empty((len(heights), nj, ni))
-            for j in range(nj):
-                for i in range(ni):
-                    out[:, j, i] = np.interp(heights, hag[:, j, i], speed[:, j, i])
-            return out
+            return at_heights(np.hypot(U[:, 0], U[:, 1]).reshape(nk, nj, ni), hag, heights)
 
     def time_dirs() -> list:
         return sorted((float(p.name), p) for p in case.iterdir() if p.is_dir() and re.fullmatch(r"\d+(\.\d+)?", p.name) and p.name != "0")
@@ -597,6 +620,21 @@ def run_sector(case: Path, grid: Grid, direction_deg: float, core_half: float, s
             "info": info}
 
 
+def at_heights(speed: np.ndarray, hag: np.ndarray, heights) -> np.ndarray:
+    """The speed at each of `heights` above ground, column by column: straight lines between the cell centres, and the
+    lowest or highest cell's speed beyond them. All columns at once, with the figures numpy.interp gives one by one."""
+    nk = speed.shape[0]
+    out = np.empty((len(heights),) + speed.shape[1:])
+    for n, h in enumerate(heights):
+        k = (hag <= h).sum(axis=0)                             # cells at or below this height in each column
+        lo = np.clip(k - 1, 0, nk - 2)[None]
+        x0, x1 = np.take_along_axis(hag, lo, 0)[0], np.take_along_axis(hag, lo + 1, 0)[0]
+        f0, f1 = np.take_along_axis(speed, lo, 0)[0], np.take_along_axis(speed, lo + 1, 0)[0]
+        mid = (f1 - f0) / (x1 - x0) * (h - x0) + f0
+        out[n] = np.where(k == 0, speed[0], np.where(k >= nk, speed[nk - 1], mid))
+    return out
+
+
 def to_grid(sector: dict, direction_deg: float, grid: Grid) -> np.ndarray:
     """[height, row, col] speeds of one sector on the map grid: bilinear in the turned frame."""
     from scipy.interpolate import RegularGridInterpolator  # noqa: PLC0415
@@ -636,13 +674,108 @@ def memory_gb(free: bool = False) -> float:
         return 4.0 if free else 8.0
 
 
-def side_by_side(cells: int, sectors: int, processors: int | None = None, total: float | None = None, free: float | None = None) -> int:
-    """How many sectors run at a time, so that the computer can still be worked on: a third of the processors, and two
-    at least, stay free; the solvers take at most 60 % of the memory and 80 % of what is free of it now."""
+CAREFUL_MOST = 4                   # solvers at a time on a computer nobody has measured: never more than this
+SLOW_FACTOR = 2.0                  # the solvers are held back when they run this many times slower than estimated
+PACE_AFTER_S = 120.0               # the pace is first judged when solvers have been at work this long
+PACE_EVERY_S = 10.0                # how often a solver's log is read for the iteration it has reached
+PACE_OVER_S = 20.0                 # a solver counts in the pace once it has been read over this long
+PACE_LOOK_S = 2.0                  # how often the run looks at its own pace
+MEASURED = "cfd-solvers.json"      # in the user's own folder: what "measure" found for this computer
+CHOSEN = "cfd-choice.json"         # there too: the count the user chose for this computer, when they did
+RUNNING, STOP = "cfd-running.json", "cfd-stop"      # there too: the run going on now, and a stop asked for from outside the page
+
+
+def home() -> Path:
+    from .. import issuer  # noqa: PLC0415
+    return issuer.home()
+
+
+def running_file() -> Path:
+    return home() / RUNNING
+
+
+def stop_file() -> Path:
+    return home() / STOP
+
+
+class _PowerStatus(ctypes.Structure):                 # Windows' SYSTEM_POWER_STATUS
+    _fields_ = ([(n, ctypes.c_ubyte) for n in ("ACLineStatus", "BatteryFlag", "BatteryLifePercent", "SystemStatusFlag")] +
+                [(n, ctypes.c_ulong) for n in ("BatteryLifeTime", "BatteryFullLifeTime")])
+
+
+def power_state(kernel32=None, supplies: Path | None = None) -> dict:
+    """What the system says of its power: {"battery": on its battery, "saver": battery saver on}; None where it does not
+    say. A computer on its battery or with the saver on is held back by the system, and CFD takes longer. A weak
+    charger is not seen here (Windows calls it "plugged in"): the pace of the first minutes shows that."""
+    out = {"battery": None, "saver": None}
+    try:
+        if kernel32 is None and os.name == "nt":
+            kernel32 = ctypes.windll.kernel32
+        if kernel32 is not None:
+            st = _PowerStatus()
+            if kernel32.GetSystemPowerStatus(ctypes.byref(st)):
+                out["battery"] = {0: True, 1: False}.get(int(st.ACLineStatus))
+                out["saver"] = bool(st.SystemStatusFlag & 1)
+            return out
+        root = Path("/sys/class/power_supply") if supplies is None else Path(supplies)
+        mains = [p for p in root.iterdir() if (p / "type").read_text().strip() in ("Mains", "USB")] if root.is_dir() else []
+        if mains and any((p / "type").read_text().strip() == "Battery" for p in root.iterdir()):
+            out["battery"] = not any((p / "online").read_text().strip() == "1" for p in mains)
+    except Exception:  # noqa: BLE001  (a question to the system that must never stop a run)
+        pass
+    return out
+
+
+def held_back(state: dict | None = None) -> str:
+    """Why the system holds this computer back, in words for the log; "" when it does not say that it does."""
+    st = power_state() if state is None else state
+    return "it runs on its battery" if st.get("battery") else "its battery saver is on" if st.get("saver") else ""
+
+
+def careful(processors: int) -> int:
+    """Solvers at a time on a computer nobody has measured: one for every four processors, CAREFUL_MOST at most. The
+    solvers share the computer's memory traffic: ten at once on a 16-thread laptop moved less air in an hour than one
+    alone on a small server (23 Dec 2026), and the laptop could not be worked on."""
+    return max(1, min(CAREFUL_MOST, processors // 4))
+
+
+def measured(processors: int | None = None) -> dict | None:
+    """What "measure" found on this computer, when it still is this computer (same processors and system)."""
+    try:
+        d = json.loads((home() / MEASURED).read_text(encoding="utf-8"))
+        if d.get("processors") == (processors or os.cpu_count()) and d.get("system") == sys.platform and int(d.get("best", 0)) >= 1:
+            return d
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def chosen() -> int | None:
+    """The count the user chose for this computer (the tool "CFD: solvers on this computer"), when they chose one."""
+    try:
+        n = int(json.loads((home() / CHOSEN).read_text(encoding="utf-8")).get("solvers") or 0)
+        return n if n >= 1 else None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def side_by_side(cells: int, sectors: int, processors: int | None = None, total: float | None = None, free: float | None = None,
+                 best: int | None = None, slow: bool | None = None) -> int:
+    """How many sectors run at a time, so that the computer can still be worked on. The count measured on this computer
+    when there is one (best), else a careful one; half of it when the system holds the computer back (slow). Never
+    every processor; the solvers take at most 60 % of the memory and 80 % of what is free of it now."""
+    here = processors is None                         # this very computer, not one a caller describes
     n = processors or os.cpu_count() or 2
+    if best is None and here:
+        best = (measured() or {}).get("best")
+    if slow is None:
+        slow = bool(held_back()) if here else False
+    want = int(best) if best else careful(n)
+    if slow:
+        want = max(1, want // 2)
     need = max(0.3, 1.3 * cells / 1e6)
     room = min(0.6 * (memory_gb() if total is None else total), 0.8 * (memory_gb(free=True) if free is None else free))
-    return max(1, min(n - max(2, math.ceil(n / 3)), int(room / need), sectors))
+    return max(1, min(want, max(1, n - 1), int(room / need), sectors))
 
 
 def work_folder() -> Path:
@@ -666,16 +799,26 @@ ONE_SECTOR_US = 5.0               # the same for one sector running alone (measu
 
 
 def estimate(core_half: float, s: Settings, sectors: int) -> dict:
-    """Cells per sector and the run time: likely (most sectors settle after about 60 % of the iteration limit) and
-    at most. Sectors side by side gain speed until the memory of the computer is the limit: both ends are measured runs,
-    not this computer. While the sectors run, the time left is worked out from their own pace."""
+    """Cells per sector, how many run at a time, and the run time: likely (most sectors settle after about 60 % of the
+    iteration limit) and at most. The pace is this computer's own when it was measured (see solvers.measure), else
+    that of two other computers; "basis" says which. While the sectors run, the time left comes from their own pace."""
     buffer = s.buffer_m if s.buffer_m is not None else max(3000.0, 0.4 * core_half)
     n = len(axis_nodes(core_half, s.cell_m, core_half + buffer, s.growth, s.max_cell_m)) - 1
     cells = n * n * s.layers
-    workers = min(s.workers, max(1, sectors)) if s.workers else side_by_side(cells, sectors)
-    us = max(MACHINE_US_16, ONE_SECTOR_US / max(1, workers)) * 1e-6
-    full = cells * sectors * s.iterations * us / 3600.0
-    return {"cells_per_sector": cells, "workers": workers, "hours": round(0.6 * full, 1), "hours_at_most": round(full, 1)}
+    slow = held_back()
+    own = s.workers or chosen()                        # asked for by the caller, or chosen by the user for this computer
+    workers = max(1, min(own, sectors)) if own else side_by_side(cells, sectors)
+    us, basis = max(MACHINE_US_16, ONE_SECTOR_US / max(1, workers)), "other computers"
+    m = measured()
+    if m:
+        rows = sorted((abs(r["solvers"] - workers), r["us_machine"]) for r in m.get("rows", []) if r.get("us_machine"))
+        if rows:
+            us, basis = float(rows[0][1]), "this computer"
+    if slow:
+        us *= SLOW_FACTOR                             # a provisional figure: a computer on its battery was not measured
+    full = cells * sectors * s.iterations * us * 1e-6 / 3600.0
+    return {"cells_per_sector": cells, "workers": workers, "hours": round(0.6 * full, 1), "hours_at_most": round(full, 1),
+            "us": us, "basis": basis, "held_back": slow, "chosen": bool(own)}
 
 
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
@@ -699,10 +842,30 @@ def keep_awake(on: bool, kernel32=None) -> bool:
         return False
 
 
+def hours_words(h: float) -> str:
+    return f"{h * 60:.0f} minutes" if h < 1.5 else f"{h:.1f} hours"
+
+
+def start_line(est: dict, sectors: int) -> str:
+    """What a run says before its first solver starts: how many at a time and why, and what the time rests on."""
+    n = est["workers"]
+    why = ("as you chose" if est["chosen"] else "as measured on this computer" if est["basis"] == "this computer" and not est["held_back"]
+           else "few, so that the computer can still be worked on")
+    time_ = (f"likely about {hours_words(est['hours'])}, at most {hours_words(est['hours_at_most'])}" +
+             (" at the pace measured on this computer" if est["basis"] == "this computer" else
+              ", going by other computers: this one has not been measured, and after two minutes the run says what its own pace gives"))
+    held = (f" This computer is held back: {est['held_back']}. The run takes longer than on mains power" +
+            ("" if est["chosen"] else ", and fewer wind directions run at a time") + ".") if est["held_back"] else ""
+    return (f"CFD: {sectors} wind directions, {est['cells_per_sector']:,} cells each, {n} at a time ({why}), below the priority of "
+            f"your other programs; {time_}.{held}")
+
+
 def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = None, heights=HEIGHTS, log=print,
         stop=None, keep_cases: bool = False) -> dict:
-    """Every sector, side by side up to s.workers at a time. Writes cfd.npz (speeds [sector, height, row, col] on
-    the grid's cells within core_half) and cfd.json (settings and how each sector went) to out_dir."""
+    """Every sector, side by side up to est["workers"] at a time; fewer from the moment the solvers turn out to be held
+    back. Writes cfd.npz (speeds [sector, height, row, col] on the grid's cells within core_half) and cfd.json
+    (settings and how each sector went) to out_dir. Ends when `stop` says so, or when a stop is asked for from outside
+    the page (stop_from_outside)."""
     s = s or Settings()
     of = find_openfoam()
     if of is None:
@@ -713,8 +876,7 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
     work = work_folder()
     centres = [float(c) for c in centres]
     est = estimate(core_half, s, len(centres))
-    log(f"CFD: {len(centres)} wind directions, {est['cells_per_sector']:,} cells each, {est['workers']} at a time, below the priority of your other programs; "
-        f"likely about {est['hours']:g} hours, at most {est['hours_at_most']:g}.")
+    log(start_line(est, len(centres)))
     ry, rx = grid.crop_slices(core_half)
     cg = grid.crop(core_half)
     speeds = np.empty((len(centres), len(heights)) + cg.shape)
@@ -722,24 +884,89 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
     t0 = time.time()
 
     abort = threading.Event()            # one sector failed, or the user stopped: end the others too
+    asked = stop_file()
+    try:
+        asked.parent.mkdir(parents=True, exist_ok=True)
+        asked.unlink(missing_ok=True)                  # a stop left over from an earlier run is not meant for this one
+        running_file().write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M:%S"), "solvers": []}),
+                                  encoding="utf-8")
+    except OSError:
+        pass
 
     def halted() -> bool:
-        return abort.is_set() or bool(stop and stop())
+        return abort.is_set() or bool(stop and stop()) or asked.is_file()
 
-    reached = {}                                       # sector -> iteration reached, for the progress lines
+    reached = {}                                       # sector -> (time, iteration) last read from its log
+    first = {}                                         # sector -> (time, iteration) first read: the pace is counted from there
     finished = set()
+    at_work = set()
+    room = threading.Condition()
+    limit = {"n": est["workers"], "said": False}
+
+    def seen(i: int, n: int) -> None:
+        reached[i] = (time.time(), n)
+        first.setdefault(i, reached[i])
 
     def one(i):
-        return i, run_sector(work / f"sector_{i:02d}_{int(round(centres[i])) % 360:03d}", grid, centres[i], core_half, s, of,
-                             heights, halted, lambda n, i=i: reached.__setitem__(i, n))
+        with room:                                     # in the order of the wind directions, as many at a time as the limit says
+            while (len(at_work) >= limit["n"] or any(j < i and j not in at_work and j not in finished for j in range(i))) and not halted():
+                room.wait(0.5)
+            at_work.add(i)
+        try:
+            return i, run_sector(work / f"sector_{i:02d}_{int(round(centres[i])) % 360:03d}", grid, centres[i], core_half, s, of,
+                                 heights, halted, lambda n, i=i: seen(i, n))
+        finally:
+            with room:
+                at_work.discard(i)
+                room.notify_all()
+
+    def pace() -> float | None:
+        """Microseconds a cell and iteration for the whole computer, from what the solvers at work have done since
+        each was first read; None until they have something to show."""
+        rate = 0.0
+        for i in list(at_work):
+            a, b = first.get(i), reached.get(i)
+            if a and b and b[0] - a[0] >= PACE_OVER_S and b[1] > a[1]:
+                rate += (b[1] - a[1]) / (b[0] - a[0])
+        return 1e6 / (rate * est["cells_per_sector"]) if rate > 0 else None
+
+    def left_hours(us: float) -> float:
+        done = sum(min(reached[i][1], s.iterations) for i in reached if i not in finished) + s.iterations * len(finished)
+        return max(0.0, (s.iterations * len(centres) - done) * est["cells_per_sector"] * us * 1e-6 / 3600.0)
 
     def report():
-        """Every few minutes while the sectors run: where they are, and the time left at the pace so far."""
+        """Two minutes in: this computer's own pace, and fewer at a time when the solvers are held back. Then every
+        few minutes: where the sectors are, and the time left at the pace so far."""
         tick = threading.Event()
-        while not tick.wait(PROGRESS_EVERY_S):
+        last = time.time()
+        while not tick.wait(PACE_LOOK_S):
             if abort.is_set() or len(finished) == len(centres):
                 return
-            running = {i: n for i, n in reached.items() if i not in finished}
+            us = pace()
+            started = min((a[0] for a in first.values()), default=None)
+            if not limit["said"] and us and started and time.time() - started >= PACE_AFTER_S:
+                limit["said"] = True
+                slow = us / est["us"]
+                if slow > SLOW_FACTOR:
+                    fewer = max(1, limit["n"] // 2)
+                    why = held_back() or "it may be on a weak charger, short of free memory, or busy with other work"
+                    log(f"CFD: the solvers run {slow:.1f} times slower than estimated ({us:.1f} against {est['us']:.1f} microseconds a cell "
+                        f"and iteration). This computer is held back: {why}. " +
+                        (f"From here on {fewer} wind direction{'s run' if fewer != 1 else ' runs'} at a time instead of {limit['n']}, so that the "
+                         "computer stays usable; the ones at work now finish first. " if fewer < limit["n"] and not est["chosen"] else "") +
+                        f"At this pace the run takes at most about {hours_words(left_hours(us))} more. \"Stop the CFD run\" ends it and keeps nothing.")
+                    if not est["chosen"]:
+                        with room:
+                            limit["n"] = fewer
+                else:
+                    log(f"CFD: at this computer's own pace ({us:.1f} microseconds a cell and iteration) the run takes at most about "
+                        f"{hours_words(left_hours(us))} more; a direction ends sooner once its wind has settled.")
+                last = time.time()
+                continue
+            if time.time() - last < PROGRESS_EVERY_S:
+                continue
+            last = time.time()
+            running = {i: reached[i][1] for i in at_work if i in reached}
             if not running:
                 continue
             done_its = sum(min(n, s.iterations) for n in running.values()) + s.iterations * len(finished)
@@ -756,7 +983,7 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
     if keep_awake(True):
         log("CFD: the computer is asked to stay awake until the run ends (it can still be put to sleep by hand).")
     try:
-        with cf.ThreadPoolExecutor(max_workers=est["workers"]) as pool:
+        with cf.ThreadPoolExecutor(max_workers=len(centres)) as pool:
             futs = [pool.submit(one, i) for i in range(len(centres))]
             done = 0
             for fut in cf.as_completed(futs):
@@ -782,6 +1009,12 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
         raise
     finally:
         keep_awake(False)
+        abort.set() if len(finished) != len(centres) else None
+        for f in (running_file(), asked):
+            try:
+                f.unlink(missing_ok=True)
+            except OSError:
+                pass
     meta = {"version": VERSION, "centres": centres, "heights": list(heights), "core_half_m": core_half,
             "settings": s.as_dict(), "sectors": infos, "openfoam": of["label"], "seconds": round(time.time() - t0, 1),
             "grid": {"lat0": grid.lat0, "lon0": grid.lon0, "res": cg.res, "shape": list(cg.shape)}}

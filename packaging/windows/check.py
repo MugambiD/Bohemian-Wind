@@ -73,6 +73,24 @@ def tests(work: Path) -> None:
         raise CheckError("the demo project did not run every calculation and its permitting evidence inside the bundle.")
     shutil.rmtree(demo, ignore_errors=True)
     say("The demo project ran every calculation and its permitting evidence inside the bundle.")
+    # CFD on this very machine: how many solvers suit it, then a real quick run stopped the way the Start menu entry stops it
+    person = work / "cfd-user"
+    shutil.rmtree(person, ignore_errors=True)
+    person.mkdir()
+    env = {**os.environ, "USERPROFILE": str(person), "HOME": str(person)}
+    r = run([python, "-m", "bohemian_wind", "cfd", "measure", "--counts", "1,2,3"], env=env, cwd=work)
+    if r.returncode:
+        raise CheckError("the CFD solvers could not be measured inside the bundle.")
+    r = run([python, "-m", "bohemian_wind", "cfd", "trial", "--minutes", "2.5"], env=env, cwd=work, capture_output=True, text=True)
+    print(r.stdout, flush=True)
+    last = next((x for x in reversed(r.stdout.splitlines()) if x.startswith("CFD trial:")), "")
+    got = re.search(r"\(([\d.]+) s at worst.*The stop took ([\d.]+) s and no solver was left", last)
+    if r.returncode or not got:
+        raise CheckError(f"the CFD trial run did not end with a clean stop inside the bundle:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
+    if float(got.group(1)) > 2.0 or float(got.group(2)) > 10.0:
+        raise CheckError(f"during the CFD trial the program needed {got.group(1)} s to answer (2 allowed) and {got.group(2)} s to stop (10 allowed).")
+    shutil.rmtree(person, ignore_errors=True)
+    say("CFD: the solvers were measured, the program answered while they worked, and a stop from outside the page ended the run.")
 
 
 # ---------- the installer ----------
@@ -117,6 +135,7 @@ def installer(out: Path) -> None:
     person = scratch / "user folder"                   # the application's settings and log go here, not to the real user
     person.mkdir()
     start_menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Bohemian Wind.lnk"
+    stop_entry = start_menu.with_name("Bohemian Wind - stop the CFD run.lnk")       # works when the page does not answer
     env = {**os.environ, "USERPROFILE": str(person), "HOME": str(person), "BOHEMIAN_WIND_CLOSE_AFTER_S": "2",
            "PYTHONPATH": str(REPO), "PYTHONHOME": str(REPO)}      # hostile on purpose: the installed Python must ignore both
     log = out / "install.log"
@@ -127,7 +146,7 @@ def installer(out: Path) -> None:
         raise CheckError(f"the setup program ended with {r.returncode}; see {log}.")
     python, pythonw = target / "python" / "python.exe", target / "python" / "pythonw.exe"
     for f in (python, pythonw, target / "icon.ico", target / "README.txt", target / "licenses" / "PACKAGES.txt",
-              target / "licenses" / "LIBRARIES.txt", target / "licenses" / "Python-LICENSE.txt", start_menu):
+              target / "licenses" / "LIBRARIES.txt", target / "licenses" / "Python-LICENSE.txt", start_menu, stop_entry):
         if not f.is_file():
             raise CheckError(f"after the installation {f} is missing.")
     n = sum(1 for f in target.rglob("*") if f.is_file())
@@ -148,6 +167,11 @@ def installer(out: Path) -> None:
         if stray:
             raise CheckError(f"the installed copy looks outside its folder {inside}: {stray}")
         say(f"   Bohemian Wind {version} from {where}")
+
+        r = run([python, "-m", "bohemian_wind", "cfd", "stop"], env=env, cwd=scratch, capture_output=True, text=True)
+        if r.returncode != 1 or "No CFD run of Bohemian Wind is going" not in r.stdout:
+            raise CheckError(f"\"stop the CFD run\" does not say that nothing is running:\n{r.stdout}\n{r.stderr[-2000:]}")
+        say("   \"stop the CFD run\" answers when nothing is running")
 
         say("3. The demo project, every calculation and its permitting evidence, by the installed copy")
         demo = scratch / "demo project"
@@ -217,11 +241,11 @@ def installer(out: Path) -> None:
         if unins.is_file():
             run([unins, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
             # the uninstaller works from a copy of itself and returns at once: wait until it has finished
-            wait_for(lambda: not target.exists() and not registered() and not start_menu.exists(), 180)
+            wait_for(lambda: not target.exists() and not registered() and not start_menu.exists() and not stop_entry.exists(), 180)
     left = [str(f.relative_to(target)) for f in target.rglob("*")] if target.exists() else []
-    if left or registered() or start_menu.exists():
+    if left or registered() or start_menu.exists() or stop_entry.exists():
         raise CheckError(f"after the removal: {len(left)} files left ({left[:8]}), registered: {registered()}, "
-                         f"Start-menu entry still there: {start_menu.exists()}.")
+                         f"Start-menu entries still there: {start_menu.exists() or stop_entry.exists()}.")
     shutil.rmtree(scratch, ignore_errors=True)
     say("The installer installs, the installed copy works, and the removal leaves nothing behind.")
 

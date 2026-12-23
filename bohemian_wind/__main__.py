@@ -32,7 +32,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports")
+            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports", "cfd")
 
 
 def main(argv=None) -> int:
@@ -74,6 +74,9 @@ def main(argv=None) -> int:
     if argv[0] == "reports":
         from .reporting import main as reports_main
         return reports_main(argv[1:])
+    if argv[0] == "cfd":
+        from .flow.solvers import main as cfd_main
+        return cfd_main(argv[1:])
     if argv[0] == "mcp":
         from .mcp import main as mcp_main
         return mcp_main()

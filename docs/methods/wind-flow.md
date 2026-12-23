@@ -83,6 +83,19 @@ The test, with a mark that was missed: [flow models against measurements](../val
 - The tool **CFD: does the size of the cells matter?** solves one direction on two or three cell sizes and gives the grid convergence index (Roache's method, in the form of Celik and others, 2008, *Journal of Fluids Engineering* 130). It repeats that paper's worked example: order 1.53, 2.2 %.
 - Over flat ground the CFD keeps the wind profile it is given: within 1.3 % at 10 m and 1.1 % at 80 m over 6 km.
 
+## How many CFD solvers at a time
+
+Each wind direction is one solver, a program of its own. Several side by side share the computer's memory traffic and its power budget, so more of them are faster only up to a point that differs from one computer to the next. Ten at once on a 16-thread laptop moved less air in an hour than one alone on a small server, and the laptop could not be worked on (23 December 2026).
+
+- **Not measured:** one solver for every four processors, four at most, never more than the free memory allows. Half of that when Windows says that the computer runs on its battery or has its battery saver on.
+- **Measured:** the tool **CFD: solvers on this computer** meshes one standard case (a gentle hill, 100,920 cells) and runs it with 1, 2, 4 and 8 solvers side by side, 40 iterations each, at the priority of a real run. For each count it gives the microseconds the whole computer needs for one cell and one iteration, how many times longer a small sum in the program itself takes meanwhile, and the memory left free. A count is left out when the small sum takes more than three times as long. Of the rest the fastest is found, and the smallest count within 10 % of it is kept, in your own user folder: it is this computer's, not a project's.
+- **Chosen:** you can set the count yourself in the same tool. It stands until you change it.
+- **During a run:** two minutes after the first solver starts, the run works out its own pace from the iterations the solvers have reached. It says the time left at that pace. When the solvers are more than twice slower than the estimate, it says so and from there on starts half as many at a time; a count you chose yourself is kept.
+- **Stopping:** from the page, from the Start menu ("Bohemian Wind - stop the CFD run") or with `bohemian-wind cfd stop`. The last two do not need the page: the program is asked first and ends its solvers itself; when it does not answer within ten seconds, the solvers are ended by their own process numbers, and only if each number still belongs to a solver.
+- `bohemian-wind cfd trial` runs a real quick case on an invented hill for two minutes and stops it that way. It reports how long the program itself needed to answer meanwhile and how long the stop took.
+
+These are measurements of speed. They say nothing about the accuracy of a CFD wind map. The two thresholds (three times, 10 %) are working values of the program, not taken from a standard.
+
 ## Where the wind map can be trusted
 
 The tool of that name draws the uncertainty of carrying the wind sideways, by the rule the energy calculation already uses for each turbine, over the whole map. It names the class of the terrain and the place where one more mast would help most. The rule is a developer assumption; a second mast shows the real error.

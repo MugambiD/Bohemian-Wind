@@ -2,7 +2,7 @@
 ; which passes the version, the bundle folder and the output folder. Inno Setup 6.
 ;
 ; Installs for the current user, without administrator rights, into %LOCALAPPDATA%\Programs\Bohemian Wind.
-; Nothing is written outside that folder except the Start-menu entry, the optional desktop icon and the entry in
+; Nothing is written outside that folder except the two Start-menu entries, the optional desktop icon and the entry in
 ; "Installed apps". Projects and the settings of the application (the folder .bohemian-wind of the user) are never touched.
 
 #ifndef AppVersion
@@ -81,6 +81,9 @@ Source: "{#Bundle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Comment: "Free, open-source wind project development"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Comment: "Free, open-source wind project development"; Tasks: desktopicon
+; When a CFD run holds the computer so that the page does not answer, this ends it: the program is asked first, and
+; its solvers are ended by their own process numbers when it does not answer in ten seconds.
+Name: "{autoprograms}\{#AppName} - stop the CFD run"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m bohemian_wind cfd stop --window"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Comment: "Ends a CFD run of Bohemian Wind when its page does not answer"
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

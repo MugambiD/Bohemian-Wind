@@ -7,6 +7,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- **CFD: solvers on this computer.** A new tool tries 1, 2, 4 and 8 solvers side by side for a few minutes and keeps the count that moves the most air while the computer can still be worked on. You can also set the count yourself. `bohemian-wind cfd trial` runs a real case for two minutes and stops it, to show how a computer takes it.
 - **Ask Bohemian answers everyday questions:** the mean wind, where it comes from, how many turbines, the capacity factor, the nearest home, what is up to date, what a word means and more, each from the completed runs. To "Is this a good site?" it gives no verdict.
 
 ### Changed
@@ -19,7 +20,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A layout without homes says so first,** on the page, among the open points and in the Micrositing report. No screen writes a distance kept from homes when none are loaded. Before turbines are placed, the program asks: get the buildings from open data, run without homes, or do not run.
 - **Logger files behind a path longer than Windows opens are read.** Windows opens no path of more than 259 characters by itself, and such files were passed over without a word on the screen.
 - **A logger file that cannot be opened is the first finding and an open point,** with its folder, its dates and the reason. The days it covers used to be reported as a gap in the measurements.
-- **A CFD run leaves the computer usable.** Its solvers run below the priority of other programs, a third of the processors stays free, and the memory that is free counts, not the total. "Stop" waits for nothing and ends the run within seconds.
+- **A CFD run leaves the computer usable.** Its solvers run below the priority of other programs and only a few at a time: one for every four processors and four at most, half of that on a laptop on its battery. Ten at once on a 16-thread laptop were slower than one alone and froze the computer. The memory that is free counts, not the total.
+- **A CFD run can be stopped without its page:** "Bohemian Wind - stop the CFD run" in the Start menu, or `bohemian-wind cfd stop`. The program is asked first; if it does not answer in ten seconds, its solvers are ended directly. "Stop" on the page waits for nothing, as before.
+- **A CFD run says its own pace.** Two minutes in, it gives the time left at the pace of this computer. When the solvers are more than twice slower than estimated (a weak charger, the battery, little free memory), it says so and runs half as many at a time from there on.
 - **A map keeps the name of the method it was made with.** Choosing CFD without running it used to relabel the linear map.
 - **The Reports page and the report count the same open points,** and the contents list names every chapter, the last one included.
 - **"Choose file" opens a window that shows files,** and one logger file is accepted wherever a folder of them is.

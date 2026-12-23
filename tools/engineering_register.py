@@ -26,7 +26,7 @@ PAGES = {"access_roads": "access-roads", "earthworks": "earthworks", "foundation
          "mast": "exclusions", "loss_budget": "losses", "uncertainty_budget": "uncertainty", "production_tables": "production-tables", "energy_methods": "energy-methods", "repeat_run": "repeat-a-run",
          "noise_bands": "noise-bands", "noise_receptors": "noise-receptors", "flicker_schedule": "flicker-schedule", "visibility": "visibility", "wildlife_stops": "wildlife-stops",
          "turbine_library": "turbines", "turbine_import": "turbines", "turbine_compare": "turbines", "turbine_density": "air-density-power-curve", "turbine_operation": "operating-modes",
-         "turbine_suitability": "turbine-suitability", "wake_study": "wake-study", "mast_cross_check": "wind-flow", "land_cover": "wind-flow", "cfd_cell_check": "wind-flow", "map_confidence": "wind-flow",
+         "turbine_suitability": "turbine-suitability", "wake_study": "wake-study", "mast_cross_check": "wind-flow", "land_cover": "wind-flow", "cfd_cell_check": "wind-flow", "cfd_solvers": "wind-flow", "map_confidence": "wind-flow",
          "parcels": "land-parcels", "owner_change": "owner-change", "signed_land": "owner-change", "layout_search": "layout-search", "turbine_count": "layout-search", "turbine_worth": "turbine-worth", "layout_quiet_modes": "layout-search", "mcp_compare": "measure-correlate-predict"}
 # hand-written: what is simplified, what is not there
 SIMPLE = {
@@ -78,6 +78,8 @@ What Bohemian Wind holds today, module by module: how it is done, what it rests 
 """
 
 
+NO_RESULT = {"cfd_solvers": "measures this computer's speed: no engineering result"}     # tools that carry no model at all
+
 def cell(text) -> str:
     return " ".join(str(text or "").split()).replace("|", "/")
 
@@ -105,7 +107,7 @@ def page() -> str:
             out.append("| Tool | What it does | Label |\n|---|---|---|")
             for t in rows:
                 name = f"[{t.title}](methods/{PAGES[t.key]}.md)" if t.key in PAGES else t.title
-                out.append(f"| {name} | {cell(t.summary)} | {t.label or 'shows labels of the models it compares'} |")
+                out.append(f"| {name} | {cell(t.summary)} | {t.label or NO_RESULT.get(t.key) or 'shows labels of the models it compares'} |")
             out.append("")
         mods = [r for r in every if r["family"] in FAMILIES.get(m["key"], ())]
         if mods:

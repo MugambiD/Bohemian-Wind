@@ -47,7 +47,7 @@ MODULES = (
      "outside": "Calibration of the instruments."},
     {"key": "flow", "title": "Wind flow modelling", "short": "Wind flow", "workspace": "Design",
      "question": "How does the wind change across the site?",
-     "items": ("map", "compare", "tool:model_lineup", "tool:flow_compare", "tool:mast_cross_check", "tool:several_masts", "tool:land_cover", "tool:cfd_cell_check", "tool:map_confidence", "tool:map_correction"), "reports": ("flow",),
+     "items": ("map", "compare", "tool:model_lineup", "tool:flow_compare", "tool:mast_cross_check", "tool:several_masts", "tool:land_cover", "tool:cfd_cell_check", "tool:cfd_solvers", "tool:map_confidence", "tool:map_correction"), "reports": ("flow",),
      "outside": "An independent flow study, which steep ground needs."},
     {"key": "turbines", "title": "Micrositing and energy", "short": "Micrositing and energy", "workspace": "Design",
      "question": "How many turbines, where, and how much energy?",

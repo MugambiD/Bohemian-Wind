@@ -1,5 +1,6 @@
-"""A CFD run goes on in the background: below the priority of other programs, with processors and memory left free,
-and "Stop" ends it while every solver is at full work."""
+"""A CFD run goes on in the background: below the priority of other programs, and "Stop" ends it while every solver is
+at full work. How many solvers run at a time is in test_cfd_on_a_held_back_computer.py."""
+import json
 import os
 import subprocess
 import sys
@@ -14,18 +15,6 @@ from bohemian_wind.flow import cfd
 from bohemian_wind.project import Project
 from test_app import _call
 from test_desktop import free_port
-
-
-def test_processors_and_memory_stay_free():
-    n = cfd.side_by_side
-    cells = 288120                                                                  # a quick run: 0.37 GB a direction
-    assert n(cells, 12, processors=16, total=32, free=20) == 10                      # 6 of 16 stay free
-    assert n(cells, 12, processors=8, total=32, free=20) == 5 and n(cells, 12, processors=2, total=32, free=20) == 1
-    assert n(cells, 12, processors=16, total=32, free=2.0) == 4                      # the memory that is free counts, not the total
-    assert n(cells, 12, processors=16, total=32, free=0.1) == 1
-    assert n(cells, 3, processors=64, total=256, free=200) == 3                      # never more than there are directions
-    assert 0 < cfd.memory_gb(free=True) <= cfd.memory_gb()
-    assert cfd.estimate(8000.0, cfd.Settings(cell_m=200.0, workers=15), 12)["workers"] == 12
 
 
 def test_a_solver_runs_below_the_priority_of_other_programs(tmp_path, monkeypatch):
@@ -99,6 +88,47 @@ def test_stop_ends_a_run_while_ten_solvers_are_at_full_work(busy_solvers, monkey
         while app.busy() and time.time() - t < 30:
             time.sleep(0.1)
         assert not app.busy() and all(x.poll() is not None for x in busy_solvers) and time.time() - t < 30
+        assert not (tmp_path / "out" / "cfd.npz").exists()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_start_menu_stop_ends_a_run_the_application_started(busy_solvers, monkeypatch, tmp_path):
+    """The page may not answer while solvers hold the computer: the stop from outside it must do the same as "Stop"."""
+    from bohemian_wind import issuer
+    from bohemian_wind.flow import solvers
+    monkeypatch.setattr(issuer, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(srv, "CONFIG", tmp_path / "config.json")
+    g = tr.from_function(lambda x, y: 1000.0 + 0 * x, 0.0, 30.0, half_km=3, res=100)
+    p = Project.create(tmp_path / "p", "Hill", 0.0, 30.0, 1000)
+
+    def step(self, log=print):
+        try:
+            cfd.run(g, [30.0 * i for i in range(12)], tmp_path / "out", 1500.0, cfd.Settings(cell_m=300.0, buffer_m=1500.0, layers=12), log=log, stop=self.halt)
+        except cfd.CfdError as e:
+            from bohemian_wind.project import ProjectError
+            raise ProjectError("The CFD run was stopped. Nothing of it was kept; run the wind map again to start it afresh." if str(e) == "stopped" else str(e)) from e
+    monkeypatch.setattr(Project, "run_map", step)
+    server, app, url = srv.serve(free_port(), open_browser=False, quiet=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        app.set_project(p)
+        job = app.start(["map"])
+        t0 = time.time()
+        while len(busy_solvers) < 10 and time.time() - t0 < 60:
+            time.sleep(0.2)
+        assert len(busy_solvers) == 10 and len(solvers.going()["solvers"]) == 10         # each known by its own process number
+        said = []
+        t = time.time()
+        assert solvers.stop_from_outside(10.0, said.append) == 0 and time.time() - t < 10
+        while app.busy() and time.time() - t < 30:
+            time.sleep(0.1)
+        assert not app.busy() and all(x.poll() is not None for x in busy_solvers)
+        assert "The CFD run was stopped" in said[0] and solvers.going() is None
+        got = _call(url + f"api/job?id={job['id']}", token=app.token)
+        view = json.loads(got[1])
+        assert got[0] == 200 and view["status"] == "error" and "The CFD run was stopped" in view["error"]
         assert not (tmp_path / "out" / "cfd.npz").exists()
     finally:
         server.shutdown()

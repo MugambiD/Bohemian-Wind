@@ -8,7 +8,7 @@ What Bohemian Wind holds today, module by module: how it is done, what it rests 
 
 **Where to see tests against measurements:** [flow models](validation/flow-models.md), [wake models on operating farms](validation/wakes-operating-farms.md), [the whole chain on operating farms](validation/farm-energy.md), [public masts](validation/public-masts.md), [ways of carrying wind upwards](validation/extrapolation-methods.md), [ways of working out energy](validation/energy-methods.md), [long-term methods](validation/long-term-methods.md), [Zambia](validation/zambia-esmap.md), [all validation](validation.md).
 
-**In all:** 68 tools and 54 models in 12 modules.
+**In all:** 69 tools and 54 models in 12 modules.
 
 ## Wind site prospecting
 
@@ -107,6 +107,7 @@ How does the wind change across the site?
 | Several masts on one site | Two, three or more masts joined and combined in one wind map: each foretells the others, and the wind at every turbine from all of them stands beside that from the project's own mast alone. | Experimental |
 | [Land cover and roughness](methods/wind-flow.md) | What covers the ground round a site, how rough it is, and what that does to the wind at hub height, by direction. Gives the wind map its roughness. | Experimental |
 | [CFD: does the size of the cells matter?](methods/wind-flow.md) | One wind direction of a project solved on two or three cell sizes, and what that says about the CFD wind map: how much of it is the site and how much the mesh. | Experimental |
+| [CFD: solvers on this computer](methods/wind-flow.md) | How many wind directions a CFD run solves at a time on this computer: tried with 1, 2, 4 and 8 solvers for a few minutes, or set by you. More at a time is faster only up to a point, and beyond it the whole computer slows down. | measures this computer's speed: no engineering result |
 | [Where the wind map can be trusted](methods/wind-flow.md) | The uncertainty of carrying the mast's wind to every point of the map, the class of the terrain, what it means for each turbine, and where one more mast would help most. | Experimental |
 | Correct a wind map with masts | Compare the Global Wind Atlas, or any wind map, with masts' long-term means; correct it two ways and test each by predicting every mast from the others. The map as given is kept beside the corrected ones. | Experimental |
 
