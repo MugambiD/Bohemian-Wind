@@ -1,0 +1,48 @@
+country,mast,file,valid_years,mean_ms,highest_ms,storms_v50,storms_se,monthly_v50,monthly_se,first_storms,first_storms_se,first_monthly,first_monthly_se,first_highest,second_storms,second_storms_se,second_monthly,second_monthly_se,second_highest
+Ethiopia,Adigala,wind-measurements_ethiopia_adigala_wb-esmap_qc.csv,0.930,6.701,24.606,,,,,,,,,,,,,,
+Ethiopia,Asosa Bambasi,wind-measurements_ethiopia_asosabambasi_wb-esmap_qc.csv,0.474,2.830,14.755,,,,,,,,,,,,,,
+Ethiopia,Aysha 1,wind-measurements_ethiopia_aysha1_wb-esmap_qc.csv,0.496,7.472,24.184,,,,,,,,,,,,,,
+Ethiopia,Aysha 2,wind-measurements_ethiopia_aysha2_wb-esmap_qc.csv,0.506,7.823,22.636,,,,,,,,,,,,,,
+Ethiopia,Deday,wind-measurements_ethiopia_deday_wb-esmap_qc.csv,0.574,5.065,20.515,,,,,,,,,,,,,,
+Ethiopia,Dire Dawa 1,wind-measurements_ethiopia_diredawa1_wb-esmap_qc.csv,0.991,5.133,22.522,24.602,1.394,33.353,4.903,,,,,,,,,,
+Ethiopia,Dire Dawa 2,wind-measurements_ethiopia_diredawa2_wb-esmap_qc.csv,0.968,5.403,20.069,,,,,,,,,,,,,,
+Ethiopia,Gode 1,wind-measurements_ethiopia_gode1_wb-esmap_qc.csv,0.656,7.801,18.058,,,,,,,,,,,,,,
+Ethiopia,Gode 2,wind-measurements_ethiopia_gode2_wb-esmap_qc.csv,0.615,8.148,18.244,,,,,,,,,,,,,,
+Ethiopia,Kebri Beyah,wind-measurements_ethiopia_kebribeyah_wb-esmap_qc.csv,0.626,7.852,19.561,,,,,,,,,,,,,,
+Ethiopia,May Mekden,wind-measurements_ethiopia_maymekden_wb-esmap_qc.csv,0.432,5.976,16.549,,,,,,,,,,,,,,
+Ethiopia,Mega,wind-measurements_ethiopia_mega_wb-esmap_qc.csv,0.456,7.599,17.609,,,,,,,,,,,,,,
+Ethiopia,Sela Dingay,wind-measurements_ethiopia_seladingay_wb-esmap_qc.csv,0.599,5.945,17.117,,,,,,,,,,,,,,
+Ethiopia,Sure,wind-measurements_ethiopia_sure_wb-esmap_qc.csv,0.980,4.301,20.925,24.783,1.768,32.251,5.056,,,,,,,,,,
+Ethiopia,Tulu Guled 1,wind-measurements_ethiopia_tuluguled1_wb-esmap_qc.csv,0.621,7.657,20.394,,,,,,,,,,,,,,
+Ethiopia,Tulu Guled 2,wind-measurements_ethiopia_tuluguled2_wb-esmap_qc.csv,0.868,7.378,20.727,,,,,,,,,,,,,,
+Ethiopia,Ziway,wind-measurements_ethiopia_ziway_wb-esmap_qc.csv,0.539,6.330,14.700,,,,,,,,,,,,,,
+Nepal,Birtabesi,wind-measurements_nepal_birtabesi_wb-esmap_qc.csv,0.988,1.566,12.260,16.947,1.519,22.142,3.980,,,,,,,,,,
+Nepal,Dangibada,wind-measurements_nepal_dangibada_wb-esmap_qc.csv,1.190,3.494,15.764,17.313,0.924,18.589,1.647,,,,,,,,,,
+Nepal,Kagbeni,wind-measurements_nepal_kagbeni_wb-esmap_qc.csv,0.769,7.418,23.013,,,,,,,,,,,,,,
+Nepal,Khajura,wind-measurements_nepal_khajura_wb-esmap_qc.csv,2.085,3.532,21.748,27.536,1.728,32.378,3.876,26.913,2.324,32.117,5.483,21.213,27.433,2.441,33.989,6.006,21.748
+Nepal,Koilabas,wind-measurements_nepal_koilabas_wb-esmap_qc.csv,1.596,3.978,19.035,21.659,1.390,26.691,3.364,,,,,,,,,,
+Nepal,Pidari,wind-measurements_nepal_pidari_wb-esmap_qc.csv,1.850,4.436,24.193,26.912,1.810,32.510,4.189,,,,,,,,,,
+Nepal,Saptami,wind-measurements_nepal_saptami_wb-esmap_qc.csv,1.114,4.645,26.323,28.329,2.256,38.987,6.733,,,,,,,,,,
+Nepal,Sitapur,wind-measurements_nepal_sitapur_wb-esmap_qc.csv,1.944,4.460,33.730,29.401,1.932,41.790,5.882,26.356,2.294,35.738,6.690,20.395,31.689,3.047,50.368,10.858,33.730
+Nepal,Tangbe,wind-measurements_nepal_tangbe_wb-esmap_qc.csv,0.355,7.525,22.912,,,,,,,,,,,,,,
+Pakistan,Bahawalpur,wind-measurements_pakistan_bahawalpur_wb-esmap_qc.csv,2.368,5.199,24.823,29.073,1.651,35.589,3.902,31.133,2.555,41.249,6.857,24.823,27.557,2.176,29.562,4.078,20.470
+Pakistan,Chakri,wind-measurements_pakistan_chakri_wb-esmap_qc.csv,2.530,3.368,26.142,32.657,1.808,39.409,4.254,32.272,2.553,39.519,6.109,24.861,33.390,2.652,40.517,6.252,26.142
+Pakistan,Gwadar,wind-measurements_pakistan_gwadar_wb-esmap_qc.csv,1.794,4.718,17.003,20.428,1.110,22.475,2.140,,,,,,,,,,
+Pakistan,Haripur,wind-measurements_pakistan_haripur_wb-esmap_qc.csv,2.652,3.591,20.348,25.423,1.273,28.703,2.567,26.899,2.064,28.862,3.865,20.348,25.851,1.837,29.001,3.690,20.269
+Pakistan,Peshawar,wind-measurements_pakistan_peshawar_wb-esmap_qc.csv,1.970,3.087,22.679,28.367,1.750,37.187,5.023,27.041,2.298,36.388,7.184,22.401,28.232,2.357,39.262,7.428,22.679
+Pakistan,Quaidabad,wind-measurements_pakistan_quaidabad_wb-esmap_qc.csv,1.966,4.176,25.855,35.202,2.340,40.924,5.103,35.605,3.313,41.564,7.484,25.855,35.005,3.326,41.164,7.254,25.274
+Pakistan,Sadiqabad,wind-measurements_pakistan_sadiqabad_wb-esmap_qc.csv,2.324,4.971,25.953,28.538,1.710,33.762,3.687,33.530,3.033,40.629,6.799,25.953,22.570,1.634,25.941,3.364,18.319
+Pakistan,Sanghar,wind-measurements_pakistan_sanghar_wb-esmap_qc.csv,2.086,6.643,21.512,26.404,1.526,29.228,2.912,26.272,2.140,28.617,3.986,20.588,26.887,2.237,29.467,4.399,21.512
+Pakistan,Sujawal,wind-measurements_pakistan_sujawal_wb-esmap_qc.csv,2.385,7.644,20.469,23.369,1.082,26.761,2.279,24.613,1.649,30.092,3.985,20.469,21.143,1.264,22.947,2.325,17.104
+Pakistan,Tando Ghulam Ali,wind-measurements_pakistan_tandoghulamali_wb-esmap_qc.csv,2.458,7.272,18.773,24.393,1.188,26.370,2.177,23.251,1.531,26.091,3.091,18.351,25.039,1.727,27.188,3.214,18.773
+Pakistan,Umerkot,wind-measurements_pakistan_umerkot_wb-esmap_qc.csv,2.066,6.521,30.827,25.478,1.447,32.272,3.566,29.451,2.562,41.688,7.662,30.827,21.092,1.411,22.956,2.680,17.325
+Papua New Guinea,Launakalana,wind-measurements_papua-new-guinea_launakalana_wb-esmap_qc.csv,1.037,4.804,22.342,26.082,2.330,28.474,4.472,,,,,,,,,,
+Papua New Guinea,LNG Plant Central,wind-measurements_papua-new-guinea_lng_plant_central_wb-esmap_qc.csv,0.816,5.387,16.953,,,,,,,,,,,,,,
+Papua New Guinea,UMI Station,wind-measurements_papua-new-guinea_umi_station_wb-esmap_qc.csv,1.056,4.696,19.359,27.459,2.334,30.542,4.591,,,,,,,,,,
+Zambia,Chanka,wind-measurements_zambia_chanka_wb-esmap_qc.csv,2.067,6.426,18.295,20.273,0.900,21.363,1.450,20.277,1.258,21.329,2.114,16.603,20.723,1.354,22.650,2.397,18.295
+Zambia,Choma,wind-measurements_zambia_choma_wb-esmap_qc.csv,2.137,6.339,17.544,19.360,0.859,21.189,1.551,20.110,1.373,20.739,2.050,17.137,19.101,1.171,22.047,2.457,17.544
+Zambia,Lusaka,wind-measurements_zambia_lusaka_wb-esmap_qc.csv,2.079,6.252,15.385,17.651,0.709,17.791,0.959,18.003,1.099,17.196,1.203,14.327,18.148,1.080,18.580,1.560,15.385
+Zambia,Mansa,wind-measurements_zambia_mansa_wb-esmap_qc.csv,2.071,5.708,18.843,20.540,1.050,21.801,1.723,21.012,1.547,21.934,2.503,18.843,19.967,1.377,22.147,2.512,18.718
+Zambia,Mpika,wind-measurements_zambia_mpika_wb-esmap_qc.csv,2.087,6.060,20.664,20.135,0.947,23.930,2.079,19.808,1.284,22.209,2.527,17.548,20.918,1.485,26.010,3.446,20.664
+Zambia,Mwinilunga,wind-measurements_zambia_mwinilunga_wb-esmap_qc.csv,2.051,5.938,16.150,17.588,0.754,18.783,1.211,15.883,0.788,16.841,1.312,13.808,18.874,1.241,20.192,2.007,16.150
+Zambia,Petauke,wind-measurements_zambia_petauke_wb-esmap_qc.csv,2.035,5.662,17.343,18.648,0.820,20.224,1.416,17.144,0.899,17.862,1.334,16.015,20.642,1.527,22.596,2.734,17.343
