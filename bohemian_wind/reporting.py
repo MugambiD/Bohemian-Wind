@@ -154,7 +154,8 @@ def status(project, key: str | None = None):
         pts = open_points(project, stg, all_stages)
         based, made = "", _files(project, k)
         newest = max((str((project.result(c["key"]) or {}).get("at") or "") for c in calcs), default="")
-        older = bool(made and newest and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in made).strftime("%Y-%m-%d %H:%M:%S") < newest)
+        written = [x for x in made if not x.startswith("runs/")]      # what a run itself left is of that run
+        older = bool(written and newest and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in written).strftime("%Y-%m-%d %H:%M:%S") < newest)
         if k == "site_check" and _site_check(project):
             based = "Site check run of " + _at(_site_check(project) / "run.json")
         elif k == "works_costs" and works[0]:

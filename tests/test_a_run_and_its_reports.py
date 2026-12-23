@@ -37,6 +37,7 @@ def test_a_run_in_the_program_writes_no_report_and_create_writes_it(app):
     job = ran(app, ["data", "map"])
     assert not list(p.folder.glob("reports/*.docx")) and not any("report" in x.lower() and "written" in x.lower() for x in job.log)
     assert "reports" not in p.result("data") and p.result("data")["report"]                # the data report of the checks themselves is there
+    assert not reporting.status(p, "measurements")["older"]                                  # the run's own report is of that run
     row = reporting.status(p, "wind_resource")
     assert row["can_create"] and row["files"] == [] and not row["older"]
     out = app.create_report({"key": "wind_resource"})
