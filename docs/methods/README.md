@@ -21,6 +21,7 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 ## Turbines and energy
 
 - [Searching for a layout](layout-search.md)
+- [What each turbine brings](turbine-worth.md)
 - [Turbines: definition, checks, files and library](turbines.md)
 - [The power curve in the site's air](air-density-power-curve.md)
 - [Operating modes, storm stops and hot air](operating-modes.md)

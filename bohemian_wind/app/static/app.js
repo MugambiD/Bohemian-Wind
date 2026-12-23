@@ -331,7 +331,7 @@
     'tool:turbine_operation': 'Modes, storms and heat', 'tool:production_tables': 'Output by hour', 'tool:turbine_density': 'Curve in site air', 'tool:flicker_schedule': 'Flicker stops', 'tool:turbine_suitability': 'Beside the design class', 'tool:wildlife_stops': 'Wildlife stops', 'tool:mast_cross_check': 'Test on your masts', 'tool:several_masts': 'Several masts', 'tool:turbine_compare':
     'Turbines side by side', 'tool:uncertainty_budget': 'P50 to P99', 'tool:wake_study': 'What wakes rest on', 'tool:visibility': 'Where they are seen', 'tool:map_confidence':
     'Trust in the map', 'tool:compare_projects': 'Alternatives', 'tool:line_rating': 'Line and weather', 'tool:grid_connection': 'Line to the grid', 'tool:economics_study': 'What moves the cost', 'tool:hybrid_connection': 'Sharing a connection', 'tool:loss_budget': 'Losses', 'tool:sensor_health': 'Sensor health', 'tool:turbine_import': 'Bring in a turbine', 'tool:land_cover': 'Land cover',
-    'tool:parcels': 'Parcels and owners', 'tool:owner_change': 'If an owner leaves', 'tool:signed_land': 'Signed land only', 'tool:layout_search': 'Search for a layout', 'tool:turbine_count': 'How many turbines',
+    'tool:parcels': 'Parcels and owners', 'tool:owner_change': 'If an owner leaves', 'tool:signed_land': 'Signed land only', 'tool:layout_search': 'Search for a layout', 'tool:turbine_count': 'How many turbines', 'tool:turbine_worth': 'What each turbine brings',
     'tool:layout_quiet_modes': 'Layout and quiet modes' })[i.key] || i.title;
 
   // ---------- the left panel: the project, by module ----------

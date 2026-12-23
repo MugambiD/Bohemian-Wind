@@ -27,7 +27,7 @@ PAGES = {"access_roads": "access-roads", "earthworks": "earthworks", "foundation
          "noise_bands": "noise-bands", "noise_receptors": "noise-receptors", "flicker_schedule": "flicker-schedule", "visibility": "visibility", "wildlife_stops": "wildlife-stops",
          "turbine_library": "turbines", "turbine_import": "turbines", "turbine_compare": "turbines", "turbine_density": "air-density-power-curve", "turbine_operation": "operating-modes",
          "turbine_suitability": "turbine-suitability", "wake_study": "wake-study", "mast_cross_check": "wind-flow", "land_cover": "wind-flow", "cfd_cell_check": "wind-flow", "map_confidence": "wind-flow",
-         "parcels": "land-parcels", "owner_change": "owner-change", "signed_land": "owner-change", "layout_search": "layout-search", "turbine_count": "layout-search", "layout_quiet_modes": "layout-search", "mcp_compare": "measure-correlate-predict"}
+         "parcels": "land-parcels", "owner_change": "owner-change", "signed_land": "owner-change", "layout_search": "layout-search", "turbine_count": "layout-search", "turbine_worth": "turbine-worth", "layout_quiet_modes": "layout-search", "mcp_compare": "measure-correlate-predict"}
 # hand-written: what is simplified, what is not there
 SIMPLE = {
     "prospecting": ["Wind without a mast comes from the Global Wind Atlas: an indication, 13 % too high at one of two masts it was set against."],
@@ -37,7 +37,7 @@ SIMPLE = {
                     "Vertical extrapolation: one shear exponent by default. Twelve other ways were tried on 47 public masts, and none was shown to be better.",
                     "LiDAR files are read as wind at heights. No correction for hills is applied."],
     "flow": ["Neutral air everywhere. Night and day, sea breezes and valley winds are not modelled.",
-             "A forest is a rough surface, not a canopy with a height.",
+             "A forest is a rough surface, with the height of its trees if you ask for it. The wind inside and just above it is not modelled.",
              "CFD: steady flow, k-epsilon, no stability, no turning with height. Too weak on the top of a measured hill."],
     "turbines": ["The search for a layout rests on the same wind map and wake model as the placement it is set against.", "Generic turbines unless you bring your own curves.", "Wakes are not bent by hills or by the turning of the wind.",
                  "Blockage is shown apart, by two models that nobody agrees on, and is in no energy figure.",
@@ -57,7 +57,7 @@ MISSING = {
     "land": ["Drawing zones and homes on the map: they come from files."],
     "campaign": ["Mast and foundation design."],
     "measurement": ["Raw SymphoniePRO and Symphonie files without the maker's own free reader.", "Correction of LiDAR in complex terrain."],
-    "flow": ["Stability, forest canopy and obstacles.", "Coupling to a weather model.", "A test of CFD between masts or turbines."],
+    "flow": ["Stability, forest canopy and obstacles.", "Coupling to a weather model.", "A held-out test of CFD: between the turbines of two farms seen before it did as well as the linear map, and no better."],
     "turbines": ["Loads, fatigue and site-specific certification.", "Wakes of large farms over tens of kilometres."],
     "environment": ["Photomontages, radar and telecom studies, bird collision models."],
     "infrastructure": ["Geotechnics, drainage and pavement design.", "Structural design of foundations."],

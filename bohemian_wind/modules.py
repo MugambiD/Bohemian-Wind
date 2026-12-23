@@ -51,7 +51,7 @@ MODULES = (
      "outside": "An independent flow study, which steep ground needs."},
     {"key": "turbines", "title": "Micrositing and energy", "short": "Micrositing and energy", "workspace": "Design",
      "question": "How many turbines, where, and how much energy?",
-     "items": ("layout", "scenarios", "tool:layout_search", "tool:turbine_count", "tool:layout_quiet_modes",
+     "items": ("layout", "scenarios", "tool:layout_search", "tool:turbine_count", "tool:turbine_worth", "tool:layout_quiet_modes",
                "tool:turbine_library", "tool:turbine_import", "tool:turbine_compare", "tool:turbine_density", "tool:turbine_operation", "tool:turbine_suitability",
                "tool:wake_compare", "tool:wake_study", "tool:loss_budget", "tool:uncertainty_budget", "tool:production_tables", "tool:energy_methods"), "reports": ("layout_energy", "scenarios"),
      "outside": "Loads and the maker's own site suitability check. No maker's curve comes with the program: you bring in your own."},

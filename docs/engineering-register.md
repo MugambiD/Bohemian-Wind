@@ -8,7 +8,7 @@ What Bohemian Wind holds today, module by module: how it is done, what it rests 
 
 **Where to see tests against measurements:** [flow models](validation/flow-models.md), [wake models on operating farms](validation/wakes-operating-farms.md), [the whole chain on operating farms](validation/farm-energy.md), [public masts](validation/public-masts.md), [ways of carrying wind upwards](validation/extrapolation-methods.md), [ways of working out energy](validation/energy-methods.md), [long-term methods](validation/long-term-methods.md), [Zambia](validation/zambia-esmap.md), [all validation](validation.md).
 
-**In all:** 67 tools and 54 models in 12 modules.
+**In all:** 68 tools and 54 models in 12 modules.
 
 ## Wind site prospecting
 
@@ -122,9 +122,9 @@ How does the wind change across the site?
 | Distance-weighted from the masts | Each mast's own ratio weighted by the inverse square of the distance, fading to the one factor far from every mast (the nearest mast and the one factor weigh the same at 25 km). | The map's error changes smoothly with distance and not with the terrain between masts; as for one factor otherwise. | Seconds. | Tested on each use by leaving each mast out; no test on record beyond that. (the program's tests) | Experimental |
 | One factor from the masts | The median, over the masts, of the measured long-term mean over the map's value there, applied to the whole map. | The map's error is the same everywhere; each mast's mean is long-term and right; the ratio at a mast's height holds at the map's height. | Seconds. | Tested on each use by leaving each mast out; no test on record beyond that. (the program's tests) | Experimental |
 
-**Simplified:** Neutral air everywhere. Night and day, sea breezes and valley winds are not modelled. A forest is a rough surface, not a canopy with a height. CFD: steady flow, k-epsilon, no stability, no turning with height. Too weak on the top of a measured hill.
+**Simplified:** Neutral air everywhere. Night and day, sea breezes and valley winds are not modelled. A forest is a rough surface, with the height of its trees if you ask for it. The wind inside and just above it is not modelled. CFD: steady flow, k-epsilon, no stability, no turning with height. Too weak on the top of a measured hill.
 
-**Not there:** Stability, forest canopy and obstacles. Coupling to a weather model. A test of CFD between masts or turbines. An independent flow study, which steep ground needs.
+**Not there:** Stability, forest canopy and obstacles. Coupling to a weather model. A held-out test of CFD: between the turbines of two farms seen before it did as well as the linear map, and no better. An independent flow study, which steep ground needs.
 
 ## Micrositing and energy
 
@@ -134,6 +134,7 @@ How many turbines, where, and how much energy?
 |---|---|---|
 | [Search for a better layout](methods/layout-search.md) | Looks for turbine positions with the most energy, the most turbines, the least wake loss, the lowest cost of energy, the greatest value, the shortest roads or the least noise at homes, or for the layouts between two or three of these. | Experimental |
 | [How many turbines are worth it](methods/layout-search.md) | The best layout found for each number of turbines, and what each further turbine adds once the best places are taken and the wakes grow. | Experimental |
+| [What each turbine brings](methods/turbine-worth.md) | The farm with and without each of its turbines: the energy it really adds, the road and cable only it needs, and what each MWh of it costs on your own costs. | Experimental |
 | [Positions and quiet modes together](methods/layout-search.md) | Looks for positions that keep every home within the noise limit, by their place alone and by letting some turbines run quieter, and says which gives more energy. | Experimental |
 | [Turbine library](methods/turbines.md) | The turbines kept on this computer and the public reference turbines: search them, open one, set two versions side by side, export one. | Experimental |
 | [Bring in a turbine file](methods/turbines.md) | Read a turbine from CSV, Excel, WAsP .wtg, JSON or YAML, see its curves checked against physics, and keep it in the library on this computer. | Experimental |

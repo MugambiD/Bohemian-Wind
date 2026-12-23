@@ -50,6 +50,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **WindNinja** can be used when it is installed.
 
 ### Added: turbines, wakes and energy
+- **What each turbine brings:** the energy it really adds to the farm, the road and cable only it needs, and what each of its MWh costs on your own costs, beside your tariff. Also for all the turbines at the end of one road.
 - **Your own turbines:** bring in curve files, checked and kept in a library on your computer, with seven public reference turbines beside them. Curves follow the site's air density.
 - **A site beside a turbine's design class,** item by item and never as a verdict.
 - **What the wake loss rests on:** neighbouring farms, wind direction, calm and turbulent air, how wakes add up, blockage, and turbines stopped for some directions. It also shows the wake loss by day and by night, from the mast's own records.
@@ -63,6 +64,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **A calendar of flicker stops, a map of where turbines can be seen,** and wildlife stops turned into hours and energy.
 
 ### Added: roads, foundations, cables and the grid
+- **The electrical losses of a design** go into a loss table you can use, and into the costs if you ask for it.
 - **Access roads with a limit on their gradient,** earthworks with the band that the height error gives, foundation sizes, and a bill of quantities at your own rates.
 - **Collector cables** in three kinds of layout, sized, with losses. **Connections to the grid side by side,** a line limit that follows the weather, and wind, sun and a battery on one connection.
 - **From the layout to its cost in one go:** the eight tools from roads to the cost of energy run one after the other, no figure typed twice, and the electrical loss of the design stands beside the one the layout assumed.
