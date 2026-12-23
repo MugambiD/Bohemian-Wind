@@ -38,5 +38,5 @@ def test_no_language_model_is_asked_and_every_way_in_says_it(empty, capsys):
     assert r["answer"] == NO == notices.NOT_FOR_BANKS
     assert assistant.main([str(empty.folder), "Is this bankable?"]) == 0 and capsys.readouterr().out.startswith(NO)
     from bohemian_wind import mcp
-    said = json.loads(mcp.call("ask_bohemian", {"project": str(empty.folder), "question": "Is this bankable?"}))
+    said = json.loads(mcp.call("ask_bohemian", {"folder": str(empty.folder), "question": "Is this bankable?"}))
     assert said["answer"] == NO
