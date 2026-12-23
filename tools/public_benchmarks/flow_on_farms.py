@@ -42,7 +42,7 @@ def towie(zips: list, t: pd.DataFrame, station: dict, cache: Path) -> dict:
     """Hill of Towie's monthly tables: speed, direction (nacelle), power and pitch of each turbine."""
     cache.mkdir(parents=True, exist_ok=True)
     parts = []
-    want = {"tblSCTurbine_": ["wtc_AcWindSp_mean", "wtc_NacelPos_mean", "wtc_PitcPosA_mean"], "tblSCTurGrid_": ["wtc_ActPower_mean"]}
+    want = {"tblSCTurbine_": ["wtc_AcWindSp_mean", "wtc_AcWindSp_stddev", "wtc_NacelPos_mean", "wtc_PitcPosA_mean"], "tblSCTurGrid_": ["wtc_ActPower_mean"]}
     for z in zips:
         c = cache / f"{Path(z).stem}.pkl"
         if not c.is_file():
@@ -55,7 +55,7 @@ def towie(zips: list, t: pd.DataFrame, station: dict, cache: Path) -> dict:
             pd.concat(made).to_pickle(c)
         parts.append(pd.read_pickle(c))
     d = pd.concat(parts)
-    d = d[~d.index.duplicated()].rename(columns={"wtc_AcWindSp_mean": "ws", "wtc_NacelPos_mean": "wd", "wtc_PitcPosA_mean": "pitch", "wtc_ActPower_mean": "kw"})
+    d = d[~d.index.duplicated()].rename(columns={"wtc_AcWindSp_mean": "ws", "wtc_AcWindSp_stddev": "sd", "wtc_NacelPos_mean": "wd", "wtc_PitcPosA_mean": "pitch", "wtc_ActPower_mean": "kw"})
     return {n: d.loc[station[n]].sort_index() for n in t.name if station[n] in d.index.get_level_values(0)}
 
 

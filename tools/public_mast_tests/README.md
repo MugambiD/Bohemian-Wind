@@ -26,3 +26,16 @@ With some of the files only, the tests run on those and say how many. Each line 
 | `extreme_wind.csv` | The 50-year wind at each mast, and from each half of the record where it holds two years. Both marks of the storm method were missed: see [the page of the method](../../docs/methods/turbine-suitability.md) |
 | `extrapolation_methods.csv`, `extrapolation_methods_lidar.csv` | Every way at every mast and LiDAR, with its group |
 | `sensor_faults.csv` | What the sensor check found at each mast, and the planted faults |
+| `long_term_methods.csv` | The published result of every long-term method and reference at 20 masts, both ways round, in both runs |
+
+## Long-term methods
+
+Repeats [the test of long-term methods](../../docs/validation/long-term-methods.md): one year learned, the months after it predicted.
+
+```
+python tools/public_mast_tests/long_term_methods.py FOLDER --references REFS                 # 20 masts; one to three minutes each
+python tools/public_mast_tests/long_term_methods.py FOLDER --references REFS --one-clock     # the first run
+python tools/public_mast_tests/long_term_methods.py --summary tools/public_mast_tests/long_term_methods.csv
+```
+
+`REFS` is a folder of your own. NASA POWER is downloaded into it. For ERA5, put one file for each mast in `REFS/era5`, named like `zambia_mpika.csv`: the point time series from Copernicus with u100 and v100, 2016 to 2019 ([how to get it](../../docs/methods/reference-data.md)). Without those files the test runs on MERRA-2 alone. The learned method needs `pip install scikit-learn`.

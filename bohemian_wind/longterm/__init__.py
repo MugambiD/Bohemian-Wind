@@ -542,3 +542,5 @@ _models.register(_models.Model(
     label="Calculation-verified", evidence_ref="docs/validation.md",
     evidence="An independent reproduction, not a validation: eight public masts against the campaign's own report (docs/validation/zambia-esmap.md).",
     default=True, version=lambda: "1"))
+
+from . import mcp  # noqa: E402, F401  (further methods, beside this one and never in its place)

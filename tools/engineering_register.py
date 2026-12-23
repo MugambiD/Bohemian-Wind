@@ -27,7 +27,7 @@ PAGES = {"access_roads": "access-roads", "earthworks": "earthworks", "foundation
          "noise_bands": "noise-bands", "noise_receptors": "noise-receptors", "flicker_schedule": "flicker-schedule", "visibility": "visibility", "wildlife_stops": "wildlife-stops",
          "turbine_library": "turbines", "turbine_import": "turbines", "turbine_compare": "turbines", "turbine_density": "air-density-power-curve", "turbine_operation": "operating-modes",
          "turbine_suitability": "turbine-suitability", "wake_study": "wake-study", "mast_cross_check": "wind-flow", "land_cover": "wind-flow", "cfd_cell_check": "wind-flow", "map_confidence": "wind-flow",
-         "parcels": "landowners", "mcp": "long-term"}
+         "parcels": "landowners", "mcp_compare": "measure-correlate-predict"}
 # hand-written: what is simplified, what is not there
 SIMPLE = {
     "prospecting": ["Wind without a mast comes from the Global Wind Atlas: an indication, 13 % too high at one of two masts it was set against."],
@@ -74,7 +74,7 @@ What Bohemian Wind holds today, module by module: how it is done, what it rests 
 
 **Labels.** *Experimental*: works, with limited testing. *Calculation-verified*: checked against known answers, which proves the calculation and not that it fits a site. *Measurement-validated* and *Recommended*: held by nothing yet. A new model or tool enters as Experimental whatever its tests show, and a higher label is given, not claimed.
 
-**Where to see tests against measurements:** [flow models](validation/flow-models.md), [wake models on operating farms](validation/wakes-operating-farms.md), [public masts](validation/public-masts.md), [ways of carrying wind upwards](validation/extrapolation-methods.md), [ways of working out energy](validation/energy-methods.md), [Zambia](validation/zambia-esmap.md), [all validation](validation.md).
+**Where to see tests against measurements:** [flow models](validation/flow-models.md), [wake models on operating farms](validation/wakes-operating-farms.md), [the whole chain on operating farms](validation/farm-energy.md), [public masts](validation/public-masts.md), [ways of carrying wind upwards](validation/extrapolation-methods.md), [ways of working out energy](validation/energy-methods.md), [long-term methods](validation/long-term-methods.md), [Zambia](validation/zambia-esmap.md), [all validation](validation.md).
 """
 
 

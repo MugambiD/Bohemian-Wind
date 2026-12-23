@@ -100,4 +100,4 @@ register(Tool(
      Param("meshes", "Number of meshes", "integer", default=3, low=2, high=3),
      Param("direction_deg", "Wind direction", "number", unit="°", low=0, high=360, help="Leave empty for the direction that brings the most energy."),
      Param("half_km", "Half-width of the area", "number", default=4.0, unit="km", low=1, high=15, help="Smaller than the map is fine for this test and saves time.")],
-    run, gives="The wind ratio at each turbine on each mesh, the value a finer mesh would tend to, and the uncertainty left by the cells.", label="Calculation-verified"))
+    run, gives="The wind ratio at each turbine on each mesh, the value a finer mesh would tend to, and the uncertainty left by the cells.", label="Experimental"))

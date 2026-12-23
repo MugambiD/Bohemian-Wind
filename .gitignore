@@ -23,6 +23,7 @@ dist/
 !tools/public_mast_tests/extrapolation_methods.csv
 !tools/public_mast_tests/extrapolation_methods_lidar.csv
 !tools/public_mast_tests/sensor_faults.csv
+!tools/public_mast_tests/long_term_methods.csv
 # and the demonstrations: public World Bank / ESMAP files (CC BY 4.0) and open buildings (ODbL), at Danson's word of
 # 21 Dec 2026; sources and changes in bohemian_wind/demo_sites/SOURCES.md
 !bohemian_wind/demo_sites/*/data/*_header.csv

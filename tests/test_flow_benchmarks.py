@@ -9,6 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "public_benchmarks"))
 pd = pytest.importorskip("pandas")
+import farm_energy  # noqa: E402
 import flow_on_farms as ff  # noqa: E402
 
 RESULTS, PAGE = ROOT / "tools" / "public_benchmarks" / "results", (ROOT / "docs" / "validation" / "flow-models.md").read_text(encoding="utf-8")
@@ -49,3 +50,20 @@ def test_the_pairs_table_is_the_mean_of_the_kept_predictions():
         cells = [c.strip().strip("*") for c in next(ln for ln in table.splitlines() if ln.startswith(f"| {label} |")).split("|")[2:4]]
         for c, col in zip(cells, ("mean_pct", "cube_pct")):
             assert float(c) == pytest.approx(np.mean([abs(float(r[col])) for r in mine]), abs=0.051)
+
+
+@pytest.mark.parametrize("name, column", [("energy_penmanshiel_2018", 1), ("energy_hill_of_towie_2018", 2), ("energy_kelmarsh_2019", 3)])
+def test_the_page_on_farm_energy_holds_what_the_result_files_give(name, column):
+    page = (ROOT / "docs" / "validation" / "farm-energy.md").read_text(encoding="utf-8")
+    s = farm_energy.summary(pd.read_csv(RESULTS / f"{name}.csv", index_col=0))
+    table = page.split("| | Penmanshiel | Hill of Towie | Kelmarsh |")[1].split("\n\n")[0]
+    for way, label in (("neither", "Neither model"), ("wind map", "Wind map alone"), ("wakes", "Wakes alone"), ("both", "**Both**"), ("both, roughness map", "Both, with a roughness map")):
+        c = next(ln for ln in table.splitlines() if ln.startswith(f"| {label} |")).split("|")[column + 1].replace("\u2212", "-").strip().strip("*")
+        total, mae = (float(v) for v in (c.split("%")[0], c.split("(")[1].split("%")[0]))
+        assert total == pytest.approx(s.loc[way, "farm_total_pct"], abs=0.051) and mae == pytest.approx(s.loc[way, "turbine_mae_pct"], abs=0.051), (name, way)
+
+
+def test_the_first_run_at_hill_of_towie_is_kept_and_told():
+    page = (ROOT / "docs" / "validation" / "farm-energy.md").read_text(encoding="utf-8")
+    s = farm_energy.summary(pd.read_csv(RESULTS / "energy_hill_of_towie_2018_first_run.csv", index_col=0))
+    assert s.loc["both", "farm_total_pct"] == pytest.approx(-8.0, abs=0.051) and "gave \u22128.0 %" in page and "9.4 %" in page

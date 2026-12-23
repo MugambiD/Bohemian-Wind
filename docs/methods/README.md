@@ -6,6 +6,8 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 
 ## Measurement
 
+- [Long-term methods and how they are tested](measure-correlate-predict.md)
+- [Reference data](reference-data.md)
 - [Exclusions and corrections an engineer decides](exclusions.md)
 - [Sensor health](sensor-health.md)
 - [Uncertainty of the measured wind speed](sensor-uncertainty.md)

@@ -21,6 +21,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 ### Added: measurements
 - **Your own exclusions and corrections, signed.** A file with one line a decision: sensor, period, reason and who decided. The result shows the mean with and without it. An unsigned line is refused.
 - **Sensor health:** the mast's shadow, steps, slow wear, slipped vanes and a wrong clock, found from the records.
+- **Long-term methods and references compared** on time they have not seen, with the simplest one the evidence supports. ERA5, ERA5-Land, NASA POWER hourly and a second mast are read as they come. A logger clock changed in mid-campaign is noticed.
 - **An uncertainty budget for every cup and height,** and **shear, veer, turbulence and rotor-equivalent wind** in one tool.
 - Thirteen ways to carry the wind upwards were compared on 47 public masts. None was shown to be better than the present one.
 
@@ -57,6 +58,8 @@ Engineering work across all twelve modules, with tests against public measuremen
 
 ### Tested against measurements
 - **Between the turbines of a hilly farm the default wind map has 41 % less error than taking the wind as the same everywhere** (Hill of Towie, held out). Between masts 5 to 14 km apart it helps with the mean wind and not with its energy. See [flow models](docs/validation/flow-models.md).
+- **The whole chain on three operating farms:** with the wind map and the wakes together, the energy of a turbine is 3 to 9 % off on average, against 8 to 14 % with neither. On the held-out farm the total came out 6 % low and missed its 5 % mark. See [farm energy](docs/validation/farm-energy.md).
+- **Ten long-term methods on 20 public masts:** none was better than the present one. How well the reference follows the mast matters more than the method. See [long-term methods](docs/validation/long-term-methods.md).
 - **The default wake model** passed its mark on gentle ground, narrowly, and missed it in hills. See [wake models](docs/validation/wakes-operating-farms.md).
 - **The sector Weibull** that gives the energy missed its 2 % mark by a little, and by much where calms are frequent. See [ways to energy](docs/validation/energy-methods.md).
 - **The published wind directions of the Ethiopian masts are turned** by 68 to 173 degrees. The page on public masts says so now.

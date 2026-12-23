@@ -7,7 +7,8 @@
 | [Engineering register](engineering-register.md) | See every tool and model: its method, what it assumes, what is simplified or missing, its tests and its label |
 | [Methods](methods/README.md) | Read how one calculation is done, its sources and its limits |
 | [Validation](validation.md) and [the tests on public masts](validation/public-masts.md) | See what was tested, what failed, and every result |
-| [Flow models](validation/flow-models.md) and [wake models](validation/wakes-operating-farms.md) against operating wind farms | See how the wind map and the wakes do between real turbines |
+| [Flow models](validation/flow-models.md) and [wake models](validation/wakes-operating-farms.md) and [the whole chain](validation/farm-energy.md) against operating wind farms | See how the wind map and the wakes do between real turbines, and what each turbine made |
+| [Long-term methods](validation/long-term-methods.md) | See ten ways to the long term tested on time they had not seen |
 | [Carrying the wind upwards](validation/extrapolation-methods.md) and [working out energy](validation/energy-methods.md), several ways | See thirteen ways up a mast and eight ways to energy compared on 47 public masts |
 | [The two turbine prices](turbine-cost-scenarios.md) | Know what the example in the film assumes, and where its prices come from |
 | [Site baseline guide](site-baseline.md) | Prepare a site baseline that Bohemian Wind (and any GIS team) can read in one file, from desk study to field check |
