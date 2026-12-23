@@ -98,6 +98,7 @@ FEEDS = {
     "data": lambda s: {"site": s["site"], "folder": s["data"].get("folder"), "channels": s["data"].get("channels") or {},
                        "clock": s["data"].get("clock_corrections") or [],
                        **({"work_height_m": s["data"]["work_height_m"]} if s["data"].get("work_height_m") not in (None, "") else {}),
+                       **({"exclusions_file": s["data"]["exclusions_file"]} if s["data"].get("exclusions_file") else {}),
                        **({"source": {k: s["data"].get(k) for k in ("source", "atlas_dir", "atlas_height_m", "rose",
                                                                      "rose_file", "table_file")}}
                           if (s["data"].get("source") or "mast") != "mast" else {})},
@@ -196,6 +197,8 @@ def defaults() -> dict:
                  "shear_alpha": None,
                  # the measurement height every later step works from (empty = the highest; heights.py says what the record favours)
                  "work_height_m": None,
+                 # what an engineer decided to leave out or correct, line by line and signed (exclusions.py; empty = nothing)
+                 "exclusions_file": "",
                  # for loggers whose files carry no sensor heights (Nomad2): {"A4": {"height_m": 78, "direction_offset_deg": -28}}
                  "channels": {},
                  # periods a logger's clock was wrong, as written: [{"from": "2025-03-10 14:40", "to": "2025-04-02 09:10",
@@ -1349,7 +1352,8 @@ class Project:
             out = intake.run_checks(src, self.folder, site_name=self.s["name"] or None, settings_path=settings_path, log=log,
                                     channels=self.s["data"].get("channels") or None,
                                     clock=self.s["data"].get("clock_corrections") or None,
-                                    work_height=_num(self.s["data"].get("work_height_m"), "Height to work from", 1, 300, True))
+                                    work_height=_num(self.s["data"].get("work_height_m"), "Height to work from", 1, 300, True),
+                                    exclusions=self.resolve(self.s["data"]["exclusions_file"]) if self.s["data"].get("exclusions_file") else None)
         except intake.IntakeError as e:
             raise ProjectError(str(e)) from e
         if not out.get("climate"):

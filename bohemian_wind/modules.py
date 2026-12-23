@@ -53,7 +53,7 @@ MODULES = (
      "items": ("layout", "scenarios", "tool:wake_compare", "tool:loss_budget", "tool:uncertainty_budget", "tool:production_tables", "tool:energy_methods",
                "tool:turbine_library", "tool:turbine_import", "tool:turbine_compare", "tool:turbine_density", "tool:turbine_operation", "tool:turbine_suitability",
                "tool:wake_study"), "reports": ("layout_energy", "scenarios"),
-     "outside": "Turbine suitability and loads, and any manufacturer's power curve."},
+     "outside": "Loads and the maker's own site suitability check. No maker's curve comes with the program: you bring in your own."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
      "question": "Who would hear or see the turbines?",
      "items": ("environment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker", "tool:flicker_schedule", "tool:visibility", "tool:wildlife_stops"), "reports": ("environment",),

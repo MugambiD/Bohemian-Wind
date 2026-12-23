@@ -612,6 +612,12 @@ def _top(c) -> float:
     return max([float(c["height_m"])] + [float(h["height_m"]) for h in c.get("heights") or [] if h.get("height_m") is not None])
 
 
+def _own_turbine(lay: dict | None) -> str:
+    """The name of the user's own turbine a layout was made with, or "" for the generic one."""
+    t = (lay or {}).get("turbine") or {}
+    return str(t.get("name") or t["library"]) if t.get("library") else ""
+
+
 def _heights_text(c) -> str:
     top, used = _top(c), float(c["height_m"])
     if top > used + 0.05:
@@ -948,7 +954,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     date = date or datetime.now()
     f = project.folder
     doc = Report("Micrositing and Energy Estimate", src.name, f"MIC-{_slug(src.name)}-{date:%Y%m%d}",
-                 [f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW (generic turbine class)"], date, by=issuer.details(src.p))
+                 [f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW ({_own_turbine(lay) or 'generic turbine class'})"], date, by=issuer.details(src.p))
     doc.control(basis=_basis(src))
     _open_points(doc, src.p, ("measure", "design"))
     held = bool((lay.get("uncertainty") or {}).get("withheld"))     # complex terrain: no P75, no P90 (energy.exceedance)
@@ -965,8 +971,11 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
             ("Installed capacity", f"{lay['capacity_mw']:.1f} MW")] + _energy_rows(lay)
            + [("Mean free wind speed at the turbines", f"{lay['mean_free_ws']:.2f} m/s at {t['hub_m']:g} m (mast: {lay['mast_mean_ws']:.2f} m/s)")],
            caption="Overview of results")
-    doc.flag([NOTICE, "The turbine is a generic machine of its size: no manufacturer's power or thrust curve was used, and no make or "
-                      "model is chosen. Turbine suitability for the site (loads, turbulence, extreme wind) is outside this report."])
+    own = _own_turbine(lay)
+    doc.flag([NOTICE, (f"The turbine is {own} from the user's own turbine library, with the curves kept there. The program has not checked them "
+                       "against the maker, and using them here is not a choice of turbine. " if own else
+                       "The turbine is a generic machine of its size: no manufacturer's power or thrust curve was used, and no make or model is chosen. ")
+              + "Turbine suitability for the site (loads, turbulence, extreme wind) is outside this report."])
 
     doc.h1(titles[1])
     mean, what = src.lt_mean()
@@ -1088,7 +1097,9 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     if checks:
         doc.flag(checks, label="Check:")
     doc.bullets(["The flow model is a screening tool and was not validated against a second mast.",
-                 "The turbine is generic. A manufacturer's power curve, thrust curve, sound power and site suitability assessment are still needed.",
+                 (f"The curves of {_own_turbine(lay)} are the user's own. The maker's confirmation of them, its sound power and its site suitability assessment are still needed."
+                  if _own_turbine(lay) else
+                  "The turbine is generic. A manufacturer's power curve, thrust curve, sound power and site suitability assessment are still needed."),
                  "Siting rules, land, environmental and social constraints, aviation and grid are the developer's working assumptions.",
                  "An independent energy yield assessment is needed before any financing decision."])
 
@@ -1140,7 +1151,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
             ("Measured", f"{_day(c['period'][0])} to {_day(c['period'][1])}; {c['recovery_pct']:.1f} % valid data")]
     if lay:
         t, u = lay["turbine"], lay["uncertainty"]
-        rows += [("Indicative layout", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW, hub height {t['hub_m']:g} m (generic turbine)"),
+        rows += [("Indicative layout", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW, hub height {t['hub_m']:g} m ({_own_turbine(lay) or 'generic turbine'})"),
                  ("Net energy, P50", f"{lay['p50_gwh']:.1f} GWh a year (capacity factor {100 * lay['capacity_factor']:.1f} %)"),
                  ("P75 and P90", u["instead"]) if u.get("withheld") else             # complex terrain (energy.exceedance)
                  ("P75 / P90, 10-year average", f"{u['p75_10_year']:.1f} / {u['p90_10_year']:.1f} GWh a year (σ {u['sigma_pct']['10_year']:.1f} %)")]
@@ -1219,7 +1230,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
         nz, fl = env["noise"], env["flicker"]
         doc.p(f"{nz['n_receptors']:,} homes were assessed. {nz['over_limit']:,} are above the {nz['limit_dba']:g} dB(A) level used; "
               f"{fl['over_limit']:,} exceed a shadow flicker limit in the astronomical worst case ({fl['with_any_flicker']:,} could see any flicker). "
-              f"The nearest home stands {nz.get('nearest_home_m', 0):,.0f} m from a turbine. These are screening results with a generic turbine.")
+              f"The nearest home stands {nz.get('nearest_home_m', 0):,.0f} m from a turbine. These are screening results with a generic turbine's sound power.")
     else:
         doc.p("Not screened yet for this layout.")
 
@@ -1230,7 +1241,8 @@ def summary(project, path, date: datetime | None = None) -> Path:
     doc.bullets((["Obtain the ten-minute records, the installation report and the calibration certificates, and check them with Mast data: "
                   "until then every figure here is a first view."] if _tables(c) else []) +
                 ["Have the measurement reviewed against the installation report, the calibration certificates and the maintenance log.",
-                 "Choose candidate turbines with their suppliers; replace the generic turbine with their data under the suppliers' terms.",
+                 ("Confirm the turbine's curves with its supplier, under the supplier's terms." if _own_turbine(lay) else
+                  "Choose candidate turbines with their suppliers; replace the generic turbine with their data under the suppliers' terms."),
                  "Confirm the siting rules with the land agreements and the environmental and social assessment.",
                  "Commission an independent energy yield assessment, with a flow study where the terrain is complex, before any financing decision."])
     try:

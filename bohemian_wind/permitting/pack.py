@@ -259,7 +259,7 @@ def build(project, log=print) -> dict:
     u = lay["uncertainty"]
     labels = _labels(project)
     mz = utm(site["lat"], site["lon"])
-    tiles = [(f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW", "Turbines (generic class)"), (f"{lay['capacity_mw']:.1f} MW", "Installed capacity"),
+    tiles = [(f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW", "Turbines (the user's own turbine data)" if t.get("library") else "Turbines (generic class)"), (f"{lay['capacity_mw']:.1f} MW", "Installed capacity"),
              (f"{t['hub_m']:g} m / {t['tip_height_m']:g} m", "Hub height / blade tip height"),
              (f"{lay['p50_gwh']:.0f} GWh/yr", f"Net energy, P50 (screening estimate) · {labels.get('energy', '')}")]
     rows_t = [[p["id"], f"{p['lat']:.6f}", f"{p['lon']:.6f}", p["utm_zone"], f"{p['easting']:.0f}", f"{p['northing']:.0f}",
@@ -287,7 +287,9 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
     sec.append("<h3>Turbine positions</h3>" + _table(
         ["Turbine", "Latitude", "Longitude", "UTM zone", "Easting, m", "Northing, m", "Ground, m amsl", "Blade tip, m amsl"], rows_t))
     sec.append(f"<p>Turbine class: {_e(t['name'])}, rotor {t['rotor_m']:g} m, hub height {t['hub_m']:g} m, blade tip {t['tip_height_m']:g} m "
-               "above ground. A generic turbine of this size was used; the make and model are not chosen.</p>")
+               "above ground. "
+               + (f"The turbine is {_e(t.get('name') or t['library'])} from the user's own library; using it here is not a choice of make or model.</p>" if t.get("library") else
+                  "A generic turbine of this size was used; the make and model are not chosen.</p>"))
     sec.append("<h2>3. Siting rules applied</h2>" + _table(
         ["Rule", "Area removed, km²", "Area left, km²"],
         [[s["rule"], f"{s['removed_km2']:.2f}", f"{s['left_km2']:.2f}"] for s in lay["constraints"]["steps"]]))

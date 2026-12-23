@@ -1140,11 +1140,12 @@
             ['Files with no sensor heights (Nomad2), or with a wrong height or vane offset', 'Choose the folder, then give them under "Sensor heights and vane offsets, sensor by sensor" below.'],
           ].map(r => r.map(c => `<span style="white-space:normal">${esc(c)}</span>`)))}</details>`
         + fText('name', 'name', 'Name on the report')
-        + `<details class="more"${ok(S.project.site.lat) || ok(S.project.site.elevation_m) || Number(S.project.data.direction_offset_deg) || ok(S.project.data.shear_alpha) || ok(S.project.data.work_height_m) ? ' open' : ''}><summary>Mast position, height to work from, vane and shear</summary>
+        + `<details class="more"${ok(S.project.site.lat) || ok(S.project.site.elevation_m) || Number(S.project.data.direction_offset_deg) || ok(S.project.data.shear_alpha) || ok(S.project.data.work_height_m) || S.project.data.exclusions_file ? ' open' : ''}><summary>Mast position, height to work from, vane and shear</summary>
            <div class="row2">${fNum('site', 'lat', 'Latitude', { placeholder: 'from the logger' })}${fNum('site', 'lon', 'Longitude', { placeholder: 'from the logger' })}</div>
            ${fNum('site', 'elevation_m', 'Ground elevation, m', { placeholder: 'from the logger', help: 'Fill these in only to replace what the logger files say, or when they say nothing.' })}
            <div class="row2">${fNum('data', 'direction_offset_deg', 'Vane correction, degrees', { min: -360, max: 360 })}${fNum('data', 'shear_alpha', 'Shear exponent to use', { min: -0.2, max: 0.8, placeholder: 'measured' })}</div>
            ${fNum('data', 'work_height_m', 'Height to work from, m', { min: 1, max: 300, placeholder: 'the highest', help: 'The anemometer every later step starts from. Leave it empty for the highest; the result says when another height has the better record.' })}
+           ${fText('data', 'exclusions_file', 'Records to leave out or correct (CSV)', { pick: 'file', help: 'Your own decisions beside the automatic checks: one line each, with the sensor, the period, a reason and who decided. An unsigned line is refused. The report shows the mean with and without them.' })}
            <p class="hint">The vane correction is added to every wind direction from the wind map onwards, for a vane mounted off north. Leave the shear exponent empty to use the measured one.</p></details>`
         + channelsEditor() + clockEditor());
     },
@@ -1207,7 +1208,7 @@
         <small>Downloads the buildings mapped in OpenStreetMap and those Microsoft detected in satellite and aerial imagery, ${reach}, and merges them. It needs the internet, and a first download can take several minutes. Every building counts as a home.</small></div>`;
       const losses = L.losses || [];
       const lossSum = 100 * (1 - losses.reduce((a, x) => a * (1 - x.pct / 100), 1));
-      return { turbines: card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size. No manufacturer data is used.' })
+      return { turbines: card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size, without any manufacturer data, and the turbines of your own library below them.' })
           + (custom ? `<div class="row2">${fNum('layout', 'rated_kw', 'Rated power, kW', { min: 500 })}${fNum('layout', 'rotor_m', 'Rotor diameter, m', { min: 40 })}</div>` : '')
           + `<div class="row2">${fNum('layout', 'hub_m', 'Hub height, m', { min: 40, max: 250 })}${fNum('layout', 'n_turbines', 'Number of turbines', { min: 1, max: 150, step: 1 })}</div>`
           + fileRow('positions', 'Turbine positions of your own', L.positions_file ? 'The layout is taken as given: the number of turbines, the spacing and the fine-tuning are not used. Remove the file to have a layout designed.' : 'Optional. One point per turbine, to work out the energy of a layout you already have.')),
@@ -1284,7 +1285,7 @@
         + (bh.length ? `On average the output is highest at ${String(hi).padStart(2, '0')}:00 (${num(bh[hi], 1)} MW) and lowest at ${String(lo).padStart(2, '0')}:00 (${num(bh[lo], 1)} MW), logger time.` : '') + '</p>'
         + table(['Month', 'GWh', 'Capacity factor, %'], (h.by_month || []).map(m => [esc(m.month), num(m.gwh, 1), num(100 * m.capacity_factor, 1)]), [1, 2]);
     }
-    body += `<p class="hint">${(h.notes || []).map(esc).join(' ')} For hybrid design tools that size solar and batteries beside the wind farm. Generic turbine; a screening estimate.</p>`;
+    body += `<p class="hint">${(h.notes || []).map(esc).join(' ')} For hybrid design tools that size solar and batteries beside the wind farm. ${((st.result || {}).turbine || {}).library ? 'Your own turbine data' : 'Generic turbine'}; a screening estimate.</p>`;
     return card('Hour by hour', body + `<div class="links" style="margin-top:12px">${links}</div>`);
   }
 
