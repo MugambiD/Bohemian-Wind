@@ -22,8 +22,8 @@ def assumptions(a: dict) -> dict:
         rule_row("Crane pad, width", pad.width_m, "m", "The same.", crane, run_value=float(a["pad_width_m"])),
         rule_row("Level circle round the turbine", pad.platform_m, "m", "A little wider than a foundation of 28 m, the same source.", "The foundation design.", run_value=float(a["platform_m"])),
         rule_row("Topsoil stripped", soil.topsoil_m, "m", "Kept apart, never used as fill.", lab, run_value=float(a["topsoil_m"])),
-        rule_row("Swell of the soil on a truck", 100 * soil.swell, "per cent", "Common earth.", lab, run_value=float(a["swell_pct"])),
-        rule_row("Shrinkage in a compacted fill", 100 * soil.shrink, "per cent", "Common earth.", lab, run_value=float(a["shrink_pct"])),
+        rule_row("Swell of the soil on a truck", 100 * soil.swell, "per cent", "Loam, in a published table for earthmoving.", lab, run_value=float(a["swell_pct"])),
+        rule_row("Shrinkage in a compacted fill", 100 * soil.shrink, "per cent", "Loam, in a published table for earthmoving.", lab, run_value=float(a["shrink_pct"])),
         rule_row("Cut slope", soil.side_cut, "to 1", "45 degrees, the steepest named for soil in the same assessment. Rock stands steeper.", lab, run_value=float(a["side_cut"])),
         rule_row("Fill slope", soil.side_fill, "to 1", "Common practice, FAO Conservation Guide 13/5.", lab, run_value=float(a["side_fill"]))])
 

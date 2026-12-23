@@ -43,7 +43,7 @@ itself a finding: on gentle ground, the volume read from public heights is mostl
 | Cut slope | 1 to 1 | The same: 45° at most in soil |
 | Fill slope | 1.5 to 1 | FAO Conservation Guide 13/5, common practice |
 | Topsoil | 0.2 m | A working value |
-| Swell, shrinkage | 25 %, 10 % | United States Army FM 5-434: common earth goes from 1.00 in the ground to 1.25 loose and 0.90 compacted |
+| Swell, shrinkage | 25 %, 10 % | A United States Marine Corps training outline after Army manual FM 5-434: loam goes from 1.00 in the ground to 1.25 loose and 0.90 compacted |
 | Error of the heights | 3 m over 60 m | Rodriguez, Morris and Belz, 2006 |
 
 ## Limits
@@ -79,6 +79,6 @@ ask for 5,200 m³ of cut. Eight of ten redraws lie between 22,700 and 33,200 m³
 
 - FAO Conservation Guide 13/5, Watershed management field manual: road design and construction in sensitive watersheds.
 - Ballycar Wind Farm, Environmental Impact Assessment Report, chapter 3, Civil Engineering, January 2024 (An Bord Pleanála, public file).
-- United States Army, FM 5-434, Earthmoving Operations: soil conversion factors.
+- United States Marine Corps, Production estimations, instructor outline, table of soil conversion factors (after Army manual FM 5-434, which was not opened itself).
 - Rodriguez, Morris and Belz, A global assessment of the SRTM performance, Photogrammetric Engineering and Remote Sensing 72(3), 2006.
 - Terrain of the trial: SRTM, courtesy of the U.S. Geological Survey, through Terrain Tiles on AWS.
