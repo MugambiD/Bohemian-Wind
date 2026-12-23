@@ -553,7 +553,10 @@ def _suitability_example(folder: Path) -> dict:
     return {"turbine": "example-4.0-mw-150-m-invented", "library": str(folder / "library"), "timeseries": str(folder / "invented mast.csv"), "air_density_site": 1.05}
 
 
-LIMITS = [Param(k, v[0].upper() + v[1:], "number", advanced=True, low=-60, high=120, help="Goes before the class. For class S, from the maker's document.") for k, v in su.LIMIT_KEYS.items()]
+# what a limit of a design class can be at all: it stops a slip of the pen (16 for 0.16), and judges nothing
+_SPAN = {"vref_ms": (10, 100), "vave_ms": (2, 20), "iref": (0.03, 0.5), "ve50_ms": (15, 140), "shear_max": (0, 1), "shear_min": (-0.5, 0.5), "inflow_max_deg": (0, 45),
+         "density_max_kg_m3": (0.5, 1.6), "temp_min_c": (-60, 20), "temp_max_c": (-20, 70)}
+LIMITS = [Param(k, v[0].upper() + v[1:], "number", advanced=True, low=_SPAN[k][0], high=_SPAN[k][1], help="Goes before the class. For class S, from the maker's document.") for k, v in su.LIMIT_KEYS.items()]
 
 
 @_say

@@ -21,6 +21,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **The mast's top anemometer and the one worked from are told apart** in the Word reports.
 - **Buildings known only from open data are called mapped buildings,** and not homes, on the maps and in the siting rules.
 - **OpenStreetMap is asked once for the whole area** before it is asked in parts, which took minutes where few buildings are mapped.
+- **Blockage works with the Jensen wake as well,** and a limit of a design class typed with a slip (16 for 0.16) is refused with its range.
 - **The privacy page names every service the program can ask,** the new downloads of land cover and tree heights among them. A test now compares the page with the code.
 - **The time foretold for a CFD run** comes from measured runs. On a small computer it was many times too long.
 

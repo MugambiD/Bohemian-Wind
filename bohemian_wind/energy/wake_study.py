@@ -61,7 +61,9 @@ def farm_model(name: str, site, wt, adding: str | None = None, blockage: str | N
         parts = _parts(name, adding)
         if blockage:
             from py_wake import deficit_models as dm  # noqa: PLC0415
-            return All2AllIterative(site, wt, blockage_deficitModel=getattr(dm, BLOCKAGE[blockage])(), **parts)
+            from py_wake.superposition_models import LinearSum  # noqa: PLC0415
+            # the induction is added up by itself: it can speed the wind up beside a rotor, and squares lose the sign
+            return All2AllIterative(site, wt, blockage_deficitModel=getattr(dm, BLOCKAGE[blockage])(superpositionModel=LinearSum()), **parts)
         return PropagateDownwind(site, wt, **parts)
 
 

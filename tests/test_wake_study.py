@@ -68,6 +68,16 @@ def test_blockage_slows_the_turbine_in_front():
         assert 0 < 1 - blocked[0] / free[0] < 0.05
 
 
+def test_blockage_goes_with_every_wake_model_on_offer():
+    """Two rows, so that the induction also speeds the wind up between them: the Jensen wake adds up in squares and could not take that."""
+    x, y = np.array([0.0, 0.0, 5 * D, 5 * D]), np.array([0.0, 2.5 * D, 0.0, 2.5 * D])
+    for wake in ("niayifar", "jensen075"):
+        for name in w.BLOCKAGE:
+            out = w.run(w.farm_model(wake, _site(4), generic_model(T, 1.1, 0.1), blockage=name), x, y, [0] * 4, 4, wd=np.arange(0.0, 360.0, 30.0), ws=WS)
+            free = w.run(w.farm_model(wake, _site(4), generic_model(T, 1.1, 0.1)), x, y, [0] * 4, 4, wd=np.arange(0.0, 360.0, 30.0), ws=WS)
+            assert abs(out["net"].sum() / free["net"].sum() - 1) < 0.05, (wake, name)
+
+
 def test_directions_run_clockwise_through_north():
     assert w.in_range([350, 0, 10, 180], 340, 20).tolist() == [True, True, True, False]
     assert w.in_range([80, 90, 100], 85, 95).tolist() == [False, True, False]

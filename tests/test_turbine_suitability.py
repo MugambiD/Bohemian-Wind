@@ -264,3 +264,13 @@ def test_the_published_figures_of_the_public_masts_are_those_of_the_page():
     assert len(has) == 29 and sum(float(r["highest_ms"]) > float(r["storms_v50"]) for r in has) == 3
     ratio = [5 * float(r["mean_ms"]) / float(r["storms_v50"]) for r in has]
     assert min(ratio) == pytest.approx(0.46, abs=0.005) and max(ratio) == pytest.approx(1.77, abs=0.005)
+
+
+def test_a_typed_class_limit_that_cannot_be_is_refused(tmp_path):
+    from bohemian_wind import toolbox
+    t = toolbox.get("turbine_suitability")
+    ex = t.example(tmp_path)
+    for key, slip in (("vref_ms", -60), ("vave_ms", 0.000001), ("iref", 16), ("density_max_kg_m3", 12.25)):
+        with pytest.raises(toolbox.ToolError, match="between"):
+            toolbox.run("turbine_suitability", {**ex, key: slip}, out=tmp_path / key, log=lambda *a: None)
+    assert {p.key for p in t.params} >= set(su.LIMIT_KEYS)
