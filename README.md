@@ -7,7 +7,7 @@ Twelve modules, from finding a site and measuring its wind to micrositing, econo
 
 <p align="center">
   <a href="https://apps.microsoft.com/detail/9N4VQV5V951C"><img alt="Get it from the Microsoft Store" src="https://img.shields.io/badge/Get_it_from_the-Microsoft_Store-0067b8?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
-  <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev"><img alt="Download for Windows (0.5.0-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.5.0--dev-007A74?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
+  <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.1-dev"><img alt="Download for Windows (0.5.1-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.5.1--dev-007A74?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
   <a href="https://cdn.jsdelivr.net/gh/MugambiD/Bohemian-Wind@aa58dfe48dde998804c32fd30587ef1dc6e963ee/bohemian-wind-one-project.mp4"><img alt="Watch the film" src="https://img.shields.io/badge/Watch_the_film-98_seconds-0F2742?style=for-the-badge" height="44"></a>
 </p>
 
