@@ -54,7 +54,7 @@ MODULES = (
      "outside": "Turbine suitability and loads, and any manufacturer's power curve."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
      "question": "Who would hear or see the turbines?",
-     "items": ("environment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker"), "reports": ("environment",),
+     "items": ("environment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker", "tool:flicker_schedule"), "reports": ("environment",),
      "outside": "The environmental and social studies a permit asks for."},
     {"key": "infrastructure", "title": "Preliminary civil and electrical works", "short": "Roads and cables", "workspace": "Design",
      "question": "How much road, cable and line would it take?",
