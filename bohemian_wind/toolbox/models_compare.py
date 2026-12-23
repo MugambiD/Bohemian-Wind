@@ -124,7 +124,7 @@ def run_wake(a: dict, out: Path, log) -> dict:
     from .. import climate as _climate  # noqa: PLC0415
     from .. import models  # noqa: PLC0415
     from ..energy import EnergyError, floris_engine, foxes_engine, wakes  # noqa: PLC0415
-    from ..energy.turbine import Turbine, generic_model  # noqa: PLC0415
+    from ..energy.turbine import from_dict, generic_model  # noqa: PLC0415
     from ..project import Project, ProjectError  # noqa: PLC0415
     try:
         p = Project.open(a["project"])
@@ -137,7 +137,7 @@ def run_wake(a: dict, out: Path, log) -> dict:
     except ProjectError as e:
         raise ToolError(str(e)) from e
     t = lay["turbine"]
-    turbine = Turbine(t["name"], t["rated_kw"], t["rotor_m"], t["hub_m"])
+    turbine = from_dict(t)
     wt = generic_model(turbine, float(lay.get("rho_hub") or 1.225), float(lay["ti"]))
     centres, f, A, k = _climate.at_height(clim, turbine.hub_m, alpha=alpha, factor=scale)
     x = np.array([q["x"] for q in lay["positions"]], float)
@@ -350,9 +350,9 @@ def run_lineup(a: dict, out: Path, log) -> dict:
     if lay:
         from .. import climate as _climate  # noqa: PLC0415
         from ..energy import EnergyError, floris_engine, foxes_engine, wakes  # noqa: PLC0415
-        from ..energy.turbine import Turbine, generic_model  # noqa: PLC0415
+        from ..energy.turbine import from_dict, generic_model  # noqa: PLC0415
         t = lay["turbine"]
-        turbine = Turbine(t["name"], t["rated_kw"], t["rotor_m"], t["hub_m"])
+        turbine = from_dict(t)
         wt = generic_model(turbine, float(lay.get("rho_hub") or 1.225), float(lay["ti"]))
         centres, f, A, k = _climate.at_height(clim, turbine.hub_m, alpha=alpha, factor=factor)
         x = np.array([q["x"] for q in lay["positions"]], float)

@@ -275,6 +275,9 @@ def design(field: WindField, clim: dict, mask: np.ndarray, turbine: Turbine, n_t
         "mast_mean_ws": field.mast_mean_ws, "mean_free_ws": float(np.mean(free_ws)), "refinement": refinement,
         "engine": field.engine, "notes": notes, "cautions": cautions, "hours_per_year": wakes.HOURS,
         "objective": objective})
+    if turbine.library:
+        from ..turbines import library  # noqa: PLC0415
+        res["cautions"].insert(0, library.said_with_layout(turbine.library))
     if costs is not None:
         res["cost"] = _cost.of_layout(costs, rated_mw, x, y, res["p50_gwh"] * 1000.0)
     if power_table:

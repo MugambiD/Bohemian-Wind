@@ -330,8 +330,11 @@ def project_rows(project, steps=None) -> list:
         add(path, step, label, unit, basis, replace)
     if not want or "layout" in want:
         lay = s.get("layout") or {}
-        rows.append(_row("layout", "Turbine power and thrust curves", "generic for the class (no manufacturer's curve)", "",
-                         ENGINEERING, "the program's working rule", "generic",
+        from .turbines import library  # noqa: PLC0415
+        own = library.in_project(lay.get("turbine"))
+        rows.append(_row("layout", "Turbine power and thrust curves", lay["turbine"] if own else "generic for the class (no manufacturer's curve)", "",
+                         USER if own else ENGINEERING, "chosen from the turbine library on this computer" if own else "the program's working rule", "generic",
+                         "The curves the user brought in, carried to the site's air density; their source is kept with the turbine." if own else
                          "Built from the rated power, rotor and hub height given; no manufacturer's curve enters the program.",
                          "The supplier's curves, used under the supplier's terms on the user's own computer."))
         given = {x["item"]: x for x in budget.losses_table(lay.get("losses"))}

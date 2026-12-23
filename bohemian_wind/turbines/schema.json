@@ -1,0 +1,341 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Bohemian Wind turbine definition",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "format_version",
+  "name",
+  "rated_power_kw",
+  "rotor_diameter_m",
+  "modes",
+  "provenance"
+ ],
+ "properties": {
+  "format": {
+   "const": "bohemian-wind-turbine"
+  },
+  "format_version": {
+   "const": 1
+  },
+  "name": {
+   "type": "string",
+   "description": "Name of the turbine.",
+   "minLength": 1
+  },
+  "maker": {
+   "type": "string",
+   "description": "Maker, as text."
+  },
+  "rated_power_kw": {
+   "type": "number",
+   "description": "Rated electrical power, kW.",
+   "exclusiveMinimum": 0
+  },
+  "rotor_diameter_m": {
+   "type": "number",
+   "description": "Rotor diameter, m.",
+   "minimum": 1,
+   "maximum": 400
+  },
+  "hub_heights_m": {
+   "type": "array",
+   "items": {
+    "type": "number"
+   },
+   "description": "Hub heights offered, m above ground."
+  },
+  "power_regulation": {
+   "enum": [
+    "pitch",
+    "stall"
+   ],
+   "description": "How power is limited above rated wind speed: it decides how the curve follows the air density."
+  },
+  "design_class": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "wind": {
+     "enum": [
+      "",
+      "I",
+      "II",
+      "III",
+      "S"
+     ]
+    },
+    "turbulence": {
+     "enum": [
+      "",
+      "A+",
+      "A",
+      "B",
+      "C",
+      "S"
+     ]
+    },
+    "limits": {
+     "type": "object",
+     "description": "Class S: the limits from the maker's document, such as vref_ms, vave_ms, iref, shear_max, inflow_max_deg, density_max_kg_m3, temp_min_c and temp_max_c.",
+     "additionalProperties": {
+      "type": "number"
+     }
+    }
+   }
+  },
+  "modes": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "kind",
+     "tables"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Name of the operating mode, as in the maker's document."
+     },
+     "kind": {
+      "enum": [
+       "normal",
+       "noise-reduced",
+       "high-wind",
+       "other"
+      ]
+     },
+     "cut_in_ms": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Cut-in wind speed, m/s."
+     },
+     "rated_ms": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Rated wind speed, m/s."
+     },
+     "cut_out_ms": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Wind speed (10-minute mean) at which the turbine stops, m/s."
+     },
+     "re_cut_in_ms": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Lower wind speed at which it starts again after a storm stop, m/s."
+     },
+     "restrictions": {
+      "type": "string",
+      "description": "What limits the use of this mode."
+     },
+     "tables": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "air_density_kg_m3",
+        "wind_speed_ms",
+        "power_kw"
+       ],
+       "properties": {
+        "air_density_kg_m3": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "Air density the table is stated for, kg/m3. null: the source does not say (an error until it is entered)."
+        },
+        "wind_speed_ms": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "description": "10-minute mean wind speed at hub height, m/s, rising.",
+         "minItems": 5
+        },
+        "power_kw": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "description": "Electrical power at each wind speed, kW."
+        },
+        "thrust_coefficient": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "description": "Thrust coefficient at each wind speed, no unit. Left out when it is not known."
+        }
+       }
+      },
+      "description": "One table for each air density."
+     },
+     "sound": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "wind_speed_ms",
+       "sound_power_dba"
+      ],
+      "properties": {
+       "wind_speed_ms": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "description": "Wind speeds of the sound levels, m/s, rising."
+       },
+       "wind_speed_at": {
+        "enum": [
+         "hub height",
+         "10 m"
+        ],
+        "description": "The height those wind speeds are meant at."
+       },
+       "sound_power_dba": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "description": "Sound power level of the turbine at each wind speed, dB(A) re 1 pW."
+       },
+       "octave_bands_dba": {
+        "type": "object",
+        "description": "A-weighted sound power by octave band, dB(A): one list for each band, keyed by its centre frequency in Hz.",
+        "additionalProperties": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         }
+        }
+       },
+       "uncertainty_db": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Uncertainty of the levels, dB."
+       }
+      }
+     }
+    }
+   }
+  },
+  "temperature": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "stops_below_c": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Stops below this air temperature, degrees C."
+    },
+    "stops_above_c": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Stops above this air temperature, degrees C."
+    },
+    "derating_c_pct": {
+     "type": "array",
+     "description": "Rows of [air temperature in degrees C, highest power in per cent of rated], temperatures rising.",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     }
+    }
+   }
+  },
+  "restrictions": {
+   "type": "string",
+   "description": "Other restrictions in the maker's document."
+  },
+  "provenance": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "generic",
+      "public",
+      "manufacturer-supplied",
+      "user-defined"
+     ],
+     "description": "Where the figures come from."
+    },
+    "document": {
+     "type": "string",
+     "description": "Name and number of the source document."
+    },
+    "document_date": {
+     "type": "string",
+     "description": "Its date, YYYY-MM-DD when known."
+    },
+    "entered_by": {
+     "type": "string",
+     "description": "Who entered it."
+    },
+    "entered_on": {
+     "type": "string",
+     "description": "When, YYYY-MM-DD."
+    },
+    "may_share": {
+     "type": [
+      "boolean",
+      "null"
+     ],
+     "description": "May these figures be passed on? null: nobody has said; for a manufacturer's figures that counts as no."
+    },
+    "licence": {
+     "type": "string",
+     "description": "Licence of a public source."
+    },
+    "credit": {
+     "type": "string",
+     "description": "The credit the source asks for."
+    },
+    "file_name": {
+     "type": "string",
+     "description": "The file it was read from."
+    },
+    "file_sha256": {
+     "type": "string",
+     "description": "SHA-256 of that file."
+    },
+    "notes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "What the reading of the file assumed."
+    }
+   }
+  }
+ }
+}
