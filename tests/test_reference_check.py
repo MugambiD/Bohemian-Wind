@@ -63,7 +63,7 @@ def test_distance_and_overlap_by_hand():
 
 def test_a_reference_that_follows_the_mast_is_usable_and_says_why():
     ref, mast = long_record()
-    a = checked(ref, mast.loc["2024"], mast_site={"lat": 1.0, "lon": 36.0, "elevation_m": 1000}, ref_site={"lat": 1.1, "lon": 36.0, "elevation_m": 1100})
+    a = checked(ref, mast.loc["2024"], mast_site={"lat": 45.0, "lon": 10.0, "elevation_m": 1000}, ref_site={"lat": 45.1, "lon": 10.0, "elevation_m": 1100})
     assert a["verdict"] == rc.USABLE and "follows the mast day by day" in a["reasons"][0]
     assert a["r_day"] > 0.9 and a["months"] == 12 and len(a["calendar_months"]) == 12 and a["complete_years"] == 20
     assert a["r_step"] == pytest.approx(float(np.corrcoef(mast.loc["2024"]["ws"], ref.loc["2024"]["ws"])[0, 1]), abs=5e-4)

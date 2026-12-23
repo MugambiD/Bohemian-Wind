@@ -448,6 +448,8 @@ def run(a: dict, out: Path, log) -> dict:
     if not a["learned"]:
         notes.append("A learned method (gradient boosting) can be tested beside these: switch it on under the further inputs. It takes a minute or so.")
     if chosen != key:
+        if row_of[chosen]["mean_error_pct"] > row_of[("none", "none")]["mean_error_pct"]:
+            cautions.append(f"The series was written with {title(chosen)}, as you asked. On the parts left out it did worse than no correction ({row_of[chosen]['mean_error_pct']:.1f} % against {row_of[('none', 'none')]['mean_error_pct']:.1f} %).")
         notes.append(f"The series was written with {title(chosen)}, {why_series}, not with the way recommended.")
     u = budgets.get(key)
     change = 100.0 * (pick["long_term"] / measured - 1.0)

@@ -519,7 +519,7 @@ def _linear(c, seed):
 
 
 @_method("total_least_sq", "Total least squares", "The line with the least distance square to itself, for noise in both series.",
-         "Mast and reference carry the same noise. No scatter is given back.", "Below 90 shared days, or when the reference runs against the mast.", 4)
+         "Mast and reference carry the same noise. No scatter is given back. Where the two follow each other loosely, its line turns steep and the result runs away.", "Below 90 shared days, or when the reference runs against the mast.", 4)
 def _total(c, seed):
     return _one_line(c, total, False, "total_least_sq")
 

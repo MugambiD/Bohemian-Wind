@@ -111,6 +111,20 @@ def test_the_variance_ratio_keeps_mean_and_spread_and_the_regression_needs_its_s
     assert np.mean(lin ** 3) == pytest.approx(np.mean(c.y ** 3), rel=0.015)
 
 
+def test_total_least_squares_runs_away_where_the_two_hardly_follow_each_other():
+    """Why it is never the simple choice: its slope goes to infinity as the correlation goes to nothing and the mast varies more than the reference."""
+    rng = np.random.default_rng(2)
+    x, e = rng.normal(7, 1.5, 9000), rng.normal(0, 2.5, 9000)
+    slopes = {}
+    for share in (0.9, 0.1, 0.03):
+        y = 6 + share * (x - 7) + e
+        slopes[share] = mcp.total(x, y)[1]
+        a, b, c = np.var(x), np.var(y), np.mean((x - x.mean()) * (y - y.mean()))
+        assert slopes[share] == pytest.approx(np.tan(0.5 * np.arctan2(2 * c, a - b)), rel=1e-9)            # the angle of the main axis, the textbook's way
+    assert slopes[0.9] < 4 and slopes[0.1] > 15 and abs(mcp.ordinary(x, y)[1]) < 0.1
+    assert "runs away" in mcp.METHODS["total_least_sq"].assumes
+
+
 def test_quantile_mapping_finds_any_rising_curve():
     t, x, _, _ = waves()
     y = 0.5 * x ** 1.3

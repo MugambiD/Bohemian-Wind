@@ -23,7 +23,7 @@ V = -3 + np.cos(np.arange(N) / 7)
 SPEED, FROM = np.hypot(U, V), (270 - np.degrees(np.arctan2(V, U))) % 360              # the direction by the textbook's other formula
 
 
-def era5_csv(path, points=((1.25, 36.75),), names=("u100", "v100"), extra=True):
+def era5_csv(path, points=((45.25, 10.75),), names=("u100", "v100"), extra=True):
     """In the shape of Copernicus' point time series: valid_time, the components, temperature, pressure, latitude, longitude."""
     rows = [pd.DataFrame({"valid_time": T, names[0]: U + 0.1 * k, names[1]: V, **({"t2m": 293.15, "sp": 85000.0} if extra else {}), "latitude": la, "longitude": lo})
             for k, (la, lo) in enumerate(points)]
@@ -33,15 +33,15 @@ def era5_csv(path, points=((1.25, 36.75),), names=("u100", "v100"), extra=True):
 
 def test_era5_from_copernicus_as_csv_and_in_its_zip(tmp_path):
     f = era5_csv(tmp_path / "reanalysis-era5-single-levels-timeseries-sfc.csv")
-    r = rf.read(f, near=(1.2, 36.8))
-    assert r.name == "ERA5 at 100 m" and r.height_m == 100 and (r.lat, r.lon) == (1.25, 36.75) and r.step_h == 1.0
+    r = rf.read(f, near=(45.2, 10.8))
+    assert r.name == "ERA5 at 100 m" and r.height_m == 100 and (r.lat, r.lon) == (45.25, 10.75) and r.step_h == 1.0
     assert r.table["ws"].to_numpy() == pytest.approx(SPEED) and r.table["wd"].to_numpy() == pytest.approx(FROM)
     assert r.table["t2m_c"].iloc[0] == pytest.approx(20) and r.table["ps_kpa"].iloc[0] == pytest.approx(85)
     assert r.licence == "CC BY 4.0" and "10.24381/1cf1ad76" in r.credit and not r.notes
     z = tmp_path / "download.zip"
     with zipfile.ZipFile(z, "w") as a:
         a.write(f, f.name)
-        a.writestr("waves.csv", "valid_time,swh,latitude,longitude\n" + "\n".join(f"{t},1.0,1.5,36.5" for t in T))        # waves come in a file of their own
+        a.writestr("waves.csv", "valid_time,swh,latitude,longitude\n" + "\n".join(f"{t},1.0,45.5,10.5" for t in T))        # waves come in a file of their own
     assert rf.read(z).table["ws"].to_numpy() == pytest.approx(SPEED)
     assert any("km from the mast" in n for n in rf.read(f, near=(-12.0, 31.0)).notes)
     both = pd.read_csv(f).assign(u10=U / 2, v10=V / 2)
@@ -50,43 +50,43 @@ def test_era5_from_copernicus_as_csv_and_in_its_zip(tmp_path):
 
 
 def test_several_points_need_the_masts_position(tmp_path):
-    f = era5_csv(tmp_path / "area.csv", points=((1.25, 36.75), (1.5, 36.75), (1.25, 37.0)))
+    f = era5_csv(tmp_path / "area.csv", points=((45.25, 10.75), (45.5, 10.75), (45.25, 11.0)))
     with pytest.raises(ValueError, match="3 locations"):
         rf.read(f)
-    r = rf.read(f, near=(1.45, 36.7))
-    assert (r.lat, r.lon) == (1.5, 36.75) and r.table["ws"].to_numpy() == pytest.approx(np.hypot(U + 0.1, V)) and "nearest the mast" in r.notes[0]
+    r = rf.read(f, near=(45.45, 10.7))
+    assert (r.lat, r.lon) == (45.5, 10.75) and r.table["ws"].to_numpy() == pytest.approx(np.hypot(U + 0.1, V)) and "nearest the mast" in r.notes[0]
 
 
 def test_era5_land_is_told_from_era5_where_the_file_allows_it(tmp_path):
-    land = rf.read(era5_csv(tmp_path / "a.csv", points=((1.3, 36.7),), names=("u10", "v10")))
+    land = rf.read(era5_csv(tmp_path / "a.csv", points=((45.3, 10.7),), names=("u10", "v10")))
     assert land.name == "ERA5-Land at 10 m" and "10.24381/ee82e357" in land.credit and any("10 m only" in n for n in land.notes)
-    assert rf.read(era5_csv(tmp_path / "b.csv", points=((1.25, 36.75),), names=("u10", "v10"))).name == "ERA5 at 10 m"
-    both = rf.read(era5_csv(tmp_path / "c.csv", points=((1.5, 36.5),), names=("u10", "v10")))
+    assert rf.read(era5_csv(tmp_path / "b.csv", points=((45.25, 10.75),), names=("u10", "v10"))).name == "ERA5 at 10 m"
+    both = rf.read(era5_csv(tmp_path / "c.csv", points=((45.5, 10.5),), names=("u10", "v10")))
     assert both.name == "ERA5 or ERA5-Land at 10 m" and "does not say" in both.notes[0]
 
 
 def test_netcdf_new_old_and_packed(tmp_path):
     xr = pytest.importorskip("xarray")
-    lat, lon = np.array([1.5, 1.25]), np.array([36.5, 36.75, 37.0])
+    lat, lon = np.array([45.5, 45.25]), np.array([10.5, 10.75, 11.0])
     grid = lambda a, k: np.broadcast_to(a[:, None, None], (N, 2, 3)) + k * np.arange(6).reshape(2, 3)  # noqa: E731
     new = xr.Dataset({"u100": (("valid_time", "latitude", "longitude"), grid(U, 0.1)), "v100": (("valid_time", "latitude", "longitude"), grid(V, 0.0)),
                       "t2m": (("valid_time", "latitude", "longitude"), grid(np.full(N, 293.15), 0))}, {"valid_time": T, "latitude": lat, "longitude": lon})
     new.to_netcdf(tmp_path / "new.nc", engine="h5netcdf")
-    r = rf.read(tmp_path / "new.nc", near=(1.27, 36.77))
-    assert (r.lat, r.lon) == (1.25, 36.75) and r.table["ws"].to_numpy() == pytest.approx(np.hypot(U + 0.4, V)) and "6 grid points" in r.notes[0]
+    r = rf.read(tmp_path / "new.nc", near=(45.27, 10.77))
+    assert (r.lat, r.lon) == (45.25, 10.75) and r.table["ws"].to_numpy() == pytest.approx(np.hypot(U + 0.4, V)) and "6 grid points" in r.notes[0]
     assert r.table["wd"].iloc[0] == pytest.approx((270 - np.degrees(np.arctan2(V[0], U[0] + 0.4))) % 360) and r.table["t2m_c"].iloc[5] == pytest.approx(20)
     with pytest.raises(ValueError, match="6 grid points"):
         rf.read(tmp_path / "new.nc")
     with zipfile.ZipFile(tmp_path / "new.zip", "w") as a:
         a.write(tmp_path / "new.nc", "data_stream-oper_stepType-instant.nc")
-    assert len(rf.read(tmp_path / "new.zip", near=(1.27, 36.77)).table) == N
+    assert len(rf.read(tmp_path / "new.zip", near=(45.27, 10.77)).table) == N
     # the older files: netCDF 3, numbers packed as short integers, longitudes from 0 to 360, final and preliminary data side by side
     exp = np.full((N, 2, 1, 1), np.nan)
     exp[:200, 0, 0, 0], exp[200:, 1, 0, 0] = U[:200], U[200:]
     w = np.full_like(exp, np.nan)
     w[:200, 0, 0, 0], w[200:, 1, 0, 0] = V[:200], V[200:]
     old = xr.Dataset({"u100": (("time", "expver", "latitude", "longitude"), exp), "v100": (("time", "expver", "latitude", "longitude"), w)},
-                     {"time": T, "expver": [1, 5], "latitude": [1.25], "longitude": [290.0]})
+                     {"time": T, "expver": [1, 5], "latitude": [45.25], "longitude": [290.0]})
     pack = {"dtype": "i2", "scale_factor": 0.001, "add_offset": 0.0, "_FillValue": -32767}
     old.to_netcdf(tmp_path / "old.nc", engine="scipy", format="NETCDF3_64BIT", encoding={"u100": pack, "v100": pack})
     r = rf.read(tmp_path / "old.nc")

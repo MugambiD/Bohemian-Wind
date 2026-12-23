@@ -39,7 +39,7 @@ def files(tmp_path_factory):
     run.mkdir()
     pd.DataFrame({"Timestamp": year.index + pd.Timedelta(hours=3), "ws_80m": (year["ws"] + 1.5 * season[ref.index.year == 2024]).clip(lower=0).round(3), "ws_60m": 5.0,
                   "wd_78m": year["wd"].round(0) % 360}).to_csv(run / "timeseries_by_height.csv", index=False)
-    (run / "climate.json").write_text(json.dumps({"site": {"name": "Invented", "lat": 1.0, "lon": 36.0, "elevation_m": 900.0}}))
+    (run / "climate.json").write_text(json.dumps({"site": {"name": "Invented", "lat": 45.0, "lon": 10.0, "elevation_m": 900.0}}))
     out = {"run": run}
     for name, ws in (("good", ref["ws"] + 1.5 * season + 3), ("against", (ref["ws"] - season).clip(lower=0.1))):
         out[name] = d / f"{name}.csv"
@@ -148,7 +148,7 @@ def test_daily_values_and_a_download_when_asked(files, tmp_path, monkeypatch):
     monkeypatch.setattr(mcp_compare.references, "fetch_power", fetch)
     monkeypatch.setattr(testing, "combinations", few("linear"))
     rec = toolbox.run("mcp_compare", {"project": str(files["run"]), "mast_utc_offset_h": 3, "download": True}, out=tmp_path / "b", log=quiet)
-    assert asked[0][:2] == (1.0, 36.0) and asked[0][3] - asked[0][2] >= 19 and ".bohemian-wind" in asked[0][4]
+    assert asked[0][:2] == (45.0, 10.0) and asked[0][3] - asked[0][2] >= 19 and ".bohemian-wind" in asked[0][4]
     assert any("NASA Langley" in n for n in rec["result"]["notes"])
 
 
