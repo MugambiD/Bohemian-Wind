@@ -445,11 +445,14 @@ def write(layer: Layer, run_dir) -> None:
 
 def draft(rows: list) -> str:
     """The text of a file for an engineer to sign. rows: dicts with any of COLUMNS; 'who' is left empty on purpose, so the
-    file is refused until a person has put a name to each line."""
+    file is refused until a person has put a name to each line. A row with "instead": True is another way to treat the one
+    above it: it is written with a # in front, so that the two are never applied together by oversight."""
     buf = io.StringIO()
     buf.write("# A draft. Nothing here is applied until you put your name under 'who' on the lines you agree with. Delete the others.\n")
     w = csv.DictWriter(buf, COLUMNS, extrasaction="ignore", lineterminator="\n", restval="")
     w.writeheader()
     for r in rows:
+        if r.get("instead"):
+            buf.write("# Or, in place of the line above (then put a # in front of that one, and take it away here):\n#")
         w.writerow({**{k: ("" if v is None else v) for k, v in r.items()}, "who": "", "date": ""})
     return buf.getvalue()
