@@ -66,7 +66,7 @@ MODULES = (
      "outside": "Grid studies: being near a line says nothing about its capacity."},
     {"key": "economics", "title": "Project economics", "short": "Project economics", "workspace": "Decide",
      "question": "At what tariff does it break even, on your own costs?",
-     "items": ("costs", "tool:project_economics", "tool:cost_table", "tool:cash_flow"), "reports": (),
+     "items": ("costs", "tool:project_economics", "tool:cost_table", "tool:cash_flow", "tool:economics_study"), "reports": (),
      "outside": "A financial model for a lender: tax and a loan come only as an illustration you ask for. Not for financing decisions."},
     {"key": "reviews", "title": "Development stage reviews", "short": "Stage reviews", "workspace": "Decide",
      "question": "What is known, what is open, and what comes next?",

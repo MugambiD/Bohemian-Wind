@@ -41,7 +41,8 @@ class CashflowError(ValueError):
 
 @dataclass
 class Case:
-    """Everything beside the costs. Money in money of the price year. Energy and prices may be arrays, one value a draw."""
+    """Everything beside the costs. Money in money of the price year. Energy, prices, ageing and curtailment may be arrays,
+    one value a draw."""
     energy_mwh: object                     # a normal year, after every loss
     life: int = 25
     rate_pct: float = 8.0                  # the return asked for: above inflation in real terms, with it in nominal terms
@@ -148,9 +149,10 @@ def flows(bill: Bill, c: Case) -> Flow:
     unit = inflation if c.terms == REAL else np.ones(t.size)                 # what the flows of the day are divided by
     price_money = inflation / unit
     op = np.maximum(t, 1)
-    made = on * (1.0 - c.ageing_pct / 100.0) ** (op - 1) * (1.0 - c.curtailment_pct / 100.0)
+    each = lambda v: np.asarray(v, dtype=float)[..., None] / 100.0      # noqa: E731   (a per cent, or one for each draw)
+    made = on * (1.0 - each(c.ageing_pct)) ** (op - 1) * (1.0 - each(c.curtailment_pct))
     for k, f in enumerate(c.first_years, 1):
-        made[t == k] *= f
+        made[..., t == k] *= f
     energy = _by_year(c.energy_mwh, made)
     cap = _by_year(bill.phased, np.array([c.build[int(y) - 1 + len(c.build)] if 1 - len(c.build) <= y <= 0 else 0.0 for y in t]) * price_money)
     for y, v in bill.spent.items():

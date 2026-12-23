@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import layouts
-from ..economics import cashflow, costs
+from ..economics import cashflow, costs, study
 from ..energy import cost, exceedance
 from . import Param, ToolError
 from .review import open_project
@@ -64,7 +64,7 @@ def guarded(fn):
     def inner(a, out, log):
         try:
             return fn(a, out, log)
-        except (costs.CostTableError, cashflow.CashflowError, cost.CostError, layouts.LayoutError) as e:
+        except (costs.CostTableError, cashflow.CashflowError, study.StudyError, cost.CostError, layouts.LayoutError) as e:
             raise ToolError(str(e)) from None
     return inner
 
@@ -210,6 +210,38 @@ def case_cautions(c: cashflow.Case, r: Inputs) -> list:
     if gone:
         out.append(f"{len(gone)} item{'s are' if len(gone) != 1 else ' is'} not considered: {', '.join(n for n, _ in gone[:6])}{' and more' if len(gone) > 6 else ''}.")
     return out
+
+
+P90_PARAMS = [Param("p90_gwh", "P90 of the yearly energy", "number", unit="GWh", low=0.001, high=1000000, advanced=True, help="For the mean of the whole life. A project's own is taken when it may have one."),
+              Param("wind_measured", "Was the wind measured at the site?", "choice", choices=("yes", "no"), advanced=True, help="Without a project. Without measurements there is no P90."),
+              Param("complex_terrain", "Is the terrain complex (steep)?", "choice", choices=("no", "yes"), advanced=True, help="Without a project. Over complex terrain there is no P90: it needs an independent flow study.")]
+NOT_MEASURED = "no P90: wind not measured"
+
+
+def p90_of(a: dict, r: Inputs) -> dict:
+    """The P90 of the energy where the project may have one, or the program's words in its place (energy/exceedance.py)."""
+    lay, own = r.layout, a.get("p90_gwh")
+    if lay is not None:
+        if not lay.get("uncertainty"):
+            return {"p90": None, "allowed": False, "words": NOT_MEASURED, "why": "Nobody measured the wind here."}
+        reason = exceedance.held_back(lay)
+        if reason:
+            return {"p90": None, "allowed": False, "words": f"no P90: {exceedance.instead(reason)}", "why": exceedance.why(lay, reason)}
+        got = float(own) if own is not None else r.energy_gwh * lay["uncertainty"]["p90_long_term"] / lay["p50_gwh"]
+        where = "as given" if own is not None else "the project's P90 of the long-term mean"
+    else:
+        if a.get("wind_measured") == "no":
+            return {"p90": None, "allowed": False, "words": NOT_MEASURED, "why": "You said that nobody measured the wind."}
+        if a.get("complex_terrain") == "yes":
+            return {"p90": None, "allowed": False, "words": f"no P90: {exceedance.INSTEAD}", "why": "You said that the terrain is complex."}
+        if a.get("wind_measured") != "yes" or a.get("complex_terrain") != "no":
+            return {"p90": None, "allowed": False, "words": "no P90: say whether the wind was measured and whether the terrain is complex", "why": "The two answers decide whether the energy may have a P90."}
+        if own is None:
+            return {"p90": None, "allowed": True, "words": "none given", "why": ""}
+        got, where = float(own), "as given"
+    if got >= r.energy_gwh:
+        raise ToolError(f"The P90 ({got:g} GWh) must be below the energy of a normal year ({r.energy_gwh:g} GWh).")
+    return {"p90": got, "allowed": True, "words": where, "why": ""}
 
 
 def used_straight_tree(r: Inputs, bill: costs.Bill) -> bool:
