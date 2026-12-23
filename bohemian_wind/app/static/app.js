@@ -1521,7 +1521,7 @@
       const flags = (r.flags || []).length ? table(['Sensor', 'Valid, %'].concat(used.map(c => c.replace('_', ' '))),
         r.flags.map(f => [esc(f.sensor), num(f['valid_%'], 1)].concat(used.map(c => f[c] ? num(f[c], 0) : ''))), [1].concat(used.map((_, i) => i + 2))) : '';
       const monthly = r.monthly || [];
-      return `<div class="tiles">
+      return `${(r.warnings || []).length ? card(`${ICON.warn}Part of the data is missing from every result`, list(r.warnings), 'warnbox') : ''}<div class="tiles">
           ${tile('Mean wind speed', `${num(r.mean_ws, 2)} <small>m/s</small>`, `at ${num(r.top_height_m, 0)} m, mean of all valid records` + (ok(r.momm_ws) ? `; ${num(r.momm_ws, 2)} m/s as the mean of monthly means` : ''))}
           ${tile('Valid data', `${num(r.recovery_pct, 1)} <small>%</small>`, `${num(r.records, 0)} records at ${num(r.top_height_m, 0)} m`)}
           ${tile('Period', `${num(r.months_usable, 0)} <small>months</small>`, `${day(r.period[0])} to ${day(r.period[1])}`)}
@@ -1529,7 +1529,6 @@
           ${tile('Turbulence at 15 m/s', ok(r.ti15) ? num(r.ti15, 3) : '–', 'representative intensity')}
           ${tile('Air density', ok(r.density) ? `${num(r.density, 3)} <small>kg/m³</small>` : '–', 'from temperature and pressure')}
         </div>
-        ${(r.warnings || []).length ? card(`${ICON.warn}Part of the data is missing from every result`, list(r.warnings), 'warnbox') : ''}
         ${heightCard(r)}
         ${r.shear_warning ? card(`${ICON.warn}Unusual shear`, `<p class="note">${esc(r.shear_warning)}</p>`, 'warnbox') : ''}
         ${card(`Findings <small>${findings.length}</small>`, findings.length ? list(findings, 'findings') : '<p class="note">Nothing to report.</p>')}
@@ -2190,7 +2189,8 @@
           <div class="links"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}">Retry</button><button class="btn quiet" type="button" data-act="tool-dismiss">Dismiss</button></div></section>`;
     const blank = key === 'mast' && !running && !err && !(toolResult && toolResult.tool === key) ? `<div class="blank"><h2>Add a mast file to see wind speed and data quality.</h2>
         <p>One file, or a folder with the files of one mast. Nothing leaves this computer, and no project is needed.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="mast">Choose file</button><button class="btn" type="button" data-act="tool-choose" data-want="folder" data-tool="mast">Choose folder</button><button class="btn" type="button" data-act="tool-example" data-tool="mast">Try demo data</button></div></div>` : '';
-    const work = running ? `<section class="card working" aria-live="polite"><h2>Working</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>` : '';
+    const work = running ? `<section class="card toolwork" aria-live="polite"><div class="working">${ICON.cups}<div><h2>Working: ${esc(t.title.toLowerCase())}</h2><p class="note">This can take from a few seconds to a few minutes. The result appears here.</p>
+      <div class="logbox" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div></div></section>` : '';
     const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
     return `<div class="page step-page tool-page"><header>${crumb('tool:' + t.key)}<h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
       ${err}${work}${form}<div class="results" id="results">${blank}${res}</div></div>`;

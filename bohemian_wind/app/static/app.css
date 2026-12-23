@@ -288,7 +288,14 @@ details.more[open] summary { margin-bottom: 10px; }
 .pill.bad svg { color: var(--critical); }
 
 /* tiles */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; }
+@media (min-width: 1100px) {      /* four stand in one row, six in two rows of three */
+  .tiles:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tiles:has(> .lead):has(> :nth-child(4):last-child) { grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)); }
+  .tiles:has(> .lead):has(> :nth-child(6):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tiles:has(> :nth-child(4):last-child) > .lead { grid-column: auto; }
+  .tiles:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .tile { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; }
 .tile .k { color: var(--ink-2); font-size: 13px; }
 .tile .v { font-size: 24px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
@@ -467,7 +474,7 @@ ol.steps li strong { color: var(--ink); }
 .toolsearch { max-width: 420px; margin-bottom: 6px; }
 .tool-page .gives { color: var(--ink-2); font-size: 14px; margin-top: 4px; }
 .tool-page header .step a { color: inherit; }
-.toolform { max-width: 760px; margin-bottom: 14px; }
+.toolform, .toolwork { max-width: 760px; margin-bottom: 14px; }
 .toolform .field { margin-bottom: 12px; }
 .field.check label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
 .headline { font-size: 17px; font-weight: 700; margin: 4px 0 2px; max-width: 80ch; }
