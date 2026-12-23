@@ -35,6 +35,7 @@ import io
 import json
 import math
 import re
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1412,23 +1413,18 @@ def template(folder, code: str, n: int = 1, crs: gis.Crs = gis.GEOGRAPHIC, date:
     d = date or _dt.date.today()
     stem = f"{d:%Y%m%d}_{code}_Baseline{int(n)}_Rev00"
     folder = Path(folder)
-    work = folder / f".{stem}_template"
-    work.mkdir(parents=True, exist_ok=True)
-    files = []
-    for role, geom, fields in (("project_area", "polygon", AREA_FIELDS), ("study_area", "polygon", AREA_FIELDS),
-                               ("point", "point", TEMPLATE_FIELDS), ("line", "line", TEMPLATE_FIELDS),
-                               ("polygon", "polygon", TEMPLATE_FIELDS), ("receptor", "point", TEMPLATE_FIELDS),
-                               ("survey", "line", [("ID", "C", 40, 0), ("Date", "C", 10, 0), ("Notes", "C", 200, 0)])):
-        files.extend(gis.write_shapefile(work / f"{stem}_{ROLE_LABEL[role]}", geom, [], fields, crs))
+    folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{stem}.zip"
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in files:
-            z.write(p, p.name)
+    # written on the computer's own short path for passing files: long names in a deep folder pass what Windows opens
+    with tempfile.TemporaryDirectory(prefix="bw-") as side, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for role, geom, fields in (("project_area", "polygon", AREA_FIELDS), ("study_area", "polygon", AREA_FIELDS),
+                                   ("point", "point", TEMPLATE_FIELDS), ("line", "line", TEMPLATE_FIELDS),
+                                   ("polygon", "polygon", TEMPLATE_FIELDS), ("receptor", "point", TEMPLATE_FIELDS),
+                                   ("survey", "line", [("ID", "C", 40, 0), ("Date", "C", 10, 0), ("Notes", "C", 200, 0)])):
+            for p in gis.write_shapefile(Path(side) / f"{stem}_{ROLE_LABEL[role]}", geom, [], fields, crs):
+                z.write(p, p.name)
         z.writestr("categories.csv", categories_csv())
         z.writestr("README.txt", TEMPLATE_README.format(ver=FORMAT_VERSION, crs=crs.name))
-    for p in files:
-        p.unlink()
-    work.rmdir()
     return out
 
 

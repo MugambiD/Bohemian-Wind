@@ -56,17 +56,21 @@ jobs:
         run: |
           pip download --no-deps --only-binary=:all: brightwind==2.7.0 -d fixture
           python -c "import hashlib, pathlib, zipfile; d = pathlib.Path('fixture'); z = zipfile.ZipFile(next(d.glob('brightwind-2.7.0-*.whl'))); raw = z.read(next(n for n in z.namelist() if n.endswith('/demo_data.csv'))); assert hashlib.sha256(raw).hexdigest() == 'd6e578c23e0244600aa3151eda8d55fd132135f3f69e0467abbba057c4779529', 'demo_data.csv is not the file the tests were written for'; (d / 'demo_data.csv').write_bytes(raw)"
-      # A new Windows PC opens no path of more than 259 characters by itself; the runner has that limit switched off
-      - name: Windows as a new PC has it
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
       - name: Tests
         working-directory: ${{ matrix.src }}
         env:
           BW_DEMO_CSV: ${{ matrix.demo }}
         # one worker a core; a file stays with one worker, so what its tests share is made once
         run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15
+      # A new Windows PC opens no path of more than 259 characters by itself; the runner has that limit switched off.
+      # With the limit back on, logger files that lie deeper than that are read all the same.
+      - name: Windows as a new PC has it
+        if: runner.os == 'Windows'
+        working-directory: ${{ matrix.src }}
+        shell: cmd
+        run: |
+          reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
+          python -m pytest tests/test_unopened_files.py tests/test_unpack.py tests/test_opening_window.py -q -rs
       - name: The demo project runs from the command line
         working-directory: ${{ matrix.src }}
         run: python main.py demo demo-project

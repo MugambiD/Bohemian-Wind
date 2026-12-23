@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import tempfile
 import zipfile
 from datetime import date, timedelta
 from pathlib import Path
@@ -260,22 +261,18 @@ def baseline_example(folder, today: date | None = None) -> Path:
     homes = [f("point", [p], "Home", f"H{i:02d}") for i, p in enumerate(spots, 1)]
     crs = gis.crs_for(LAT, LON)
     stem = f"{today:%Y%m%d}_DEMO_Baseline1_Rev00"
-    work = folder / f".{stem}"
-    written = []
-    for role, geom, feats, fields in (("ProjectArea", "polygon", [gis.GFeature("polygon", ring(area), {"ID": "PA", "Source": "Other", "Notes": "land under option (invented)"})], baseline.AREA_FIELDS),
-                                      ("StudyArea", "polygon", [gis.GFeature("polygon", ring(study), {"ID": "SA", "Source": "Other", "Notes": "about 2.5 km round the project area"})], baseline.AREA_FIELDS),
-                                      ("Point", "point", points, baseline.TEMPLATE_FIELDS), ("Line", "line", lines, baseline.TEMPLATE_FIELDS),
-                                      ("Polygon", "polygon", polys, baseline.TEMPLATE_FIELDS), ("Receptor", "point", homes, baseline.TEMPLATE_FIELDS)):
-        written += gis.write_shapefile(work / f"{stem}_{role}", geom, feats, fields, crs)
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{stem}.zip"
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for q in written:
-            z.write(q, q.name)
+    # the shapefiles are written on the computer's own short path for passing files: beside a project kept deep in its
+    # folders their long names pass what Windows opens
+    with tempfile.TemporaryDirectory(prefix="bw-") as side, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for role, geom, feats, fields in (("ProjectArea", "polygon", [gis.GFeature("polygon", ring(area), {"ID": "PA", "Source": "Other", "Notes": "land under option (invented)"})], baseline.AREA_FIELDS),
+                                          ("StudyArea", "polygon", [gis.GFeature("polygon", ring(study), {"ID": "SA", "Source": "Other", "Notes": "about 2.5 km round the project area"})], baseline.AREA_FIELDS),
+                                          ("Point", "point", points, baseline.TEMPLATE_FIELDS), ("Line", "line", lines, baseline.TEMPLATE_FIELDS),
+                                          ("Polygon", "polygon", polys, baseline.TEMPLATE_FIELDS), ("Receptor", "point", homes, baseline.TEMPLATE_FIELDS)):
+            for q in gis.write_shapefile(Path(side) / f"{stem}_{role}", geom, feats, fields, crs):
+                z.write(q, q.name)
         z.writestr("README.txt", "An invented site baseline for the Bohemian Wind demo. Nothing in it is real.\n")
-    for q in written:
-        q.unlink()
-    work.rmdir()
     return out
 
 

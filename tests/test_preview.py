@@ -212,6 +212,7 @@ def test_the_screen_keeps_a_preview_apart_from_a_result():
 
 
 def test_a_run_cancelled_while_it_writes_puts_every_file_back(project):
+    project.reports_with_runs = True                             # as from the command line: the reports are the last thing written
     base = sitemap.data(project)["turbines"]
     if project.status("layout") != "done":                        # an earlier test may have left a saved move behind
         project.run("layout", log=quiet)
