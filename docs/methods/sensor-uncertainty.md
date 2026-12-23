@@ -90,6 +90,6 @@ The label **Calculation-verified** covers this arithmetic. It does not say that 
 
 - IEA Wind, *Recommended Practice 11: Wind Speed Measurement and Use of Cup Anemometry*, 1st edition 1999, second print 2003: sections 5.2 (mast) and 7.3 (budget). [Public PDF](https://iea-wind.org/wp-content/uploads/2023/10/Recommended-Practice-11.2-Anemometry_secondPrint-t11.pdf)
 - NRG Systems, *#40C Anemometer Uncertainty*, Rev 3.0, 2015: accuracy classes and the worked example. [Public PDF](https://www.nrgsystems.com/assets/resources/40C-Anemometer-Uncertainty-AppNote.pdf)
-- AWS Truepower for NYSERDA, *Wind Resource Assessment Handbook*, 2010, chapter on uncertainty: 1.3 to 2.5 % for one cup, √2 for two.
+- *Wind Resource Assessment Handbook* (figures by AWS Truepower), chapter on uncertainty: 1.3 to 2.5 % for one cup, √2 better for two. Read in [a public lecture copy](https://www.inscc.utah.edu/~krueger/5270/UNCERTAINTY_IN_WIND_RESOURCE_ASSESSMENT.pdf)
 - JCGM 100:2008, *Guide to the expression of uncertainty in measurement*, 5.1.2 and 5.2.2.
 - IEC 61400-12-1, *Power performance measurements of electricity producing wind turbines*: accuracy classes of cup anemometers.
