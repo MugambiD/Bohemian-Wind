@@ -199,6 +199,9 @@ def test_solvers_are_ended_by_their_own_numbers_when_the_program_does_not_answer
     name = os.path.splitext(os.path.basename(os.path.realpath(sys.executable)))[0]
     try:
         time.sleep(0.5)
+        if os.name != "nt":                            # the name the system itself gives the process ("python", "python3", ...)
+            with open(f"/proc/{mine.pid}/comm", encoding="utf-8") as fh:
+                name = fh.read().strip()
         cfd.running_file().write_text(json.dumps({"pid": os.getpid(), "started": "now", "solvers": [
             {"pid": mine.pid, "program": name}, {"pid": other.pid, "program": "simpleFoam"}]}))     # that number is another program's now
         said = []
