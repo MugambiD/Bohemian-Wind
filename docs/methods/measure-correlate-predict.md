@@ -70,6 +70,43 @@ The correlation is also given inside each quarter of the year, and day by day wi
 
 A test on twenty years finds large steps only. No trend found is not proof that there is none.
 
+## Tested on time it has not seen
+
+Every method is tested on parts of the campaign that were taken out before it learned: whole weeks or months, with a day on both sides, never single hours. The hour before says almost what the hour says, so a test on hours picked by chance flatters every method, and the most flexible ones most. Lines, percentiles, scatter and, where you ask for it, the time shift come from the hours left in.
+
+| Test | What is left out | What it asks |
+|---|---|---|
+| Weeks | Every tenth week, ten times over | How well is weather predicted that the method has not seen? Counts when all 12 calendar months were measured |
+| Seasons | Two months in a row, one pair after the other | How well does it stand in for a season that was not measured? Counts when calendar months are missing |
+| Years | With 22 usable months or more: one year learned, the rest predicted, and the other way round | The real question. It gives two answers only, so it is shown and does not choose |
+
+Measured on the hours left out: the error of the mean wind speed; the error of the mean cube, which energy follows (no power curve is in it); the error of single monthly means; Kolmogorov's distance (the largest gap between the two cumulative distributions); and the earth mover's distance (the mean shift, in m/s, that turns one distribution into the other).
+
+Two simple answers stand beside every method: no correction, and today's monthly index. No correction gets a fair chance. A week taken out is judged against the same calendar month in the rest of the campaign, with the months beside it where little of that month is left.
+
+## Which one is recommended
+
+1. Methods with a rejected reference are set aside. They stay in the table.
+2. The method with the smallest error is found, for the mean and for the mean cube.
+3. Every method that cannot be told from it stays in: the difference, part by part, is no larger than its standard error, or below 0.5 % of the mean (1.5 % of the mean cube).
+4. The simplest of those is taken.
+5. With a whole year measured, it must also beat no correction over years: its uncertainty for the long-term mean must come out below that of the measured mean as it stands. If not, no correction is recommended.
+
+The reasons are written out with the figures. The recommendation changes nothing in a project.
+
+## The uncertainty of the long-term mean
+
+One standard deviation, in % of wind speed: the root of the sum of the squares of four parts.
+
+| Part | How it is found |
+|---|---|
+| Learning | The campaign's weeks are drawn again with replacement, month by month, 60 times; how much the long-term mean moves |
+| Years | How far a stretch as long as the campaign lies from a usual one, read off the reference's whole record, times the share the method left unexplained in the test by weeks. For no correction, all of it |
+| Seasons | With calendar months missing: how far the measured months lie from the whole year in the reference, times the share left unexplained in the test by seasons |
+| Reference | One reference is one view of the past: 3 %. With two, half the distance between their answers, 1 % at least. The same figures as the program's uncertainty budget |
+
+It rests on one assumption that no single campaign can test: what holds from week to week holds from year to year. Not in it: the instruments, the height, a change of climate, and a drift that both references share. It is not a P90, and none is given.
+
 ## Default values
 
 | Value | Setting | Where it comes from |
@@ -78,6 +115,9 @@ A test on twenty years finds large steps only. No trend found is not proof that 
 | Hours for a sector of its own | 200 | Working value of the program |
 | Hours for a matrix class of its own | 20 | Working value of the program |
 | Mast records needed in a step | two thirds | The same as the program's hourly output |
+| Parts in the test by weeks | 10 | Working value of the program |
+| Difference that counts as none | 0.5 % of the mean, 1.5 % of the mean cube | Below what a mast can show |
+| One reference; two references | 3 %; half their distance, 1 % at least | The program's uncertainty budget (`bohemian_wind/energy/budget.py`) |
 | Trees | 200, at most 15 leaves, 100 hours a leaf, rate 0.05 | Fixed before any test; not tuned |
 
 ## How it was tested
@@ -89,6 +129,10 @@ A test on twenty years finds large steps only. No trend found is not proof that 
 - All other methods carry the label `Experimental`.
 - The trend and step statistics against pymannkendall 1.4.3 and pyhomogeneity 1.1: the same figures. In 120 invented records with nothing in them, a trend or step was called in fewer than 12 of 100 (5 expected).
 - Planted faults in a reference: a 12 % step, a clock four hours off, ground 900 m higher, seasons that run the other way and seven measured months are each found and named. A 3 % step hidden in one reference shows in its ratio to a second.
+- Leakage: the mast's wind in the part left out was replaced by nonsense. No prediction for that part moved by the last digit, with the time shift searched for or not.
+- Errors against hand calculations and SciPy. The bootstrap gives the spread of 52 independent weeks (1.7 %) within a quarter.
+- A reference of noise leaves no correction as the answer. A relation that hangs on direction is answered by the method that sees direction. A method that is good for the mean and bad for the mean cube does not pass.
+- In invented worlds of twenty years with one year measured, the errors of the long-term mean had the size the uncertainty says.
 
 ## Sources
 
@@ -96,4 +140,5 @@ A test on twenty years finds large steps only. No trend found is not proof that 
 - J. A. Carta, S. Velázquez, P. Cabrera, "A review of measure-correlate-predict (MCP) methods used to estimate long-term wind characteristics at a target site", Renewable and Sustainable Energy Reviews 27 (2013) 362-400.
 - W. E. Deming, "Statistical Adjustment of Data" (1943).
 - H. B. Mann, Econometrica 13 (1945) 245-259; P. K. Sen, Journal of the American Statistical Association 63 (1968) 1379-1389; A. N. Pettitt, Applied Statistics 28 (1979) 126-135.
+- L. Breiman, J. Friedman, R. Olshen, C. Stone, "Classification and Regression Trees" (1984), section 3.4, for the rule of one standard error.
 - C. S. Bretherton et al., "The effective number of spatial degrees of freedom of a time-varying field", Journal of Climate 12 (1999) 1990-2009.

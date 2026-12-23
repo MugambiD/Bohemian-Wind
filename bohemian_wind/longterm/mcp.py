@@ -54,6 +54,7 @@ MIN_DAYS_FINE = 180            # for a method that divides the hours by directio
 MIN_SECTOR = 200               # hours a sector needs for a line of its own; fewer, and it takes the line of all directions
 MIN_CELL = 20                  # hours a speed and direction class needs; fewer, and it takes the whole speed class, then the line
 MIN_MONTH_DAYS = 5             # measured days a calendar month needs before it stands for itself in a repeated year
+WHOLE_MONTH_DAYS = 25          # in a test that takes weeks out: a month with fewer days left is filled in from the months beside it
 SPEED_CLASS = 1.0              # m/s, the matrix method
 SCATTER_CLASSES = 10           # tenths of the reference's speed, each with its own scatter
 VEER_MIN_WS = 3.0              # below this the direction is mostly noise
@@ -77,6 +78,7 @@ class Hours:
     y: np.ndarray | None = None
     yd: np.ndarray | None = None
     step_h: float = 1.0
+    holes: bool = False             # weeks were taken out of the campaign to test on them (see _Year)
 
     def __len__(self) -> int:
         return len(self.t)
@@ -315,7 +317,9 @@ def _momm(v: np.ndarray, month: np.ndarray) -> float:
 
 
 class _Year:
-    """The measured records by calendar month and hour of the day, to stand for the same hours of other years."""
+    """The measured records by calendar month and hour of the day, to stand for the same hours of other years. Where weeks were
+    taken out for a test (c.holes), the three weeks left of a month say little about the fourth: the months on both sides
+    then help, as anyone would fill a gap. Without that, no correction would be set up to lose."""
 
     def __init__(self, c: Hours):
         self.y, self.yd = c.y, c.yd
@@ -323,15 +327,16 @@ class _Year:
         days = pd.Series(c.t.normalize()).groupby(self.month).nunique()
         self.covered = {int(m) for m, n in days.items() if n >= MIN_MONTH_DAYS}
         order = np.argsort(c.y, kind="stable")
-        self.pools, key = {}, (self.month * 100 + self.hour)[order]
+        self.pools = {}
         self.by_hour = {}
         for h in range(24):
             own = order[self.hour[order] == h]
             self.by_hour[h] = own if len(own) >= 5 else order
         for m in self.covered:
-            whole = order[self.month[order] == m]
+            beside = {m} if not c.holes or days[m] >= WHOLE_MONTH_DAYS else {m, (m - 2) % 12 + 1, m % 12 + 1}
+            whole = order[np.isin(self.month[order], list(beside))]
             for h in range(24):
-                own = order[key == m * 100 + h]
+                own = whole[self.hour[whole] == h]
                 self.pools[m * 100 + h] = own if len(own) >= 5 else whole
 
     def split(self, target: Hours) -> bool:
@@ -373,6 +378,8 @@ def _monthly_index(c: Hours, seed: int) -> Fitted:
     def speed(big, target, rng):
         same = year.split(target)
         k = year.draw(big, same, rng)
+        if same and c.holes:                                         # the same factor, over the very records that were drawn
+            return year.y[k] * target.X[:, 0].mean() / x[k].mean(), year.yd[k]
         f = factors(target)
         by = np.ones(13)
         for m, v in f.items():

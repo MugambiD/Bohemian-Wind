@@ -29,7 +29,8 @@ The uncertainty of the long-term mean (one standard deviation, % of wind speed) 
   years     how far a stretch as long as the campaign lies from a usual one, read off the reference's own record, times the
             share the method left unexplained in the test by weeks. For no correction the share is the whole of it, and the
             learning part, which is the same thing seen from the campaign, is not added: the larger of the two counts
-  seasons   for no correction with calendar months missing: how far the measured months lie from the whole year in the reference
+  seasons   with calendar months missing: how far the measured months lie from the whole year in the reference, times the share
+            the method left unexplained in the test by seasons (for no correction, the whole of it)
   reference one reference is one view of the past: 3 %, or with two references half the distance between their answers and
             1 % at least (the figures of the program's uncertainty budget, energy/budget.py)
 It rests on one assumption nothing here can test: that what holds from week to week holds from year to year. Not in it: the
@@ -42,6 +43,7 @@ Source of the rule: L. Breiman, J. Friedman, R. Olshen, C. Stone, "Classificatio
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -146,15 +148,13 @@ def shape(t: pd.DatetimeIndex, y: np.ndarray, p: np.ndarray, step_h: float) -> d
 # ---------- the test ----------
 
 def combinations(names: tuple, learned: bool = True) -> list:
-    """[(method, references)]: no correction once, every single-reference method with each reference, the rest with all."""
+    """[(method, references)]: no correction once, every method of one reference with each, the others with all together."""
     out = [("none", (names[0],))]
     for m in mcp.ordered(learned):
-        if m.key == "none":
-            continue
-        if not m.several:
+        if m.several or m.learned:
+            out += [(m.key, tuple(names))] if m.learned or len(names) > 1 else []
+        elif m.key != "none":
             out += [(m.key, (n,)) for n in names]
-        if len(names) > 1 and (m.several or m.learned):
-            out.append((m.key, names))
     return out
 
 
@@ -184,16 +184,17 @@ def out_of_time(mast: pd.DataFrame, refs: dict, design: str, combos: list | None
             moved = {n: mcp.shifted(refs[n], mcp.lag(seen, refs[n])["lag_h"]) for n in c.names}
             h = mcp.concurrent(mast, moved)
             a, b = h.take(h.t.isin(a.t)), h.take(h.t.isin(b.t))
+        a = replace(a, holes=design == "weeks")
         for key in combos:
             if key in refused:
                 continue
             method, names = key
             try:
-                p, _ = mcp.fit(method, _pick(a, names), seed=i).predict(_pick(replace_y(b), names), DRAWS, seed=i)
+                p, _ = mcp.fit(method, _pick(a, names), seed=i).predict(_pick(blind(b), names), DRAWS, seed=i)
             except Refusal as e:
                 refused[key] = str(e)
                 continue
-            s = scores(b.t, b.y, p, by_month=design == "years") if design != "years" else _year_scores(a, b, p)
+            s = _year_scores(a, b, p) if design == "years" else scores(b.t, b.y, p)
             err[key].append({"part": name, "steps": len(b), **s})
             got[key][0].append(b.t)
             got[key][1].append(b.y)
@@ -212,9 +213,8 @@ def out_of_time(mast: pd.DataFrame, refs: dict, design: str, combos: list | None
     return {"design": design, "title": DESIGNS[design], "parts": [p[0] for p in parts], "rows": rows, "steps": len(c)}
 
 
-def replace_y(h: Hours) -> Hours:
+def blind(h: Hours) -> Hours:
     """The hours to be predicted, with the mast's own wind taken away: a method cannot look at what it is not given."""
-    from dataclasses import replace  # noqa: PLC0415
     return replace(h, y=None, yd=None)
 
 
@@ -276,16 +276,19 @@ def unexplained(test: dict, row: dict) -> float | None:
     return float(min(1.0, (e ** 2).sum() / (b ** 2).sum())) if (b ** 2).sum() > 0 else 1.0
 
 
-def uncertainty(method: str, spread: float | None, share: float | None, ref_monthly: pd.Series, months: int, calendar_months, difference_pct: float | None) -> dict:
-    """The four parts and their sum, in % of wind speed, one standard deviation. spread: learning_spread; share: unexplained."""
+def uncertainty(method: str, spread: float | None, share: float | None, ref_monthly: pd.Series, months: int, calendar_months, difference_pct: float | None = None,
+                share_seasons: float | None = None) -> dict:
+    """The four parts and their sum, in % of wind speed, one standard deviation. spread: learning_spread; share: unexplained in the
+    test by weeks; share_seasons: the same in the test by seasons; difference_pct: between the answers with two references."""
     years = reference_check.window_spread(ref_monthly, max(1, int(months)))
     known = years is not None
     years = years if known else 6.0 / math.sqrt(max(months, 12) / 12.0)                       # the budget's own year-to-year figure
+    gap = 0.0 if len(set(calendar_months)) == 12 else abs(reference_check.season_gap(ref_monthly, calendar_months))
     if method == "none":
-        gap = 0.0 if len(calendar_months) == 12 else abs(reference_check.season_gap(ref_monthly, calendar_months))
         p = {"learning": 0.0, "years": max(years, spread or 0.0), "seasons": gap, "reference": 0.0}
     else:
-        p = {"learning": spread or 0.0, "years": years * math.sqrt(1.0 if share is None else share), "seasons": 0.0, "reference": reference_pct(difference_pct)}
+        p = {"learning": spread or 0.0, "years": years * math.sqrt(1.0 if share is None else share),
+             "seasons": gap * math.sqrt(1.0 if share_seasons is None else share_seasons), "reference": reference_pct(difference_pct)}
     return {**{k: round(v, 2) for k, v in p.items()}, "total": round(math.sqrt(sum(v * v for v in p.values())), 2), "learning_known": method == "none" or spread is not None,
             "years_from_reference": known}
 
@@ -345,5 +348,5 @@ def recommend(test: dict, rejected=(), budgets: dict | None = None, all_seasons:
         why.append("No reference tested here gives the weeks left out better than the rest of the measured year does.")
     if rejected:
         why.append(f"Tested and shown, but not considered: every method with {', '.join(rejected)} (rejected, see its reasons).")
-    return {"method": pick["method"], "reference": pick["reference"], "references": pick["references"], "why": why, "changed_by_years": changed,
+    return {"method": pick["method"], "reference": pick["reference"], "references": [] if pick["method"] == "none" else pick["references"], "why": why, "changed_by_years": changed,
             "as_good": [(r["method"], r["reference"]) for r in both]}
