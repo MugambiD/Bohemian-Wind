@@ -905,6 +905,12 @@ class Project:
         if L.get("turbine") in PRESETS:
             p = PRESETS[L["turbine"]]
             return Turbine(p.name, p.rated_kw, p.rotor_m, hub)
+        from .turbines import TurbineError, library  # noqa: PLC0415
+        if library.in_project(L.get("turbine")):               # a turbine of the user's own library, with its version
+            try:
+                return library.for_layout(L["turbine"], hub)
+            except TurbineError as e:
+                raise ProjectError(str(e)) from e
         rated, rotor = _num(L.get("rated_kw"), "Rated power", 500, 20000), _num(L.get("rotor_m"), "Rotor diameter", 40, 300)
         if hub < rotor / 2 + 15:
             raise ProjectError("The hub height leaves less than 15 m between the blade tip and the ground.")
@@ -1220,7 +1226,8 @@ class Project:
             note = ""
             if turbines:
                 lay_t = self.s["layout"]
-                note = (f"Indicative layout, generic turbine of {float(lay_t.get('rated_kw') or 0) / 1000:g} MW. "
+                kind = "generic turbine of" if not self.turbine().library else "library turbine of"
+                note = (f"Indicative layout, {kind} {(float(lay_t.get('rated_kw') or 0) if not self.turbine().library else self.turbine().rated_kw) / 1000:g} MW. "
                         "Screening estimate: positions and figures may change.")
             p = kmz.write(self.path(*fname.split("/")), wf.grid, wf.mean_ws, name=f"{self.s['name']}: wind map at {height:g} m",
                           height_m=height, mast={"lat": site["lat"], "lon": site["lon"],
@@ -2076,9 +2083,10 @@ def describe() -> dict:
     """Fixed texts and choices the interface shows."""
     from .energy import wakes  # noqa: PLC0415
     from .energy.turbine import PRESETS  # noqa: PLC0415
+    from .turbines import library  # noqa: PLC0415
     return {"version": __version__, "disclaimer": DISCLAIMER, "notice": APP_NOTICE, "estimate_note": ESTIMATE_NOTE,
             "steps": [{"key": k, "name": STEP_NAMES[k]} for k in STEPS],
-            "turbines": [{"key": k, **v.as_dict()} for k, v in PRESETS.items()],
+            "turbines": [{"key": k, **v.as_dict()} for k, v in PRESETS.items()] + library.choices(),
             "wake_models": [{"key": k, "name": v} for k, v in wakes.WAKE_MODELS.items()],
             "engines": [{"key": k, "name": v} for k, v in ENGINE_NAMES.items()],
             "cfd": {"available": cfd_available(), "resolutions": [{"key": k, "cell_m": v} for k, v in _cfd_resolutions().items()]}}

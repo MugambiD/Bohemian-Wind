@@ -217,3 +217,59 @@ def export(entry: Entry, path, to_share: bool = True) -> list:
         raise TurbineError(f"{t.name} was not exported for sharing: its figures {why}. Ask {t.maker or 'the maker'} for that permission and import the turbine again saying so, or "
                            "export it for your own use.")
     return formats.write(t, path)
+
+
+# ---------- a library turbine in a project ----------
+
+def in_project(key) -> bool:
+    """Whether a project's turbine setting names a turbine of the library."""
+    return bool(IN_PROJECT.search(str(key or "")))
+
+
+def for_layout(key: str, hub_m: float):
+    """The library turbine a project names, as the energy step takes it. It needs a thrust curve, for the wakes."""
+    from ..energy.turbine import Turbine as LayoutTurbine  # noqa: PLC0415
+    e, m = get(key), IN_PROJECT.search(key)
+    t = e.turbine
+    mode = t.mode(m.group(3) or "")
+    if any(x.ct is None for x in mode.tables):
+        raise TurbineError(f"{t.name} has no thrust curve, and a layout's wakes cannot be worked out without one. Ask the maker for the thrust coefficients, or choose another turbine.")
+    if hub_m < t.rotor_m / 2 + 15:
+        raise TurbineError("The hub height leaves less than 15 m between the blade tip and the ground.")
+    cut_out = mode.cut_out if mode.cut_out is not None else max(x.ws[-1] for x in mode.tables)
+    return LayoutTurbine(t.name, t.rated_kw, t.rotor_m, hub_m, mode.cut_in if mode.cut_in is not None else mode.tables[0].ws[0], cut_out, key)
+
+
+def wake_turbine(key: str, hub_m: float, rho: float):
+    """The same turbine for PyWake, its curve in the site's air."""
+    from .energy import pywake_turbine  # noqa: PLC0415
+    m = IN_PROJECT.search(key)
+    return pywake_turbine(get(key).turbine, hub_m, rho, m.group(3) or "")
+
+
+def said_with_layout(key: str) -> str:
+    """What a layout made with a library turbine says about it, wherever its result is shown."""
+    e, m = get(key), IN_PROJECT.search(key)
+    t, p = e.turbine, e.turbine.provenance
+    mode = t.mode(m.group(3) or "")
+    text = (f"This layout was worked out with {t.name} from the turbine library on this computer (version {e.version}, {mode.name} mode; source: {p.kind}" + (f", {p.document}" if p.document else "")
+            + "), not with the program's generic turbine. Where a text or a report of this project calls the turbine generic, or says that no manufacturer's curve was used, that does not hold for this layout.")
+    if t.private:
+        text += " Its figures are marked as not to be passed on: ask the maker before you pass on energy figures that follow from them."
+    if mode.cut_out is not None and mode.cut_out > 25.0:
+        text += f" It runs up to {mode.cut_out:g} m/s; the energy above 25 m/s is not counted in a layout."
+    return text
+
+
+def choices() -> list:
+    """The user's own turbines that a layout can use, for the turbine setting of a project: [{"key", name, sizes}]. A library that
+    cannot be read never stops the program."""
+    out = []
+    try:
+        for e in entries(reference=False):
+            t = e.turbine
+            if t.hub_heights_m and all(x.ct is not None for x in t.mode().tables):
+                out.append({"key": e.project_key, **for_layout(e.project_key, max(t.hub_heights_m[0], t.rotor_m / 2 + 15)).as_dict()})
+    except (TurbineError, OSError):
+        pass
+    return out

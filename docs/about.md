@@ -109,7 +109,7 @@ Bohemian Wind runs on your computer. Your measurements and results stay there, a
 
 Bohemian Wind is for the work before an independent assessment: finding sites, checking measurements, testing layouts and deciding what to investigate next. When a lender needs an energy yield assessment, that comes from an accredited assessor; Bohemian Wind prepares you for it.
 
-- **Not in it:** turbine suitability and loads, manufacturer power curves (generic curves by size only), electrical design, financial modelling, and any figure for a financing decision.
+- **Not in it:** turbine loads and the maker's own suitability check, manufacturer power curves (the program ships a generic curve and public reference turbines; you can bring in your own on your computer), electrical design, financial modelling, and any figure for a financing decision.
 - **Know before you rely on it:** the default wind map is labelled Experimental and is not for steep terrain; the CFD map is a screening run; no wake model has yet been compared with an operating wind farm's output; no model is labelled Measurement-validated yet; the site check depends on how well the public maps cover your area, and an empty map is never read as an empty site.
 
 [What changed in this version](../CHANGELOG.md) · [How each calculation works](workflow.md)

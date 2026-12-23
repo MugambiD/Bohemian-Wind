@@ -17,6 +17,7 @@ class Turbine:
     hub_m: float
     cut_in: float = 3.0
     cut_out: float = 25.0
+    library: str = ""             # a turbine of the user's library (bohemian_wind.turbines.library); empty: the generic one
 
     @property
     def specific_power(self) -> float:
@@ -29,8 +30,15 @@ class Turbine:
 
     def as_dict(self) -> dict:
         d = asdict(self)
+        if not self.library:
+            d.pop("library")
         d.update(specific_power_w_m2=round(self.specific_power, 1), tip_height_m=self.tip_height)
         return d
+
+
+def from_dict(d: dict) -> Turbine:
+    """The turbine of a stored layout, as as_dict wrote it."""
+    return Turbine(d["name"], d["rated_kw"], d["rotor_m"], d["hub_m"], d.get("cut_in", 3.0), d.get("cut_out", 25.0), d.get("library", ""))
 
 
 # Sizes typical of onshore turbines on the market in the mid-2020s, by rating and rotor only.
@@ -124,7 +132,13 @@ def air_density(elevation_m: float | None, height_m: float, measured: float | No
 
 def generic_model(t: Turbine, rho: float, ti: float):
     """PyWake generic turbine: aerodynamic Cp up to 0.49, constant Ct below rated, drivetrain losses, turbulence
-    smoothing, at the site's air density."""
+    smoothing, at the site's air density. A turbine of the user's library comes with its own curve, at the site's density."""
+    if t.library:
+        from ..turbines import TurbineError, library  # noqa: PLC0415
+        try:
+            return library.wake_turbine(t.library, t.hub_m, rho)
+        except TurbineError as e:
+            raise EnergyError(str(e)) from e
     try:
         from py_wake.wind_turbines.generic_wind_turbines import GenericWindTurbine  # noqa: PLC0415
     except ImportError as e:  # pragma: no cover

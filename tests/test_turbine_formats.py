@@ -186,6 +186,11 @@ def test_windio_floris_and_the_programs_own_curve(tmp_path):
     assert not errors(check(t)) and t.mode().cut_out == 25.0 and max(t.mode().tables[0].power_kw) == pytest.approx(4500, rel=0.01)
 
 
+def test_hub_heights_as_people_write_them():
+    for text, want in (("110; 130", [110, 130]), ("110, 130", [110, 130]), ("110,130", [110, 130]), ("110,5", [110.5]), ("99.5 m / 120 m", [99.5, 120]), ("140", [140]), (115, [115]), ("", [])):
+        assert formats._heights(text) == want, text
+
+
 def test_what_is_refused(tmp_path):
     f = tmp_path / "x.pdf"
     f.write_bytes(b"%PDF")

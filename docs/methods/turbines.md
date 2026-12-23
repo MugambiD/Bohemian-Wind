@@ -64,7 +64,7 @@ Written: `.json` (everything), `.csv` (curves, modes, densities, class, source) 
 - no cut-out: the last wind speed with power;
 - no air density: nothing is assumed, and the turbine cannot enter the library until it is typed. One exception: where the file's own power and power coefficient columns agree with 1.225 kg/m³ within 1 %, that is taken. A coefficient before the generator's losses looks like another density, so no other value is worked out this way.
 
-windPRO's and Openwind's text exports have no public description of their layout, so they are not read. Ask for a `.wtg` or a CSV. An XML file that declares entities of its own is not opened.
+The text exports that other wind programs write in a layout of their own have no public description, so they are not read. Ask for a `.wtg` or a CSV. An XML file that declares entities of its own is not opened.
 
 ## The library
 
@@ -78,14 +78,34 @@ A folder on the user's computer (`Bohemian Wind projects/Turbine library`, or th
 
 **Reference turbines.** Seven public research designs come with the program: IEA 3.4 MW and 15 MW, NREL 5 MW and 6 MW, and the 4, 5.5 and 7 MW land turbines of NREL's Annual Technology Baseline (these three without a thrust curve). They are nobody's product. Sources, licences and what was changed: [`SOURCES.md`](../../bohemian_wind/turbines/shipped/SOURCES.md). No maker's curve is in the repository.
 
+## In a project
+
+Turbines of your own library that have a hub height and a thrust curve stand in the list of turbine sizes under Layout and energy, below the generic ones. The project keeps the turbine's name and version. The layout then uses its power and thrust curve at the site's air density. Projects that use a generic turbine are unchanged. A result made with a library turbine says so in its points to check. To use a reference turbine, copy it into your library first (Turbine library, "Copy the reference turbine into my library").
+
+A turbine that runs above 25 m/s loses that part in a layout, whose wake calculation stops at 25 m/s. The result says so.
+
+## The tools
+
+Each has a screen, a command (`bohemian-wind tool run KEY --example`) and an assistant function.
+
+| Tool | What it does | More |
+|---|---|---|
+| `turbine_import` | reads a file, shows what the checks found, stores it | this page |
+| `turbine_library` | lists, searches, opens, sets two versions side by side, exports | this page |
+| `turbine_compare` | several turbines on one wind climate: gross energy, capacity factor, specific power; in the order given, never ranked | this page |
+| `turbine_density` | the curve in the site's air, by every way | [air density](air-density-power-curve.md) |
+| `turbine_operation` | quiet modes, stops, storms and hot air from a time series | [operating modes](operating-modes.md) |
+| `turbine_suitability` | the site beside the design class, item by item | [suitability](turbine-suitability.md) |
+
 ## How it was tested
 
-`tests/test_turbine_definition.py`, `tests/test_turbine_formats.py` and `tests/test_turbine_library.py`, on invented curves:
+`tests/test_turbine_definition.py`, `tests/test_turbine_formats.py`, `tests/test_turbine_library.py` and `tests/test_turbine_tools.py`, on invented curves:
 
 - 31 planted faults, each found and named; the Betz and the question limits from both sides (0.519 passes, 0.521 is asked about, 0.594 is an error);
 - JSON brings back every figure; CSV and `.wtg` bring back every mode, density, power and thrust value;
 - PyWake's own `.wtg` reader (DTU) gives the same power and thrust from a file this program wrote;
 - the 76 curves of turbine-models 0.2.2 were read once: 53 pass, 7 are refused because they are normalised and have no power unit, 9 need their air density typed, and 7 small turbines go more than 10 % above their stated rating;
+- a layout with a library turbine gives each turbine the energy of the integral of its own curve at the site's density (within 0.4 %), and the generic turbine is, point by point, the PyWake turbine it was before;
 - a stored version is never overwritten, an edited file is noticed, and a private turbine does not leave by the export for sharing.
 
 ## Limits

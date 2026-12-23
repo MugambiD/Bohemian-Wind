@@ -8,8 +8,8 @@ how this program hands its generic curve to a second wake engine.
 Written: JSON (everything), CSV and .wtg (what those formats can hold; what they cannot is said).
 
 Nothing is guessed in silence: a unit, a density or a rating that the file does not give is either typed by the user or
-named in the notes that stay with the turbine. The windPRO and Openwind text exports have no public description of their
-layout, so they are not read: both programs' users can send a .wtg or a CSV.
+named in the notes that stay with the turbine. The text exports other wind programs write in a layout of their own have
+no public description, so they are not read: ask for a .wtg or a CSV.
 """
 from __future__ import annotations
 
@@ -58,7 +58,8 @@ def _heights(v) -> list:
         return []
     if isinstance(v, (int, float)):
         return [float(v)]
-    parts = v if isinstance(v, (list, tuple)) else [x for x in re.split(r"[;/\s]+|,(?!\d)", re.sub(r"(?i)\s*m\b", " ", str(v))) if x]
+    # "110; 130", "110, 130" and "110,130" are two heights; "110,5" is one with a decimal comma
+    parts = v if isinstance(v, (list, tuple)) else [x for x in re.split(r"[;/\s]+|,(?!\d)|,(?=\d{2,3}(?!\d))", re.sub(r"(?i)\s*m\b", " ", str(v))) if x]
     return [_float(x, "Hub height") for x in parts]
 
 
