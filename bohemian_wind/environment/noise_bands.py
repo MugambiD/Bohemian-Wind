@@ -61,7 +61,7 @@ class Method:
     name: str
     source: str
     where: str                            # country and date, or "international"
-    ground: str = "general"               # "general": by ground factors; "fixed": the figure in agr
+    ground: str = "general"               # "general": by ground factors; "fixed": the figure in agr; "cnossos": cnossos.py, hills included
     agr: float = 0.0
     g: float = 0.5
     receiver_m: float = 4.0
@@ -97,6 +97,9 @@ METHODS = {m.key: m for m in (
     Method("nz_6808", "NZS 6808:2010 as Australian studies apply it", "ISO 9613-2:1996 with G 0.5 at 1.5 m, 10 °C and 70 %, as printed in public assessments to NZS 6808:2010",
            "New Zealand 2010; Victoria, Australia", receiver_m=1.5, screening="tip", valley=True,
            says="The standard itself leaves the choice of the method open."),
+    Method("cnossos_2015", "CNOSSOS-EU, favourable air", "Commission Directive (EU) 2015/996, annex, section 2.5, read as ISO/TR 17534-4:2020 does; G 0.5, 10 °C and 70 % are this program's choice",
+           "European Union, 2015", ground="cnossos", screening="none",
+           says="Made for noise maps of roads, railways and industry. No document that asks for it for wind turbines is known to this program. It is worked out for air that carries the sound well all the time, unless you give a share."),
 )}
 DEFAULT = "ioa_2013"
 
@@ -230,11 +233,12 @@ def barrier(band: dict, d, edition: int = 1996, c: float = SPEED_OF_SOUND, freq=
 
 # ---------- paths over the terrain ----------
 
-def paths(grid, turbines: list, receptors: list, hub_m: float, rotor_m: float | None, receiver_m: float, hills: bool = True, hard=None) -> dict:
+def paths(grid, turbines: list, receptors: list, hub_m: float, rotor_m: float | None, receiver_m: float, hills: bool = True, hard=None, cnossos_g: float | None = None) -> dict:
     """What every path from a turbine to a receptor looks like, [receptor, turbine]: distances, mean height above the
     ground, whether the ground hides the blade tips, and the rubber band over the hills. A turbine may carry its own
     "hub_m" and "rotor_m". hard: cells of the grid where the ground is hard (water, rock, tarmac), as true and false;
-    with it the share of hard ground in the three stretches is given."""
+    with it the share of hard ground in the three stretches is given. cnossos_g: the ground factor to work out the losses
+    of CNOSSOS-EU with (see own_ground); left out, they are not."""
     tx, ty = (np.array([q[k] for q in turbines], dtype=float) for k in ("x", "y"))
     rx, ry = (np.array([q[k] for q in receptors], dtype=float) for k in ("x", "y"))
     hub = np.array([float(q.get("hub_m") or hub_m) for q in turbines])
@@ -246,8 +250,11 @@ def paths(grid, turbines: list, receptors: list, hub_m: float, rotor_m: float | 
     out |= {k: np.zeros((R, T)) for k in ("edges", "first", "last", "between", "longer")}
     if hard is not None:
         out |= {k: np.zeros((R, T)) for k in ("hard_s", "hard_m", "hard_r")}
+    if cnossos_g is not None:
+        from . import cnossos  # noqa: PLC0415
+        out |= {"cnossos_h": np.zeros((R, T, 8)), "cnossos_f": np.zeros((R, T, 8))}
     t = (np.arange(PROFILE_POINTS) + 0.5) / PROFILE_POINTS
-    block = max(1, int(1_000_000 // max(T * PROFILE_POINTS, 1)))
+    block = max(1, int((1_000_000 if cnossos_g is None else 400_000) // max(T * PROFILE_POINTS, 1)))
     for a in range(0, R, block):
         s = slice(a, min(a + block, R))
         px = tx[None, :, None] + t * (rx[s, None, None] - tx[None, :, None])
@@ -260,21 +267,32 @@ def paths(grid, turbines: list, receptors: list, hub_m: float, rotor_m: float | 
             out["tip_hidden"][s] = (ground_z > tip[None, :, None] + t * (zr[s, None, None] - tip[None, :, None])).any(axis=-1)
             for k, v in rubber_band(t, ground_z, dp[s], zs[None, :], zr[s, None]).items():
                 out[k][s] = v
+        rock = None
         if hard is not None:
             row, col = grid.index(px, py)
-            out["hard_s"][s], out["hard_m"][s], out["hard_r"][s] = region_factors(t, hard[row, col].astype(float), dp[s], hub[None, :], receiver_m)
+            rock = hard[row, col].astype(float)
+            out["hard_s"][s], out["hard_m"][s], out["hard_r"][s] = region_factors(t, rock, dp[s], hub[None, :], receiver_m)
+        if cnossos_g is not None:
+            n = ground_z.shape[0] * T
+            g = np.full((n, PROFILE_POINTS), cnossos_g) if rock is None else cnossos_g * (1.0 - rock.reshape(n, -1))
+            for k, fav in (("cnossos_h", False), ("cnossos_f", True)):
+                a = cnossos.attenuation(t, ground_z.reshape(n, -1), dp[s].ravel(), np.broadcast_to(zs[None, :], dp[s].shape).ravel(), np.broadcast_to(zr[s, None], dp[s].shape).ravel(), g, g[:, 0], fav)
+                out[k][s] = a.reshape(-1, T, 8)
     return out
 
 
 def transfer(p: dict, method: Method, *, g: float | None = None, temp_c: float | None = None, humidity: float | None = None, kpa: float = 101.325,
-             valley: bool | None = None, screening: str | None = None, screening_max: float | None = None, c0: float = 0.0) -> np.ndarray:
+             valley: bool | None = None, screening: str | None = None, screening_max: float | None = None, c0: float = 0.0, favourable: float = 1.0) -> np.ndarray:
     """[receptor, turbine, band]: what the way adds to a turbine's sound power level in each band (a negative number), for
-    the paths p. None: as the method says."""
+    the paths p. None: as the method says. favourable: for CNOSSOS-EU, the share of the time in which the air bends sound
+    down (0 to 1)."""
     g = method.g if g is None else float(g)
     air = np.array(method.air) if method.air is not None and temp_c is None and humidity is None else \
         air_absorption(method.temp_c if temp_c is None else temp_c, method.humidity if humidity is None else humidity, kpa)
     dp, d = p["dp"], p["d"]
-    if method.ground == "fixed":
+    if method.ground == "cnossos":
+        a_gr = -10.0 * np.log10(favourable * 10.0 ** (-p["cnossos_f"] / 10.0) + (1.0 - favourable) * 10.0 ** (-p["cnossos_h"] / 10.0))
+    elif method.ground == "fixed":
         a_gr = np.full(dp.shape + (8,), method.agr)
     else:
         gs, gm, gr = ((g * (1.0 - p[k]) for k in ("hard_s", "hard_m", "hard_r")) if "hard_s" in p else (g, g, g))
@@ -295,6 +313,11 @@ def transfer(p: dict, method: Method, *, g: float | None = None, temp_c: float |
         near = 10.0 * (p["hs"][None, :] + p["hr"])
         out -= np.where(dp <= near, 0.0, c0 * (1.0 - near / dp))[..., None]
     return out
+
+
+def own_ground(method: Method, g: float | None = None) -> float | None:
+    """What paths() wants as cnossos_g: the ground factor for a method that works its own ground out, None for the others."""
+    return None if method.ground != "cnossos" else method.g if g is None else float(g)
 
 
 def add(levels, axis=-1):
@@ -327,7 +350,7 @@ def on_grid(grid, turbines: list, spectra, hub_m: float, rotor_m: float | None, 
         return 10.0 * np.log10(e)
     CX, CY = np.meshgrid(grid.x[cols], grid.y[rows])
     pts = [{"x": float(a), "y": float(b)} for a, b in zip(CX.ravel(), CY.ravel())]
-    tr = transfer(paths(grid, turbines, pts, hub_m, rotor_m, receiver_m, hard=hard), method, **kw)
+    tr = transfer(paths(grid, turbines, pts, hub_m, rotor_m, receiver_m, hard=hard, cnossos_g=own_ground(method, kw.get("g"))), method, **kw)
     diff = levels(tr, spectra)["total"].reshape(CX.shape) - spread(CX, CY, grid.elev[np.ix_(rows, cols)])
     across = np.array([np.interp(grid.x, grid.x[cols], r) for r in diff])
     filled = np.array([np.interp(grid.y, grid.y[rows], c) for c in across.T]).T
@@ -407,10 +430,10 @@ from .. import models as _models  # noqa: E402
 _models.register(_models.Model(
     "octave_bands", "noise", "ISO 9613-2 in octave bands, 63 Hz to 8 kHz",
     "Spreading, air absorption from temperature, humidity and pressure, ground effect by band in three stretches, hills as thin edges; summed over bands and turbines. "
-    "Named ways of applying it: UK guide 2013, German interim method 2015, Danish order, NZS 6808 as applied in Australia, ISO 1996 and 2024.",
+    "Named ways of applying it: UK guide 2013, German interim method 2015, Danish order, NZS 6808 as applied in Australia, ISO 1996 and 2024; and CNOSSOS-EU beside them.",
     "Turbine and home positions, hub height, a sound power spectrum (typed, read, or a generic one scaled to the total), terrain heights.",
     "Downwind propagation; a point source at the hub; no trees, buildings or reflections; the generic spectrum comes from turbines up to 2 MW.",
     "Seconds for hundreds of homes.", "MIT (part of Bohemian Wind)", "bohemian_wind/environment/noise_bands.py",
     label="Calculation-verified", evidence_ref="docs/methods/noise-bands.md",
-    evidence="The published test cases T01 to T04, T06 and T08 of ISO/TR 17534-3, every band within 0.05 dB; PyWake's own ISO 9613-2 on flat ground; the air table of the standard.",
+    evidence="The published test cases T01 to T04, T06 and T08 of ISO/TR 17534-3, every band within 0.05 dB; TC01 to TC07 of ISO/TR 17534-4 for CNOSSOS-EU, within 0.02 dB; PyWake's own ISO 9613-2 on flat ground; the air table of the standard.",
     version=lambda: "1"))

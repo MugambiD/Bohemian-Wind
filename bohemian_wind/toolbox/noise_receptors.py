@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from . import Param, Tool, ToolError, common, places, register
-from .noise_bands import hard_cells
+from .noise_bands import hard_cells, hills_words
 from .screening import HOMES, TERRAIN, TURBINES, _HUB, _MAP, _ROTOR, _maps
 
 NO_EXAMPLE = "none"
@@ -88,7 +88,7 @@ def run(a: dict, out: Path, log) -> dict:
     log(f"Working out {len(homes):,} homes against {len(turbs)} turbines of {len({t['farm'] for t in turbs})} farms, at {len(speeds)} wind speeds and {len(periods)} times of day ...")
     rcv = m.receiver_m if a["receiver_m"] is None else float(a["receiver_m"])
     hard = hard_cells(grid, a.get("hard_ground"))
-    way = nb.paths(grid, turbs, homes, a["hub_m"], a["rotor_m"], rcv, hills=not flat, hard=hard)
+    way = nb.paths(grid, turbs, homes, a["hub_m"], a["rotor_m"], rcv, hills=not flat, hard=hard, cnossos_g=nb.own_ground(m, a["ground_factor"]))
     gain = 10.0 ** (nb.transfer(way, m, g=a["ground_factor"]) / 10.0)
     off, allow, unc = float(a["la90_db"]), float(a["allowance_db"]), float(a["uncertainty_db"])
     groups = [str(h["more"].get("class") or "").lower() for h in homes]
@@ -202,6 +202,7 @@ def run(a: dict, out: Path, log) -> dict:
     cautions = [c for c in (
         f"The neighbours alone bring {len(helpless)} home{'s' if len(helpless) != 1 else ''} over the limit ({', '.join(helpless[:5])}): no mode of your own turbines can change that, and the plan leaves them out." if helpless else "",
         "Flat ground was assumed: a valley between a turbine and a home raises the level, a hill between them lowers it." if flat else "",
+        hills_words(way, m, {"g": a["ground_factor"]}, np.array([q.at(w["ws"])[0][0] for q in mine]), rc.db(rc.energies(gain, np.array([q.at(w["ws"])[0][0] for q in mine])).sum(axis=1))).replace("A limit can be set under 'Most that hills may take off'.", "Another method can be chosen."),
         f"No limit for {len(no_limit)} cases, which were not judged: {'; '.join(no_limit[:4])}{' ...' if len(no_limit) > 4 else ''}." if no_limit else "",
         "The search for modes ran out of time in some cases: the plan keeps the homes within their limits, but a cheaper one may exist." if told and not proven else "",
         "No octave bands were given: a generic spectrum was scaled to each level. Large turbines often have more low sound, which travels further." if generic else "",

@@ -188,6 +188,16 @@ def test_hills_and_valleys_by_the_method_that_is_named():
     assert p["tip_hidden"].all() and p["edges"][0, 0] >= 1
 
 
+def test_a_hill_that_takes_too_much_off_is_said():
+    from bohemian_wind.toolbox.noise_bands import hills_words
+    ridge = tr.from_function(lambda x, y: 1000.0 + 250.0 * np.exp(-((x - 750.0) / 120.0) ** 2), 0.0, 36.0, half_km=3, res=20)
+    lw = nb.generic(105.0)
+    p = nb.paths(ridge, ONE, [{"name": "h", "x": 1500.0, "y": 0.0}, {"name": "clear", "x": -1500.0, "y": 0.0}], 120.0, 160.0, 4.0)
+    for key, own, said in (("interim_2015", {}, True), ("interim_2015", {"screening_max": 2.0}, False), ("ioa_2013", {}, False), ("iso_2024", {}, False)):
+        words = hills_words(p, nb.METHODS[key], own, lw, nb.levels(nb.transfer(p, nb.METHODS[key], **own), lw)["total"])
+        assert bool(words) == said and (not said or "at 1 home." in words)
+
+
 def test_hard_ground_from_a_map_counts_by_stretch():
     g = flat()
     X, _ = g.mesh()

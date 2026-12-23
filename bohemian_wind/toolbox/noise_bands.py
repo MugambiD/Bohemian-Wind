@@ -55,6 +55,19 @@ def spectrum_of(a: dict) -> tuple:
     return nb.generic(lw), f"the generic spectrum (mean of 56 turbines up to 2 MW, German LAI guidance 2016), scaled to {lw:g} dB(A). It is no turbine's own"
 
 
+def hills_words(p: dict, m, own: dict, lw, total) -> str:
+    """A caution when thin edges take more off than the documents written for turbines let hills take, or nothing."""
+    from ..environment import noise_bands as nb  # noqa: PLC0415
+    if (own.get("screening") or m.screening) != "iso" or (m.screening_max if own.get("screening_max") is None else own["screening_max"]) is not None:
+        return ""
+    off = nb.levels(nb.transfer(p, m, **{**own, "screening": "none"}), lw)["total"] - total
+    if off.max(initial=0) <= 3.0:
+        return ""
+    n = int((off > 3.0).sum())
+    return (f"Hills take up to {off.max():.0f} dB off by this method, and more than 3 dB at {n} home{'' if n == 1 else 's'}. For turbines the UK guide allows 2 dB and ISO 9613-2:2024 is reported to advise 3: "
+            "such a home may be a good deal louder than shown. A limit can be set under 'Most that hills may take off'.")
+
+
 def run(a: dict, out: Path, log) -> dict:
     from ..environment import noise, noise_bands as nb  # noqa: PLC0415
     m = nb.METHODS[a["method"]]
@@ -66,16 +79,20 @@ def run(a: dict, out: Path, log) -> dict:
     kpa = nb.pressure_kpa(a["altitude_m"] or 0.0)
     own = {"g": a["ground_factor"], "temp_c": a["temperature_c"], "humidity": a["humidity_pct"], "kpa": kpa, "c0": float(a["c0"] or 0.0),
            "screening": None if a["hills"] == AS_METHOD else {"thin edges": "iso", "2 dB when the tips are hidden": "tip", "left out": "none"}[a["hills"]],
-           "screening_max": a["hills_max_db"], "valley": None if a["valley"] == AS_METHOD else a["valley"] == "yes"}
+           "screening_max": a["hills_max_db"], "valley": None if a["valley"] == AS_METHOD else a["valley"] == "yes",
+           "favourable": a["favourable_pct"] / 100.0}
+    if m.ground == "cnossos" and own["screening"] not in (None, "none"):
+        raise ToolError("CNOSSOS-EU works hills out in its own way: leave 'Hills in the way' as the method says.")
     log(f"Working out {len(homes):,} homes against {len(turbines)} turbines in eight bands ...")
     seen = {}
 
-    def way(method, receiver, rows, key):
-        p = seen.get((receiver, key))
+    def way(method, receiver, rows, key, g=None):
+        g = nb.own_ground(method, g)
+        p = seen.get((receiver, key, g))
         if p is None:
-            p = seen[(receiver, key)] = nb.paths(grid, turbines, rows, a["hub_m"], a["rotor_m"], receiver, hills=not flat, hard=hard)
+            p = seen[(receiver, key, g)] = nb.paths(grid, turbines, rows, a["hub_m"], a["rotor_m"], receiver, hills=not flat, hard=hard, cnossos_g=g)
         return p
-    p = way(m, rcv, homes, "all")
+    p = way(m, rcv, homes, "all", a["ground_factor"])
     tr = nb.transfer(p, m, **own)
     got = nb.levels(tr, lw)
     limit, unc = float(a["limit_dba"]), float(a["uncertainty_db"])
@@ -118,6 +135,7 @@ def run(a: dict, out: Path, log) -> dict:
     cautions = [c for c in (
         "Flat ground was assumed: a valley between a turbine and a home raises the level, a hill between them lowers it." if flat else "",
         "No spectrum was given. Large turbines often have more low sound than the generic spectrum, and low sound travels further: ask the supplier for the octave bands." if not a.get("spectrum") else "",
+        hills_words(p, m, own, lw, got["total"]),
         f"Not as the document says, by your own choice: {', '.join(changed)}." if changed else "",
         f"{sum(r['distance_m'] < 300 for r in rows)} homes stand within 300 m of a turbine: a rotor that near is not a point." if any(r["distance_m"] < 300 for r in rows) else "",
         "Some homes are more than 5 km from every turbine: none of the methods was tested that far." if any(r["distance_m"] > 5000 for r in rows) else "") if c]
@@ -161,10 +179,11 @@ def _params():
             Param("hills", "Hills in the way", "choice", default=AS_METHOD, choices=(AS_METHOD, "thin edges", "2 dB when the tips are hidden", "left out"), advanced=True),
             Param("hills_max_db", "Most that hills may take off", "number", unit="dB", low=0, high=25, advanced=True),
             Param("valley", "Add for a valley", "choice", default=AS_METHOD, choices=(AS_METHOD, "yes", "no"), advanced=True),
-            Param("c0", "Long-term weather correction C0", "number", unit="dB", low=0, high=5, advanced=True, help="From local wind statistics or the authority. Empty: none, the downwind level."), _MAP]
+            Param("c0", "Long-term weather correction C0", "number", unit="dB", low=0, high=5, advanced=True, help="From local wind statistics or the authority. Empty: none, the downwind level."),
+            Param("favourable_pct", "CNOSSOS-EU: time with air that carries sound", "number", default=100.0, unit="%", low=0, high=100, advanced=True, help="The share of the time with wind towards the home or a clear, still night. Used by cnossos_2015 only."), _MAP]
 
 
 register(Tool(
     "noise_bands", "Noise at homes in octave bands", "Design",
-    "The noise level at every home, band by band from 63 Hz to 8 kHz, by a named method (UK, Germany, Denmark, New Zealand, ISO 1996 and 2024), with the others beside it.",
+    "The noise level at every home, band by band from 63 Hz to 8 kHz, by a named method (UK, Germany, Denmark, New Zealand, ISO 1996 and 2024, CNOSSOS-EU), with the others beside it.",
     _params(), run, gives="Each home's level and margin, its bands, what the other methods give, a map, lines of equal level and a raster.", label="Calculation-verified", example=_example))
