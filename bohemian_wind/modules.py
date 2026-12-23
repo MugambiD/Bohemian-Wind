@@ -50,7 +50,7 @@ MODULES = (
      "outside": "An independent flow study, which steep ground needs."},
     {"key": "turbines", "title": "Micrositing and energy", "short": "Micrositing and energy", "workspace": "Design",
      "question": "How many turbines, where, and how much energy?",
-     "items": ("layout", "scenarios", "tool:wake_compare"), "reports": ("layout_energy", "scenarios"),
+     "items": ("layout", "scenarios", "tool:wake_compare", "tool:loss_budget", "tool:uncertainty_budget", "tool:production_tables", "tool:energy_methods"), "reports": ("layout_energy", "scenarios"),
      "outside": "Turbine suitability and loads, and any manufacturer's power curve."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
      "question": "Who would hear or see the turbines?",
@@ -74,7 +74,7 @@ MODULES = (
      "outside": "The decision itself, which stays yours."},
     {"key": "reporting", "title": "Reporting and handover", "short": "Reports", "workspace": "Decide",
      "question": "What can I hand to someone else today?",
-     "items": ("reports",), "reports": ("summary", "full"),
+     "items": ("reports", "tool:repeat_run"), "reports": ("summary", "full"),
      "outside": "An assessment for a lender, which only an independent accredited assessor can give."},
 )
 KEYS = tuple(m["key"] for m in MODULES)
