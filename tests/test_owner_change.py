@@ -105,7 +105,7 @@ def test_homes_get_no_worse_than_today():
     assert before["noise_homes"] == ["H1"]
     z = S.change(ALL, NO_BEN, starts=2, moves=300)
     for f in (z["again"], z["anew"]):
-        assert f["breaks"] == [] and f["homes"]["noise_over"] <= before["noise_over"]
+        assert f["breaks"] == [] and f["homes"]["noise_over"] <= before["noise_over"] and f["homes"]["flicker_over"] <= before["flicker_over"]
     strict = study(homes, "within the limits").change(ALL, NO_BEN, starts=1, moves=300)["anew"]
     assert strict["homes"]["noise_over"] == 0
     with pytest.raises(owners.OptimiseError):
@@ -146,6 +146,16 @@ def test_the_tool_agrees_with_the_programs_own_layout_run(project, tmp_path):
     assert len(pts) == 10 and all(q["properties"]["owner"] != "Eshe (invented)" for q in pts) and (tmp_path / "a" / "placed_again.kml").read_text(encoding="utf-8").count("<Placemark>") == 10
 
 
+def test_a_tool_opened_from_the_project_starts_with_values_it_can_run_with(project):
+    from bohemian_wind import workflows
+    p, _ = project
+    for key in ("owner_change", "signed_land", "layout_search", "turbine_count", "layout_quiet_modes", "parcels"):
+        t, v = toolbox.get(key), workflows.prefill(p, key)
+        need = {q.key: str(p.folder / "parcels.geojson") for q in t.params if q.required and q.key not in v}
+        assert v["project"] == str(p.folder) and set(need) <= {"parcels"}
+        toolbox.coerce(t, {**need, **v})                                                     # every number filled in is a number
+
+
 def test_the_tool_refuses_with_a_reason(project, tmp_path):
     p, f = project
     for kw, says in (({}, "Name at least one owner"), ({"out": "Nobody"}, "No owner and no parcel"), ({"out": "Faraja (invented)"}, "Nothing changes")):
@@ -177,3 +187,85 @@ def test_positions_from_a_file_become_a_draft_by_command(project, tmp_path):
         layouts.add(p, "Kept one", [{"id": "A", "lat": -5.0, "lon": 35.0}])
     with pytest.raises(layouts.LayoutError, match="same name"):
         layouts.add(p, "Twice", [{"id": "A", "lat": -5.0, "lon": 35.0}] * 2)
+
+
+# ---------- the search by goal, the number of turbines, quiet modes: on the same project ----------
+
+def _run(tool, p, tmp, **kw):
+    return toolbox.run(tool, {"project": str(p.folder), **kw}, out=tmp / tool, log=quiet)["result"]
+
+
+def test_the_layout_found_is_never_worse_than_todays_and_keeps_what_it_is_told_to(project, tmp_path):
+    p, f = project
+    r = _run("layout_search", p, tmp_path, stay="T03; T07")
+    d = r["data"]
+    got, today = d["layouts"]["The layout found"], d["today"]
+    assert got["turbines"] == 10 and got["net_gwh"] >= today["net_gwh"] - 1e-9 and got["breaks"] == [] and got["homes"]["noise_over"] <= today["homes"]["noise_over"]
+    assert {q["id"]: q["moved_m"] for q in d["positions"]["The layout found"] if q["id"] in ("T03", "T07")} == {"T03": 0.0, "T07": 0.0}
+    assert got["search"]["spread_pct"] is not None and any("may be chance" in n for n in r["notes"])
+    few = _run("layout_search", p, tmp_path, export_limit_mw=30.0, parcels=str(f), taking_part="signed", per_owner=2)["data"]
+    pos = few["positions"]["The layout found"]
+    assert few["layouts"]["The layout found"]["capacity_mw"] == 27.0 and len(pos) == 6                     # six machines of 4.5 MW are the most under 30 MW
+    status = {q.id: (q.status, q.owner) for q in land.read(f)}
+    assert {status[q["parcel"]][0] for q in pos} == {"signed"} and max(sum(q["owner"] == o for q in pos) for o in {q["owner"] for q in pos}) <= 2
+    for kw, says in (({"stay": "T99"}, "no turbine 'T99'"), ({"goal": "Least cost of energy"}, "no price list"), ({"goal": "Greatest net present value", "capex_per_mw": 1.4e6}, "tariff"),
+                     ({"goal": "Farthest from the places to keep clear of"}, "places to keep clear of"), ({"export_limit_mw": 3.0}, "less than one turbine")):
+        with pytest.raises(toolbox.ToolError, match=says):
+            _run("layout_search", p, tmp_path, **kw)
+
+
+def test_between_energy_and_the_homes_no_layout_is_called_the_best(project, tmp_path):
+    p, _ = project
+    r = _run("layout_search", p, tmp_path, second_goal="Least noise at all homes together", homes_rule="report only", n_turbines=6)
+    d = r["data"]["layouts"]
+    net, db = [q["net_gwh"] for q in d.values()], [float(q[2]) for q in r["tables"][1]["rows"]]
+    assert len(d) >= 3 and net == sorted(net, reverse=True) and db == sorted(db, reverse=True)
+    assert "best" not in r["headline"].lower() and "your decision" in r["tables"][0]["note"]
+
+
+def test_places_to_keep_clear_of_by_hand(project, tmp_path):
+    from bohemian_wind.toolbox import layout_goals
+    p, _ = project
+    g = terrain.Grid.load(p.folder / "terrain" / "grid.npz")
+    ll = lambda x, y: [float(v) for v in g.to_latlon(x, y)][::-1]      # noqa: E731
+    feats = [{"type": "Point", "coordinates": ll(0, 0)}, {"type": "LineString", "coordinates": [ll(2000, -500), ll(2000, 500)]},
+             {"type": "Polygon", "coordinates": [[ll(-3000, -500), ll(-2000, -500), ll(-2000, 500), ll(-3000, 500), ll(-3000, -500)]]}]
+    f = tmp_path / "keep.geojson"
+    f.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": q} for q in feats]}), encoding="utf-8")
+
+    class S:
+        grid = g
+    short = layout_goals._clear(f, 400.0)(S)(np.array([100.0, 1700.0, -2500.0, -1900.0, 1000.0]), np.zeros(5))
+    assert short == pytest.approx([300.0, 100.0, 400.0, 300.0, 0.0], abs=0.1)                             # 100 m, 300 m, inside, 100 m, 1,000 m
+    r = _run("layout_search", p, tmp_path, goal="Farthest from the places to keep clear of", clear_file=str(f), clear_m=1000.0, homes_rule="report only")
+    row = next(q for q in r["tables"][0]["rows"] if "keep clear" in q[0])
+    assert int(row[1]) >= 2 and int(row[2]) == 0                                                          # today some stand near; the layout found has none
+
+
+def test_what_each_further_turbine_adds(project, tmp_path):
+    p, _ = project
+    r = _run("turbine_count", p, tmp_path, fewest=4, most=12, step=4, least_gwh=16.2, homes_rule="report only", capex_per_mw=1.4e6, tariff_per_mwh=60.0)
+    c = r["data"]["curve"]
+    assert [q["turbines"] for q in c] == [4, 8, 12] and all(b["net_gwh"] > a["net_gwh"] for a, b in zip(c, c[1:]))
+    assert c[1]["each_more"] == pytest.approx((c[1]["net_gwh"] - c[0]["net_gwh"]) / 4) and c[2]["each_more"] < c[0]["each_more"]
+    assert r["data"]["pays_up_to"] == max((q["turbines"] for q in c if q["each_more"] >= 16.2), default=None)
+    with pytest.raises(toolbox.ToolError, match="more than the fewest"):
+        _run("turbine_count", p, tmp_path, fewest=9, most=5)
+
+
+def test_positions_with_quiet_modes_keep_every_home_within_the_limit(project, tmp_path):
+    from bohemian_wind.environment import noise
+    p, _ = project
+    r = _run("layout_quiet_modes", p, tmp_path, limit_dba=37.0, modes="103:97; 100:88; 97:70", n_turbines=12)
+    d = r["data"]
+    first, best = d["tried"][0], max(d["tried"], key=lambda q: (q["turbines"], q["net_gwh"]))
+    assert d["net_gwh"] == best["net_gwh"] and best["over"] == 0 and all(q["net_gwh"] <= q["net_before_gwh"] + 1e-9 for q in d["tried"])
+    assert first["quiet"] == 0                                                                           # the first line keeps the limit by positions alone
+    g = p.grid()
+    level = {"full": 105.0, "mode 1": 103.0, "mode 2": 100.0, "mode 3": 97.0}
+    xy = [g.to_xy(q["lat"], q["lon"]) for q in d["positions"]]
+    homes, _ = p.receptors(g)
+    own = noise.at_receptors(g, [{"id": q["id"], "x": float(x), "y": float(y)} for q, (x, y) in zip(d["positions"], xy)], homes, 120.0, np.array([level[d["modes"][q["id"]]] for q in d["positions"]]), limit=37.0)
+    assert own["over_limit"] == 0                                                                        # by the program's own noise calculation
+    with pytest.raises(toolbox.ToolError, match="103:97"):
+        _run("layout_quiet_modes", p, tmp_path, modes="103 and 97")

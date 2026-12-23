@@ -27,7 +27,7 @@ SEARCH = [Param("effort", "Effort", "choice", default="quick", choices=tuple(sea
           Param("seed", "Seed", "integer", default=1, low=0, high=10**9, advanced=True, help="The same seed gives the same layout."),
           Param("seconds", "Stop after", "number", default=240.0, unit="s", low=5, high=7200, advanced=True)]
 HOMES = Param("homes_rule", "Noise and flicker at homes", "choice", default=owners.HOMES[0], choices=owners.HOMES,
-              help="No worse than today: a new position may not take a home over a limit, or a home that is over it further. The limits are the project's own.")
+              help="No worse than today: neither the number of homes over a limit nor the amount over it, all homes added up, may grow. The limits are the project's own.")
 CAPS = [Param("per_parcel", "Most turbines on one parcel", "integer", default=0, low=0, high=500, help="0: no limit.", advanced=True),
         Param("per_owner", "Most turbines on one owner's land", "integer", default=0, low=0, high=500, help="0: no limit.", advanced=True)]
 ACCESS = [Param("access_lat", "Where the road reaches the site, latitude", "number", low=-90, high=90, advanced=True), Param("access_lon", "Where the road reaches the site, longitude", "number", low=-180, high=180, advanced=True)]
@@ -69,7 +69,7 @@ def rows_of(S: owners.Study, cols: list) -> list:
     if S.site.homes:
         out += [("Homes over the noise limit", h("noise_over"), 0), ("Loudest home, dB(A)", h("noise_highest"), 1), ("Homes over a flicker limit (worst case)", h("flicker_over"), 0)]
     if any(f and f.get("rent") is not None for f in cols):
-        out += [(f"Rent, {cur + ' ' if cur else ''}a year", lambda f: f["rent"], 0)]
+        out += [(f"Rent a year{', ' + cur if cur else ''}", lambda f: f["rent"], 0)]
     if money_:
         out += [(f"Cost of energy, {cur} per MWh", lambda f: f["cost_per_mwh"], 1)]
         if S.tariff is not None:
@@ -131,6 +131,10 @@ def common_cautions(S, answers: dict) -> list:
         r = f.get("search")
         if r and r["stopped"]:
             out.append(f"{name}: the search was stopped by the time limit. The same seed may give another layout on another computer: allow more time.")
+        h, t = f.get("homes") or {}, S.today(None)["homes"] if S._today else {}      # noqa: SLF001
+        if S.homes == owners.HOMES[0] and h and t and (h["noise_over"] > t["noise_over"] or h["flicker_over"] > t["flicker_over"]):
+            out.append(f"{name}: worked out in full, {h['noise_over']} homes are over the noise limit and {h['flicker_over']} over a flicker limit, against {t['noise_over']} and {t['flicker_over']} today. "
+                       "The search counts flicker from a table on flat ground, which can differ by a few homes.")
         if f.get("blocked"):
             out.append(f"{name}: no way was found for {f['blocked']} stretch{'es' if f['blocked'] != 1 else ''} of road (steep ground or land that does not take part): the straight length is counted, expect more.")
         q = f.get("pieces")
@@ -183,7 +187,7 @@ def run_owner(a: dict, out: Path, log) -> dict:
     if (before == after).all():
         raise ToolError("Nothing changes: the owners named to leave do not take part today, and those named to join already do. See 'Who takes part today'.")
     n0 = len(S.tx)
-    n = int(a["turbines"]) if a.get("turbines") else n0
+    n = int(a["n_turbines"]) if a.get("n_turbines") else n0
     if n < 1:
         raise ToolError("At least one turbine is needed.")
     starts, moves = search.EFFORT[a["effort"]]
@@ -280,7 +284,7 @@ def run_owner(a: dict, out: Path, log) -> dict:
 def run_signed(a: dict, out: Path, log) -> dict:
     P = load(a)
     S = study(a, P)
-    n = int(a["turbines"]) if a.get("turbines") else len(S.tx)
+    n = int(a["n_turbines"]) if a.get("n_turbines") else len(S.tx)
     starts, moves = search.EFFORT[a["effort"]]
     groups = (("Signed only", "signed"), ("Signed and in negotiation", "signed and in negotiation"), ("All but refused", "all but refused"), ("All parcels", "all"))
     sets, cols, heads, last, notes = [], [], [], None, []
@@ -393,12 +397,12 @@ register(Tool(
     "Takes one or more landowners out of a project's layout, or adds them: the turbines lost, those that can be placed again, and a new layout, side by side, with energy, roads, homes, rent and cost; and what each owner is worth to the project.",
     [PROJECT, PARCELS, Param("out", "Owners or parcels that leave", "text", help="Names as in the file, with ';' between them. An owner leaves with every parcel."),
      Param("added", "Owners or parcels that join", "text", help="Names as in the file, with ';' between them."), WHO, TERMS,
-     Param("turbines", "Turbines wanted", "integer", low=1, high=300, help="Leave empty to keep today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS,
+     Param("n_turbines", "Turbines wanted", "integer", low=1, high=300, help="Leave empty to keep today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS,
      Param("owner_table", "Show what each owner is worth", "bool", default=True), *SEARCH, KEEP],
     run_owner, gives="Three answers beside today's layout, turbine by turbine, the worth of each owner, maps, and the positions as GeoJSON and KML.", label="Experimental", example=_example_owner))
 
 register(Tool(
     "signed_land", "Layouts on signed land", "Design",
     "The layout the signed land allows, the one with the land in negotiation, and the one with every parcel, side by side; and what the next signature would bring.",
-    [PROJECT, PARCELS, TERMS, Param("turbines", "Most turbines", "integer", low=1, high=300, help="Leave empty for today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS, *SEARCH, KEEP],
+    [PROJECT, PARCELS, TERMS, Param("n_turbines", "Most turbines", "integer", low=1, high=300, help="Leave empty for today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS, *SEARCH, KEEP],
     run_signed, gives="One table across the states of the agreements, maps, the positions as files, and the owners to see next.", label="Experimental", example=_example_signed))

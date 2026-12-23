@@ -55,27 +55,34 @@ def front(problem: search.Problem, goals: list, points: int = 5, starts: int = 2
 
     def look(goal, floor, name, scales=None):
         q = copy.copy(problem)
+        bars = problem.bars
         q.goal, q.floor, q.scales = goal, floor, scales or {}
         q.__post_init__()
+        q.bars = bars
+        worth = lambda b: q.score(np.array(b, int), float(q.farm.energy(b).sum()), float(q.points.free[b].sum()))      # noqa: E731
         warm = [f["idx"].tolist() for f in found] + given
-        if floor or isinstance(goal, dict):                   # begin from the layouts already found that keep the floor
-            warm = sorted(warm, key=lambda b: -q.score(np.array(b), float(q.farm.energy(b).sum()), float(q.points.free[b].sum())))
-            warm = [b for b in warm if np.isfinite(q.score(np.array(b), float(q.farm.energy(b).sum()), float(q.points.free[b].sum())))]
+        if floor or isinstance(goal, dict):                   # begin from the layouts already found that keep the floor, the best first
+            warm = sorted((b for b in warm if np.isfinite(worth(b))), key=lambda b: -worth(b))
         r = search.run(q, starts=starts, moves=moves, seed=seed, seconds=each, begin=warm[:max(1, starts - 1)])
-        m = problem.measures(r["idx"], float(r["full"]["wake"].sum()), float(r["full"]["gross"].sum()), goals)
-        found.append({**m, "idx": r["idx"], "x": r["x"], "y": r["y"], "full": r["full"], "from": name})
+        full, idx = r["full"], r["idx"]
+        m = problem.measures(idx, float(full["wake"].sum()), float(full["gross"].sum()), goals)
+        # the floors are set with the fast model's own figures: they are kept with the same model
+        f = problem.measures(idx, float(problem.farm.energy(idx).sum()), float(problem.points.free[idx].sum()), goals)
+        found.append({**m, "fast": f, "idx": idx, "x": r["x"], "y": r["y"], "full": full, "from": name})
         log(f"{name}: " + ", ".join(f"{search.GOALS[g][0].lower()} {m[g]:,.1f}" for g in goals) + ".")
-        return m
 
     for g in goals:
         look(g, {}, search.GOALS[g][0])
     a, b = goals[:2]
     if len(goals) == 2:
-        top, low = found[0][a], found[1][a]
+        top, low = found[0]["fast"][a], found[1]["fast"][a]
         for k in range(1, points + 1):
             v = top + (low - top) * k / (points + 1)
-            look(b, {a: v}, f"{search.GOALS[b][0]}, keeping {100.0 * v / top if top else 0:.1f} % of the first goal" if not search.GOALS[a][2] else
-                 f"{search.GOALS[b][0]}, the first goal at most {v:,.1f}")
+            try:
+                look(b, {a: v}, f"{search.GOALS[b][0]}, keeping {100.0 * v / top if top else 0:.1f} % of the first goal" if not search.GOALS[a][2] else
+                     f"{search.GOALS[b][0]}, the first goal at most {v:,.1f}")
+            except OptimiseError:                             # no layout keeps this floor: the front has one point fewer
+                log(f"Nothing found that keeps the first goal at {v:,.1f}.")
     else:
         spans = {g: max(abs(max(f[g] for f in found) - min(f[g] for f in found)), 1e-9) for g in goals}
         for w in mixes(len(goals)):

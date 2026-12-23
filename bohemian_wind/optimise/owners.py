@@ -50,6 +50,8 @@ class Study:
         self.host = self.land.hosts(self.x, self.y) if self.land else np.full(len(self.x), -1)
         self._cells = None
         self._noise = self._flicker = None
+        self.watch_flicker = True
+        self.goals = {goal}                                                   # every goal that will be asked for (the noise at homes needs preparing)
         self._today = None
 
     # --- land ---
@@ -79,8 +81,8 @@ class Study:
             return []
         if self._noise is None:
             self._noise = limits.Noise(self.site, self.x, self.y, self.lw, self.noise_limit)
-            self._flicker = limits.Flicker(self.site, self.x, self.y)
-        return [q for q in (self._noise, self._flicker) if len(q.homes)]
+            self._flicker = limits.Flicker(self.site, self.x, self.y) if self.watch_flicker else None
+        return [q for q in (self._noise, self._flicker) if q is not None and len(q.homes)]
 
     def problem(self, take, n: int, keep=(), n_min: int | None = None, goal=None) -> tuple:
         """(the search problem on the land that takes part, the place of each of today's turbines in it)."""
@@ -103,7 +105,7 @@ class Study:
         owner = np.where(host >= 0, L.owner_of[host], -1) if L is not None else None
         lim = [_Seen(q, use) for q in self._limits()]
         noise = None
-        if (goal or self.goal) == "homes" or isinstance(goal or self.goal, dict) and "homes" in (goal or self.goal):
+        if "homes" in self.goals:
             if self.homes == "report only" and self.site.homes:
                 self._noise = self._noise or limits.Noise(self.site, self.x, self.y, self.lw, self.noise_limit)
             noise = _Seen(self._noise, use) if self._noise is not None else None
@@ -111,8 +113,8 @@ class Study:
                            [where[self.nc + i] for i in keep], host if L is not None else None, owner, rent, lim, noise,
                            None if self.clear is None else self.clear[use], self.tariff, self.other_capex)
         if self.homes == HOMES[0] and lim:                                    # today's layout sets the bar where it is already over
-            t = [sum((q.col(self.nc + i) for i in range(len(self.tx))), np.zeros_like(q.col(0))) for q in self._limits()]
-            p.kept_excess = [max(e, q.excess(v)) for e, q, v in zip(p.kept_excess, lim, t)]
+            today = [p.bar(q, range(self.nc, self.nc + len(self.tx))) for q in self._limits()]
+            p.bars = [(max(a[0], b[0]), max(a[1], b[1])) for a, b in zip(p.bars, today)]
         return p, {i: where.get(self.nc + i) for i in range(len(self.tx))}
 
     def figures(self, x, y, take, full: dict | None = None, homes: bool = True) -> dict:
@@ -288,3 +290,6 @@ class _Seen:
 
     def excess(self, total) -> float:
         return self.whole.excess(total)
+
+    def over(self, total) -> int:
+        return self.whole.over(total)

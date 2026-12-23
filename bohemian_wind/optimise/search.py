@@ -91,10 +91,16 @@ class Problem:
         self.row, self.col = r, c
         k = np.asarray(self.keep, int)
         self.kept_pieces = max(1, len(pieces(self.x[k], self.y[k], self.rules.link_m))) if len(k) else 1
-        self.kept_excess = [q.excess(sum((q.col(int(i)) for i in k), np.zeros_like(q.col(0)))) if len(k) else 0.0 for q in self.limits]
+        self.bars = [self.bar(q, k) for q in self.limits]              # what the turbines that stay already take over each limit
         w = self.points.free - np.quantile(self.points.free, 0.25)
         w = np.maximum(w, 0.0)
         self.draw = np.cumsum(w / w.sum() if w.sum() > 0 else np.full(len(w), 1.0 / len(w)))
+
+    @staticmethod
+    def bar(q, places) -> tuple:
+        """(the amount over the limit added up over the homes, the number of homes over it) from the turbines at these places."""
+        t = sum((q.col(int(i)) for i in places), np.zeros_like(q.col(0)))
+        return q.excess(t), q.over(t)
 
     # --- what a set of places is worth ---
 
@@ -190,7 +196,7 @@ class Problem:
         return len(p) <= self.kept_pieces
 
     def within(self, totals) -> bool:
-        return all(q.excess(t) <= e + 1e-6 for q, t, e in zip(self.limits, totals, self.kept_excess))
+        return all(q.over(t) <= n and q.excess(t) <= e + 1e-6 for q, t, (e, n) in zip(self.limits, totals, self.bars))
 
     def totals(self, idx) -> list:
         return [sum((q.col(int(i)) for i in idx), np.zeros_like(q.col(0))) for q in self.limits]
@@ -277,15 +283,18 @@ def build(p: Problem, rng, begin=(), wakes: bool = True, chance: float = 0.0, pa
             break
         if pack:                                                  # the place that shuts out the fewest of those still open
             o = rng.choice(o, min(len(o), 48), replace=False)
-            i = int(o[np.argmin([int((p.blocked_by(int(k)) & ok).sum()) for k in o])])
+            rank = o[np.argsort([int((p.blocked_by(int(k)) & ok).sum()) for k in o], kind="stable")]
         elif wakes and len(idx):
             o = o[np.argsort(-base[o], kind="stable")][:OPTIONS]
-            i = int(o[np.argmax(p.farm.with_one_more(idx, G, o) * (noise_[o] if chance else 1.0))])
+            rank = o[np.argsort(-p.farm.with_one_more(idx, G, o) * (noise_[o] if chance else 1.0), kind="stable")]
         else:
-            i = int(o[np.argmax(base[o])])
-        new = [t + q.col(i) for t, q in zip(totals, p.limits)]
-        if not p.within(new):
+            rank = o[np.argsort(-base[o], kind="stable")][:OPTIONS]
+        for i in rank.tolist():                                   # the best of them that takes no home over a limit
+            new = [t + q.col(i) for t, q in zip(totals, p.limits)]
+            if p.within(new):
+                break
             shut[i] = True
+        else:
             continue
         idx, totals = idx + [i], new
         if wakes and not pack:
@@ -432,7 +441,7 @@ def anneal(p: Problem, idx, rng, moves: int, stop: float | None = None) -> tuple
     return best, trace, moves
 
 
-def tidy(p: Problem, idx, stop: float | None = None, most: int = 1200, rounds: int = 6) -> np.ndarray:
+def tidy(p: Problem, idx, stop: float | None = None, most: int = 512, rounds: int = 6) -> np.ndarray:
     """Every turbine tried on the places that could still be better, until none is. For energy alone the test is sharp: a place
     adds at most its own energy without wakes, so only places above what the turbine adds now need to be looked at."""
     s = _State(p, idx)
@@ -445,16 +454,20 @@ def tidy(p: Problem, idx, stop: float | None = None, most: int = 1200, rounds: i
             rest, G = s.with_change(j, None)
             ok = _open(p, rest)
             ok[s.idx[j]] = False
-            if len(rest):
-                now = float(p.farm.energy(s.idx, s.G).sum())
-                if energy_only:
-                    ok &= p.points.free > now - float(p.farm.energy(rest, G).sum()) if len(rest) else ok
+            now, alone = float(p.farm.energy(s.idx, s.G).sum()), float(p.farm.energy(rest, G).sum())
+            if energy_only:
+                ok &= p.points.free > now - alone
             o = np.flatnonzero(ok)
             if not len(o):
                 continue
             if energy_only:
                 o = o[np.argsort(-p.points.free[o], kind="stable")][:most]
-                e = np.concatenate([p.farm.with_one_more(rest, G, o[a:a + 64]) for a in range(0, len(o), 64)])
+                e, top = np.full(len(o), -np.inf), now
+                for a in range(0, len(o), 64):                            # windiest first: stop when not even the free wind could beat the best so far
+                    if alone + p.points.free[o[a]] <= top:
+                        break
+                    e[a:a + 64] = p.farm.with_one_more(rest, G, o[a:a + 64])
+                    top = max(top, float(e[a:a + 64].max()))
                 o = o[np.argsort(-e, kind="stable")][:3]
             else:                                                         # other goals: the nearest places and the windiest
                 d = np.hypot(p.x[o] - p.x[s.idx[j]], p.y[o] - p.y[s.idx[j]])
@@ -504,7 +517,7 @@ def run(p: Problem, starts: int = 4, moves: int = 5000, seed: int = 1, seconds: 
             big = max(pieces(p.x[idx], p.y[idx], p.rules.link_m), key=len)
             idx = build(p, rng, begin=[idx[i] for i in big] if set(p.keep) <= {idx[i] for i in big} else [])
         idx, trace, made = anneal(p, idx, rng, moves, stop)
-        idx = tidy(p, idx, stop + 0.25 * seconds / max(1, starts))
+        idx = tidy(p, idx, stop + 0.25 * seconds / max(1, starts), rounds=3 if moves < 3000 else 6)
         bad = p.broken(idx)
         fast = _State(p, idx).score
         full = p.site.full(p.x[idx], p.y[idx])
@@ -523,7 +536,9 @@ def run(p: Problem, starts: int = 4, moves: int = 5000, seed: int = 1, seconds: 
                          "score": p.score(np.array(b), float(full["wake"].sum()), float(full["gross"].sum())), "net_gwh": full["net_gwh"],
                          "wake_loss_pct": full["wake_loss_pct"], "moves": 0, "seconds": 0.0, "stopped": False, "breaks": p.broken(b)})
             done.append((np.array(b, int), full, rows[-1]["score"]))
-    sound = [k for k, r in enumerate(rows) if not r["breaks"]]
+    if p.floor:                                                       # a floor is kept as the fast model counts it, so that is what ranks here
+        done = [(i, f, r["fast_score"]) for (i, f, _), r in zip(done, rows)]
+    sound = [k for k, r in enumerate(rows) if not r["breaks"] and np.isfinite(done[k][2])]
     if not sound:
         raise OptimiseError("No layout was found that keeps every rule (" + ", ".join(sorted({b for r in rows for b in r["breaks"]})) + "). Loosen one of them or allow fewer turbines.")
     top = max(len(done[k][0]) for k in sound) if p.rules.n_min is None else None

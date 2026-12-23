@@ -29,6 +29,7 @@ SHAPE_WS = (3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 16.
 FAR_D = 130.0                     # no wake is looked at farther than this many rotor diameters
 U_STEP, Q_STEP, Q_MAX = 0.03, 0.03, 4.5      # the table read by the search: root of the distance, distance to the side over the wake's width
 DIR_STEP = 2.0                    # degrees, as in the full model
+FAN = 22                          # directions looked at to each side of the line between two turbines when one is added (44 degrees)
 DELTA = np.linspace(0.0, 0.9, 46)            # how much the wakes slow the wind, as a share: the energy table's second side
 RHO = np.arange(0.30, 2.0001, 0.01)          # wind ratio to the mast (density included): the energy table's first side
 
@@ -122,7 +123,7 @@ class Points:
         self.rho = np.asarray(rho, dtype=np.float32)                                          # [point, sector], density included
         fr = np.clip((self.rho - RHO[0]) / (RHO[1] - RHO[0]), 0.0, len(RHO) - 1.001)
         i = fr.astype(int)
-        w = (fr - i)[..., None]
+        w = (fr - i).astype(np.float32)[..., None]                                            # single precision: a large site has tens of thousands of places
         s = np.arange(self.rho.shape[1])[None, :]
         self.curve = (tables[s, i] * (1.0 - w) + tables[s, i + 1] * w).astype(np.float32)      # [point, sector, slowing]
         self.free = self.curve[:, :, 0].sum(axis=1).astype(float)                              # MWh a year with no wake
@@ -185,6 +186,23 @@ class FastFarm:
             d = self._delta((G * (w * (e * e if self.table.squares else e))[:, None, :]).sum(axis=0), w)
         return self._energy(idx, d)
 
+    def _behind(self, a, b) -> tuple:
+        """([a, b, direction number], the slowing in those directions): only the directions in which b can stand in the wake of a,
+        FAN of them to each side of the line that joins the two."""
+        P = self.points
+        dx, dy = P.x[b][None, :] - P.x[a][:, None], P.y[b][None, :] - P.y[a][:, None]
+        k = np.rint(np.degrees(np.arctan2(-dx, -dy)) / DIR_STEP).astype(int)
+        k = (k[..., None] + np.arange(-FAN, FAN + 1)) % len(self.sec)
+        g = self.table.at(dx, dy, self.sin[k], self.cos[k])
+        return k, g * g if self.table.squares else g
+
+    def _terms(self, t, k, delta) -> np.ndarray:
+        """MWh a year of the turbines t in the directions k, slowed by delta (arrays that broadcast together)."""
+        q = np.clip(delta, 0.0, 0.8999) / self.d_step
+        i = q.astype(np.int32)
+        f, s, c = q - i, self.sec[k], self.points.curve
+        return (c[t, s, i] * (1.0 - f) + c[t, s, i + 1] * f) * self.share[k]
+
     def with_one_more(self, idx, G, options) -> np.ndarray:
         """[option]: MWh a year of the whole set when one turbine more stands at each option. The wakes' second round is taken
         from the set as it is, so the figures choose between options; the set chosen is worked out again by energy()."""
@@ -199,13 +217,14 @@ class FastFarm:
             if self.table.squares:
                 e = e * e
             total = (G * (w * e)[:, None, :]).sum(axis=0)
+        every, n = np.arange(len(self.sec)), np.arange(len(idx))
+        now = self._terms(idx[:, None], every[None, :], self._delta(total, w))                 # [turbine, direction], without the new one
         wo = self._weights(options)
-        onto = self.pairs(options, idx) * wo[:, None, :]                                       # [option, turbine, direction]
-        d_set = self._delta(total[None] + onto, w[None])
-        d_new = self._delta((self.pairs(idx, options) * (w * e)[:, None, :]).sum(axis=0), wo)  # [option, direction]
-        k = np.clip(d_set, 0.0, 0.8999) / self.d_step
-        i = k.astype(np.int32)
-        f = k - i
-        c, t = self.points.curve, idx[None, :, None]
-        old = ((c[t, self.sec, i] * (1.0 - f) + c[t, self.sec, i + 1] * f) * self.share).sum(axis=(1, 2))
-        return old + self._energy(options, d_new)
+        k, g = self._behind(options, idx)                                                      # the new one's wake on the set
+        o = np.arange(len(options))
+        d = self._delta(total[n[None, :, None], k] + g * wo[o[:, None, None], k], w[n[None, :, None], k])
+        change = (self._terms(idx[None, :, None], k, d) - now[n[None, :, None], k]).sum(axis=(1, 2))
+        k, g = self._behind(idx, options)                                                      # the set's wakes on the new one
+        nd = len(self.sec)
+        onto = np.bincount((o[None, :, None] * nd + k).ravel(), weights=(g * (w * e)[n[:, None, None], k]).ravel(), minlength=len(o) * nd).reshape(len(o), nd)
+        return float(now.sum()) + change + self._energy(options, self._delta(onto, wo))

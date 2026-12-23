@@ -8,8 +8,8 @@
             of several turbines are added, although some of them fall in the same minute: the sum is never too small. The
             final layout is worked out again in full, terrain included when the project asks for it.
 
-A home that is over a limit already because of turbines that must stay does not stop the search, but nothing may be added
-there.
+What is over a limit already because of turbines that must stay does not stop the search: the number of homes over the limit
+and the amount over it, added up, may not grow beyond that.
 
 [COMPLIANCE] A screening for comparing layouts, not a permit study.
 """
@@ -55,6 +55,9 @@ class Noise:
     def excess(self, total: np.ndarray) -> float:
         """Decibels over the limit, added up over the homes."""
         return float(np.maximum(10.0 * np.log10(np.maximum(total, 1e-12)) - self.limit, 0.0).sum())
+
+    def over(self, total: np.ndarray) -> int:
+        return int((10.0 * np.log10(np.maximum(total, 1e-12)) > self.limit).sum())
 
 
 class Flicker:
@@ -111,6 +114,10 @@ class Flicker:
     def excess(self, total: np.ndarray) -> float:
         n = len(self.homes)
         return float((np.maximum(total[:n] - self.hours, 0.0) / max(self.hours, 1.0)).sum() + (np.maximum(total[n:] - self.minutes, 0.0) / max(self.minutes, 1.0)).sum())
+
+    def over(self, total: np.ndarray) -> int:
+        n = len(self.homes)
+        return int(((total[:n] > self.hours) | (total[n:] > self.minutes)).sum())
 
 
 def in_full(site, x, y, lw: float | None = None, limit: float | None = None, with_flicker: bool = True) -> dict:

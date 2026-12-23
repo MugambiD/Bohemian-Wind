@@ -30,8 +30,9 @@ project or typed in; without them no cost of energy is given.
 - A turbine that stood too near an edge, or on no parcel, **before** the change is not taken away by it. It is listed.
 - The second and third answers keep the project's spacing, link distance and buildable area, and never use land that does not
   take part or the setback to it.
-- Noise and flicker: by default a new position may not take a home over a limit, nor a home that is over it further (*no worse
-  than today*). *Within the limits* asks more, *report only* asks nothing.
+- Noise and flicker: by default neither the number of homes over a limit nor the amount over it, all homes added up, may grow (*no
+  worse than today*). Single homes can still get more or less than before: the tables of the full run show each home. *Within the
+  limits* asks more, *report only* asks nothing.
 - When an owner joins and more turbines are wanted, they are placed on the land added while today's stay.
 
 ## The figures

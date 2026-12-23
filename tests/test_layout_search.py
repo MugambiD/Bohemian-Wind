@@ -238,6 +238,12 @@ def test_between_two_goals_no_layout_given_is_beaten_by_another_and_the_ends_are
     F = several.front(p, ["net", "length"], points=3, moves=300, starts=2)
     net, km = np.array([f["net"] for f in F]), np.array([f["length"] for f in F])
     assert len(F) >= 3 and (np.diff(net) < 0).all() and (np.diff(km) < 0).all()          # along the front one falls as the other gets better
+    fast = np.array([f["fast"]["net"] for f in F])
+    assert all(np.isfinite(fast)) and len({tuple(f["idx"]) for f in F}) == len(F)
+    level = net[0] - 0.4 * (net[0] - net[-1])                                            # a floor asked for by hand is kept
+    q = search.Problem(s, x, y, p.rules, goal="length", floor={"net": level})
+    r = search.run(q, starts=2, moves=500, seed=1)
+    assert p.farm.energy(r["idx"]).sum() * s.other >= level and -every_combination(q, 4)[0] == pytest.approx(q.length(r["idx"]), rel=0.001)
     assert km[-1] == pytest.approx(-every_combination(search.Problem(p.site, x, y, p.rules, goal="length"), 4)[0], rel=0.001)
     rows = [{"net": 1.0, "length": 5.0}, {"net": 2.0, "length": 5.0}, {"net": 3.0, "length": 9.0}, {"net": 2.0, "length": 5.0}]
     assert several.undominated(rows, ["net", "length"]) == [rows[1], rows[2]]
