@@ -25,9 +25,42 @@ QUESTIONS = (
     ("What does the Global Wind Atlas say here without a mast?", "wind_climate"), ("Is my site inside a protected area?", "site_check"),
     ("Which wake model should I use?", "wake_compare"), ("How do I correct the atlas with two masts?", "map_correction"),
     ("Will my factory use the electricity?", "generation_vs_demand"), ("What is my P90?", "uncertainty_budget"),
-    ("How much energy is lost to curtailment for bats?", "loss_budget"), ("Output in the evening hours", "production_tables"),
+    ("How much energy is lost to curtailment for bats?", "wildlife_stops"), ("Output in the evening hours", "production_tables"),
     ("Does the Weibull fit my data?", "energy_methods"), ("Can I get the same result again?", "repeat_run"),
     ("What changed between two environmental studies?", "baseline_compare"))
+
+# thirty more, written on 23 Dec 2026 before they were tried, for the tools that came that day
+LATER = (
+    ("How long must my access roads be, and how steep?", "access_roads"),
+    ("How much soil do I have to move for the crane pads?", "earthworks"),
+    ("How big is the foundation for a 6 MW turbine?", "foundations"),
+    ("Which cable size connects the turbines to the substation?", "collector_network"),
+    ("What will the civil works cost at my own rates?", "civil_quantities"),
+    ("Can solar share the same grid connection?", "hybrid_connection"),
+    ("How much power can the overhead line carry when it is windy?", "line_rating"),
+    ("Which voltage should the line to the grid have?", "grid_connection"),
+    ("From how many places can people see the turbines?", "visibility"),
+    ("When must I stop turbines for bats?", "wildlife_stops"),
+    ("Which turbines should run quieter at night?", "noise_receptors"),
+    ("How loud is low-frequency noise in octave bands?", "noise_bands"),
+    ("Give me a calendar of flicker stops", "flicker_schedule"),
+    ("Is my cup anemometer wearing out?", "sensor_health"),
+    ("How uncertain is the measured wind speed?", "sensor_uncertainty"),
+    ("What is the wind shear at night?", "wind_profiles"),
+    ("Which long-term method is best for my mast?", "mcp_compare"),
+    ("How do I add my own power curve file?", "turbine_import"),
+    ("Is this turbine class right for my site?", "turbine_suitability"),
+    ("What does thin mountain air do to the power curve?", "turbine_density"),
+    ("How much energy do storms cost me?", "turbine_operation"),
+    ("Do neighbouring wind farms take my wind?", "wake_study"),
+    ("Which flow model fits my two masts best?", "mast_cross_check"),
+    ("How rough is the ground around the site?", "land_cover"),
+    ("Is my CFD mesh fine enough?", "cfd_cell_check"),
+    ("Where would a second mast help most?", "map_confidence"),
+    ("What does each year look like after the loan?", "cash_flow"),
+    ("Which cost matters most for the tariff?", "economics_study"),
+    ("Compare a project with 10 and one with 12 turbines, with costs", "compare_projects"),
+    ("List what every part of the project costs", "cost_table"))
 
 
 @pytest.fixture(scope="module")
@@ -49,6 +82,8 @@ def test_the_tool_finder_answers_the_questions_written_beforehand():
     got = [[t["key"] for t in find_tool.rank(q, most=3)] for q, _ in QUESTIONS]
     assert sum(k == g[0] for g, (_, k) in zip(got, QUESTIONS)) >= 16
     assert all(k in g for g, (_, k) in zip(got, QUESTIONS)), [q for g, (q, k) in zip(got, QUESTIONS) if k not in g]
+    later = [[t["key"] for t in find_tool.rank(q, most=3)] for q, _ in LATER]
+    assert sum(k == g[0] for g, (_, k) in zip(later, LATER) if g) >= 20 and sum(k in g for g, (_, k) in zip(later, LATER)) >= 26              # 21 and 26 at the first try
     assert find_tool.rank("tell me a joke") == [] and find_tool.rank("") == []
     assert find_tool.rank("noise at homes") == find_tool.rank("noise at homes")
 
