@@ -61,6 +61,7 @@ OPENFOAM = {
                 "020321d58b42e1d2ad0b616cdde17f92503608edd902388fb8c73e94e9cb1e25"),
     "source": ("https://dl.openfoam.com/source/v2606/OpenFOAM-v2606.tgz",
                "2a1310e3ed192cc4c521e1d22dcc176f57bec61160c878dc4348f21d6672294d"),
+    "source_too": "https://sourceforge.net/projects/openfoam/files/v2606/OpenFOAM-v2606.tgz/download",      # when the first does not answer
     "programs": ["blockMesh.exe", "simpleFoam.exe"],
     # loaded at run time by name (controlDict "libs"), so not found by following the programs' imports
     "loaded": ["libatmosphericModels.dll"],
@@ -332,8 +333,9 @@ def pe_imports(path: Path) -> list:
     return out
 
 
-def fetch(url: str, sha256: str, dest: Path) -> Path:
-    """A download, kept between builds, checked against its pinned hash."""
+def fetch(url: str, sha256: str, dest: Path, *others: str) -> Path:
+    """A download, kept between builds, checked against its pinned hash. others: further places that offer the same
+    file; the tries go round them, and the hash settles that it is the same one."""
     import urllib.error  # noqa: PLC0415
     import urllib.request  # noqa: PLC0415
     if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == sha256:
@@ -342,9 +344,10 @@ def fetch(url: str, sha256: str, dest: Path) -> Path:
     import time  # noqa: PLC0415
     tries = 5                                    # mirrors drop connections (a build of 0.3.5-dev failed on one): try again
     for attempt in range(1, tries + 1):
-        say(f"   downloading {url}" + (f" (attempt {attempt} of {tries})" if attempt > 1 else ""))
+        place = (url, *others)[(attempt - 1) % (1 + len(others))]
+        say(f"   downloading {place}" + (f" (attempt {attempt} of {tries})" if attempt > 1 else ""))
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bohemian-wind-build"}), timeout=600) as r, \
+            with urllib.request.urlopen(urllib.request.Request(place, headers={"User-Agent": "bohemian-wind-build"}), timeout=600) as r, \
                     open(dest, "wb") as fh:
                 shutil.copyfileobj(r, fh)
             break
@@ -372,7 +375,7 @@ def add_openfoam(bundle: Path, work: Path) -> list:
     v = OPENFOAM["version"]
     dl = work / "downloads"
     exe = fetch(*OPENFOAM["windows"], dl / f"OpenFOAM-{v}-windows-mingw.exe")
-    src = fetch(*OPENFOAM["source"], dl / f"OpenFOAM-{v}.tgz")
+    src = fetch(*OPENFOAM["source"], dl / f"OpenFOAM-{v}.tgz", OPENFOAM["source_too"])
     un = work / "openfoam-unpacked"
     shutil.rmtree(un, ignore_errors=True)
     z = seven_zip()
