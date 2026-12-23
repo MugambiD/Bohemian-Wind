@@ -68,7 +68,7 @@ class Tool:
 
 
 _REGISTRY: dict = {}
-_MODULES = ("mast", "screening", "noise_bands", "noise_receptors", "flicker_schedule", "sitecheck", "sites", "models_compare", "infrastructure", "demand", "storage", "economics", "campaign", "baseline_compare",
+_MODULES = ("mast", "screening", "noise_bands", "noise_receptors", "flicker_schedule", "visibility", "sitecheck", "sites", "models_compare", "infrastructure", "demand", "storage", "economics", "campaign", "baseline_compare",
             "scenarios", "review", "resource", "correction", "diagnostics", "rights")
 
 
