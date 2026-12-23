@@ -18,6 +18,7 @@ dist/
 !tools/public_mast_tests/extrapolation.csv
 !tools/public_mast_tests/runs.csv
 !tools/public_mast_tests/pairs.csv
+!tools/public_mast_tests/energy_methods.csv
 # and the demonstrations: public World Bank / ESMAP files (CC BY 4.0) and open buildings (ODbL), at Danson's word of
 # 21 Dec 2026; sources and changes in bohemian_wind/demo_sites/SOURCES.md
 !bohemian_wind/demo_sites/*/data/*_header.csv
