@@ -10,6 +10,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 Engineering work across all twelve modules, with tests against public measurements beside it: three operating wind farms, 47 met masts, a measured hill and published examples. Every new tool and model is labelled Experimental. No default has changed. The [engineering register](docs/engineering-register.md) lists every tool and model with its method, its limits and its tests.
 
 ### Corrected
+- **Land marked "unsigned" or "unsecured" no longer counts as secured** in the table of layouts and land. Older tables may change for such files.
 - **The reports work on Python 3.10 and 3.11 again.** Two lines that only newer versions read stopped the Word reports and the permitting evidence there. The Windows program was never affected.
 - **Points north and south of a site are held by the map far from the equator.** Two factors were exchanged in the tools that work without a project. At 60 degrees north the map reached half as far as it should.
 - **Two wind maps that disagree leave an open point** in the stage reviews and in the wind resource report.
@@ -17,6 +18,11 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **Buildings known only from open data are called mapped buildings,** and not homes, on the maps and in the siting rules.
 - **OpenStreetMap is asked once for the whole area** before it is asked in parts, which took minutes where few buildings are mapped.
 - **The time foretold for a CFD run** comes from measured runs. On a small computer it was many times too long.
+
+### Added: land and layouts
+- **Take a landowner out of a project, or add one,** and see the turbines that go, those that can be placed again and what a new layout gives: capacity, energy, roads, homes, rent and cost.
+- **Land parcels with owners, agreements and rents,** read and checked for double claims and gaps. **A layout on signed land only,** and what the next signature would bring.
+- **Search for a layout by the goal you name,** or between two or three goals; see how many turbines are worth it; and choose positions together with quiet modes. On two public sites it gave 0.4 to 1.6 % more energy than the program's placement, by the same wind map and wakes.
 
 ### Added: measurements
 - **Your own exclusions and corrections, signed.** A file with one line a decision: sensor, period, reason and who decided. The result shows the mean with and without it. An unsigned line is refused.
@@ -55,6 +61,10 @@ Engineering work across all twelve modules, with tests against public measuremen
 ### Added: Ask Bohemian and other programs
 - Ask Bohemian answers on uncertainty, losses, wakes, the quality of the record and your masts' verdict on the flow models, and names the tool that fits a question.
 - `bohemian-wind tool list --json` and `tool describe KEY --json` for other programs. An assistant's list of tools always arrives whole.
+
+### Faster
+- **Several steps in one go write the Word reports and their PDF copies once,** after the last step, and not again after each.
+- A turbine is built once and kept while the program runs.
 
 ### Tested against measurements
 - **Between the turbines of a hilly farm the default wind map has 41 % less error than taking the wind as the same everywhere** (Hill of Towie, held out). Between masts 5 to 14 km apart it helps with the mean wind and not with its energy. See [flow models](docs/validation/flow-models.md).

@@ -24,6 +24,7 @@ scenario puts that run back as the project's current result, without running any
 that was there first (if it was not kept already). A scenario can be renamed; its files keep their first name.
 
     bohemian-wind layout new FOLDER BASE NEW --remove T07 --move T02:300:-150     a new scenario from a kept one
+    bohemian-wind layout add FOLDER NAME FILE            positions from a file (GeoJSON, KML, CSV) as a draft to use and run
     bohemian-wind layout restore FOLDER NAME             make a kept scenario the project's current result again
     bohemian-wind layout rename FOLDER NAME NEW
     bohemian-wind layout scenarios FOLDER                every scenario side by side
@@ -220,6 +221,28 @@ def duplicate(project, name: str, new: str) -> str:
     target.write_text(json.dumps(gj, indent=1), encoding="utf-8")
     reg = _registry(project)
     reg[_slug(new)] = {"name": str(new).strip(), "parent": _display(project, name), "changes": [], "kept": False}
+    _write_registry(project, reg)
+    return project.rel(target)
+
+
+def add(project, name: str, positions: list, parent: str | None = None, changes=()) -> str:
+    """Put a set of positions worked out elsewhere (a layout search, an owner who left) beside the project's layouts, as a draft
+    to look at, use and run. positions: [{"id", "lat", "lon"}]. A draft of the same name is replaced; a kept scenario never is.
+    Returns the file, relative to the project."""
+    if not positions:
+        raise LayoutError("A scenario needs at least one turbine.")
+    ids = [str(q["id"]) for q in positions]
+    if len(set(ids)) != len(ids):
+        raise LayoutError("Two turbines have the same name.")
+    key = _key(project, name)
+    if key in {x["key"] for x in listing(project)}:
+        raise LayoutError(f"'{_display(project, name)}' is a kept scenario and stays as it is: choose another name.")
+    if str(project.s["layout"].get("positions_file") or "") == f"{FOLDER}/{key}.geojson":
+        raise LayoutError(f"The layout stands on the draft '{_display(project, name)}' now: choose another name.")
+    target = project.path(FOLDER, f"{key}.geojson")
+    target.write_text(json.dumps(_geojson(positions), indent=1), encoding="utf-8")
+    reg = _registry(project)
+    reg[key] = {"name": str(name).strip(), "parent": parent, "changes": [str(c) for c in changes], "kept": False}
     _write_registry(project, reg)
     return project.rel(target)
 
@@ -559,6 +582,9 @@ def main(argv, say=print) -> int:
         p.add_argument("folder")
         for e in extra:
             p.add_argument(e)
+    d = sub.add_parser("add")
+    for e in ("folder", "name", "file"):
+        d.add_argument(e)
     m = sub.add_parser("move")
     for e in ("folder", "name", "turbine"):
         m.add_argument(e)
@@ -580,6 +606,14 @@ def main(argv, say=print) -> int:
             for x in listing(project):
                 say(f"{x['name']}: {x['turbines']} turbines, net P50 {x['p50_gwh']:.1f} GWh a year, kept {x['saved']}"
                     + ("" if x["screened"] else " (no screening)"))
+        elif args.cmd == "add":
+            from .toolbox import ToolError, common  # noqa: PLC0415
+            try:
+                pts = common.latlon_points(args.file, "T", "positions")
+            except ToolError as e:
+                raise LayoutError(str(e)) from e
+            add(project, args.name, [{"id": q["name"], "lat": q["lat"], "lon": q["lon"]} for q in pts], changes=[f"positions from {Path(args.file).name}"])
+            say(f"'{args.name}' holds {len(pts)} positions as a draft. To run it: layout use, run layout environment, layout save.")
         elif args.cmd == "duplicate":
             say(f"Positions copied to {duplicate(project, args.name, args.new)}. Move turbines, then: layout use, run layout environment, layout save.")
         elif args.cmd == "move":

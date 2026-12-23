@@ -93,14 +93,17 @@ def _read_kml(text: str) -> list:
     out = []
     for pm in root.iter("Placemark"):
         name = (pm.findtext("name") or "").strip()
+        # the fields a GIS program writes beside the shape (an owner, a status): kept with the feature
+        props = {d.get("name"): (d.findtext("value") or "").strip() for d in pm.iter("Data") if d.get("name")}
+        props.update({d.get("name"): (d.text or "").strip() for d in pm.iter("SimpleData") if d.get("name")})
         for pt in pm.iter("Point"):
             c = _kml_coords(pt.findtext("coordinates"))
             if c:
-                out.append(Feature("point", c[:1], name))
+                out.append(Feature("point", c[:1], name, dict(props)))
         for ln in pm.iter("LineString"):
             c = _kml_coords(ln.findtext("coordinates"))
             if len(c) >= 2:
-                out.append(Feature("line", c, name))
+                out.append(Feature("line", c, name, dict(props)))
         for pg in pm.iter("Polygon"):
             rings = []
             outer = pg.find("outerBoundaryIs")
@@ -109,7 +112,7 @@ def _read_kml(text: str) -> list:
             for inner in pg.findall("innerBoundaryIs"):
                 rings.append(_kml_coords(inner.findtext(".//coordinates")))
             if rings and len(rings[0]) >= 3:
-                out.append(Feature("polygon", rings, name))
+                out.append(Feature("polygon", rings, name, dict(props)))
     return out
 
 

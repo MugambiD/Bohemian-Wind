@@ -17,7 +17,7 @@ PAGE = ROOT / "docs" / "engineering-register.md"
 
 # which families of models serve which module
 FAMILIES = {"prospecting": ("resource",), "campaign": (), "measurement": ("measurement", "longterm", "ai"), "flow": ("flow", "correction"),
-            "turbines": ("wake", "density", "suitability", "preview"), "environment": ("noise", "flicker"), "infrastructure": ("civil",), "grid": ("electrical",),
+            "turbines": ("layout", "wake", "density", "suitability", "preview"), "environment": ("noise", "flicker"), "infrastructure": ("civil",), "grid": ("electrical",),
             "economics": ("economics",)}
 # the pages with the method of each tool
 PAGES = {"access_roads": "access-roads", "earthworks": "earthworks", "foundations": "foundations", "civil_quantities": "civil-quantities", "collector_network": "collector-network",
@@ -27,7 +27,7 @@ PAGES = {"access_roads": "access-roads", "earthworks": "earthworks", "foundation
          "noise_bands": "noise-bands", "noise_receptors": "noise-receptors", "flicker_schedule": "flicker-schedule", "visibility": "visibility", "wildlife_stops": "wildlife-stops",
          "turbine_library": "turbines", "turbine_import": "turbines", "turbine_compare": "turbines", "turbine_density": "air-density-power-curve", "turbine_operation": "operating-modes",
          "turbine_suitability": "turbine-suitability", "wake_study": "wake-study", "mast_cross_check": "wind-flow", "land_cover": "wind-flow", "cfd_cell_check": "wind-flow", "map_confidence": "wind-flow",
-         "parcels": "landowners", "mcp_compare": "measure-correlate-predict"}
+         "parcels": "land-parcels", "owner_change": "owner-change", "signed_land": "owner-change", "layout_search": "layout-search", "turbine_count": "layout-search", "layout_quiet_modes": "layout-search", "mcp_compare": "measure-correlate-predict"}
 # hand-written: what is simplified, what is not there
 SIMPLE = {
     "prospecting": ["Wind without a mast comes from the Global Wind Atlas: an indication, 13 % too high at one of two masts it was set against."],
@@ -39,7 +39,7 @@ SIMPLE = {
     "flow": ["Neutral air everywhere. Night and day, sea breezes and valley winds are not modelled.",
              "A forest is a rough surface, not a canopy with a height.",
              "CFD: steady flow, k-epsilon, no stability, no turning with height. Too weak on the top of a measured hill."],
-    "turbines": ["Generic turbines unless you bring your own curves.", "Wakes are not bent by hills or by the turning of the wind.",
+    "turbines": ["The search for a layout rests on the same wind map and wake model as the placement it is set against.", "Generic turbines unless you bring your own curves.", "Wakes are not bent by hills or by the turning of the wind.",
                  "Blockage is shown apart, by two models that nobody agrees on, and is in no energy figure.",
                  "Most losses and uncertainties start as assumptions. The program says which.",
                  "Suitability sets a site beside a design class, item by item. It is no load calculation."],

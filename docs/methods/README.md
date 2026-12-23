@@ -20,6 +20,7 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 
 ## Turbines and energy
 
+- [Searching for a layout](layout-search.md)
 - [Turbines: definition, checks, files and library](turbines.md)
 - [The power curve in the site's air](air-density-power-curve.md)
 - [Operating modes, storm stops and hot air](operating-modes.md)
@@ -32,6 +33,8 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 
 ## Homes, land and nature
 
+- [Land parcels and owners](land-parcels.md)
+- [An owner leaves or joins, and layouts on signed land](owner-change.md)
 - [Noise at homes in octave bands](noise-bands.md)
 - [Noise limits, neighbours and quiet modes](noise-receptors.md)
 - [Shadow flicker stops and neighbours](flicker-schedule.md)

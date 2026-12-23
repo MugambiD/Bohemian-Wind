@@ -156,6 +156,20 @@ def _tool_list(tools: list) -> str:
     return out
 
 
+def _model_list(rows: list, one_family: bool) -> str:
+    """The models as one whole answer: when they do not fit, what repeats from model to model is left out, then the long texts,
+    and the answer says so. Never cut off in the middle."""
+    repeats, long = ("label_meaning", "independent_review", "review", "conditions", "not_available_because", "family_name", "bundled"), ("inputs", "computing", "source", "licence", "assumptions")
+    out = ""
+    for drop, said in (((), ""), (repeats, ""), (repeats + long, "Inputs, assumptions, computing, licence and source are left out.")):
+        kept = [{k: v for k, v in r.items() if k not in drop and not (drop and v in (None, "", False))} for r in rows]
+        more = {"shortened": said + ("" if one_family else " Name one family (family) to see its models in full.")} if said else {}
+        out = jsonout.dumps({"models": kept, **more, "notice": APP_NOTICE}, separators=(",", ":"), default=str)
+        if len(out) <= MAX_TEXT:
+            break
+    return out
+
+
 def call(name: str, args: dict) -> str:
     from . import provenance  # noqa: PLC0415
     from .project import STEP_NAMES, STEPS, Project  # noqa: PLC0415
@@ -181,7 +195,7 @@ def call(name: str, args: dict) -> str:
         return jsonout.dumps({"workflows": workflows.listing(), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "list_models":
         from . import models  # noqa: PLC0415
-        return jsonout.dumps({"models": models.catalogue(args.get("family") or None), "notice": APP_NOTICE}, indent=1)[:MAX_TEXT]
+        return _model_list(models.catalogue(args.get("family") or None), bool(args.get("family")))
     folder = str(args.get("folder") or "").strip()
     if not folder:
         raise ValueError("Give the project folder.")

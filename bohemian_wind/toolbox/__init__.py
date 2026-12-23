@@ -73,7 +73,7 @@ _MODULES = ("mast", "screening", "sitecheck", "sites", "models_compare", "infras
             "energy_methods", "repeat", "noise_bands", "noise_receptors", "flicker_schedule", "visibility", "wildlife_stops", "turbines", "roads",
             "earthworks", "foundations", "quantities", "collector", "connection", "evacuation", "cost_table", "cash_flow", "economics_study",
             "compare_projects", "sensor_health", "sensor_uncertainty", "wind_profiles", "landcover", "crosscheck", "cfd_check", "confidence",
-            "wake_study", "mcp_compare")
+            "wake_study", "mcp_compare", "parcels", "layout_search", "layout_goals")
 
 
 def register(tool: Tool) -> Tool:
