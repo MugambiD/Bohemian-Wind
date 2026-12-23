@@ -56,7 +56,7 @@ For setting a degradation rate: 1.6 ± 0.2 % a year was found for farms in the U
 
 `tests/test_losses.py`, 22 tests:
 
-- Today's table gives today's loss, 9.1465 %, to the last bit, forwards and back into Layout and energy.
+- Today's table gives today's loss, 9.1493 %, to the last bit, forwards and back into Layout and energy.
 - Four hours by hand: 22 MWh, less 1.0 for heat, 2.1 for cables and 0.6 for the connection, is 18.3 MWh. The export limit alone would take 3.0, not 0.6.
 - Hysteresis, orders (over midnight, over the turn of the year, across north), outages that follow the wind (12.6 % of the energy for 10 % of the time) and degradation (1 % a year over two years is 0.5 %) against hand calculations.
 - Every rule on counting twice: a table that breaks it, and one that does not.
