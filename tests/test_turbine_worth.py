@@ -110,3 +110,10 @@ def test_it_does_without_a_design_and_refuses_one_of_another_layout(made, tmp_pa
     with pytest.raises(toolbox.ToolError, match="not a run"):
         toolbox.run("turbine_worth", {"project": a["project"], "design": str(tmp_path)}, out=tmp_path / "y", log=quiet)
     json.dumps(plain["data"])
+
+
+def test_a_plain_question_leads_to_it():
+    from bohemian_wind.ai import find_tool
+    for q in ("which turbine should I drop?", "what is the worst turbine of the layout?", "is the road to T05 worth it"):
+        assert "turbine_worth" in [t["key"] for t in find_tool.rank(q)], q
+    assert "turbine_worth" not in [t["key"] for t in find_tool.rank("remove faulty records from the mast")]

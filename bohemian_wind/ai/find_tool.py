@@ -23,7 +23,7 @@ SAME = {"house": "home", "houses": "home", "household": "home", "village": "home
         "cables": "cable", "road": "road", "roads": "road", "atlas": "atlas", "p90": "p90 exceedance uncertainty", "p75": "p75 exceedance uncertainty", "sure": "uncertainty", "risk": "uncertainty", "uncertain": "uncertainty",
         "bird": "wildlife", "birds": "wildlife", "bat": "wildlife", "bats": "wildlife", "park": "protected", "reserve": "protected", "again": "repeat again", "reproduce": "repeat again",
         "hourly": "hour", "evening": "hour day", "night": "hour day", "season": "month", "seasonal": "month", "weibull": "weibull fitted distribution", "failing": "drag learned check", "broken": "drag learned check", "accurate": "error test", "see": "seen", "visible": "seen", "view": "seen", "add": "bring",
-        "neighbouring": "neighbour other nearby"}
+        "neighbouring": "neighbour other nearby", "drop": "worth brings", "worst": "worth brings dearest", "weakest": "worth brings"}
 
 
 def stem(w: str) -> str:
