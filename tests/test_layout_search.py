@@ -216,16 +216,21 @@ def test_noise_at_a_home_holds_the_turbines_off_and_agrees_with_the_programs_own
     assert near in q["idx"] and N.excess(held.totals(q["idx"])[0]) <= N.excess(N.col(near)) + 1e-6
 
 
-def test_the_quick_flicker_hours_are_never_below_the_programs_own():
-    homes = [(0.0, 0.0), (700.0, 150.0), (-900.0, -100.0), (300.0, 1200.0)]
+def test_the_quick_flicker_table_against_the_programs_own_method():
+    rng = np.random.default_rng(8)
+    homes = [(0.0, 0.0), (700.0, 150.0), (-900.0, -100.0), (300.0, 1200.0)] + [(float(a), float(b)) for a, b in rng.uniform(-1600, 1600, (120, 2))]
     s = site(homes=homes)
     x, y = np.array([500.0, -500.0, 0.0]), np.array([100.0, 0.0, 700.0])
-    F = limits.Flicker(s, x, y)
-    total = F.col(0) + F.col(1) + F.col(2)
-    own = {h["name"]: h for h in flicker.at_receptors(s.grid, [{"x": a, "y": b} for a, b in zip(x, y)], s.homes, T.hub_m, D, 2027, step_min=2)["receptors"]}
-    for i, h in enumerate(F.homes):
-        assert total[i] >= own[h["name"]]["hours_per_year"] - 2.0 and total[len(F.homes) + i] >= own[h["name"]]["max_minutes_per_day"] - 4.0
-    assert F.excess(total) > 0 and F.excess(np.zeros_like(total)) == 0
+    rows = {h["name"]: h for h in flicker.at_receptors(s.grid, [{"x": a, "y": b} for a, b in zip(x, y)], s.homes, T.hub_m, D, 2027, step_min=2)["receptors"]}
+    F = limits.Flicker(s, x, y)                                                          # careful: for staying within a limit
+    n, total = len(F.homes), F.col(0) + F.col(1) + F.col(2)
+    missed = [h["name"] for i, h in enumerate(F.homes) if rows[h["name"]]["over_limit"] and not (total[i] > 30.0 or total[n + i] > 30.0)]
+    assert missed == []                                                                  # what the careful reading passes, the full method passes
+    assert F.excess(total) > 0 and F.excess(np.zeros_like(total)) == 0 and F.over(np.zeros_like(total)) == 0
+    C = limits.Flicker(s, x, y, careful=False)                                           # to compare two layouts: near the true number of homes
+    own = sum(h["over_limit"] for h in rows.values())
+    got = C.over(C.col(0) + C.col(1) + C.col(2))
+    assert own > 20 and abs(got - own) <= 0.12 * own and F.over(total) >= got
 
 
 def test_between_two_goals_no_layout_given_is_beaten_by_another_and_the_ends_are_the_true_ones():
@@ -250,6 +255,16 @@ def test_between_two_goals_no_layout_given_is_beaten_by_another_and_the_ends_are
     assert len(several.mixes(3)) == 10 and all(sum(m) == 3 for m in several.mixes(3))
     with pytest.raises(OptimiseError, match="two to four"):
         several.front(p, ["net"])
+
+
+def test_three_goals_give_layouts_none_of_which_is_beaten():
+    x, y = lattice(5, 3, 1200.0, 900.0)
+    p = search.Problem(site(hill=0.2, costs=cost.Costs(1.4e6)), x, y, search.Rules(4, link_m=None))
+    goals = ["net", "length", "wake"]
+    F = several.front(p, goals, moves=150, starts=2)
+    v = np.array([[f["net"], -f["length"], -f["wake"]] for f in F])
+    assert len(F) >= 3 and not any((v[j] >= v[i]).all() and (v[j] > v[i]).any() for i in range(len(F)) for j in range(len(F)))
+    assert max(f["net"] for f in F) >= max(p.measures(np.array(c), float(p.farm.energy(c).sum()), 1.0, ["net"])["net"] for c in itertools.combinations(range(0, 15, 3), 4) if not p.broken(c)) * 0.995
 
 
 def test_no_room_is_said_and_not_hidden():

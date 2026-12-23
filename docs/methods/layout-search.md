@@ -57,9 +57,12 @@ and flicker at homes. Every answer is checked against all of them again before i
 Two goals: each alone first, then the second is searched while the first may not fall below a floor, in even steps
 (epsilon-constraint); the floor is kept as the fast model counts it. Three goals: weighted sums, each goal over its own span. Layouts beaten on every goal are left out.
 
-**Noise** at homes uses the program's own propagation over the terrain, kept for every place once worked out. **Flicker** uses one
-table for the site's latitude on flat ground; the hours of several turbines are added, so the sum is never too small. The final
-layout is worked out with the program's own noise and flicker methods.
+**Noise** at homes uses the program's own propagation over the terrain, kept for every place once worked out. **Flicker** uses a
+table of the hours one turbine gives a home, by where the home stands from it, made with the program's own method for the site's
+latitude on flat ground. To stay *within the limits* the table is read on the careful side. To be *no worse than today* it is read
+between its cells. On eight chance layouts at a public demonstration with 1,521 homes, 41 to 121
+of them over a flicker limit by the full method, the quick count was out by 8 homes or fewer seven times and by 23 once. The final layout is always worked out with the program's own noise and
+flicker methods, and the tool says so when more homes are over a limit than today.
 
 **Quiet modes.** Positions are looked for with the limit held by position alone, then with 1, 2, 3 dB and more allowed over it;
 each time as many turbines as needed run quieter (`environment/modes.py`) until every home is within the limit. The modes come
@@ -102,7 +105,7 @@ certain than the spread: a gain of 1 % between layouts is a reason to look close
 | The same seed twice | the same positions and record |
 | Planted breaches: spacing, number, link, caps, fixed turbines, noise | never in an answer, and found by the check itself |
 | Noise at a planted home | equal to the program's own within 0.01 dB |
-| Quick flicker hours | never below the program's own |
+| Quick flicker table, 124 homes round 3 turbines | read carefully, it misses no home that is over a limit by the program's own method; read between its cells, the number of homes over is within 12 % |
 | Quiet modes | no home over the limit by the program's own noise calculation |
 
 ## Why TOPFARM is not used

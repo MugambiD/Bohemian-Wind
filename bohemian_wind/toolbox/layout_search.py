@@ -131,7 +131,7 @@ def common_cautions(S, answers: dict) -> list:
         r = f.get("search")
         if r and r["stopped"]:
             out.append(f"{name}: the search was stopped by the time limit. The same seed may give another layout on another computer: allow more time.")
-        h, t = f.get("homes") or {}, S.today(None)["homes"] if S._today else {}      # noqa: SLF001
+        h, t = f.get("homes") or {}, S.today(np.ones(len(S.land.parcels), bool) if S.land else None).get("homes") or {}
         if S.homes == owners.HOMES[0] and h and t and (h["noise_over"] > t["noise_over"] or h["flicker_over"] > t["flicker_over"]):
             out.append(f"{name}: worked out in full, {h['noise_over']} homes are over the noise limit and {h['flicker_over']} over a flicker limit, against {t['noise_over']} and {t['flicker_over']} today. "
                        "The search counts flicker from a table on flat ground, which can differ by a few homes.")

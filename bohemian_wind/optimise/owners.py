@@ -81,7 +81,7 @@ class Study:
             return []
         if self._noise is None:
             self._noise = limits.Noise(self.site, self.x, self.y, self.lw, self.noise_limit)
-            self._flicker = limits.Flicker(self.site, self.x, self.y) if self.watch_flicker else None
+            self._flicker = limits.Flicker(self.site, self.x, self.y, careful=self.homes == HOMES[1]) if self.watch_flicker else None
         return [q for q in (self._noise, self._flicker) if q is not None and len(q.homes)]
 
     def problem(self, take, n: int, keep=(), n_min: int | None = None, goal=None) -> tuple:

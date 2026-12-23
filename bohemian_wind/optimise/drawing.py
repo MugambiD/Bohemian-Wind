@@ -46,7 +46,6 @@ def layout_map(path, site, title: str, subtitle: str = "", land=None, take=None,
     if new:
         handles.append(maps._turbines(ax, t, [{"id": q[0], "x": q[1], "y": q[2]} for q in new]))      # noqa: SLF001
     handles.append(maps._mast(ax, t))      # noqa: SLF001
-    maps._legend(ax, t, handles)      # noqa: SLF001
     pts = [(q[1], q[2]) for q in (today or []) + (new or [])]
     box = [min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts)] if pts else [g.x[0], g.x[-1], g.y[0], g.y[-1]]
     if allowed is not None and allowed.any():
@@ -54,6 +53,9 @@ def layout_map(path, site, title: str, subtitle: str = "", land=None, take=None,
         box = [min(box[0], g.x[c].min()), max(box[1], g.x[c].max()), min(box[2], g.y[r].min()), max(box[3], g.y[r].max())]
     half = max(box[1] - box[0], box[3] - box[2]) / 2000.0 + 0.6
     mx, my = (box[0] + box[1]) / 2000.0, (box[2] + box[3]) / 2000.0
+    corner = {"upper left": (-1, 1), "upper right": (1, 1), "lower left": (-1, -1), "lower right": (1, -1)}      # the one that hides the fewest turbines
+    hides = {k: sum(1 for x, y in pts if (x / 1000.0 - mx) * a > 0.30 * half and (y / 1000.0 - my) * b > 0.45 * half) for k, (a, b) in corner.items()}
+    maps._legend(ax, t, handles, min(hides, key=hides.get))      # noqa: SLF001
     ax.set_xlim(mx - half, mx + half)
     ax.set_ylim(my - half, my + half)
     ax.set_aspect("equal")

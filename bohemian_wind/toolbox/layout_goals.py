@@ -74,7 +74,7 @@ def _stay(S, text) -> list:
     return out
 
 
-def _begin(S, p, where, stay_only=()) -> list | None:
+def _begin(S, p, where) -> list | None:
     b = [where[i] for i in range(len(S.ids)) if where[i] is not None]
     return [b] if b and len(b) <= p.rules.n and not p.broken(b) else None
 
@@ -109,7 +109,7 @@ def run_goal(a: dict, out: Path, log) -> dict:
     secs, seed = float(a["seconds"]), int(a["seed"])
     try:
         p, where = S.problem(take, n, stay, 1 if free else None, goals[0])
-        begin = _begin(S, p, where)
+        begin = _begin(S, p, where) if goals != ["capacity"] else None                 # for the most turbines, packing starts afresh
         today = S.today(take)
         if len(goals) == 1:
             r = search.run(p, starts, moves, seed, secs, begin, log)
@@ -141,7 +141,7 @@ def run_goal(a: dict, out: Path, log) -> dict:
     tables = [{"title": "Side by side", "head": ["Figure"] + heads, "rows": show, "note": "In brackets: the difference to today."
                + ("" if front is None else " None of the layouts is better than another on every goal: which one to take is your decision.")}]
     if front is not None:
-        tables.append({"title": "Between the goals", "head": ["Layout"] + [f"{search.GOALS[g][0]}, {search.GOALS[g][1] or S.site.costs.currency}" for g in goals] + ["Turbines", "How it was found"],
+        tables.append({"title": "Between the goals", "head": ["Layout"] + [f"{search.MEASURED[g]}, {search.GOALS[g][1] or S.site.costs.currency}" for g in goals] + ["Turbines", "How it was found"],
                        "rows": [[h] + [f"{f[g]:,.1f}" for g in goals] + [len(f["idx"]), f["from"]] for h, f in zip(answers, front)],
                        "note": "Roads here are the straight tree the search uses; the table above has them over the ground."})
     if P:
@@ -170,20 +170,21 @@ def run_goal(a: dict, out: Path, log) -> dict:
     first = next(iter(answers.values()))
     if front is None:
         k = 1000.0 if goals[0] in ("net", "gross") else 1.0
-        drawing.curve(out / "search.png", "How the search got better", "moves tried", search.GOALS[goals[0]][0] + (", GWh a year (fast model)" if k > 1 else " (as the search counts it)"),
-                      [(f"start {i + 1}", [q[0] for q in t if np.isfinite(q[1])], [q[1] / k for q in t if np.isfinite(q[1])]) for i, t in enumerate(first["trace"])])
+        drawing.curve(out / "search.png", "How the search got better", "moves tried", search.MEASURED[goals[0]] + (", GWh a year (fast model)" if k > 1 else " (as the search counts it)"),
+                      [(f"start {i + 1}", [q[0] for q in t if np.isfinite(q[1])], [abs(q[1]) / k for q in t if np.isfinite(q[1])]) for i, t in enumerate(first["trace"])])
         images.append({"file": "search.png", "alt": "The best layout of each start against the moves tried"})
         spread = first["search"]["spread_pct"]
         gain = 100.0 * (first["net_gwh"] / today["net_gwh"] - 1.0)
         if goals[0] == "net" and first["turbines"] == today["turbines"] and spread is not None and abs(gain) <= spread:
             cautions.insert(0, f"The gain over today's layout ({gain:+.2f} %) is no larger than the spread between the starts ({spread:.2f} %): today's positions are as good as this search can tell.")
     else:
-        drawing.curve(out / "between_goals.png", "Between the goals", f"{search.GOALS[goals[0]][0]}, {search.GOALS[goals[0]][1]}", f"{search.GOALS[goals[1]][0]}, {search.GOALS[goals[1]][1]}",
+        unit = lambda g: search.GOALS[g][1] or S.site.costs.currency      # noqa: E731
+        drawing.curve(out / "between_goals.png", "Between the goals", f"{search.MEASURED[goals[0]]}, {unit(goals[0])}", f"{search.MEASURED[goals[1]]}, {unit(goals[1])}",
                       [("layouts", [f[goals[0]] for f in front], [f[goals[1]] for f in front])], [(f[goals[0]], h[-1]) for h, f in zip(answers, front)])
         images.append({"file": "between_goals.png", "alt": "The first goal against the second, one point a layout"})
     if first["turbines"] < n and not free:
         cautions.append(f"Only {first['turbines']} of the {n} turbines asked for fit with these rules.")
-    if not begin:
+    if not begin and goals != ["capacity"]:
         cautions.append("Today's layout breaks one of the rules set here, so the search did not start from it.")
     if P:
         cautions += record_cautions(S.land, S.site.grid.to_latlon)

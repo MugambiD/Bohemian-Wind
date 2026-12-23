@@ -32,6 +32,8 @@ GOALS = {"net": ("Most net energy", "MWh a year", False), "gross": ("Most energy
          "capacity": ("Most turbines", "turbines", False), "wake": ("Least wake loss", "%", True), "cost": ("Least cost of energy", "per MWh", True),
          "value": ("Greatest net present value", "", False), "length": ("Shortest roads and cables", "m", True),
          "homes": ("Least noise at all homes together", "dB(A)", True), "places": ("Farthest from the places to keep clear of", "m short of the distance wanted", True)}
+MEASURED = {"net": "Net energy", "gross": "Energy before wakes", "capacity": "Turbines", "wake": "Wake loss", "cost": "Cost of energy", "value": "Net present value",
+            "length": "Roads and cables, straight", "homes": "Noise at all homes together", "places": "Too near the places to keep clear of"}
 EFFORT = {"quick": (3, 1500), "normal": (4, 5000), "thorough": (6, 15000)}      # (starts, moves of each)
 OPTIONS = 40                  # places looked at together when a turbine is added
 
