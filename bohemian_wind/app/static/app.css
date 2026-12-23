@@ -254,7 +254,9 @@ details.settings[open] .sf-act::before { transform: rotate(-135deg) translateY(-
 .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; align-items: end; }
 .row2 > .field, .row3 > .field { margin-bottom: 12px; }
 .row2 > .field small, .row3 > .field small { min-height: 0; }
-.with-btn { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.with-btn { display: flex; flex-wrap: wrap; gap: 8px; }
+.with-btn > input { flex: 1 1 190px; min-width: 0; width: auto; }
+.with-btn > .btn { flex: none; }
 .check { display: flex; gap: 9px; align-items: flex-start; font-size: 13.5px; color: var(--ink-2); margin-bottom: 10px; }
 .check input { margin-top: 3px; accent-color: var(--signal); width: 16px; height: 16px; }
 .choice { display: grid; gap: 6px; margin-bottom: 12px; }

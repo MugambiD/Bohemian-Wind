@@ -97,7 +97,7 @@ def run(a: dict, out: Path, log) -> dict:
 register(Tool(
     "mast", "Mast analysis", "Measure",
     "Check a mast's logger files and describe the wind that was measured. No project needed.",
-    [Param("data", "Folder with the logger files", "folder", required=True,
+    [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True,
            help="One mast per folder, zipped or not: Campbell TOA5, NRG text exports or SymphoniePRO, Nomad2, WindPRO or "
                 "ESMAP files, or a plain table (CSV or Excel) with a time and names such as ws_80m or Speed 80 m [m/s]."),
      Param("name", "Name on the report", "text"),

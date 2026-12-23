@@ -19,6 +19,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A CFD run leaves the computer usable.** Its solvers run below the priority of other programs, a third of the processors stays free, and the memory that is free counts, not the total. "Stop" waits for nothing and ends the run within seconds.
 - **A map keeps the name of the method it was made with.** Choosing CFD without running it used to relabel the linear map.
 - **The Reports page and the report count the same open points,** and the contents list names every chapter, the last one included.
+- **"Choose file" opens a window that shows files,** and one logger file is accepted wherever a folder of them is.
+- **One record that a campaign marked for many sensors is one finding,** and it says what is missing, not eleven findings that say nothing is wrong.
 - **Noise and shadow flicker without homes offers "Get buildings",** and not the same run again. What stopped a run now stands at the top of the page.
 
 ## [0.6.0-dev] - 2026-12-23

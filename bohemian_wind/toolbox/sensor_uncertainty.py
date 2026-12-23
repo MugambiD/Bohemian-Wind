@@ -82,7 +82,7 @@ def run(a: dict, out: Path, log) -> dict:
 register(Tool(
     "sensor_uncertainty", "Uncertainty of the measured wind speed", "Measure",
     "A budget for every cup and every height: calibration, behaviour in real wind, mounting, logger, change since calibration and missing records, each with its source, from your certificates where you give them.",
-    [Param("data", "Folder with the logger files", "folder", required=True, help="One mast per folder: the same files the mast analysis reads."),
+    [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True, help="One mast per folder: the same files the mast analysis reads."),
      Param("certificates", "Calibration certificates", "file",
            help="A CSV with one cup a line: sensor, expanded_ms (or expanded_pct), coverage_k, class_index, type, calibrated_by, mounting_pct, logger_pct. Only the sensor is needed; fill in what you know."),
      Param("installation", "How well the mast was installed", "choice", default="not known", choices=su.INSTALLATIONS,

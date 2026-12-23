@@ -206,7 +206,7 @@ def _sectors(mask) -> list:
 register(Tool(
     "sensor_health", "Sensor health", "Measure",
     "Sets each cup and vane against its companions: where the mast shades a cup, when one stepped or wore, a vane that slipped, dropouts, copied records and the logger's clock. It recommends and drafts; it changes nothing.",
-    [Param("data", "Folder with the logger files", "folder", required=True, help="One mast per folder: the same files the mast analysis reads."),
+    [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True, help="One mast per folder: the same files the mast analysis reads."),
      Param("booms", "Boom directions", "text", help="Where each boom points from the mast, in degrees from north: V1=0, V2=180. Leave empty if the files carry them or you do not know them."),
      Param("exclusions", "Exclusions already decided", "file", advanced=True, help="The CSV of the mast analysis: the sensors are then compared with it applied.")],
     run, gives="What to look at and what to do about it, which cup to use by wind direction, and a draft of exclusions that does nothing until you sign it.",

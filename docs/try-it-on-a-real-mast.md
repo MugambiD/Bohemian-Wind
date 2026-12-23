@@ -27,7 +27,7 @@ in PowerShell: `(Get-FileHash .\wind-measurements_zambia_mpika_wb-esmap_qc.csv).
 
 1. Start Bohemian Wind and choose **Create project**. Name it *Mpika*; leave the site details empty, since the header
    sheet carries the position.
-2. Open **Mast data**. Under *Folder with the logger files* choose the folder with the two files, then **Check the
+2. Open **Mast data**. Under *Logger files: a folder, or one file* choose the folder with the two files, then **Check the
    mast data**. On a laptop this takes under a minute.
 3. Open **Long-term correction** and run it with the settings as they are. It downloads the reference for the
    site (NASA POWER, MERRA-2) and needs the internet for a few seconds.

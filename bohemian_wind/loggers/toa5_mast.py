@@ -350,6 +350,46 @@ def campaign_layers(infos: list, sensors: list, data: pd.DataFrame, qcr: dict) -
             pd.DataFrame(rows).sort_values("sensor", key=lambda c: c.map(order), ignore_index=True))
 
 
+STATISTICS = {"Avg": "the mean", "Std": "the standard deviation", "Min": "the minimum", "Max": "the maximum"}
+
+
+def campaign_findings(infos: list, sensors: list, data: pd.DataFrame, qcr: dict, layers: pd.DataFrame) -> list:
+    """What the campaign marked and the checks here left in, in sentences: the same records of several sensors are said
+    once, and where the file itself shows why (one of the statistics is missing), the sentence says that."""
+    if not len(layers):
+        return []
+    by = {s.label: s for s in sensors}
+    label = {s.avg_col[:-4]: s.label for s in sensors if s.avg_col and s.avg_col.endswith("_Avg")}
+    marked: dict = {}
+    for r in (r for i in infos for r in i.get("remarks") or []):
+        lab = label.get(r["sensor"], "")
+        if lab:
+            marked[lab] = marked.get(lab, pd.DatetimeIndex([])).union(r["times"])
+    groups: dict = {}
+    for _, r in layers[layers["campaign_only"] > 0].iterrows():
+        lab = r["sensor"]
+        at = data.index[data.index.isin(marked[lab]) & qcr["valid"][lab].reindex(data.index).fillna(False).to_numpy(dtype=bool)]
+        gone = tuple(k for k in STATISTICS if by[lab].cols.get(k) in data.columns and data.loc[at, by[lab].cols[k]].isna().all())
+        groups.setdefault((tuple(at.asi8), gone), []).append((lab, r["campaign_reasons"]))
+    out = []
+    for (times, gone), rows in groups.items():
+        n, names = len(times), [lab for lab, _ in rows]
+        reasons = "; ".join(sorted({x for _, why in rows for x in why.split("; ") if x}))
+        a, b = data.index[data.index.asi8 == times[0]][0], data.index[data.index.asi8 == times[-1]][0]
+        when = f"{a:%d %b %Y %H:%M}" if n == 1 else f"between {a:%d %b %Y %H:%M} and {b:%d %b %Y %H:%M}"
+        who = names[0] if len(names) == 1 else f"{len(names)} sensors ({', '.join(names[:4])}{f' and {len(names) - 4} more' if len(names) > 4 else ''})"
+        what = f"{who}: the campaign marked {'one record' if n == 1 else f'{n:,} records'} ({reasons}), {when}"
+        it = "It is" if n == 1 else "They are"
+        if gone and "Avg" not in gone:
+            miss = " and ".join(STATISTICS[k] for k in gone)
+            out.append(f"{what}. Only {miss} {'is' if len(gone) == 1 else 'are'} missing in the file; the mean{'' if n == 1 and len(names) == 1 else 's'} "
+                       f"{'is' if n == 1 and len(names) == 1 else 'are'} there and used.")
+        else:
+            out.append(f"{what}, that the checks here found nothing wrong with. {it} used: look at {'it' if n == 1 else 'them'} "
+                       "(Campaign and checks, in the workbook) and decide.")
+    return out
+
+
 def _bases(cols) -> list:
     return list(dict.fromkeys(re.sub(r"_(Avg|Std|Min|Max)$", "", c) for c in cols
                               if c not in ("TIMESTAMP", "RECORD", "ProgName")))
@@ -1120,10 +1160,7 @@ def main(argv=None, log=None, unopened=()):
                      f"{g['days'].max():.1f} days; reading {g['reading'].mode().iloc[0]}); flagged as 'stuck' for each "
                      "spell. The spells are listed in the workbook (Dead sensor spells).")
     remarks, layers = campaign_layers(infos, as_logged, data, qcr)
-    for _, r in layers[layers["campaign_only"] > 0].iterrows() if len(layers) else []:
-        n = int(r["campaign_only"])
-        F.append(f"{r['sensor']}: the campaign marked {n:,} record{'s' if n > 1 else ''} ({r['campaign_reasons']}) that the checks here found "
-                 f"nothing wrong with. {'They are' if n > 1 else 'It is'} used: look at {'them' if n > 1 else 'it'} (Campaign and checks, in the workbook) and decide.")
+    F += campaign_findings(infos, as_logged, data, qcr, layers)
     fsum = flag_summary(qcr)
     for flag, what in (("range", "outside the physical limits (mean, minimum, maximum or gust, or the standard deviation)"),
                        ("spike", "isolated spikes"),

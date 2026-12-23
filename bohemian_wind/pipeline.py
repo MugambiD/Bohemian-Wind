@@ -74,7 +74,9 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
     # outputs kept inside the data folder are not inputs; a data folder kept inside a project folder is all input
     data_inside_outputs = Path(input_dir).resolve().is_relative_to(skip)
     top = Path(paths.shown(input_dir))
-    for p in sorted(paths.files(input_dir)):
+    if top.is_file():
+        top = top.parent
+    for p in sorted(paths.files(input_dir)) if input_dir.is_dir() else [input_dir]:
         try:
             if not data_inside_outputs and Path(paths.shown(p.resolve())).is_relative_to(skip):
                 continue
@@ -109,7 +111,10 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         log=print, progress=None, work_height=None, exclusions=None, unopened=()) -> dict:
     t0 = time.time()
     input_dir = Path(input_dir)
-    if not input_dir.is_dir():
+    single = input_dir if input_dir.is_file() else None               # one export given by itself
+    if single is not None and single.suffix.lower() == ".rld":
+        raise PipelineError("Choose the folder that holds the .rld files, not one of them: NRG's own program converts them a folder at a time.")
+    if single is None and not input_dir.is_dir():
         raise PipelineError(f"Folder not found: {input_dir}")
     output_root = Path(output_root) if output_root else default_output(input_dir)
     run_dir = new_run_folder(output_root, input_dir.name)
@@ -125,10 +130,10 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     say(f"Input:  {input_dir}")
     say(f"Output: {run_dir}")
     converted_dir = output_root / "converted" / safe_name(input_dir.name)
-    rld_groups = find_rld_folders(input_dir)
+    rld_groups = {} if single else find_rld_folders(input_dir)
     n_rld = sum(len(v) for v in rld_groups.values())
     shut = list(unopened)                      # files that could not be opened, each with the reason (unopened.py)
-    txt_in = find_exports(input_dir, blocked=shut)
+    txt_in = [single] if single else find_exports(input_dir, blocked=shut)
     say(f"Found {n_rld} RLD files in {len(rld_groups)} folders and {len(txt_in)} TXT files.")
     conversion = None
     if n_rld and convert and not pending_rld(input_dir, converted_dir):

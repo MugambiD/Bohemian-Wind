@@ -248,7 +248,7 @@ def _ti15(data: dict) -> str:
 register(Tool(
     "wind_profiles", "Wind profile and climate of a mast", "Measure",
     "Shear and roughness by direction, month, hour, day and night and wind speed, veer, the wind over your rotor, turbulence, air density, and how much of a year the record covers.",
-    [Param("data", "Folder with the logger files", "folder", required=True, help="One mast per folder: the same files the mast analysis reads."),
+    [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True, help="One mast per folder: the same files the mast analysis reads."),
      Param("hub_m", "Hub height", "number", unit="m", low=20, high=250, help="With the rotor: the wind at the hub in each of the usual ways, and over the rotor."),
      Param("rotor_m", "Rotor diameter", "number", unit="m", low=10, high=300),
      Param("lat", "Latitude", "number", low=-90, high=90, advanced=True, help="Only if the files do not carry it. For day and night."),

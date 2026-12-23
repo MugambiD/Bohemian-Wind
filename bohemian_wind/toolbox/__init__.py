@@ -48,6 +48,7 @@ class Param:
     low: float | None = None
     high: float | None = None
     advanced: bool = False           # folded away on the screen
+    or_file: bool = False            # a folder that may be given as one of its files
 
 
 @dataclass
@@ -173,8 +174,8 @@ def coerce(tool: Tool, values: dict) -> dict:
             path = Path(str(v)).expanduser()
             if p.kind == "file" and not path.is_file():
                 raise ToolError(f"{p.label}: the file was not found ({path}).")
-            if p.kind == "folder" and not path.is_dir():
-                raise ToolError(f"{p.label}: the folder was not found ({path}).")
+            if p.kind == "folder" and not (path.is_dir() or (p.or_file and path.is_file())):
+                raise ToolError(f"{p.label}: {'neither a folder nor a file was found there' if p.or_file else 'the folder was not found'} ({path}).")
             v = str(path.resolve())
         else:
             v = str(v)

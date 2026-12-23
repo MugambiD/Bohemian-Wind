@@ -227,7 +227,7 @@
   function fText(section, key, label, o = {}) {
     const v = section === 'name' ? S.project.name : get(S.project[section], key), id = 'f' + (++uid);
     const input = `<input id="${id}" type="text" value="${esc(v || '')}" data-s="${section}" data-k="${key}"${o.placeholder ? ` placeholder="${esc(o.placeholder)}"` : ''}${o.rerender ? ' data-rerender="1"' : ''} spellcheck="false" autocomplete="off">`;
-    const body = o.pick ? `<div class="with-btn">${input}<button class="btn" type="button" data-pick="${o.pick}" data-for="${id}" data-title="${esc(o.title || label)}">Browse</button></div>` : input;
+    const body = o.pick ? `<div class="with-btn">${input}<button class="btn" type="button" data-pick="${o.pick}" data-for="${id}" data-title="${esc(o.title || label)}">${o.orFile ? 'Choose folder' : 'Browse'}</button>${o.orFile ? `<button class="btn" type="button" data-pick="file" data-for="${id}" data-title="${esc(o.title || label)}">Choose file</button>` : ''}</div>` : input;
     return `<div class="field"><label for="${id}">${label}</label>${body}${o.help ? `<small>${o.help}</small>` : ''}</div>`;
   }
   function fSelect(section, key, label, options, o = {}) {
@@ -1188,7 +1188,7 @@
           + fText('name', 'name', 'Name of the site')
           + `<details class="more"><summary>Elevation and shear</summary>${fNum('site', 'elevation_m', 'Ground elevation, m', { placeholder: 'from the terrain' })}${fNum('data', 'shear_alpha', 'Shear exponent to use', { min: -0.2, max: 0.8, placeholder: 'from the source' })}</details>`);
       }
-      return card('What to check', pick + fText('data', 'folder', 'Folder with the logger files', { pick: 'folder', help: 'One mast per folder. NRG SymphoniePRO (.rld or .txt), NRG Symphonie text exports (.txt from Symphonie Data Retriever), Campbell TOA5 (.dat), a Nomad2 export, a WindPRO time series export, an ESMAP wind measurement CSV with its header sheet, or a plain table (CSV or Excel) with a time and names such as ws_80m or Speed 80 m [m/s]. ZIP, RAR, 7z and tar archives of these files are opened as they are: nothing needs unpacking first.' })
+      return card('What to check', pick + fText('data', 'folder', 'Logger files: a folder, or one file', { pick: 'folder', orFile: true, help: 'One mast per folder. NRG SymphoniePRO (.rld or .txt), NRG Symphonie text exports (.txt from Symphonie Data Retriever), Campbell TOA5 (.dat), a Nomad2 export, a WindPRO time series export, an ESMAP wind measurement CSV with its header sheet, or a plain table (CSV or Excel) with a time and names such as ws_80m or Speed 80 m [m/s]. ZIP, RAR, 7z and tar archives of these files are opened as they are: nothing needs unpacking first.' })
         + `<details class="more"><summary>Which files need converting first</summary>${table(['What the logger gives', 'What to do'], [
             ['Campbell Scientific TOA5 (.dat); NRG text exports (.txt); a Nomad2 or WindPRO export; an ESMAP CSV with its header sheet', 'Nothing: choose the folder.'],
             ['A table from Windographer, Kintech, Ammonit, a database or Excel (.csv, .txt, .xlsx)', 'Nothing, if each wind speed names its height. If not, put a file columns.csv beside it that says what each column is.'],
@@ -2134,7 +2134,7 @@
     const lab = `<label for="${id}">${esc(p.label)}${p.unit ? ', ' + esc(p.unit) : ''}${p.required ? '' : ' <small>optional</small>'}</label>`;
     if (p.kind === 'bool') return `<div class="field check"><label><input id="${id}" type="checkbox" data-tp="${esc(p.key)}"${v === true || v === 'true' ? ' checked' : ''}> ${esc(p.label)}</label>${help}</div>`;
     if (p.kind === 'choice') return `<div class="field">${lab}<select id="${id}" data-tp="${esc(p.key)}">${p.choices.map(c => `<option value="${esc(c)}"${String(v) === String(c) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>${help}</div>`;
-    if (p.kind === 'file' || p.kind === 'folder') return `<div class="field">${lab}<div class="with-btn"><input id="${id}" type="text" spellcheck="false" autocomplete="off" data-tp="${esc(p.key)}" value="${esc(v)}"><button class="btn" type="button" data-pick="${p.kind}" data-for="${id}" data-title="${esc(p.label)}">Browse</button></div>${help}</div>`;
+    if (p.kind === 'file' || p.kind === 'folder') return `<div class="field">${lab}<div class="with-btn"><input id="${id}" type="text" spellcheck="false" autocomplete="off" data-tp="${esc(p.key)}" value="${esc(v)}"><button class="btn" type="button" data-pick="${p.kind}" data-for="${id}" data-title="${esc(p.label)}">${p.or_file ? 'Choose folder' : 'Browse'}</button>${p.or_file ? `<button class="btn" type="button" data-pick="file" data-for="${id}" data-title="${esc(p.label)}">Choose file</button>` : ''}</div>${help}</div>`;
     const numeric = p.kind === 'number' || p.kind === 'integer';
     return `<div class="field">${lab}<input id="${id}" type="${numeric ? 'number' : 'text'}"${numeric ? ' step="any"' : ''}${p.low != null ? ` min="${p.low}"` : ''}${p.high != null ? ` max="${p.high}"` : ''} data-tp="${esc(p.key)}" value="${esc(v)}" autocomplete="off">${help}</div>`;
   }
@@ -2189,7 +2189,7 @@
       : `<section class="card alert recover" role="alert"><h2>${ICON.warn}This run didn’t finish.</h2><p class="note">${esc(toolError.message)}</p><p class="note">What you entered is kept.</p>
           <div class="links"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}">Retry</button><button class="btn quiet" type="button" data-act="tool-dismiss">Dismiss</button></div></section>`;
     const blank = key === 'mast' && !running && !err && !(toolResult && toolResult.tool === key) ? `<div class="blank"><h2>Add a mast file to see wind speed and data quality.</h2>
-        <p>One mast per folder. Nothing leaves this computer, and no project is needed.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="mast">Choose file</button><button class="btn" type="button" data-act="tool-example" data-tool="mast">Try demo data</button></div></div>` : '';
+        <p>One file, or a folder with the files of one mast. Nothing leaves this computer, and no project is needed.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="mast">Choose file</button><button class="btn" type="button" data-act="tool-choose" data-want="folder" data-tool="mast">Choose folder</button><button class="btn" type="button" data-act="tool-example" data-tool="mast">Try demo data</button></div></div>` : '';
     const work = running ? `<section class="card working" aria-live="polite"><h2>Working</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>` : '';
     const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
     return `<div class="page step-page tool-page"><header>${crumb('tool:' + t.key)}<h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
@@ -2425,7 +2425,7 @@
     const ta = e.target.closest('[data-act="tool-run"], [data-act="tool-example"]');
     if (ta) { runTool(ta.dataset.tool, ta.dataset.act === 'tool-example'); return; }
     const tc = e.target.closest('[data-act="tool-choose"]');
-    if (tc) { const b = main.querySelector('[data-toolform] [data-pick]'); if (b) b.click(); return; }
+    if (tc) { const b = (tc.dataset.want ? null : main.querySelector('[data-toolform] [data-pick="file"]')) || main.querySelector('[data-toolform] [data-pick]'); if (b) b.click(); return; }
     if (e.target.closest('[data-act="tool-dismiss"]')) { toolError = null; render(true); return; }
     const rv = e.target.closest('[data-act="reveal-tool"]');
     if (rv) { act(async () => { const r = await api('/api/reveal', { tool_folder: rv.dataset.folder }); if (r && r.error) toast(r.error, true); }); return; }
