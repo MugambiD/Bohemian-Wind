@@ -4,7 +4,11 @@
 |---|---|
 | [Bohemian Wind in full](about.md) | See everything the front page leaves out: each module, the models inside, how they are tested, what the program does not do |
 | [How each step works](workflow.md) | Know the method, the defaults and the limits of every calculation, the uncertainty rules among them |
+| [Engineering register](engineering-register.md) | See every tool and model: its method, what it assumes, what is simplified or missing, its tests and its label |
+| [Methods](methods/README.md) | Read how one calculation is done, its sources and its limits |
 | [Validation](validation.md) and [the tests on public masts](validation/public-masts.md) | See what was tested, what failed, and every result |
+| [Flow models](validation/flow-models.md) and [wake models](validation/wakes-operating-farms.md) against operating wind farms | See how the wind map and the wakes do between real turbines |
+| [Carrying the wind upwards](validation/extrapolation-methods.md) and [working out energy](validation/energy-methods.md), several ways | See thirteen ways up a mast and eight ways to energy compared on 47 public masts |
 | [The two turbine prices](turbine-cost-scenarios.md) | Know what the example in the film assumes, and where its prices come from |
 | [Site baseline guide](site-baseline.md) | Prepare a site baseline that Bohemian Wind (and any GIS team) can read in one file, from desk study to field check |
 | [Daily intake](daily-intake.md) | Have new logger files checked on their own, and get a warning when data stops |

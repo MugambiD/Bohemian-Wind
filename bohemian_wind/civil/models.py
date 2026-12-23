@@ -11,14 +11,16 @@ models.register(models.Model(
     "Dijkstra's search over 32 headings, the gradient judged along the direction of travel, curves of a least radius and hairpins; then a level line of least cut and fill.",
     "Terrain heights, turbine positions, the entrance or existing roads, limits on gradient, radius and slope across.",
     "Public 30 m terrain smoothed over two cells; one vehicle; junctions, soil, drainage design and land boundaries left out.",
-    "Seconds to a minute.", _MIT, "bohemian_wind/civil/roads.py", version=_V1))
+    "Seconds to a minute.", _MIT, "bohemian_wind/civil/roads.py", evidence_ref="docs/methods/access-roads.md",
+    evidence="Planes and hills whose answer is known: the climb on a plane came out 19 to 27 % longer than the least possible. No built road to compare with.", version=_V1))
 models.register(models.Model(
     "earthworks", "civil", "Cut and fill by sections and by a fine grid",
     "Roads: areas of the section on sloping ground, the prismoidal rule between stations, a level line that balances cut and fill within the gradient limit. "
     "Pads: the level and direction that move the least soil. The sum is repeated on terrain with its published random error.",
     "Terrain heights, the roads' lines, the size of the pads, side slopes, topsoil, swell and shrinkage of the soil.",
     "One soil for the whole site; no rock, groundwater, drainage or stability; nothing smaller than a terrain cell.",
-    "Seconds to a minute.", _MIT, "bohemian_wind/civil/earthworks.py", version=_V1))
+    "Seconds to a minute.", _MIT, "bohemian_wind/civil/earthworks.py", evidence_ref="docs/methods/earthworks.md",
+    evidence="Shapes worked by hand, within 1 %. On public 30 m terrain the height error alone multiplies the volume of a gentle site. No built earthwork to compare with.", version=_V1))
 models.register(models.Model(
     "gravity_base", "civil", "Round gravity foundation, checked as a rigid body",
     "Overturning, eccentricity, pressure over Meyerhof's effective area against a typed pressure or his bearing capacity formula, and sliding; the least diameter that passes.",

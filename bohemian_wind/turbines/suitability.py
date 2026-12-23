@@ -458,4 +458,4 @@ _models.register(_models.Model(
     "The mast's checked time series (wind speeds, standard deviations, temperature), the turbine and its class; the layout and the terrain for wakes and inflow.",
     "Storms are alike and independent, and their squared speeds fall off exponentially; the standard deviation of the wind does not change with height; one kind of turbine. No loads are worked out.",
     "Seconds.", "MIT (part of Bohemian Wind)", "bohemian_wind/turbines/suitability.py", label="Experimental",
-    evidence="Each formula against scipy, PyWake or a hand calculation (docs/methods/turbine-suitability.md); the 50-year wind has no measurement to be checked against.", default=True, version=lambda: "1"))
+    evidence_ref="docs/methods/turbine-suitability.md", evidence="Each formula against scipy, PyWake or a hand calculation (docs/methods/turbine-suitability.md); the 50-year wind has no measurement to be checked against.", default=True, version=lambda: "1"))

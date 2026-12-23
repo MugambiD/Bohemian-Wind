@@ -1,0 +1,265 @@
+# Engineering register
+
+What Bohemian Wind holds today, module by module: how it is done, what it rests on, what it leaves out, and how far it has been tested. The tables come from the program itself (`python tools/engineering_register.py`), and a test fails when this page falls behind.
+
+> **[COMPLIANCE]** Developer screening tools. No result is an accredited or bankable assessment, and none is for financing decisions.
+
+**Labels.** *Experimental*: works, with limited testing. *Calculation-verified*: checked against known answers, which proves the calculation and not that it fits a site. *Measurement-validated* and *Recommended*: held by nothing yet. A new model or tool enters as Experimental whatever its tests show, and a higher label is given, not claimed.
+
+**Where to see tests against measurements:** [flow models](validation/flow-models.md), [wake models on operating farms](validation/wakes-operating-farms.md), [public masts](validation/public-masts.md), [ways of carrying wind upwards](validation/extrapolation-methods.md), [ways of working out energy](validation/energy-methods.md), [Zambia](validation/zambia-esmap.md), [all validation](validation.md).
+
+**In all:** 58 tools and 40 models in 12 modules.
+
+## Wind site prospecting
+
+Is this place worth a closer look?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Site check from a boundary | What public sources show inside a boundary: wind indication, slope, buildings, roads, power lines, substations and protected areas, and what is not known. | Experimental |
+| Several sites side by side | The same site check on every boundary of one file, in one table: land left, room, wind, homes, grid and what is not settled. Nothing is ranked. | Experimental |
+| Wind at a place without a mast | The wind climate at a point from the Global Wind Atlas, or from a table of sectors: mean, rose, Weibull and shear. An indication, not a measurement. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| Met mast records **(default)** | Checked ten-minute records at the top measurement height: sector frequencies and Weibull fits. | The wind at the mast; carried elsewhere by a flow model. | Seconds to minutes. | An independent reproduction: public ESMAP mast records give the monthly mean the campaign's own report gives. ([page](validation.md)) | Calculation-verified |
+| Global Wind Atlas at a point (no mast) | Mean wind speed and Weibull shape read from the atlas's grid point nearest the position; wind rose from reanalysis daily means. | The atlas is a model on a 250 m grid, not a measurement; the energy is given as a range and no exceedance level. | Seconds. | Atlas against two of the masts this program was tried on: within 1 % at one, 13 % high at the other. (the program's tests) | Experimental |
+| Wind table (no mast) | One row per direction sector: frequency and Weibull A and k, or the mean speed. | Only as good as where the table came from; the energy is given as a range. | Seconds. | Reading checked; no evidence about any table's content. (the program's tests) | Experimental |
+
+**Simplified:** Wind without a mast comes from the Global Wind Atlas: an indication, 13 % too high at one of two masts it was set against.
+
+**Not there:** Mesoscale model runs of its own. No single score for a site: wind, land, grid and what is unknown are shown apart.
+
+## Land and constraints
+
+Where can turbines stand, and whose land is it?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Baseline and environmental studies compared | The baseline studies of a site and the environmental studies that confirm them, side by side: the features added, removed and changed, and the land and capacity each change takes or gives. | Experimental |
+| Layouts and land side by side | Every kept layout of a project in one table: energy, wakes, homes affected, lengths, cost, and the parcels its turbines stand on with their land rights. | Experimental |
+| Screening profiles | Named sets of screening values for a country, a project stage or a turbine class, each value said for what it is: an assumption, a rule, or your own. | Experimental |
+
+**Simplified:** A parcel's rights are what your file says. Nothing is looked up in a land registry.
+
+**Not there:** Drawing zones and homes on the map: they come from files. Legal title and land agreements. The rights in a parcel file are your record, not a title search.
+
+## Measurement campaign design
+
+Where should the mast go, and what must it carry?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Where to put the mast | Candidate mast positions compared by how well each would speak for the turbines, and a field checklist for the installation. | Experimental |
+
+**Simplified:** Candidate positions are compared by the ground they stand for, not by access, permits or a mast's own structure.
+
+**Not there:** Mast and foundation design. The mast's structural design and the installation itself.
+
+## Measurement analysis and monitoring
+
+What did the mast really record, and is it typical?
+
+| Tool | What it does | Label |
+|---|---|---|
+| [Mast analysis](methods/exclusions.md) | Check a mast's logger files and describe the wind that was measured. No project needed. | Calculation-verified |
+| Instrument diagnostics (learned check) | Each anemometer set against what the others say it should read: finds a cup that drags or ices while its numbers still look plausible. Optional and offline; it suggests, it never changes the data. | Experimental |
+| [Sensor health](methods/sensor-health.md) | Sets each cup and vane against its companions: where the mast shades a cup, when one stepped or wore, a vane that slipped, dropouts, copied records and the logger's clock. It recommends and drafts; it changes nothing. | Experimental |
+| [Uncertainty of the measured wind speed](methods/sensor-uncertainty.md) | A budget for every cup and every height: calibration, behaviour in real wind, mounting, logger, change since calibration and missing records, each with its source, from your certificates where you give them. | Experimental |
+| [Wind profile and climate of a mast](methods/wind-profiles.md) | Shear and roughness by direction, month, hour, day and night and wind speed, veer, the wind over your rotor, turbulence, air density, and how much of a year the record covers. | Experimental |
+| Rights register for measurement data | Record whose each set of measurement data is and what its owner agreed to, and check what a data folder or a project's data may be used for. Kept on this computer only. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| Monthly index against a reanalysis **(default)** | The mast's monthly means set against the reference's, month by month; the factor is the reference's long-term mean over its mean in the measured months. | The reference must follow the mast: below a monthly r squared of 0.8 the factor is shown and not applied. | Seconds; a download of a few hundred kB. | An independent reproduction, not a validation: eight public masts against the campaign's own report (docs/validation/zambia-esmap.md). ([page](validation.md)) | Calculation-verified |
+| Sensor health: shadow, steps, wear and slipped vanes from the records | Ratios of cup pairs by direction and by week, differences of vanes by week, steps by the standard normal homogeneity test with a significance simulated for each series, slopes by Sen's estimator. | Two cups share the same wind outside the mast's shadow. A fault common to both is not seen. Which cup changed is named only when a third cup sides with one of them at 20 to 1. | Seconds. | Planted faults on invented masts (tests/test_sensors.py) and planted in the records of public masts (docs/methods/sensor-health.md). ([page](methods/sensor-health.md)) | Experimental |
+| Uncertainty budget of the cups | Calibration, accuracy class, mounting, logger, change since calibration and gaps, added as independent errors; for two cups with a stated correlation for each source. | Generic values stand in for what is not given and are marked. The correlations between two cups are this program's working values. The step to energy is not in it. | Seconds. | The accuracy-class term against NRG Systems' published 0.168 m/s for class 2.4 at 4 m/s, the mast's grip against the distances the IEA's Recommended Practice 11 gives for 1 % and 0.5 %, the sum against its total for a poor installation, two cups against the square root of two of the Wind Resource Assessment Handbook, and the gap test against a direct simulation. (`tests/test_sensor_uncertainty.py`) | Experimental |
+| Wind profile and climate descriptors | Power-law exponent and roughness length by class from ratios of means, least-squares exponent of every record, veer of two vanes, rotor-equivalent speed of a power-law profile, turbulence by speed and sector, coverage of the year. | One exponent holds over the rotor. The wind above the top sensor is carried there, not measured. A constant offset between two vanes cannot be told from veer. | Seconds. | Exact profiles returned to their own exponent and roughness length; the rotor-equivalent speed against the closed form for a linear profile; the fit against numpy's own; day length against the almanac; planted classes and veer recovered. (`tests/test_profiles.py`) | Experimental |
+| Instrument diagnostics: each cup against the others | A straight-line relation between every pair of anemometers, learned from the mast's own records by medians; stretches well off it are suggested for a look. | Suggests, never removes. With two cups it cannot say which is wrong. Honest differences between heights (a low-level jet, a wake) can be suggested too. | Seconds. | Planted faults in invented masts against two baselines (the tool's own example prints the count). No test on real measurements yet. (the program's tests) | Experimental |
+
+**Simplified:** Shadow of the mast: the cup out of the wake is used by direction. No speed-up at the side of the mast is corrected. Vertical extrapolation: one shear exponent by default. Twelve other ways were tried on 47 public masts, and none was shown to be better. LiDAR files are read as wind at heights. No correction for hills is applied.
+
+**Not there:** Raw SymphoniePRO and Symphonie files without the maker's own free reader. Correction of LiDAR in complex terrain. Calibration of the instruments.
+
+## Wind flow modelling
+
+How does the wind change across the site?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Every model on this site | Each wind flow model that can run here and each wake model, side by side on the project: wind, energy, runtime and evidence label. Nothing is ranked. | shows labels of the models it compares |
+| Compare two wind maps | Set two flow methods, or two settings of one, against each other on a project's terrain: where they agree and where they part. | shows labels of the models it compares |
+| [Test the flow models on your masts](methods/wind-flow.md) | Each mast predicts the others with every flow model, on the records they share: errors in the mean wind, in its cube and by direction, beside the wind carried unchanged. | Experimental |
+| [Land cover and roughness](methods/wind-flow.md) | What covers the ground round a site, how rough it is, and what that does to the wind at hub height, by direction. Gives the wind map its roughness. | Experimental |
+| [CFD: does the size of the cells matter?](methods/wind-flow.md) | One wind direction of a project solved on two or three cell sizes, and what that says about the CFD wind map: how much of it is the site and how much the mesh. | Calculation-verified |
+| [Where the wind map can be trusted](methods/wind-flow.md) | The uncertainty of carrying the mast's wind to every point of the map, the class of the terrain, what it means for each turbine, and where one more mast would help most. | Experimental |
+| Correct a wind map with masts | Compare the Global Wind Atlas, or any wind map, with masts' long-term means; correct it two ways and test each by predicting every mast from the others. The map as given is kept beside the corrected ones. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| Own linear flow model (terrain speed-up) **(default)** | Linear theory of flow over low hills (Jackson and Hunt, 1975), solved per wind direction sector on the terrain grid. | Terrain only, neutral air, gentle slopes: not valid where the ground is steeper than about 30 % (17 degrees). | Seconds on a laptop. | Between the turbines of three operating farms its error was 13 to 41 % smaller than taking the wind as the same everywhere, one of them held out. Askervein hill: 0.85 against 0.88 measured on the top, wrong behind the hill. Between masts 5 to 14 km apart it helps with the mean wind and not with its energy (docs/validation/flow-models.md). It knows only the terrain of the map. ([page](validation/flow-models.md)) | Experimental |
+| CFD with OpenFOAM (steady RANS) | Steady Reynolds-averaged Navier-Stokes, k-epsilon, neutral surface layer, one run per wind direction sector. | Terrain only; no forest canopy, stability or Coriolis turning. A screening run, not a flow study. | Hours of computing; several GB of memory. | Invented hills with known behaviour. Askervein hill: the shelter behind it right, the top too weak (0.66 against 0.88) and not because of the cells (docs/validation/flow-models.md). No comparison with a second mast yet. ([page](validation/flow-models.md)) | Experimental |
+| Global Wind Atlas pattern scaled to the reference | The atlas value at each cell over the atlas value at the reference point; the same ratio for every direction. | Not a flow model: it repeats the atlas's own pattern, made with a linear model on cells of about 250 m. | Seconds. | Unit and coordinate checks. Between the turbines of three operating farms its error was 16 to 24 % smaller than taking the wind as the same everywhere; between masts 5 to 14 km apart it was best for the energy and worst for the mean (docs/validation/flow-models.md). ([page](validation/flow-models.md)) | Experimental |
+| Own linear flow model with a land-cover roughness map | The terrain speed-up of the linear model, times the effect of roughness that changes upwind: internal boundary layers ring by ring in each wind sector, relaxing to the geostrophic drag law (Troen and Petersen, 1989; Sempreviva and others, 1990). | Neutral air, gentle slopes, one roughness length for each land-cover class; no canopy height, stability or obstacles. | Under a minute on a laptop. | Hand-worked single changes, uniform ground and the far limit (the program's tests). Between the turbines of three operating farms its error was 19 to 38 % smaller than taking the wind as the same everywhere: better than the linear model at one farm, worse at the held-out one (docs/validation/flow-models.md). ([page](validation/flow-models.md)) | Experimental |
+| Own linear flow model with the terrain far around | The same linear theory, solved on two grids that add up: the broad terrain out to 30 km or more, and the detail of the map. | As the linear model: terrain only, neutral air, gentle slopes. It no longer depends on where the map ends. | Seconds on a laptop. | Within 0.4 % of one fine grid over the whole wide area, where the linear model cut off at the map's edge differs by 1 to 27 % (docs/validation/flow-models.md). Between the turbines of three operating farms it does as the linear model does. ([page](validation/flow-models.md)) | Experimental |
+| WindNinja (mass-conserving, outside program) | A uniform wind changed as little as possible so that mass is conserved over the terrain (Forthofer and others, 2014), one run per wind direction. | Neutral air; no momentum, so no separation behind ridges; made for wind near the ground. | About a minute for twelve directions. | Flat ground gives the reference wind everywhere. Between the turbines of two hilly farms its error was 11 and 31 % smaller than taking the wind as the same everywhere; far too weak on the top of the Askervein hill (docs/validation/flow-models.md). ([page](validation/flow-models.md)) | Experimental |
+| Distance-weighted from the masts | Each mast's own ratio weighted by the inverse square of the distance, fading to the one factor far from every mast (the nearest mast and the one factor weigh the same at 25 km). | The map's error changes smoothly with distance and not with the terrain between masts; as for one factor otherwise. | Seconds. | Tested on each use by leaving each mast out; no test on record beyond that. (the program's tests) | Experimental |
+| One factor from the masts | The median, over the masts, of the measured long-term mean over the map's value there, applied to the whole map. | The map's error is the same everywhere; each mast's mean is long-term and right; the ratio at a mast's height holds at the map's height. | Seconds. | Tested on each use by leaving each mast out; no test on record beyond that. (the program's tests) | Experimental |
+
+**Simplified:** Neutral air everywhere. Night and day, sea breezes and valley winds are not modelled. A forest is a rough surface, not a canopy with a height. CFD: steady flow, k-epsilon, no stability, no turning with height. Too weak on the top of a measured hill.
+
+**Not there:** Stability, forest canopy and obstacles. Coupling to a weather model. A test of CFD between masts or turbines. An independent flow study, which steep ground needs.
+
+## Micrositing and energy
+
+How many turbines, where, and how much energy?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Compare two wake models | A second opinion on a layout's wake loss: two wake models, or two engines (PyWake and FLORIS), on the same wind and layout. | Experimental |
+| [Losses of the wind farm](methods/losses.md) | Every loss in one table that says what is calculated, measured, assumed or not considered, refuses a loss counted twice, and works out the ones that follow the hours. | Experimental |
+| [Uncertainty and exceedance levels](methods/uncertainty.md) | The P50, P75, P90, P95 and P99 of one year, of several and of the long-term mean, from a table of uncertainties you can change and link, worked out in two ways. | Experimental |
+| [Output by month, hour and direction](methods/production-tables.md) | A layout's output by month and hour of the day, month by month with its range, and by wind direction, for the farm and for every turbine. Every table adds up to the energy. | Experimental |
+| [Fitted wind against the records](methods/energy-methods.md) | The yearly energy of one turbine from a mast's records, with a fitted distribution and record by record: how far they are apart, and why. | Experimental |
+| [Turbine library](methods/turbines.md) | The turbines kept on this computer and the public reference turbines: search them, open one, set two versions side by side, export one. | Experimental |
+| [Bring in a turbine file](methods/turbines.md) | Read a turbine from CSV, Excel, WAsP .wtg, JSON or YAML, see its curves checked against physics, and keep it in the library on this computer. | Experimental |
+| [Turbines side by side at a site](methods/turbines.md) | Several turbines on one wind climate and in the site's air: gross energy, capacity factor, specific power. In the order you give, never ranked. | Experimental |
+| [Power curve in the site's air](methods/air-density-power-curve.md) | Carry a turbine's curve to the air density of the site, by the maker's tables or by scaling, and see what each way makes of a year's energy. | Experimental |
+| [Operating modes, storm stops and hot air](methods/operating-modes.md) | What a turbine loses to quiet modes, stops for wildlife, waiting after a storm and hot air, record by record from the mast's own time series. | Experimental |
+| [Site beside the turbine's design class](methods/turbine-suitability.md) | Set a site beside the limits of a turbine's design class, item by item: 50-year wind, gust, turbulence with and without wakes, shear, inflow angle, air. Never an overall verdict. | Experimental |
+| [What the wake loss rests on](methods/wake-study.md) | A layout's wakes taken apart: other wind farms nearby, wind direction, turbulence, how overlapping wakes add up, blockage, and turbines stopped for some directions. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| Niayifar and Porte-Agel (2016) Gaussian wake **(default)** | Gaussian wake deficit whose growth follows the turbulence, which the wakes themselves add to. | Flat-terrain wake physics laid over each turbine's own wind. | Seconds for tens of turbines. | Single-wake and row cases with known answers, and the three models against each other (docs/validation.md). Two operating farms: the default was closest to the power of a turbine behind another, passed its mark on gentle ground and missed it in hills (docs/validation/wakes-operating-farms.md). ([page](validation.md)) | Calculation-verified |
+| FLORIS empirical Gaussian wake | FLORIS velocity model 'empirical_gauss', run by NREL's FLORIS on the layout with one wind for the whole farm. | The same wind at every turbine: terrain speed-ups are left out, so it is a second opinion on the wake loss, not a second energy estimate. | Seconds for tens of turbines. | Compared with PyWake on a row of turbines (same Jensen wake: the two agree closely). (the program's tests) | Experimental |
+| FLORIS Gaussian wake (Bastankhah and Porte-Agel; Niayifar turbulence) | FLORIS velocity model 'gauss', run by NREL's FLORIS on the layout with one wind for the whole farm. | The same wind at every turbine: terrain speed-ups are left out, so it is a second opinion on the wake loss, not a second energy estimate. | Seconds for tens of turbines. | Compared with PyWake on a row of turbines (same Jensen wake: the two agree closely). (the program's tests) | Experimental |
+| FLORIS Jensen top-hat wake | FLORIS velocity model 'jensen', run by NREL's FLORIS on the layout with one wind for the whole farm. | The same wind at every turbine: terrain speed-ups are left out, so it is a second opinion on the wake loss, not a second energy estimate. | Seconds for tens of turbines. | Compared with PyWake on a row of turbines (same Jensen wake: the two agree closely). (the program's tests) | Experimental |
+| FLORIS TurbOPark | FLORIS velocity model 'turbopark', run by NREL's FLORIS on the layout with one wind for the whole farm. | The same wind at every turbine: terrain speed-ups are left out, so it is a second opinion on the wake loss, not a second energy estimate. | Seconds for tens of turbines. | Compared with PyWake on a row of turbines (same Jensen wake: the two agree closely). (the program's tests) | Experimental |
+| FOXES Gaussian wake (Bastankhah; growth from the ambient turbulence) | FOXES wake model 'Bastankhah2014_quadratic_ambk0_0.004_ambk1_0.38', run by Fraunhofer IWES's FOXES on the layout with one wind for the whole farm. | The same wind at every turbine: terrain speed-ups are left out, so it is a second opinion on the wake loss, not a second energy estimate. No wake-added turbulence. | Seconds for tens of turbines. | Run beside PyWake and FLORIS on the same row of turbines in the program's tests; no measurement test. (the program's tests) | Experimental |
+| FOXES Jensen top-hat wake | FOXES wake model 'Jensen_quadratic_k0075', run by Fraunhofer IWES's FOXES on the layout with one wind for the whole farm. | The same wind at every turbine: terrain speed-ups are left out, so it is a second opinion on the wake loss, not a second energy estimate. No wake-added turbulence. | Seconds for tens of turbines. | Run beside PyWake and FLORIS on the same row of turbines in the program's tests; no measurement test. (the program's tests) | Experimental |
+| Jensen (1983) top-hat wake, k = 0.075 | Top-hat wake that widens linearly with distance. | A fixed wake decay; the classic onshore value. | Seconds for tens of turbines. | Single-wake and row cases with known answers, and the three models against each other (docs/validation.md). Two operating farms: the default was closest to the power of a turbine behind another, passed its mark on gentle ground and missed it in hills (docs/validation/wakes-operating-farms.md). ([page](validation.md)) | Calculation-verified |
+| Nygaard et al. (2022) TurbOPark | Gaussian wake with turbulence-driven expansion, made for large farms. | Calibrated on offshore farms; onshore it tends to give the largest losses of the three. | Seconds for tens of turbines. | Single-wake and row cases with known answers, and the three models against each other (docs/validation.md). Two operating farms: the default was closest to the power of a turbine behind another, passed its mark on gentle ground and missed it in hills (docs/validation/wakes-operating-farms.md). ([page](validation.md)) | Calculation-verified |
+| Power curve in the site's air: wind speed scaling **(default)** | A maker's table is read between two densities where there are two; else every wind speed of the table is moved by the cube root of the density ratio and the power is kept (pitch-regulated), or the power goes with density (stall-regulated). | The power depends on density x speed cubed alone. Turbulence, shear and the turbine's own control at low density are left out. | At once. | A curve that depends on density x speed cubed alone, for which the answer is exact, and PyWake's own density scaling. ([page](methods/air-density-power-curve.md)) | Experimental |
+| Power curve in the site's air: larger exponent near rated (Svenningsen 2010) | As the wind speed scaling, with the exponent rising from 1/3 at 7.5 m/s to 2/3 at 12.5 m/s. | The two wind speeds were chosen for turbines rated at 12 to 13 m/s. It is not always closer to a maker's own tables than the plain scaling. | At once. | The published exponents at and between the two wind speeds, by hand. ([page](methods/air-density-power-curve.md)) | Experimental |
+| Site figures beside the limits of a design class **(default)** | The 50-year wind from independent storms (Cook 1982, Harris 1999), representative turbulence by wind speed, effective turbulence after Frandsen, shear, inflow angle, density and temperature, each beside the limits of IEC 61400-1 classes or limits typed by the user. | Storms are alike and independent, and their squared speeds fall off exponentially; the standard deviation of the wind does not change with height; one kind of turbine. No loads are worked out. | Seconds. | Each formula against scipy, PyWake or a hand calculation (docs/methods/turbine-suitability.md); the 50-year wind has no measurement to be checked against. ([page](methods/turbine-suitability.md)) | Experimental |
+| Preview by ratio with a top-hat wake | The last completed run's figure for each turbine, multiplied by the change a simple top-hat wake model (Jensen 1983, k = 0.075) and the existing wind map give between the old and the new positions. | One thrust value for each sector; top-hat wakes with k = 0.075 added in quadrature; other losses unchanged; zones, setbacks and the boundary not applied. | Milliseconds on an ordinary laptop. | Unmoved turbines give the completed run's figures exactly; a turbine moved into another's wake loses energy and one moved out gains (the program's tests). Not compared with measurements. (the program's tests) | Experimental |
+
+**Simplified:** Generic turbines unless you bring your own curves. Wakes are not bent by hills or by the turning of the wind. Blockage is shown apart, by two models that nobody agrees on, and is in no energy figure. Most losses and uncertainties start as assumptions. The program says which. Suitability sets a site beside a design class, item by item. It is no load calculation.
+
+**Not there:** Loads, fatigue and site-specific certification. Wakes of large farms over tens of kilometres. Loads and the maker's own site suitability check. No maker's curve comes with the program: you bring in your own.
+
+## Environmental and social screening
+
+Who would hear or see the turbines?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Noise at homes | The noise level at every home from turbine positions alone. No mast, wind map or project needed. | Calculation-verified |
+| [Noise at homes in octave bands](methods/noise-bands.md) | The noise level at every home, band by band from 63 Hz to 8 kHz, by a named method (UK, Germany, Denmark, New Zealand, ISO 1996 and 2024, CNOSSOS-EU), with the others beside it. | Experimental |
+| [Noise limits, neighbours and quiet modes](methods/noise-receptors.md) | Every home against limits by wind speed and time of day, with neighbouring farms added, what each turbine contributes, and the quieter modes that would keep every home within its limit. | Experimental |
+| Shadow flicker at homes | Worst-case shadow flicker at every home from turbine positions alone. No mast, wind map or project needed. | Calculation-verified |
+| [Shadow flicker stops and neighbours](methods/flicker-schedule.md) | Shadow flicker with neighbouring farms added and windows that face one way, the hours to expect, and a calendar of stops, by turbine, date and clock time, that keeps every home within your limits. | Experimental |
+| [Where the turbines can be seen](methods/visibility.md) | A map of how many hubs and blade tips are in view from every place round the farm, on the terrain and the curve of the earth, with neighbouring farms, and what is seen from the viewpoints you name. | Experimental |
+| [Stops for wildlife: time and energy](methods/wildlife-stops.md) | A timetable of stops from rules you type (months, hours round sunset and sunrise, low wind, warm air, no rain) and the share of the time and energy it takes, hour by hour. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| ISO 9613-2 general method at 500 Hz **(default)** | Geometric spreading, air absorption and the alternative ground attenuation, A-weighted at 500 Hz, summed over the turbines. | Downwind propagation; one frequency; terrain screening ignored unless the IOA Good Practice Guide corrections are chosen. | Seconds, also for tens of thousands of homes. | Cases with hand-calculated answers, the terrain corrections included (docs/validation.md). ([page](validation.md)) | Calculation-verified |
+| ISO 9613-2 in octave bands, 63 Hz to 8 kHz | Spreading, air absorption from temperature, humidity and pressure, ground effect by band in three stretches, hills as thin edges; summed over bands and turbines. Named ways of applying it: UK guide 2013, German interim method 2015, Danish order, NZS 6808 as applied in Australia, ISO 1996 and 2024; and CNOSSOS-EU beside them. | Downwind propagation; a point source at the hub; no trees, buildings or reflections; the generic spectrum comes from turbines up to 2 MW. | Seconds for hundreds of homes. | The published test cases T01 to T04, T06 and T08 of ISO/TR 17534-3, every band within 0.05 dB; TC01 to TC07 of ISO/TR 17534-4 for CNOSSOS-EU, within 0.02 dB; PyWake's own ISO 9613-2 on flat ground; the air table of the standard. ([page](methods/noise-bands.md)) | Experimental |
+| Astronomical worst-case shadow flicker **(default)** | The sun's position every minute of a year; a minute counts when the line from the window to the sun passes through the rotor disc. | Worst case: clear sky, rotor always turning and facing the home, no obstacle; the sun as a point. Hills hide the sun only if chosen. | Seconds to a minute. | Geometry cases with known answers (docs/validation.md). ([page](validation.md)) | Calculation-verified |
+
+**Simplified:** Noise from generic sound power unless you type the maker's. Flicker is the worst case unless sunshine shares are given. What a home hears or sees has not been set against measurements.
+
+**Not there:** Photomontages, radar and telecom studies, bird collision models. The environmental and social studies a permit asks for.
+
+## Preliminary civil and electrical works
+
+How much road, cable and line would it take?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Road, cable and grid line lengths | The length of cables and roads between the turbines, or from a central substation to each of them, and of the line to the connection point: as the crow flies, and routed over the ground. | Experimental |
+| [Access roads over the terrain](methods/access-roads.md) | Roads to every turbine with a limit on the gradient along the road, room for long blades on bends, streams counted and existing roads used again: lengths, profiles, curves, and where no road fits and why. | Experimental |
+| [Earthworks of roads and crane pads](methods/earthworks.md) | Cut, fill and topsoil of the access roads and of a crane pad at every turbine, balanced where the ground allows, with the band the error of the public heights gives. | Experimental |
+| [Foundation size and hard positions](methods/foundations.md) | The size, concrete and steel of a round gravity foundation from the turbine's loads and your soil, and each position classed by its slope, its road and its access gradient. | Experimental |
+| [Civil works: quantities and your rates](methods/civil-quantities.md) | The bill of quantities of roads, crane pads, foundations and stream crossings, times the rates you type, with a contingency. The program holds no price list. | Experimental |
+| [Cables from the turbines to the substation](methods/collector-network.md) | The collector cables as a shortest tree, as branches and as strings: each stretch sized, with losses at full load and over the year, voltage change, reactive power and lengths, side by side. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| Access roads by least effort over cells and headings | Dijkstra's search over 32 headings, the gradient judged along the direction of travel, curves of a least radius and hairpins; then a level line of least cut and fill. | Public 30 m terrain smoothed over two cells; one vehicle; junctions, soil, drainage design and land boundaries left out. | Seconds to a minute. | Planes and hills whose answer is known: the climb on a plane came out 19 to 27 % longer than the least possible. No built road to compare with. ([page](methods/access-roads.md)) | Experimental |
+| Cut and fill by sections and by a fine grid | Roads: areas of the section on sloping ground, the prismoidal rule between stations, a level line that balances cut and fill within the gradient limit. Pads: the level and direction that move the least soil. The sum is repeated on terrain with its published random error. | One soil for the whole site; no rock, groundwater, drainage or stability; nothing smaller than a terrain cell. | Seconds to a minute. | Shapes worked by hand, within 1 %. On public 30 m terrain the height error alone multiplies the volume of a gentle site. No built earthwork to compare with. ([page](methods/earthworks.md)) | Experimental |
+| Round gravity foundation, checked as a rigid body | Overturning, eccentricity, pressure over Meyerhof's effective area against a typed pressure or his bearing capacity formula, and sliding; the least diameter that passes. | A rigid round slab on one level soil; static loads. No fatigue, reinforcement, settlement, stiffness or earthquake. The rough rule for the loads is not verified. | Instant. | The checks against a published worked example (Demirci, 2023: 2 MW turbine, 19 m base) and Meyerhof's published factors. The loads of the rough rule are not part of it. ([page](methods/foundations.md)) | Experimental |
+
+**Simplified:** Terrain of 30 m cells cannot price earthworks: its height error alone multiplies the volume on gentle ground. One soil for the whole site. Roads are not set against built ones.
+
+**Not there:** Geotechnics, drainage and pavement design. Structural design of foundations. Detailed road, foundation and electrical design.
+
+## Grid, storage and offtake
+
+Who takes the energy, and when?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Generation against demand | A year of hourly generation set against a demand profile: what the site uses itself, exports, curtails under an export limit, and imports. | Experimental |
+| Battery beside the wind farm | A battery hour by hour against a demand or an export limit: energy given back, imports and curtailment with and without it, and other sizes side by side. | Experimental |
+| [Substation and line to the grid](methods/grid-connection.md) | Connections side by side: transformers, line, what each can carry, losses and energy delivered over the year, voltage, and the reactive power to add. No ranking, and no grid study. | Experimental |
+| [Line limit that follows the weather](methods/line-rating-and-hybrid.md) | What a line lets out hour by hour with a fixed rating and with one that follows the wind and the air, and the energy held back by each. | Experimental |
+| [Wind, sun and a battery on one connection](methods/line-rating-and-hybrid.md) | Wind and solar output behind one connection, hour by hour, with a battery if you like: what is sent, what is held back, and how well the connection is used, alone and together. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| Collector layouts by rule | Shortest tree (Prim); a tree with a limit on the turbines behind a cable (Esau and Williams, improved); strings (Clarke and Wright's savings and a sweep, improved). Crossings are avoided where another link exists. | Good answers found by rule, not proven best ones. Straight lines unless roads are given; no land, soil or crossing of streams. | Seconds for a hundred turbines. | Eight small farms against every possible layout: the shortest strings found in seven, 2.6 % longer in one. No built network to compare with. ([page](methods/collector-network.md)) | Experimental |
+| Load flow of a radial network | Backward and forward sweep over pi circuits with fixed power at the turbines and a fixed voltage at the substation, at a hundred load levels for the year. | Three equal phases, steady state, constant resistance at working temperature; no losses in the insulation or the screens. | Instant. | Against pandapower (an independent open load flow program) on random networks, and against a two-node case solved by hand. ([page](methods/collector-network.md)) | Experimental |
+| Rating of an overhead conductor in the weather of the hour | The steady heat balance of a bare conductor (IEEE Std 738): its own losses and the sun against wind, still air and radiation. | Steady state; one conductor, one weather record for the whole line; sag, joints and equipment left out. | Instant. | Published examples of IEEE Std 738 and CIGRE brochure 601, and the open package linerate in four kinds of weather. ([page](methods/line-rating-and-hybrid.md)) | Experimental |
+| Transformers and line to the point of connection | Transformers in parallel and a line as a pi circuit corrected for its length, solved by the radial load flow; ratings from the heat balance of a conductor in hot, slow air and from the mean air at the transformers. | Three equal phases, steady state, fixed voltage at the grid. Nothing is known of the grid behind it. Example conductors and transformer losses when none are typed. | Seconds. | Load flow against pandapower at three voltages, line constants against a textbook case and an open table, line rating against published examples of the standard and the open package linerate. ([page](methods/grid-connection.md)) | Experimental |
+
+**Simplified:** The grid behind the connection point is not known to the program. A battery follows a simple rule hour by hour, not a market.
+
+**Not there:** Load flow, fault level and stability studies of the grid itself. Grid studies: being near a line says nothing about its capacity.
+
+## Project economics
+
+At what tariff does it break even, on your own costs?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Cost of energy and break-even tariff | From your own costs: the tariff at which a project breaks even, the return a tariff gives, what moves it, and what each kept scenario costs. | Experimental |
+| [Cost table](methods/cost-table.md) | Your own costs item by item, priced on the turbines, the capacity, the lengths and the bill of quantities, with what each rests on and what is not considered. | Experimental |
+| [Yearly cash flow](methods/cash-flow.md) | From your cost table and a tariff: every year of the project, the cost of energy, the present value, the return and the payback, in real or nominal terms. | Experimental |
+| [What moves the cost of energy](methods/economics-study.md) | From the lows and highs in your cost table: what each input does by itself, what all of them do together, and the value of each at which the project breaks even. | Experimental |
+| [Alternatives side by side, with their costs](methods/alternatives.md) | Two to six turbines, suppliers, layouts or road and cable plans in one table, each with its own costs and energy, and which differences are larger than what your inputs leave open. | Experimental |
+
+| Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |
+|---|---|---|---|---|---|
+| Yearly cash flow before tax and debt | Whole years, money at the end of each; present values at the end of construction; the cost of energy as the one price that just earns the return; every rate of return is looked for. | One energy a year; costs and prices as typed, none checked. Tax and a loan only as an illustration. Not a financial model for a lender, and not for financing decisions. | Instant. | Closed forms; the worked examples of NREL's manual (Short, Packey and Holt, 1995); the six projects of NREL's Cost of Wind Energy Review, 2024 edition; NREL's finance model SAM year by year on an invented wind farm. The costs and the energy a user types are not part of it. ([page](methods/cash-flow.md)) | Experimental |
+
+**Simplified:** Your own costs. The program holds no price list. Tax and a loan are illustrations you ask for.
+
+**Not there:** Finance models for lenders. A financial model for a lender: tax and a loan come only as an illustration you ask for. Not for financing decisions.
+
+## Development stage reviews
+
+What is known, what is open, and what comes next?
+
+| Tool | What it does | Label |
+|---|---|---|
+| Evidence and decision record | What a project knows, topic by topic (confirmed, none mapped, conflicting, unknown), and a one-page record for the decision. | Experimental |
+| Stage reviews and consolidated report | One report for a project: each stage with its state and open points, and every figure with the step, the run and the inputs it comes from. | Experimental |
+
+**Simplified:** A record of what is known. It scores nothing and decides nothing.
+
+**Not there:** Permitting law of any country. The decision itself, which stays yours.
+
+## Reporting and handover
+
+What can I hand to someone else today?
+
+| Tool | What it does | Label |
+|---|---|---|
+| [Repeat a run](methods/repeat-a-run.md) | Runs an earlier tool run again from its own record and says whether the same figures and files come out, or lists every one that does not. | Experimental |
+
+**Simplified:** Word reports from templates. PDF needs Word or LibreOffice on the computer.
+
+**Not there:** Reports in other languages than English. An assessment for a lender, which only an independent accredited assessor can give.

@@ -18,7 +18,8 @@ models.register(models.Model(
     "Shortest tree (Prim); a tree with a limit on the turbines behind a cable (Esau and Williams, improved); strings (Clarke and Wright's savings and a sweep, improved). Crossings are avoided where another link exists.",
     "Positions of the turbines and the substation, the rating of the largest cable, roads if given.",
     "Good answers found by rule, not proven best ones. Straight lines unless roads are given; no land, soil or crossing of streams.",
-    "Seconds for a hundred turbines.", _MIT, "bohemian_wind/electrical/collector.py", version=_V1))
+    "Seconds for a hundred turbines.", _MIT, "bohemian_wind/electrical/collector.py", evidence_ref="docs/methods/collector-network.md",
+    evidence="Eight small farms against every possible layout: the shortest strings found in seven, 2.6 % longer in one. No built network to compare with.", version=_V1))
 models.register(models.Model(
     "grid_connection", "electrical", "Transformers and line to the point of connection",
     "Transformers in parallel and a line as a pi circuit corrected for its length, solved by the radial load flow; ratings from the heat balance of a conductor in hot, slow air and from the mean air at the transformers.",

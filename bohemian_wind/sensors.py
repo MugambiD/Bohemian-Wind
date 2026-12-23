@@ -1137,5 +1137,5 @@ _models.register(_models.Model(
     "Ten-minute records of single sensors: two cups at one height, better a third; a vane. Boom directions if known.",
     "Two cups share the same wind outside the mast's shadow. A fault common to both is not seen. Which cup changed is named only when a third cup sides with one of them at 20 to 1.",
     "Seconds.", "MIT (part of Bohemian Wind)", "bohemian_wind/sensors.py", label="Experimental",
-    evidence="Planted faults on invented masts (tests/test_sensors.py) and planted in the records of public masts (docs/methods/sensor-health.md).",
+    evidence_ref="docs/methods/sensor-health.md", evidence="Planted faults on invented masts (tests/test_sensors.py) and planted in the records of public masts (docs/methods/sensor-health.md).",
     default=False, bundled=True, version=lambda: "1"))

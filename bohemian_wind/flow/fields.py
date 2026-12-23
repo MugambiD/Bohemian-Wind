@@ -394,7 +394,7 @@ _models.register(_models.Model(
     "Terrain grid of the map, SRTM terrain round it, one roughness length, the reference point.",
     "As the linear model: terrain only, neutral air, gentle slopes. It no longer depends on where the map ends.",
     "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
-    evidence="Within 0.4 % of one fine grid over the whole wide area, where the linear model cut off at the map's edge differs by 1 to 27 % "
+    evidence_ref="docs/validation/flow-models.md", evidence="Within 0.4 % of one fine grid over the whole wide area, where the linear model cut off at the map's edge differs by 1 to 27 % "
     "(docs/validation/flow-models.md). Between the turbines of three operating farms it does as the linear model does.",
     version=lambda: linear.__version__, adapter=_flow_linear_wide))
 _models.register(_models.Model(
@@ -404,7 +404,7 @@ _models.register(_models.Model(
     "Terrain grid, a land-cover or roughness GeoTIFF reaching 20 km beyond the map, a table of roughness lengths, the reference point.",
     "Neutral air, gentle slopes, one roughness length for each land-cover class; no canopy height, stability or obstacles.",
     "Under a minute on a laptop.", "MIT (part of Bohemian Wind); ESA WorldCover land cover is CC BY 4.0", "bohemian_wind/flow/roughness.py",
-    label="Experimental", evidence="Hand-worked single changes, uniform ground and the far limit (the program's tests). Between the turbines of three operating farms "
+    label="Experimental", evidence_ref="docs/validation/flow-models.md", evidence="Hand-worked single changes, uniform ground and the far limit (the program's tests). Between the turbines of three operating farms "
     "its error was 19 to 38 % smaller than taking the wind as the same everywhere: better than the linear model at one farm, worse at the held-out one "
     "(docs/validation/flow-models.md).",
     version=lambda: _roughness_version(), available=_rasterio_state, adapter=_flow_roughness))
@@ -414,7 +414,7 @@ _models.register(_models.Model(
     "Global Wind Atlas GeoTIFF files for the area (the user's download), the reference point.",
     "Not a flow model: it repeats the atlas's own pattern, made with a linear model on cells of about 250 m.",
     "Seconds.", "Program code MIT; atlas data CC BY 4.0 (DTU, World Bank Group, Vortex, ESMAP)", "globalwindatlas.info",
-    label="Experimental", evidence="Unit and coordinate checks. Between the turbines of three operating farms its error was 16 to 24 % smaller than taking the wind as "
+    label="Experimental", evidence_ref="docs/validation/flow-models.md", evidence="Unit and coordinate checks. Between the turbines of three operating farms its error was 16 to 24 % smaller than taking the wind as "
     "the same everywhere; between masts 5 to 14 km apart it was best for the energy and worst for the mean (docs/validation/flow-models.md).",
     version=lambda: "Global Wind Atlas 4.0 files", available=_rasterio_state, adapter=_flow_atlas))
 _models.register(_models.Model(
@@ -424,7 +424,8 @@ _models.register(_models.Model(
     "Terrain only; no forest canopy, stability or Coriolis turning. A screening run, not a flow study.",
     "Hours of computing; several GB of memory.",
     "OpenFOAM is GPL-3.0 and runs as a separate, unmodified program; the set-up files are MIT", "openfoam.org / openfoam.com",
-    label="Experimental", evidence="Invented hills with known behaviour; no public comparison with a second mast.",
+    label="Experimental", evidence_ref="docs/validation/flow-models.md", evidence="Invented hills with known behaviour. Askervein hill: the shelter behind it right, the top too weak "
+    "(0.66 against 0.88) and not because of the cells (docs/validation/flow-models.md). No comparison with a second mast yet.",
     version=_openfoam_version, available=_openfoam_state, adapter=_flow_cfd))
 
 

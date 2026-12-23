@@ -6,6 +6,61 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### In short
+Engineering work across all twelve modules, with tests against public measurements beside it: three operating wind farms, 47 met masts, a measured hill and published examples. Every new tool and model is labelled Experimental. No default has changed. The [engineering register](docs/engineering-register.md) lists every tool and model with its method, its limits and its tests.
+
+### Corrected
+- **The reports work on Python 3.10 and 3.11 again.** Two lines that only newer versions read stopped the Word reports and the permitting evidence there. The Windows program was never affected.
+- **Points north and south of a site are held by the map far from the equator.** Two factors were exchanged in the tools that work without a project. At 60 degrees north the map reached half as far as it should.
+- **Two wind maps that disagree leave an open point** in the stage reviews and in the wind resource report.
+- **The mast's top anemometer and the one worked from are told apart** in the Word reports.
+- **Buildings known only from open data are called mapped buildings,** and not homes, on the maps and in the siting rules.
+- **OpenStreetMap is asked once for the whole area** before it is asked in parts, which took minutes where few buildings are mapped.
+- **The time foretold for a CFD run** comes from measured runs. On a small computer it was many times too long.
+
+### Added: measurements
+- **Your own exclusions and corrections, signed.** A file with one line a decision: sensor, period, reason and who decided. The result shows the mean with and without it. An unsigned line is refused.
+- **Sensor health:** the mast's shadow, steps, slow wear, slipped vanes and a wrong clock, found from the records.
+- **An uncertainty budget for every cup and height,** and **shear, veer, turbulence and rotor-equivalent wind** in one tool.
+- Thirteen ways to carry the wind upwards were compared on 47 public masts. None was shown to be better than the present one.
+
+### Added: wind flow
+- **Test the flow models on your own masts.** Each mast predicts the others; the errors stand beside the simplest guess.
+- **A roughness map from land cover,** and the **terrain far around the map** in the linear model. Both are choices, not the default.
+- **Where the wind map can be trusted,** and where one more mast would help most.
+- **CFD: has it settled, and does it depend on its cells?** A direction that has not settled is no result, and the map says so.
+- **WindNinja** can be used when it is installed.
+
+### Added: turbines, wakes and energy
+- **Your own turbines:** bring in curve files, checked and kept in a library on your computer, with seven public reference turbines beside them. Curves follow the site's air density.
+- **A site beside a turbine's design class,** item by item and never as a verdict.
+- **What the wake loss rests on:** neighbouring farms, wind direction, calm and turbulent air, how wakes add up, blockage, and turbines stopped for some directions.
+- **Every loss in one table,** none counted twice, with those that follow the hours worked out.
+- **An uncertainty table you can change and link,** P50 to P99 for one year, several and the long term, worked out in two ways. No P90 over complex terrain or without a mast, as before.
+- **Output by month, hour and direction.** A fitted wind against the records themselves. **Repeat a run** and see whether the same figures come out.
+
+### Added: homes, land and nature
+- **Noise in octave bands by eight named methods,** CNOSSOS-EU among them, side by side.
+- **Limits by wind speed and time of day, with neighbouring farms,** and the quieter modes that keep them.
+- **A calendar of flicker stops, a map of where turbines can be seen,** and wildlife stops turned into hours and energy.
+
+### Added: roads, foundations, cables and the grid
+- **Access roads with a limit on their gradient,** earthworks with the band that the height error gives, foundation sizes, and a bill of quantities at your own rates.
+- **Collector cables** in three kinds of layout, sized, with losses. **Connections to the grid side by side,** a line limit that follows the weather, and wind, sun and a battery on one connection.
+
+### Added: costs
+- **A cost table item by item, the yearly cash flow, what moves the result, and alternatives side by side.** All on your own costs; the program holds no price list. Tax and a loan are illustrations you ask for.
+
+### Added: Ask Bohemian and other programs
+- Ask Bohemian answers on uncertainty, losses, wakes, the quality of the record and your masts' verdict on the flow models, and names the tool that fits a question.
+- `bohemian-wind tool list --json` and `tool describe KEY --json` for other programs. An assistant's list of tools always arrives whole.
+
+### Tested against measurements
+- **Between the turbines of a hilly farm the default wind map has 41 % less error than taking the wind as the same everywhere** (Hill of Towie, held out). Between masts 5 to 14 km apart it helps with the mean wind and not with its energy. See [flow models](docs/validation/flow-models.md).
+- **The default wake model** passed its mark on gentle ground, narrowly, and missed it in hills. See [wake models](docs/validation/wakes-operating-farms.md).
+- **The sector Weibull** that gives the energy missed its 2 % mark by a little, and by much where calms are frequent. See [ways to energy](docs/validation/energy-methods.md).
+- **The published wind directions of the Ethiopian masts are turned** by 68 to 173 degrees. The page on public masts says so now.
+
 ## [0.5.1-dev] - 2026-12-23
 
 ### In short

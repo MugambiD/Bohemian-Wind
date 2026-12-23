@@ -159,5 +159,6 @@ _models.register(_models.Model(
     "Terrain grid, a vegetation type taken from the roughness length; WindNinja installed on the computer.",
     "Neutral air; no momentum, so no separation behind ridges; made for wind near the ground.", "About a minute for twelve directions.",
     "WindNinja is in the public domain (US Government work) with BSD additions; it runs as a separate program and is not shipped", "https://github.com/firelab/windninja",
-    label="Experimental", evidence="Flat ground gives the reference wind everywhere; set against the Askervein hill and five public mast pairs (docs/validation/flow-models.md).",
+    label="Experimental", evidence_ref="docs/validation/flow-models.md", evidence="Flat ground gives the reference wind everywhere. Between the turbines of two hilly farms its error was 11 and 31 % smaller than taking the wind as "
+    "the same everywhere; far too weak on the top of the Askervein hill (docs/validation/flow-models.md).",
     bundled=False, version=lambda: version(), available=lambda: (True, "") if find() else (False, "WindNinja was not found on this computer"), adapter=_flow))
