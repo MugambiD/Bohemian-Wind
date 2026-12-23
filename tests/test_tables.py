@@ -198,3 +198,9 @@ def test_a_cost_that_stands_twice_letter_for_letter_is_told(tmp_path):
     row = "turbines,capital,,900000,MW,,quote,invented,2026-11,,,,,USD,2026\n"
     (tmp_path / "c.csv").write_text(",".join(costs.COLUMNS) + "\n" + row + row, encoding="utf-8")
     assert any("twice, letter for letter (turbines)" in n for n in costs.read(tmp_path / "c.csv").notes)
+
+
+def test_a_problem_a_part_of_the_program_puts_in_words_reaches_the_user_as_words(tmp_path):
+    ex = toolbox.get("layout_search").example(tmp_path)
+    with pytest.raises(toolbox.ToolError, match="must be between 1 and"):
+        toolbox.run("layout_search", {**ex, "capex_per_mw": 1e-6}, out=tmp_path / "o", log=quiet)

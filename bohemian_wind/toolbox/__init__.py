@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Callable
 
 from .. import APP_NOTICE, __version__, jsonout
-from ..tables import TableError
 
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
 KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")
@@ -254,7 +253,10 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     token = _REMARKS.set(said)
     try:
         result = tool.fn(inputs, out, log) or {}
-    except TableError as e:
+    except (RuntimeError, ValueError) as e:                      # a problem one of the program's own parts has put in words
+        home = type(e).__module__
+        if isinstance(e, ToolError) or not home.startswith("bohemian_wind") or home == "bohemian_wind.project":
+            raise
         raise ToolError(str(e)) from e
     finally:
         _REMARKS.reset(token)
