@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import layouts
-from ..economics import costs
+from ..economics import cashflow, costs
 from ..energy import cost, exceedance
 from . import Param, ToolError
 from .review import open_project
@@ -23,6 +23,28 @@ SIZE = [Param("project", "Project folder", "folder", help="Optional: takes the c
 FILES = [Param("quantities", "Lengths and quantities", "file", help=f"Optional. {_CSV} The lengths.csv of Road, cable and grid line lengths is read too."),
          Param("civil_bill", "Civil bill of quantities", "file", advanced=True, help=f"Optional. {_CSV} For example concrete, 4200, m3. The totals of the whole wind farm."),
          Param("collector", "Collector quantities", "file", advanced=True, help=f"Optional. {_CSV}"), Param("grid", "Grid quantities", "file", advanced=True, help=f"Optional. {_CSV}")]
+
+TERMS = {"real": "above inflation", "nominal": "with inflation in it"}
+
+
+def money_params(tariff_help: str = "Optional: gives the present value, the return and the payback.") -> list:
+    """The inputs of a cash flow beside the costs."""
+    P = Param      # noqa: N806
+    return [P("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=1e6, help=tariff_help + " In money of the price year."),
+            P("return_pct", "Return you want, a year", "number", default=8.0, unit="%", low=0, high=40, help="Before tax and debt; above inflation in real terms. A provisional starting value."),
+            P("years", "Life", "integer", default=25, unit="years", low=1, high=60),
+            P("ageing_pct", "Energy lost to ageing, a year", "number", default=0.0, unit="%", low=0, high=5, help="0: none considered. Published: 1.6 % a year in the United Kingdom, 0.17 % for newer plants in the United States."),
+            P("build_pct", "Capital spent in each year of construction", "text", default="100", help="In per cent, for example 30, 70. The last figure is the year before operation starts."),
+            P("first_years_pct", "Energy of the first years", "text", advanced=True, help="In per cent of a normal year, for example 85, 95. Leave empty when every year is normal."),
+            P("curtailment_pct", "Energy curtailed and not paid", "number", default=0.0, unit="%", low=0, high=90, advanced=True, help="Only what is not already in the energy."),
+            P("tariff_years", "Years the tariff is paid", "integer", unit="years", low=1, high=60, advanced=True, help="Leave empty for the whole life."),
+            P("after_per_mwh", "Price of the energy after that, per MWh", "number", low=0, high=1e6, advanced=True, help="Yours to assume, in money of the price year. The program has no price forecast."),
+            P("tariff_table", "Tariff year by year", "file", advanced=True, help="Optional, in place of one tariff: a CSV with year (1, 2, ...) and tariff."),
+            P("tariff_rise_pct", "Rise of the tariff, a year", "number", unit="%", low=-20, high=30, advanced=True, help="Its own rise from the price year on, 0 for none. Leave empty when it follows inflation."),
+            P("inflation_pct", "Inflation, a year", "number", unit="%", low=-5, high=50, advanced=True, help="Needed for nominal terms, and for a tariff that does not follow inflation."),
+            P("terms", "Terms", "choice", default="real", choices=("real", "nominal"), advanced=True, help="real: money of the price year. nominal: money of each year, and a return with inflation in it."),
+            P("running_rise_pct", "Rise of the yearly costs above inflation", "number", default=0.0, unit="%", low=-10, high=20, advanced=True),
+            P("start_year", "First year of operation", "integer", low=1990, high=2150, advanced=True, help="For example 2030. With an inflation it dates the prices.")]
 
 
 @dataclass
@@ -42,7 +64,7 @@ def guarded(fn):
     def inner(a, out, log):
         try:
             return fn(a, out, log)
-        except (costs.CostTableError, cost.CostError, layouts.LayoutError) as e:
+        except (costs.CostTableError, cashflow.CashflowError, cost.CostError, layouts.LayoutError) as e:
             raise ToolError(str(e)) from None
     return inner
 
@@ -116,6 +138,78 @@ def inputs(a: dict, table: costs.Table | None = None) -> Inputs:
         if a.get("capacity_mw") is not None or a.get("turbines") is not None:
             r.cautions.append("The energy is the layout's, and the capacity or the number of turbines was typed. Give the energy that goes with them.")
     return r
+
+
+def shares(text, what: str) -> tuple:
+    """A list of per cents as typed: 30, 70 or 30; 70."""
+    parts = [x for x in str(text or "").replace("%", " ").replace(";", ",").replace(" ", ",").split(",") if x]
+    try:
+        return tuple(float(x) / 100.0 for x in parts)
+    except ValueError:
+        raise ToolError(f"{what}: {text!r} was not understood. Write per cents with commas between them, for example 30, 70.") from None
+
+
+def tariff_table(path, start_year) -> dict:
+    rows, comma = costs.rows_of(costs.text_of(path), Path(path).name)
+    key = next((k for k in ("tariff", "tariff_per_mwh", "price", "price_per_mwh") if rows and k in rows[0]), None)
+    if not key or "year" not in rows[0]:
+        raise ToolError(f"{Path(path).name} needs the columns year and tariff.")
+    out = {}
+    for r in rows:
+        where = f"{Path(path).name}, line {r['_line']}"
+        y, v = costs.number(r["year"], where), costs.number(r[key], where, comma)
+        if y is None or v is None or y != int(y):
+            raise ToolError(f"{where}: a whole year and a tariff are needed.")
+        if y >= 1900:
+            if not start_year:
+                raise ToolError(f"{Path(path).name} has calendar years: give the first year of operation too.")
+            y = y - start_year + 1
+        if int(y) in out:
+            raise ToolError(f"{where}: year {int(y)} is there twice.")
+        out[int(y)] = v
+    return out
+
+
+def case(a: dict, r: Inputs) -> cashflow.Case:
+    if not r.energy_gwh:
+        raise ToolError("Give the energy a year in GWh, or a project with a layout.")
+    table = tariff_table(a["tariff_table"], a.get("start_year")) if a.get("tariff_table") else None
+    opt = lambda k: None if a.get(k) is None else float(a[k])      # noqa: E731
+    c = cashflow.Case(1000.0 * r.energy_gwh, int(a["years"]), float(a["return_pct"]), a["terms"], opt("inflation_pct"), opt("tariff_per_mwh"), a.get("tariff_years"), opt("after_per_mwh"), table,
+                      opt("tariff_rise_pct"), float(a["ageing_pct"]), shares(a.get("first_years_pct"), "Energy of the first years"), float(a["curtailment_pct"]),
+                      shares(a.get("build_pct"), "Capital spent in each year of construction") or (1.0,), float(a["running_rise_pct"]), r.table.price_year, a.get("start_year"))
+    c.check()
+    return c
+
+
+def case_words(c: cashflow.Case, cur: str) -> tuple:
+    """(the unit money is in, notes on how the case was read)."""
+    when = f"of {c.price_year}" if c.price_year else "of the price year"
+    unit = f"{cur} {when}" if c.terms == "real" else f"{cur} of the day"
+    notes = [f"Every amount is in money {when}, and the return is above inflation (real terms)." if c.terms == "real" else
+             f"Every amount is in money of its own year, with {c.inflation_pct:g} % inflation, and the return has inflation in it (nominal terms). Above inflation it is {100 * ((1 + c.rate_pct / 100) / (1 + c.inflation_pct / 100) - 1):.2f} %.",
+             "Year 0 is the last year of construction. Money moves at the end of each year, and present values stand at the end of year 0."]
+    if c.terms == "nominal" and c.lag:
+        notes.append(f"Present values are in money of {c.start_year - 1}, the prices in the table in money of {c.price_year}.")
+    if c.inflation_pct is not None and c.start_year is None:
+        notes.append("No first year of operation was given, so the prices are taken as those of year 0.")
+    if c.paid and c.tariff_rise_pct is None:
+        notes.append("The tariff is taken to follow inflation.")
+    elif c.paid and c.inflation_pct is None:
+        notes.append(f"No inflation was typed, so the tariff's rise of {c.tariff_rise_pct:g} % a year counts as one above inflation.")
+    return unit, notes
+
+
+def case_cautions(c: cashflow.Case, r: Inputs) -> list:
+    out = [NOTICE] + r.cautions
+    if not c.ageing_pct:
+        out.append("No ageing is in it: the last year gives as much energy as the first. Published losses run from 0.17 % a year (newer plants, United States) to 1.6 % a year (United Kingdom).")
+    if r.layout is not None and not r.project.measured():
+        out.append("Nobody measured the wind here: the energy is an indication, and so is every figure that rests on it.")
+    gone = costs.missing(r.table)
+    if gone:
+        out.append(f"{len(gone)} item{'s are' if len(gone) != 1 else ' is'} not considered: {', '.join(n for n, _ in gone[:6])}{' and more' if len(gone) > 6 else ''}.")
+    return out
 
 
 def used_straight_tree(r: Inputs, bill: costs.Bill) -> bool:
