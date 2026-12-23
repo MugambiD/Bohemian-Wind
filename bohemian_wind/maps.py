@@ -232,7 +232,7 @@ def wind_map(grid: Grid, mean_ws: np.ndarray, path, *, height_m: float, theme: s
         ax.plot([r["x"] / 1000 for r in receptors], [r["y"] / 1000 for r in receptors], marker="s", ms=ms, mfc=t["home"],
                 mec=t["surface"], mew=min(mew, 0.6), alpha=alpha, ls="none", zorder=5)
         handles.append(Line2D([], [], marker="s", ms=5, mfc=t["home"], mec=t["surface"], mew=0.6, ls="none",
-                              label="Home" if len(receptors) <= MANY_POINTS else f"Home ({len(receptors):,})"))
+                              label=receptor_word(receptors) if len(receptors) <= MANY_POINTS else f"{receptor_word(receptors)} ({len(receptors):,})"))
     handles.append(_mast(ax, t, mast_xy))
     if turbines:
         handles.append(_turbines(ax, t, turbines))
@@ -253,6 +253,12 @@ def _marker(n: int, size: float, least: float) -> tuple:
     if n <= MANY_POINTS:
         return size, 1.0, 1.0
     return max(least, size * (MANY_POINTS / n) ** 0.5), 0.0, 0.7
+
+
+def receptor_word(receptors: list) -> str:
+    """"Home", or "Mapped building" where most of the points are roofs from open data that nobody has checked."""
+    seen = sum(str(r.get("source") or "") in ("osm", "microsoft") for r in receptors)
+    return "Mapped building" if 2 * seen > len(receptors) else "Home"
 
 
 def _status_points(ax, t: dict, receptors: list, over_key: str, labels: tuple) -> list:
@@ -287,7 +293,7 @@ def _zoom(ax, grid: Grid, turbines: list, receptors: list, pad_m: float) -> None
 
 
 def noise_map(grid: Grid, levels: np.ndarray, turbines: list, receptors: list, path, *, limit: float,
-              theme: str = "dark", title: str = "Turbine noise", subtitle: str = "") -> Path:
+              theme: str = "dark", title: str = "Turbine noise", subtitle: str = "", word: str = "Home") -> Path:
     """levels: dB(A) at every cell (environment.noise.on_grid). receptors: rows of noise.at_receptors."""
     fig, ax, t = _figure(grid, theme, title, subtitle)
     shade = hillshade(grid)
@@ -301,7 +307,7 @@ def noise_map(grid: Grid, levels: np.ndarray, turbines: list, receptors: list, p
     ax.contourf(grid.x / 1000, grid.y / 1000, levels, levels=bounds, cmap=cmap, norm=norm, alpha=0.82, zorder=2)
     ax.contour(grid.x / 1000, grid.y / 1000, levels, levels=[limit], colors=t["ink"], linewidths=1.6, zorder=4)
     handles = [Line2D([], [], color=t["ink"], lw=1.6, label=f"{limit:g} dB(A) limit")]
-    handles += _status_points(ax, t, receptors, "over_limit", ("Home within the limit", "Home over the limit"))
+    handles += _status_points(ax, t, receptors, "over_limit", (f"{word} within the limit", f"{word} over the limit"))
     handles.append(_turbines(ax, t, turbines))
     _legend(ax, t, handles)
     sm = plt.cm.ScalarMappable(norm=BoundaryNorm(bounds[:-1] + [65], cmap.N), cmap=cmap)
@@ -313,7 +319,7 @@ def noise_map(grid: Grid, levels: np.ndarray, turbines: list, receptors: list, p
 
 
 def flicker_map(grid: Grid, turbines: list, receptors: list, path, *, rotor_m: float, range_rotors: float = 10.0,
-                theme: str = "dark", title: str = "Shadow flicker", subtitle: str = "", label_worst: int = 5) -> Path:
+                theme: str = "dark", title: str = "Shadow flicker", subtitle: str = "", label_worst: int = 5, word: str = "Home") -> Path:
     """receptors: rows of flicker.at_receptors. Rings show the distance within which flicker is counted."""
     fig, ax, t = _figure(grid, theme, title, subtitle)
     shade = hillshade(grid)
@@ -325,7 +331,7 @@ def flicker_map(grid: Grid, turbines: list, receptors: list, path, *, rotor_m: f
         ax.add_patch(Circle((q["x"] / 1000, q["y"] / 1000), range_rotors * rotor_m / 1000, fill=False, ec=t["muted"], lw=0.5,
                             alpha=0.45, zorder=3))
     handles = [Line2D([], [], color=t["muted"], lw=0.8, label=f"{range_rotors:g} rotor diameters from a turbine")]
-    handles += _status_points(ax, t, receptors, "over_limit", ("Home within the limits", "Home over a limit"))
+    handles += _status_points(ax, t, receptors, "over_limit", (f"{word} within the limits", f"{word} over a limit"))
     handles.append(_turbines(ax, t, turbines))
     for r in [r for r in receptors if r.get("hours_per_year", 0) > 0][:label_worst]:     # rows arrive worst first
         ax.annotate(f"{r['name']}  {r['hours_per_year']:.0f} h/yr", (r["x"] / 1000, r["y"] / 1000), xytext=(7, -9),

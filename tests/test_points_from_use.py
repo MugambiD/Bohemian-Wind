@@ -69,3 +69,13 @@ def test_other_programs_can_read_the_list_of_tools(capsys):
     one = json.loads(capsys.readouterr().out)
     assert one["key"] == "noise" and one["params"]
     assert toolbox.main(["describe", "noise"]) == 0 and "Inputs" in capsys.readouterr().out
+
+
+def test_roofs_from_open_data_are_called_mapped_buildings_not_homes():
+    from bohemian_wind import maps
+    from bohemian_wind.environment import constraints
+    roof, home = {"source": "microsoft"}, {"source": "yours"}
+    assert constraints.what_receptors_are([home]) == "homes and other receptors" == constraints.what_receptors_are([{}])
+    assert constraints.what_receptors_are([roof, roof]) == "mapped buildings, each taken as a home"
+    assert constraints.what_receptors_are([roof, home]) == "mapped buildings, homes and other receptors"
+    assert maps.receptor_word([roof, roof, home]) == "Mapped building" and maps.receptor_word([roof, home]) == "Home" == maps.receptor_word([])

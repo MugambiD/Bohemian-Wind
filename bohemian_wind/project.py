@@ -1930,9 +1930,9 @@ class Project:
         out = {"noise": nz, "flicker": fl, "hub_m": hub, "rotor_m": rotor}
         for theme, tag in (("dark", ""), ("light", "_print")):
             out[f"noise_map{tag}"] = self.rel(maps.noise_map(grid, levels, turbines, nz["receptors"], self.path("environment", f"noise_map{tag}.png"),
-                                                             limit=limit, theme=theme, subtitle=sub_n))
+                                                             limit=limit, theme=theme, subtitle=sub_n, word=maps.receptor_word(receptors)))
             out[f"flicker_map{tag}"] = self.rel(maps.flicker_map(grid, turbines, fl["receptors"], self.path("environment", f"flicker_map{tag}.png"),
-                                                                 rotor_m=rotor, theme=theme, subtitle=sub_f))
+                                                                 rotor_m=rotor, theme=theme, subtitle=sub_f, word=maps.receptor_word(receptors)))
         with open(self.path("environment", "noise_at_homes.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "level_dba", "level_plus_uncertainty_dba", "limit_dba", "over_limit",
