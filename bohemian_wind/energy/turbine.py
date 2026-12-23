@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from dataclasses import asdict, dataclass
 
 from . import EnergyError
@@ -139,6 +140,13 @@ def generic_model(t: Turbine, rho: float, ti: float):
             return library.wake_turbine(t.library, t.hub_m, rho)
         except TurbineError as e:
             raise EnergyError(str(e)) from e
+    return _generic(t, float(rho), float(ti))
+
+
+@lru_cache(maxsize=32)
+def _generic(t: Turbine, rho: float, ti: float):
+    """The generic turbine takes PyWake a second or two to build, and a run asks for the same one several times: it is kept.
+    Nothing in the program changes a turbine once it is made."""
     try:
         from py_wake.wind_turbines.generic_wind_turbines import GenericWindTurbine  # noqa: PLC0415
     except ImportError as e:  # pragma: no cover
