@@ -283,7 +283,7 @@ def make(raw: dict, where: str = "", comma: bool = False) -> Item:
     kind = counted_by(per, where)
     if kind[0] in ("mwh", "revenue") and group != "yearly":
         raise CostTableError(f"{where}: only a yearly cost can be counted per MWh or by the revenue.")
-    if kind[0] == "percent" and kind[1] == key:
+    if kind[0] == "percent" and kind[1].lower() == key.lower():
         raise CostTableError(f"{where}: an item cannot be a per cent of itself.")
     low, high = _bound(raw.get("low"), amount, f"{where}, low", comma), _bound(raw.get("high"), amount, f"{where}, high", comma)
     if (low is None) != (high is None):
@@ -320,16 +320,18 @@ def text_of(path) -> str:
 
 def rows_of(text: str, name: str) -> tuple:
     """(rows as dicts with lower-case names, whether the file writes a comma for the decimal point)."""
-    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-    if not lines:
+    kept = [(n, ln) for n, ln in enumerate(text.splitlines(), 1) if ln.strip() and not ln.lstrip().startswith("#")]
+    if not kept:
         raise CostTableError(f"{name} is empty.")
+    lines = [ln for _, ln in kept]
     sep = max(";\t,", key=lines[0].count)
     if not lines[0].count(sep):
         raise CostTableError(f"{name} has one column only: is it a CSV file with a line of headings?")
-    head, *body = csv.reader(io.StringIO("\n".join(lines)), delimiter=sep)
-    keys = [re.sub(r"[\s_]+", "_", h.strip().lower()) for h in head]
+    reader = csv.reader(io.StringIO("\n".join(lines)), delimiter=sep)
+    keys = [re.sub(r"[\s_]+", "_", h.strip().lower()) for h in next(reader)]
     out = []
-    for n, r in enumerate(body, 2):
+    for r in reader:
+        n = kept[min(reader.line_num, len(kept)) - 1][0]                     # the line in the file as the user sees it
         if len(r) > len(keys) and any(c.strip() for c in r[len(keys):]):
             raise CostTableError(f"{name}, line {n}: it has more cells than there are headings. A comma inside a text or a number needs quotes round the cell.")
         d = {k: (r[i].strip() if i < len(r) else "") for i, k in enumerate(keys)}
@@ -613,8 +615,8 @@ def price(table: Table, quantities: dict, amounts: dict | None = None) -> Bill:
     plain = {}
     for ln in lines:
         if ln is not None and ln.item.group == "capital":
-            plain.setdefault(ln.item.key, []).append(ln.value)
-    base = sum((v for vs in plain.values() for v in vs), 0.0)
+            plain.setdefault(ln.item.key.lower(), []).append(ln.value)
+    base = capital = sum((v for vs in plain.values() for v in vs), 0.0)
     for groups in (("capital",), ("yearly", "replacement", "end")):
         for n, i in enumerate(table.items):
             if not i.counted or i.group not in groups:
@@ -622,9 +624,9 @@ def price(table: Table, quantities: dict, amounts: dict | None = None) -> Bill:
             kind = counted_by(i.per)
             if kind[0] != "percent":
                 continue
-            if kind[1] and kind[1] not in plain:
+            if kind[1] and kind[1].lower() not in plain:
                 raise CostTableError(f"'{i.name}' is a per cent of '{kind[1]}', and the table has no capital item of that name with an amount.")
-            on = sum(plain[kind[1]]) if kind[1] else base if i.group == "capital" else capital
+            on = sum(plain[kind[1].lower()]) if kind[1] else base if i.group == "capital" else capital
             lines[n] = Line(i, None, i.per, of(n, i) / 100.0 * on, "of " + (STANDARD[kind[1]][1].lower() if kind[1] in STANDARD else kind[1] or "the capital"))
         capital = sum((ln.value for ln in lines if ln is not None and ln.item.group == "capital"), 0.0)
     bill = Bill([ln for ln in lines if ln is not None], capital, {}, 0.0, [], [], [], {}, 0.0, 0.0, table.currency, table.price_year)

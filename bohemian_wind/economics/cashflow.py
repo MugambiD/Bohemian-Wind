@@ -149,7 +149,7 @@ def flows(bill: Bill, c: Case) -> Flow:
     unit = inflation if c.terms == REAL else np.ones(t.size)                 # what the flows of the day are divided by
     price_money = inflation / unit
     op = np.maximum(t, 1)
-    each = lambda v: np.asarray(v, dtype=float)[..., None] / 100.0      # noqa: E731   (a per cent, or one for each draw)
+    each = lambda v: np.asarray(v, dtype=float)[..., None] / 100.0      # noqa: E731  (a per cent, or one for each draw)
     made = on * (1.0 - each(c.ageing_pct)) ** (op - 1) * (1.0 - each(c.curtailment_pct))
     for k, f in enumerate(c.first_years, 1):
         made[..., t == k] *= f
@@ -311,7 +311,7 @@ def illustrate(f: Flow, c: Case, x: Finance) -> dict:
         raise CashflowError("The effect of tax and a loan needs a tariff.")
     if x.writing_off not in (STRAIGHT, DECLINING) or not 0 <= x.tax_pct < 100 or not 0 <= x.loan_share_pct < 100 or x.loan_rate_pct < 0 or (x.loan_share_pct > 0 and not 1 <= x.loan_years <= c.life) or not 1 <= x.writing_off_years <= 60:
         raise CashflowError("Check the tax and the loan: rates below 100 %, a loan no longer than the life, a writing-off from 1 to 60 years.")
-    day = lambda v: np.asarray(v, dtype=float) / f.level_money      # noqa: E731   (to money of the day)
+    day = lambda v: np.asarray(v, dtype=float) / f.level_money      # noqa: E731  (to money of the day)
     t, n, op = f.year, int(c.life), f.year >= 1
     net, cap = day(f.net), day(f.capital)
     before = net[op]                                                        # the years of operation, before tax and debt

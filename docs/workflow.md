@@ -27,7 +27,7 @@ Every data check and every folder of permitting evidence is written to a folder 
 | Design | Environmental and social screening | Who would hear or see the turbines? | Noise and shadow flicker at every home |
 | Design | Preliminary civil and electrical works | How much road, cable and line would it take? | Road, cable and grid line lengths |
 | Decide | Grid, storage and offtake | Who takes the energy, and when? | Generation against demand, a battery beside the wind farm |
-| Decide | Project economics | At what tariff does it break even, on your own costs? | Your costs, cost of energy and break-even tariff |
+| Decide | Project economics | At what tariff does it break even, on your own costs? | Your costs, cost of energy and break-even tariff, a cost table item by item, the yearly cash flow, what moves the result, alternatives side by side |
 | Decide | Development stage reviews | What is known, what is open, and what comes next? | What is still open, the decision record, stage reviews |
 | Decide | Reporting and handover | What can I hand to someone else today? | Ten reports |
 
@@ -38,6 +38,8 @@ A module is a question, not a step: none has to come before another, and each op
 **Battery beside the wind farm.** Takes a year of hourly generation (the layout's `hourly_output_typical_year.csv` is one) and a demand, an export limit or both. In each hour the battery takes what would be curtailed, or every surplus if you say so, and gives it back when the demand needs it, inside its power, its energy and its round-trip efficiency (its square root is applied each way). Every hour balances, and the run says by how much. **Stops at.** A plain rule: no forecast, price, ageing or grid service.
 
 **Cost of energy and break-even tariff.** Yearly cost = capital × annuity factor + running costs; divided by the yearly energy it is the tariff at which the project breaks even at the return you ask. With a tariff of your own it gives the yearly return instead. Every cost is yours: the program holds no price list. **Stops at.** No tax, debt, inflation or grid charges: preliminary economics, not a financial model, and not for financing decisions.
+
+**From a cost table.** Four tools take one table of your own costs: [the cost table](methods/cost-table.md) prices every item and lists what nobody has priced; [the yearly cash flow](methods/cash-flow.md) gives the present value, the return and the payback; [what moves the cost of energy](methods/economics-study.md) puts your lows and highs to work; [alternatives side by side](methods/alternatives.md) compares two to six turbines or layouts and says which differences are larger than what your inputs leave open. **Stops at.** Before tax and debt, with an illustration of their effect only when you ask. Not a financial model for a lender, and not for financing decisions.
 
 ## Workflows, calculations and reports
 

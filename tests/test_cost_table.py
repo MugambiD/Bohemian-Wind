@@ -109,6 +109,23 @@ def test_a_row_that_is_wrong_is_refused_with_its_line(tmp_path, row, words):
     assert "line 3" in str(e.value)
 
 
+def test_a_per_cent_of_an_item_of_the_users_own():
+    t = Table([costs.make({"item": "Wind farm price", "group": "capital", "amount": 200}), costs.make({"item": "Import duty", "group": "capital", "amount": 5, "per": "% of Wind Farm Price"})])
+    assert costs.price(t, {}).capital == 210
+    with pytest.raises(CostTableError, match="of itself"):
+        costs.make({"item": "Duty", "group": "capital", "amount": 5, "per": "% of duty"})
+
+
+def test_the_line_named_is_the_line_in_the_file_and_a_comma_needs_quotes(tmp_path):
+    f = tmp_path / "c.csv"
+    f.write_text("# my costs\nitem,amount,per\n\nroads,1,in all\n\nturbines,many,MW\n", encoding="utf-8")
+    with pytest.raises(CostTableError, match="line 6"):
+        costs.read(f)
+    f.write_text("item,amount,per\nturbines,1,400,000,MW\n", encoding="utf-8")
+    with pytest.raises(CostTableError, match="line 2: it has more cells"):
+        costs.read(f)
+
+
 def test_currencies_and_price_years_are_never_mixed_and_amounts_need_the_right_basis(tmp_path):
     f = tmp_path / "c.csv"
     for body, words in (("turbines,5,,EUR,\nroads,5,,USD,", "converts no currencies"), ("turbines,5,,USD,2020\nroads,5,,USD,2026", "mixes prices of 2020 and 2026"),

@@ -70,7 +70,7 @@ A replacement counts in full in each of its years. A capital item with several y
 
 ## How it was tested
 
-`tests/test_cost_table.py`, 45 tests:
+`tests/test_cost_table.py`, 47 tests:
 
 | Case | Known answer | Got |
 |---|---|---|
