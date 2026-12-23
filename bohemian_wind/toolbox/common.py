@@ -101,6 +101,6 @@ def write_csv(path: Path, head: list, rows: list) -> str:
 
 def span_km(a: list, b: list, lat0: float, lon0: float) -> float:
     """Half-width in km that holds every point of a and b round the centre."""
-    my, mx = terrain.metres_per_degree(lat0)
+    mx, my = terrain.metres_per_degree(lat0)
     d = [max(abs((p["lat"] - lat0) * my), abs((p["lon"] - lon0) * mx)) for p in list(a) + list(b)]
     return float(max(d) / 1000.0) if d else 1.0

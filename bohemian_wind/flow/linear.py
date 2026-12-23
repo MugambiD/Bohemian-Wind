@@ -26,6 +26,8 @@ Method (all from published theory; nothing here is taken from WAsP or any other 
 What it does not do yet (so do not use it beyond these limits)
     - Roughness changes (forest edge, lake shore), obstacles, thermal stability, flow separation.
     - Steep terrain: linear theory over-predicts where slopes pass about 0.3 (17 degrees). steep_share() reports it.
+    - Terrain beyond the grid. speedup() knows only the map it is given, and a map cut off a few kilometres beyond the
+      point gives another answer: use Nested, which takes the terrain far around on a coarser grid.
     - It is a screening model. [COMPLIANCE] Not an accredited or bankable flow model.
 """
 from __future__ import annotations
@@ -95,17 +97,10 @@ class FlowResult:
     z0_m: float
 
 
-def speedup(terrain, dx: float, direction_deg: float, height_m: float, z0_m: float = 0.03, *, dy: float | None = None,
-            taper: float = 0.1, pad: int = 0, variant: str = "jackson-hunt", inner_layer: bool = True) -> FlowResult:
-    """terrain[row, col]: elevation in metres, rows running south to north, columns west to east, spacing dy, dx.
-    direction_deg: where the wind comes FROM (meteorological). height_m: above ground. pad: flat cells added all
-    round (use for small maps so the hill does not see its own periodic copies)."""
-    h = np.asarray(terrain, dtype=float)
-    if h.ndim != 2 or min(h.shape) < 8:
-        raise ValueError("terrain must be a 2-D grid of at least 8 x 8 cells")
-    if not (height_m > z0_m > 0):
-        raise ValueError("need height above ground > roughness length > 0")
-    dy = dx if dy is None else dy
+def _perturbation(h, dx: float, dy: float, direction_deg: float, height_m: float, z0_m: float, taper: float, pad: int, variant: str, inner_layer: bool,
+                  amp=None) -> tuple:
+    """(du, dv): the change of the wind along and across its direction, over the undisturbed speed at the height.
+    amp: the amplification worked out before for the same grid, height and roughness (it is the slow part)."""
     work = _taper(h, taper)
     if pad:
         work = np.pad(work, pad)
@@ -119,15 +114,68 @@ def speedup(terrain, dx: float, direction_deg: float, height_m: float, z0_m: flo
     kn = -kx * ey + ky * ex                             # across the wind, 90 deg anticlockwise from it
     with np.errstate(divide="ignore", invalid="ignore"):
         base = np.where(kappa > 0, np.exp(-kappa * height_m) / kappa, 0.0)
-    amp = _amplification(kappa, height_m, z0_m, variant) if inner_layer else 1.0
+    if amp is None:
+        amp = _amplification(kappa, height_m, z0_m, variant) if inner_layer else 1.0
     hh = np.fft.fft2(work)
     du = np.real(np.fft.ifft2(ks * ks * base * amp * hh))
     dv = np.real(np.fft.ifft2(ks * kn * base * amp * hh))   # across-wind perturbation, anticlockwise positive
     if pad:
         du, dv = du[pad:-pad, pad:-pad], dv[pad:-pad, pad:-pad]
+    return du, dv
+
+
+def _result(du, dv, direction_deg: float, height_m: float, z0_m: float) -> FlowResult:
     turn = -np.rad2deg(np.arctan2(dv, 1.0 + du))        # anticlockwise flow turn = wind backs; report veer positive
     return FlowResult(speedup=np.hypot(1.0 + du, dv) - 1.0, turning_deg=turn, direction_deg=float(direction_deg),
                       height_m=float(height_m), z0_m=float(z0_m))
+
+
+def speedup(terrain, dx: float, direction_deg: float, height_m: float, z0_m: float = 0.03, *, dy: float | None = None,
+            taper: float = 0.1, pad: int = 0, variant: str = "jackson-hunt", inner_layer: bool = True) -> FlowResult:
+    """terrain[row, col]: elevation in metres, rows running south to north, columns west to east, spacing dy, dx.
+    direction_deg: where the wind comes FROM (meteorological). height_m: above ground. pad: flat cells added all
+    round (use for small maps so the hill does not see its own periodic copies)."""
+    h = np.asarray(terrain, dtype=float)
+    if h.ndim != 2 or min(h.shape) < 8:
+        raise ValueError("terrain must be a 2-D grid of at least 8 x 8 cells")
+    if not (height_m > z0_m > 0):
+        raise ValueError("need height above ground > roughness length > 0")
+    du, dv = _perturbation(h, dx, dx if dy is None else dy, direction_deg, height_m, z0_m, taper, pad, variant, inner_layer)
+    return _result(du, dv, direction_deg, height_m, z0_m)
+
+
+class Nested:
+    """The same model on two grids: the terrain far around on coarse cells, the detail of the map on fine ones.
+
+    The answer at a point depends on terrain many kilometres away: a map cut off too close gives another wind (up to
+    several per cent on gentle ground, far more among mountains). Because the model is linear, the terrain can be split
+    in two parts whose effects add up: broad shapes, solved once on a wide coarse grid, and what is left of the fine
+    terrain when they are taken away, which matters only close by."""
+
+    def __init__(self, fine, wide, smooth_cells: float = 1.5):
+        from scipy.interpolate import RegularGridInterpolator  # noqa: PLC0415
+        from scipy.ndimage import gaussian_filter  # noqa: PLC0415
+        if wide.x[0] > fine.x[0] or wide.x[-1] < fine.x[-1] or wide.y[0] > fine.y[0] or wide.y[-1] < fine.y[-1]:
+            raise ValueError("The wide terrain must hold the map.")
+        self.fine, self.wide = fine, wide
+        self.broad = gaussian_filter(np.asarray(wide.elev, dtype=float), smooth_cells, mode="nearest")
+        X, Y = np.meshgrid(fine.x, fine.y)
+        self._at = (Y, X)
+        self._read = lambda a: RegularGridInterpolator((wide.y, wide.x), a)(self._at)
+        self.detail = np.asarray(fine.elev, dtype=float) - self._read(self.broad)
+        self._amps: dict = {}
+
+    def _amp(self, which: str, grid, height_m: float, z0_m: float, variant: str):
+        key = (which, float(height_m), float(z0_m), variant)
+        if key not in self._amps:
+            kx, ky = 2 * np.pi * np.fft.fftfreq(grid.x.size, grid.res)[None, :], 2 * np.pi * np.fft.fftfreq(grid.y.size, grid.res)[:, None]
+            self._amps[key] = _amplification(np.hypot(kx, ky), height_m, z0_m, variant)
+        return self._amps[key]
+
+    def speedup(self, direction_deg: float, height_m: float, z0_m: float, *, taper: float = 0.1, variant: str = "jackson-hunt") -> FlowResult:
+        a = _perturbation(self.broad, self.wide.res, self.wide.res, direction_deg, height_m, z0_m, taper, 0, variant, True, self._amp("wide", self.wide, height_m, z0_m, variant))
+        b = _perturbation(self.detail, self.fine.res, self.fine.res, direction_deg, height_m, z0_m, taper, 0, variant, True, self._amp("fine", self.fine, height_m, z0_m, variant))
+        return _result(self._read(a[0]) + b[0], self._read(a[1]) + b[1], direction_deg, height_m, z0_m)
 
 
 def steep_share(terrain, dx: float, dy: float | None = None, limit: float = 0.3) -> float:

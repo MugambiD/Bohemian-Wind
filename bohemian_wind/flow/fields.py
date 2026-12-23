@@ -10,6 +10,8 @@ atlas    Global Wind Atlas pattern: the atlas value at each cell over the atlas 
 cfd      Steady RANS per sector with OpenFOAM (bohemian_wind.flow.cfd), run beforehand and stored: the speed at
          each cell over the speed at the mast at the same height. Resolves steep ground better than linear
          theory, at hours rather than seconds of computing.
+roughness  The linear model for the terrain, times what a land-cover map says about the roughness upwind of every
+         cell (bohemian_wind.flow.roughness). For ground where forest, crops, water and bare soil lie side by side.
 
 The mast's sector wind climate (long-term corrected, carried to the height with the measured shear) times these
 ratios gives the wind at every cell. Both are screening tools.
@@ -91,6 +93,38 @@ def linear_ratios(grid: Grid, centres, height_m: float, z0_m: float, mast_xy=(0.
     out = np.empty((len(centres),) + grid.shape)
     for i, d in enumerate(centres):
         s = 1.0 + linear.speedup(grid.elev, grid.res, float(d), height_m, z0_m).speedup
+        out[i] = s / s[r0, c0]
+    return out
+
+
+WIDE_HALF_KM, WIDE_BEYOND_KM, WIDE_RES_M = 30.0, 20.0, 100.0     # how far the terrain round a map is taken, and its cells
+
+
+def wide_terrain(grid: Grid, settings: dict | None) -> Grid | None:
+    """The terrain far around the map: given ready (wide_grid), or cut from the SRTM tiles in tiles_dir. None when the
+    settings name neither. Tiles that are missing are fetched only when the settings say so (fetch_tiles)."""
+    st = settings or {}
+    if st.get("wide_grid") is not None:
+        return st["wide_grid"]
+    if not st.get("tiles_dir"):
+        return None
+    from .. import terrain  # noqa: PLC0415
+    half = max(WIDE_HALF_KM, max(abs(float(grid.x[0])), abs(float(grid.x[-1])), abs(float(grid.y[0])), abs(float(grid.y[-1]))) / 1000.0 + WIDE_BEYOND_KM)
+    try:
+        if st.get("fetch_tiles"):
+            terrain.fetch_tiles(terrain.needed_tiles(grid.lat0, grid.lon0, half), st["tiles_dir"], log=st.get("log") or (lambda m: None))
+        return terrain.from_srtm(st["tiles_dir"], grid.lat0, grid.lon0, half_km=half, res=WIDE_RES_M)
+    except terrain.TerrainError as e:
+        raise FlowError(f"The terrain far around the map is needed ({half:.0f} km each way). {e}") from e
+
+
+def nested_ratios(grid: Grid, wide: Grid, centres, height_m: float, z0_m: float, mast_xy=(0.0, 0.0)) -> np.ndarray:
+    """linear_ratios with the terrain far around the map in it (linear.Nested)."""
+    model = linear.Nested(grid, wide)
+    r0, c0 = grid.index(*mast_xy)
+    out = np.empty((len(centres),) + grid.shape)
+    for i, d in enumerate(centres):
+        s = 1.0 + model.speedup(float(d), height_m, z0_m).speedup
         out[i] = s / s[r0, c0]
     return out
 
@@ -198,6 +232,7 @@ class FlowContext:
     gwa_dir: object = None
     cfd_dir: object = None
     settings: dict = field(default_factory=dict)       # an outside model's own settings
+    energy_share: object = None                        # [sector] share of the wind's energy, to weigh what a direction is worth
 
 
 @dataclass
@@ -229,15 +264,16 @@ def _flow_cfd(c: FlowContext) -> FlowResult:
         ratio = cfd.ratios(speeds, heights, c.height_m, grid, c.mast_xy)
     except cfd.CfdError as e:
         raise FlowError(str(e)) from e
-    bad = [i for i in meta.get("sectors") or [] if i and not i.get("stable", i.get("converged"))]
+    from . import cfd_quality  # noqa: PLC0415
+    how = cfd_quality.settled(meta.get("sectors") or [], c.energy_share if c.energy_share is not None and len(c.energy_share) == len(meta.get("sectors") or []) else None)
     notes.append(f"CFD (OpenFOAM, steady RANS k-epsilon, neutral surface layer): terrain only, roughness length "
                  f"{meta['settings']['z0_m']:g} m everywhere, {meta['settings']['cell_m']:g} m cells over the map, "
                  f"{len(stored)} wind directions. No forest canopy, stability or Coriolis turning.")
     notes.append(cfd.CREDIT)
-    if bad:
-        cautions.append(f"In {len(bad)} of the {len(stored)} wind directions the CFD solution was still moving when it reached the "
+    if how["state"] != "settled":
+        cautions.append(f"In {len(how['directions'])} of the {len(stored)} wind directions the CFD solution was still moving when it reached the "
                         "iteration limit (often behind steep ground, where the real flow is unsteady): their pattern is less "
-                        "certain. A finer or longer run may settle it.")
+                        "certain. A finer or longer run may settle it. " + how["text"])
     return FlowResult(ratio, grid, None, notes, cautions)             # already on the map area
 
 
@@ -268,6 +304,63 @@ def _flow_atlas(c: FlowContext) -> FlowResult:
     return FlowResult(ratio, grid, c.keep_half_m, notes, cautions)
 
 
+def _flow_linear_wide(c: FlowContext) -> FlowResult:
+    wide = wide_terrain(c.grid, c.settings)
+    if wide is None:
+        raise FlowError("This model needs the terrain far around the map, from SRTM: open the project where it has an internet connection once.")
+    return FlowResult(nested_ratios(c.grid, wide, c.centres, c.height_m, c.z0_m, c.mast_xy), c.grid, c.keep_half_m,
+                      [f"Bohemian linear flow model v{linear.__version__} with the terrain out to {wide.x[-1] / 1000:.0f} km on {wide.res:g} m cells and the map's own cells for the "
+                       f"detail. Roughness length {c.z0_m:g} m everywhere. No roughness changes, obstacles, stability or flow separation."])
+
+
+def roughness_map(c: FlowContext):
+    """The roughness map a run asks for: a land-cover or roughness GeoTIFF of the user's, or the land cover fetched
+    for this project before. Nothing is downloaded from here."""
+    from . import roughness  # noqa: PLC0415
+    st = c.settings or {}
+    f = st.get("landcover_file")
+    if not f or not Path(str(f)).is_file():
+        raise FlowError("This model needs a land-cover map: run the tool \"Land cover and roughness\" once for the site, or give your own GeoTIFF.")
+    x, y = c.grid.x, c.grid.y
+    half = max(abs(float(x[0])), abs(float(x[-1])), abs(float(y[0])), abs(float(y[-1]))) / 1000.0
+    if c.keep_half_m is not None:
+        half = min(half, c.keep_half_m / 1000.0 + 1.0)
+    try:
+        table = roughness.read_table(st["roughness_table"]) if st.get("roughness_table") else None
+        return roughness.from_rasters([f], c.grid.lat0, c.grid.lon0, half + roughness.REACH_M / 1000.0, table=table,
+                                      what="roughness" if st.get("landcover_kind") == "roughness" else "land cover", bound=str(st.get("roughness_bound") or ""))
+    except (roughness.RoughnessError, OSError) as e:
+        raise FlowError(str(e)) from e
+
+
+def _flow_roughness(c: FlowContext) -> FlowResult:
+    from . import roughness  # noqa: PLC0415
+    rmap = roughness_map(c)
+    grid, keep = c.grid, c.keep_half_m
+    z0 = float(np.exp(rmap.ln_z0.mean()))
+    wide = wide_terrain(grid, c.settings)
+    hill = linear_ratios(grid, c.centres, c.height_m, z0, c.mast_xy) if wide is None else nested_ratios(grid, wide, c.centres, c.height_m, z0, c.mast_xy)
+    if keep is not None:                                   # the hills need the margin, the roughness does not
+        ry, rx = grid.crop_slices(keep)
+        grid, hill, keep = grid.crop(keep), hill[:, ry, rx], None
+    rough = roughness.ratio_grid(rmap, grid, c.mast_xy, c.centres, c.height_m)
+    top = ", ".join(f"{k} {100 * v:.0f} %" for k, v in list(rmap.shares.items())[:4] if v >= 0.01)
+    notes = [f"Bohemian linear flow model v{linear.__version__} for the terrain, times the effect of changing roughness (internal boundary layers, "
+             f"v{roughness.__version__}). Mean roughness length of the map {z0:.3f} m" + (f"; land cover: {top}." if top else ".")
+             + " Neutral air; a forest is a high roughness, not a canopy with a height.",
+             f"Roughness alone changes the wind at {c.height_m:g} m by {100 * (float(np.percentile(rough, 1)) - 1):+.0f} to "
+             f"{100 * (float(np.percentile(rough, 99)) - 1):+.0f} % of the reference point's, over directions and cells."]
+    if "worldcover" in rmap.source.lower():
+        notes.append(roughness.CREDIT)
+    cautions = []
+    if rmap.missing_share > 0.05:
+        cautions.append(f"The land-cover map holds nothing for {100 * rmap.missing_share:.0f} % of the area the wind comes over: the mean roughness stands in there.")
+    trees = sum(v for k, v in rmap.shares.items() if k in ("tree cover", "mangroves"))
+    if trees > 0.10:
+        cautions.append(f"Trees cover {100 * trees:.0f} % of the area. Their height is not in the map: near forest edges and low over trees the wind is less certain.")
+    return FlowResult(hill * rough, grid, keep, notes, cautions)
+
+
 def _openfoam_state() -> tuple:
     from . import cfd  # noqa: PLC0415
     return (True, "") if cfd.available() else (False, "OpenFOAM was not found on this computer")
@@ -290,16 +383,39 @@ _models.register(_models.Model(
     "Terrain grid, one roughness length, the reference point.",
     "Terrain only, neutral air, gentle slopes: not valid where the ground is steeper than about 30 % (17 degrees).",
     "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
-    evidence="Flat ground gives the reference wind everywhere and a hill is windier than the plain (the program's tests). No "
-             "analytical speed-up case and no public test against a second mast yet.",
+    evidence="Between the turbines of three operating farms its error was 13 to 41 % smaller than taking the wind as the same everywhere, one of "
+             "them held out. Askervein hill: 0.85 against 0.88 measured on the top, wrong behind the hill. Between masts 5 to 14 km apart it helps with "
+             "the mean wind and not with its energy (docs/validation/flow-models.md). It knows only the terrain of the map.",
+    evidence_ref="docs/validation/flow-models.md",
     default=True, version=lambda: linear.__version__, adapter=_flow_linear))
+_models.register(_models.Model(
+    "linear_wide", "flow", "Own linear flow model with the terrain far around",
+    "The same linear theory, solved on two grids that add up: the broad terrain out to 30 km or more, and the detail of the map.",
+    "Terrain grid of the map, SRTM terrain round it, one roughness length, the reference point.",
+    "As the linear model: terrain only, neutral air, gentle slopes. It no longer depends on where the map ends.",
+    "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
+    evidence="Within 0.4 % of one fine grid over the whole wide area, where the linear model cut off at the map's edge differs by 1 to 27 % "
+    "(docs/validation/flow-models.md). Between the turbines of three operating farms it does as the linear model does.",
+    version=lambda: linear.__version__, adapter=_flow_linear_wide))
+_models.register(_models.Model(
+    "roughness", "flow", "Own linear flow model with a land-cover roughness map",
+    "The terrain speed-up of the linear model, times the effect of roughness that changes upwind: internal boundary layers ring by ring in "
+    "each wind sector, relaxing to the geostrophic drag law (Troen and Petersen, 1989; Sempreviva and others, 1990).",
+    "Terrain grid, a land-cover or roughness GeoTIFF reaching 20 km beyond the map, a table of roughness lengths, the reference point.",
+    "Neutral air, gentle slopes, one roughness length for each land-cover class; no canopy height, stability or obstacles.",
+    "Under a minute on a laptop.", "MIT (part of Bohemian Wind); ESA WorldCover land cover is CC BY 4.0", "bohemian_wind/flow/roughness.py",
+    label="Experimental", evidence="Hand-worked single changes, uniform ground and the far limit (the program's tests). Between the turbines of three operating farms "
+    "its error was 19 to 38 % smaller than taking the wind as the same everywhere: better than the linear model at one farm, worse at the held-out one "
+    "(docs/validation/flow-models.md).",
+    version=lambda: _roughness_version(), available=_rasterio_state, adapter=_flow_roughness))
 _models.register(_models.Model(
     "atlas", "flow", "Global Wind Atlas pattern scaled to the reference",
     "The atlas value at each cell over the atlas value at the reference point; the same ratio for every direction.",
     "Global Wind Atlas GeoTIFF files for the area (the user's download), the reference point.",
     "Not a flow model: it repeats the atlas's own pattern, made with a linear model on cells of about 250 m.",
     "Seconds.", "Program code MIT; atlas data CC BY 4.0 (DTU, World Bank Group, Vortex, ESMAP)", "globalwindatlas.info",
-    label="Experimental", evidence="Unit and coordinate checks; no comparison with measurements published.",
+    label="Experimental", evidence="Unit and coordinate checks. Between the turbines of three operating farms its error was 16 to 24 % smaller than taking the wind as "
+    "the same everywhere; between masts 5 to 14 km apart it was best for the energy and worst for the mean (docs/validation/flow-models.md).",
     version=lambda: "Global Wind Atlas 4.0 files", available=_rasterio_state, adapter=_flow_atlas))
 _models.register(_models.Model(
     "cfd", "flow", "CFD with OpenFOAM (steady RANS)",
@@ -312,12 +428,17 @@ _models.register(_models.Model(
     version=_openfoam_version, available=_openfoam_state, adapter=_flow_cfd))
 
 
+def _roughness_version() -> str:
+    from . import roughness  # noqa: PLC0415
+    return roughness.__version__
+
+
 def engines() -> tuple:
     """The flow models that can be chosen for a wind map."""
     return tuple(_models.keys("flow"))
 
 
-ENGINES = ("linear", "atlas", "cfd")       # the three that come with the program; engines() also names those added
+ENGINES = ("linear", "linear_wide", "roughness", "atlas", "cfd")       # those that come with the program; engines() also names those added
 
 
 def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", z0_m: float = 0.05,
@@ -336,8 +457,10 @@ def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", 
     centres, f, A, k = _climate.at_height(clim, height_m, alpha=alpha, factor=lt_factor)
     if rotate_deg:
         centres = (centres + rotate_deg) % 360.0
+    energy = np.asarray(f) * np.asarray(A) ** 3 * np.array([math.gamma(1.0 + 3.0 / max(float(v), 0.5)) for v in np.broadcast_to(k, np.shape(f))])
     res = model.adapter(FlowContext(grid=grid, centres=centres, height_m=float(height_m), z0_m=float(z0_m), mast_xy=mast_xy,
-                                    keep_half_m=keep_half_m, gwa_dir=gwa_dir, cfd_dir=cfd_dir, settings=dict(settings or {})))
+                                    keep_half_m=keep_half_m, gwa_dir=gwa_dir, cfd_dir=cfd_dir, settings=dict(settings or {}),
+                                    energy_share=energy / energy.sum() if energy.sum() > 0 else None))
     ratio, grid, keep_half_m = res.ratio, res.grid, res.keep_half_m
     notes, cautions = list(res.notes), list(res.cautions)
     if model.label == "Experimental" and engine not in ENGINES:
@@ -352,7 +475,7 @@ def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", 
     steep = float((grid.slope_pct > STEEP_LIMIT_PCT).mean())
     if steep > 0.02 and engine != "cfd":
         notes.append(f"{100 * steep:.0f} % of the area is steeper than {STEEP_LIMIT_PCT:.0f} % (17 degrees). "
-                     + ("Linear flow models over-predict speed-ups on steep ground" if engine == "linear" else
+                     + ("Linear flow models over-predict speed-ups on steep ground" if engine in ("linear", "linear_wide", "roughness") else
                         "Neither the atlas nor a linear flow model resolves the wind on ground this steep" if engine == "atlas"
                         else "Check that this model is meant for ground this steep")
                      + ": treat the windiest cells with care.")

@@ -23,6 +23,9 @@ from .kit import NOTICE, Report
 
 HUB_HEIGHTS = (80.0, 100.0, 120.0, 140.0, 160.0)
 ENGINES = {"linear": "Bohemian Wind's own linear flow model (terrain only)",
+           "linear_wide": "Bohemian Wind's own linear flow model, with the terrain far around the map (terrain only)",
+           "roughness": "Bohemian Wind's own linear flow model with a land-cover roughness map",
+           "windninja": "WindNinja (mass-conserving flow, an outside program)",
            "atlas": "the Global Wind Atlas pattern, scaled to the mast",
            "cfd": "a CFD screening run (OpenFOAM, steady RANS, k-epsilon, neutral)"}
 SCOPE_NOT = ("It is a developer's own analysis, made with open-source tools. It has not been made or reviewed by an "

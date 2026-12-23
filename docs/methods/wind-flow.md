@@ -1,0 +1,67 @@
+# Wind flow: carrying the wind from the mast to the turbines
+
+How each flow model works, what it needs, and how far each has been tested. The results against measurements are in [Flow models against measurements](../validation/flow-models.md).
+
+> **[COMPLIANCE]** Developer screening models. None is an accredited or bankable flow model, and none is for financing decisions. Steep ground needs an independent flow study.
+
+## The models
+
+| Model | What it holds | What it leaves out | Time |
+|---|---|---|---|
+| **Linear** (the default) | Hills on the map: linear theory (Jackson and Hunt 1975; Hunt, Leibovich and Richards 1988) | Terrain beyond the map, roughness changes, stability, separation | seconds |
+| **Linear, wide terrain** | The same, with the terrain out to 30 km | Roughness changes, stability, separation | seconds |
+| **Linear with a roughness map** | The same, times what the ground cover upwind does to the wind | Stability, separation, the height of trees | a minute |
+| **Global Wind Atlas pattern** | The regional pattern of the wind, on cells of about 250 m | Direction: one ratio for all winds | seconds |
+| **CFD** (OpenFOAM, steady RANS) | Hills, and the shelter behind them | Stability, Coriolis turning, forest canopy | hours |
+| **WindNinja** (an outside program, when installed) | Conservation of mass over the ground | Momentum: no separation, weak speed-up | minutes |
+
+All are labelled **Experimental**. A project keeps the default unless you choose another.
+
+## The linear model needs the terrain far around
+
+The wind over a point is shaped by ground many kilometres away. A map that ends 2 km beyond the last turbine cuts that off, and the answer changes with where the map ends.
+
+*Linear, wide terrain* solves the same equations on two grids: the broad shapes on 100 m cells out to 30 km or more, and the detail left over on the map's own cells. The model is linear, so the two add up exactly.
+
+| Site | Error of the map-only model within 8 km | Error of the two grids |
+|---|---|---|
+| Mpika, Zambia (plateau) | 1.4 % | 0.02 % |
+| Kagbeni, Nepal (Himalayan valley) | 27 % | 0.4 % |
+
+Both are root-mean-square differences of the wind ratio from one 50 m grid of 60 by 60 km, wind from 210°, at 80 m. Within 4 km of the mast on gentle ground the difference stays below 1 %. In the Himalaya the linear model is outside its range either way.
+
+## Roughness from land cover
+
+1. A land-cover map gives each cell a roughness length. The tool **Land cover and roughness** can fetch ESA WorldCover (10 m, free, CC BY 4.0), or it reads your own map and your own table.
+2. Upwind of every point, 13 rings from 100 m to 20 km hold their mean roughness (the mean of ln z0).
+3. At every change an internal boundary layer grows: (h/z0m)(ln(h/z0m) − 1) = 0.9 x/z0m, with z0m the larger roughness. The wind follows the new ground below 0.09 h, has not heard of it above 0.3 h, and lies between the two in the middle.
+4. Far downwind (scale 10 km) the friction velocity follows the geostrophic drag law, taken as z0 to the power 0.07.
+
+Sources: Troen and Petersen (1989), *European Wind Atlas*, chapter 8; Sempreviva and others (1990), *Boundary-Layer Meteorology* 50.
+
+| Land cover | Roughness used, m | What the class can hold, m |
+|---|---|---|
+| Trees | 1.0 | 0.4 to 1.6 |
+| Mangroves | 0.7 | 0.3 to 1.2 |
+| Built-up | 0.5 | 0.3 to 1.0 |
+| Shrubs, crops, wetland | 0.10 | 0.03 to 0.25 |
+| Grass | 0.03 | 0.01 to 0.06 |
+| Bare soil, moss | 0.01 | 0.002 to 0.03 |
+| Snow and ice | 0.003 | 0.001 to 0.006 |
+| Water | 0.0002 | 0.0001 to 0.001 |
+
+The values follow the Davenport classes as revised by Wieringa (1992). They are provisional: a class is not a measured roughness. The tool shows what the ends of the ranges would give.
+
+## Has the CFD map settled, and does it depend on its cells?
+
+- Every direction is watched until the wind round hub height stops moving. A direction that has not settled counts with the share of the wind's energy it brings: above 20 % the map says that its figures are not a result.
+- The tool **CFD: does the size of the cells matter?** solves one direction on two or three cell sizes and gives the grid convergence index (Roache's method, in the form of Celik and others, 2008, *Journal of Fluids Engineering* 130). It repeats that paper's worked example: order 1.53, 2.2 %.
+- Over flat ground the CFD keeps the wind profile it is given: within 1.3 % at 10 m and 1.1 % at 80 m over 6 km.
+
+## Where the wind map can be trusted
+
+The tool of that name draws the uncertainty of carrying the wind sideways, by the rule the energy calculation already uses for each turbine, over the whole map. It names the class of the terrain and the place where one more mast would help most. The rule is a developer assumption; a second mast shows the real error.
+
+## Test them on your own masts
+
+With two masts or more, **Test the flow models on your masts** lets each predict the others, on the records they share. It gives the error in the mean wind, in the mean of the cube (which is what turns into energy) and by direction, beside the simplest guess: the first mast's wind carried across unchanged. It also says when a model's mean is right only because two errors cancel.
