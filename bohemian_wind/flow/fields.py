@@ -395,23 +395,27 @@ def _flow_several(c: FlowContext) -> FlowResult:
         whole = linear_ratios(c.grid, c.centres, c.height_m, c.z0_m, c.mast_xy)
         at = [c.grid.index(*p) for p in xy]
         order = [i0] + [k for k in range(len(masts)) if k != i0]
-        ties = [several.measured(main, masts[k], whole[:, at[k][0], at[k][1]], c.centres, xy[k]) for k in order[1:]]
+        height = float(np.mean([m.height_m for m in masts]))
+        low = whole if abs(height - c.height_m) < 0.5 else linear_ratios(c.grid, c.centres, height, c.z0_m, c.mast_xy)       # the model where the masts measured
+        ties = [several.measured(main, masts[k], low[:, at[k][0], at[k][1]], c.centres, xy[k]) for k in order[1:]]
+        up = [whole[:, at[k][0], at[k][1]] / low[:, at[k][0], at[k][1]] for k in order[1:]]                                  # and what it makes of that at the map's height
     except (cc.CrossCheckError, several.SeveralError) as e:
         raise FlowError(str(e)) from e
     grid, keep = c.grid, c.keep_half_m
     maps = [whole] + [whole / whole[:, at[k][0], at[k][1]][:, None, None] for k in order[1:]]          # each tied to its own mast
     X, Y = grid.mesh()
-    ratio = several.join(maps, [np.ones(len(c.centres))] + [t.q for t in ties], several.weights(X, Y, [c.mast_xy, *[xy[k] for k in order[1:]]]))
+    ratio = several.join(maps, [np.ones(len(c.centres))] + [t.q * u for t, u in zip(ties, up)], several.weights(X, Y, [c.mast_xy, *[xy[k] for k in order[1:]]]))
     notes = [f"Bohemian linear flow model v{linear.__version__} from {len(masts)} masts, joined with weights 1/distance (v{several.__version__}). "
              f"{main.name} gives the climate, the directions and the long-term level. Roughness length {c.z0_m:g} m everywhere; no obstacles, stability or flow separation."]
     cautions = []
     for t in ties:
-        notes.append(f"{t.name}: on {t.records:,} shared records it measured {t.mean:.2f} m/s, {main.name} {t.main_mean:.2f} m/s. The flow model alone was {100 * (1 / t.bias - 1):+.1f} % off there; the map now passes through both.")
+        notes.append(f"{t.name}: on {t.records:,} shared records it measured {t.mean:.2f} m/s, {main.name} {t.main_mean:.2f} m/s. The flow model alone was {100 * (1 / t.bias - 1):+.1f} % off there. At {height:g} m the map now passes through both.")
         if t.months < 12:
             cautions.append(f"{t.name} and {main.name} share records in {t.months} of the 12 calendar months: the ratio between them can change with the season.")
         if abs(t.bias - 1.0) > 0.10:
-            cautions.append(f"{t.name} is {100 * abs(t.bias - 1):.0f} % {'windier' if t.bias > 1 else 'calmer'} than the flow model expects from {main.name}: look for a fault of a cup, a wrong height or a wrong place before trusting either.")
-    notes.append("The ratio between the masts was measured at their common height and is used at the map's height.")
+            cautions.append(f"{t.name} is {100 * abs(t.bias - 1):.0f} % {'windier' if t.bias > 1 else 'calmer'} than the flow model expects from {main.name}. Either the ground is too much for the model, or a cup, a height or a place is wrong: find out which before trusting the map between them.")
+    if low is not whole:
+        notes.append(f"The model's error was measured at {height:g} m and is carried to {c.height_m:g} m as it is; the speed-up over the hills fades with height as the model says.")
     return FlowResult(ratio, grid, keep, notes, cautions)
 
 
@@ -466,7 +470,7 @@ _models.register(_models.Model(
     "several", "flow", "Own linear flow model tied to several masts",
     "The linear model from each mast, corrected by the wind each measured against the main one on shared records, sector by sector, and joined with weights 1/distance.",
     "Terrain grid, one roughness length, a list of masts with their series, the project's own mast among them.",
-    "As the linear model between the masts. A mast that measures wrong pulls the map round it. The ratio at the masts' height is used at hub height.",
+    "As the linear model between the masts. A mast that measures wrong pulls the map round it. The model's error at the masts' height is taken to be the same at hub height.",
     "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/several.py", label="Experimental",
     evidence_ref="docs/validation/flow-models.md", evidence="Passes through every mast. With the turbines of a held-out hilly farm as masts, two joined were 7.5 % closer than the nearer one alone (mark of 10 % missed), "
     "three were 10 % closer (docs/validation/flow-models.md).",

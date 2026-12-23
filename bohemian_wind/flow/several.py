@@ -9,14 +9,17 @@ Method
    both hold (measured()). So no season and no gap of one mast tilts the map, and the long-term level of the main mast
    counts for all. A sector with fewer than OWN_RECORDS shared records takes the flow model's ratio, times what the other
    sectors show of the model's error.
-3. ratio(s, x) = sum over masts k of w_k(x) q_k(s) R_k(s, x), with q_k the measured ratio of step 2 (1 for the main mast)
-   and R_k the linear model's ratio of the wind at x to the wind at mast k.
+3. The masts measured at their own height, the map is wanted at hub height, and the speed-up over a hill fades with height.
+   So what is measured is the model's error at the masts' height, and the model carries it up:
+   q_k(s) at hub height = measured ratio(s) x model at hub height(s) / model at the masts' height(s).
+4. ratio(s, x) = sum over masts k of w_k(x) q_k(s) R_k(s, x), with q_k of step 3 (1 for the main mast) and R_k the linear
+   model's ratio of the wind at x to the wind at mast k.
 
 What the tests say (BW-15, docs/validation/flow-models.md): between the turbines of a hilly farm, held out, two masts joined
 in this way were 7.5 % closer than the nearer one alone (the mark, 10 %, was missed) and three were 10 % closer. That two masts agree at a place
 said nothing of the error there.
 
-What it leaves out: the ratio is measured at the masts' height and used at hub height; a mast that is wrong by 3 % pulls the
+What it leaves out: how the model's error changes from the masts' height to hub height; a mast that is wrong by 3 % pulls the
 map round it by 3 %; linear flow, with its limits on steep ground.
 
 [COMPLIANCE] A developer screening model, labelled Experimental. Not an accredited or bankable flow model.
@@ -45,7 +48,7 @@ class Tied:
     name: str
     x: float
     y: float
-    q: np.ndarray                 # [sector] wind at this mast over the wind at the main one, measured
+    q: np.ndarray                 # [sector] wind at this mast over the wind at the main one, measured, at the masts' height
     own: np.ndarray               # [sector] True where the sector had records enough
     records: int
     months: int                   # calendar months the shared records touch

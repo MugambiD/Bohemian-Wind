@@ -61,7 +61,18 @@ def test_the_map_passes_through_every_mast_in_every_direction(flat, tmp_path):
     assert r.ratio[:, i[0], i[1]] == pytest.approx(1.0, abs=1e-3) and r.ratio[:, j[0], j[1]] == pytest.approx(windy, abs=1e-3)
     k = flat.index(1000.0, 0.0)                                           # flat ground: only the masts speak, three parts to one
     assert r.ratio[:, k[0], k[1]] == pytest.approx(0.75 + 0.25 * windy, abs=2e-3)
-    assert "passes through both" in " ".join(r.notes) and any("calendar months" in c for c in r.cautions)
+    assert "now passes through both" in " ".join(r.notes) and any("calendar months" in c for c in r.cautions)
+
+
+def test_a_measured_ratio_over_a_hill_fades_with_height_as_the_model_says(tmp_path):
+    hill = terrain.from_function(lambda x, y: 80.0 * np.exp(-((x - 3000.0) ** 2 + y ** 2) / 600.0 ** 2), 1.0, 36.0, half_km=6.0, res=100.0)
+    k = hill.index(3000.0, 0.0)
+    low, high = (fields.linear_ratios(hill, CENTRES, h, 0.05)[:, k[0], k[1]] for h in (80.0, 120.0))
+    f = listed(tmp_path, [mast("Main", 0.0, np.ones(12), hill), mast("Top", 3000.0, low * 1.05, hill)])           # the model is 5 % too low everywhere
+    for h, model in ((80.0, low), (120.0, high)):
+        r = fields._flow_several(fields.FlowContext(grid=hill, centres=CENTRES, height_m=h, settings={"masts_file": str(f), "masts_height_m": 80.0}))
+        assert r.ratio[:, k[0], k[1]] == pytest.approx(model * 1.05, rel=2e-3), h
+    assert high.max() < low.max()
 
 
 def test_a_gap_of_one_mast_does_not_tilt_the_ratio_and_a_thin_direction_takes_the_model(flat):
@@ -91,7 +102,7 @@ def test_what_is_wrong_with_a_list_is_said(flat, tmp_path):
         fields._flow_several(fields.FlowContext(grid=flat, centres=CENTRES, height_m=100.0))
     odd = listed(tmp_path / "d", [mast("Main", 0.0, np.ones(12), flat), mast("B", 4000.0, np.full(12, 1.3), flat)])
     r = fields._flow_several(fields.FlowContext(grid=flat, centres=CENTRES, height_m=100.0, settings={"masts_file": str(odd), "masts_height_m": 80.0}))
-    assert any("look for a fault" in c for c in r.cautions)
+    assert any("Either the ground is too much" in c for c in r.cautions)
 
 
 def test_the_tool_finds_the_planted_differences_and_the_project_can_use_the_list(tmp_path):
