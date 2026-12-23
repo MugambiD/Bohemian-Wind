@@ -6,6 +6,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.6.0-dev] - 2026-12-23
+
 ### In short
 Engineering work across all twelve modules, with tests against public measurements beside it: three operating wind farms, 47 met masts, a measured hill and published examples. Every new tool and model is labelled Experimental. No default has changed. The [engineering register](docs/engineering-register.md) lists every tool and model with its method, its limits and its tests.
 
@@ -436,6 +438,7 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
 [Unreleased]: https://github.com/MugambiD/bohemian-wind/commits/main
+[0.6.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.6.0-dev
 [0.5.1-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.1-dev
 [0.5.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev
 [0.4.0-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.10-dev...v0.4.0-dev

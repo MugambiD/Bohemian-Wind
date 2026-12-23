@@ -12,7 +12,7 @@ abstract: >-
   accredited or bankable energy yield assessment.
 authors:
   - name: "Bohemian Renewables Kenya"
-version: "0.5.1-dev"
+version: "0.6.0-dev"
 date-released: "2026-12-23"
 license: MIT
 repository-code: "https://github.com/MugambiD/bohemian-wind"

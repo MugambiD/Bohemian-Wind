@@ -105,12 +105,12 @@ Bohemian Wind runs on your computer. Your measurements and results stay there, a
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.
 
-## Honest status in full (0.5.1-dev)
+## Honest status in full (0.6.0-dev)
 
 Bohemian Wind is for the work before an independent assessment: finding sites, checking measurements, testing layouts and deciding what to investigate next. When a lender needs an energy yield assessment, that comes from an accredited assessor; Bohemian Wind prepares you for it.
 
-- **Not in it:** turbine loads and the maker's own suitability check, manufacturer power curves (the program ships a generic curve and public reference turbines; you can bring in your own on your computer), electrical design, financial modelling, and any figure for a financing decision.
-- **Know before you rely on it:** the default wind map is labelled Experimental and is not for steep terrain; the CFD map is a screening run; no wake model has yet been compared with an operating wind farm's output; no model is labelled Measurement-validated yet; the site check depends on how well the public maps cover your area, and an empty map is never read as an empty site.
+- **Not in it:** turbine loads and the maker's own suitability check, manufacturer power curves (the program ships a generic curve and public reference turbines; you can bring in your own on your computer), detailed electrical and civil design, a lender's financial model, and any figure for a financing decision. Roads, foundations, cables, grid and cash flow are first estimates on your own costs.
+- **Know before you rely on it:** the default wind map is labelled Experimental and is not for steep terrain; the CFD map is a screening run; the wake models and the energy were compared with three operating wind farms, and [several of the marks set beforehand were missed](validation/wakes-operating-farms.md); every tool new in this version is labelled Experimental; no model is labelled Measurement-validated yet; the site check depends on how well the public maps cover your area, and an empty map is never read as an empty site.
 
 [What changed in this version](../CHANGELOG.md) · [How each calculation works](workflow.md)
 

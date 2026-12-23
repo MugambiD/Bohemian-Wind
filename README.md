@@ -59,9 +59,9 @@ Open any of them. None has to come before another.
 
 The first run on the public masts failed, and [we publish that too](docs/validation/public-masts.md): the method, the data, every result and the limits. [All validation](docs/validation.md).
 
-## Honest status of this version (0.5.1-dev)
+## Honest status of this version (0.6.0-dev)
 
-Bohemian Wind is for the work before an independent assessment. No model has been independently reviewed yet, and the default wind map is not for steep terrain. [What it does and does not do](docs/about.md#honest-status-in-full-051-dev).
+Bohemian Wind is for the work before an independent assessment. No model has been independently reviewed yet, and the default wind map is not for steep terrain. [What it does and does not do](docs/about.md#honest-status-in-full-060-dev).
 
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.
