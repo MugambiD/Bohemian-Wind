@@ -171,8 +171,43 @@ def beside(d: pd.DataFrame, directions: list, said: dict) -> pd.DataFrame:
     return q
 
 
+def smarteole(z: Path, cache: Path) -> tuple:
+    """Sole du Moulin Vieux, France (SMARTEOLE Wind Farm Control open dataset, Engie Green and partners; Zenodo 7342466, Etalab
+    open licence 2.0): (turbines, {turbine: ten-minute records}). Derated minutes are left out for their turbine, and ten
+    minutes in which turbine 6 was steered on purpose for all."""
+    cache.mkdir(parents=True, exist_ok=True)
+    kept, top = cache / "smarteole.pkl", "SMARTEOLE-WFC-open-dataset/SMARTEOLE_WakeSteering_"
+    with zipfile.ZipFile(z) as f:
+        c = pd.read_csv(f.open(top + "Coordinates_staticData.csv")).query("Turbine.str.startswith('SMV')", engine="python")
+        if not kept.is_file():
+            head = pd.read_csv(f.open(top + "SCADA_1minData.csv"), nrows=0).columns
+            want = {f"{a}_{i}{b}": (f"SMV{i}", k) for i in range(1, 8) for a, b, k in (("active_power", "_avg", "kw"), ("wind_speed", "_avg", "ws"), ("wind_speed", "_std", "sd1"), ("wind_direction", "_avg", "wd"), ("blade_1_pitch_angle", "_avg", "pitch"), ("derate", "", "derate"))}
+            d = pd.read_csv(f.open(top + "SCADA_1minData.csv"), usecols=["time", *[c_ for c_ in head if c_ in want]], parse_dates=["time"]).set_index("time")
+            s = pd.read_csv(f.open(top + "ControlLog_1minData.csv"), usecols=["time", "control_log_offset_active_avg"], parse_dates=["time"]).set_index("time")
+            steered = s["control_log_offset_active_avg"].fillna(0).gt(0).resample("10min").max()
+            made = {}
+            for n in c.Turbine:
+                q = d[[k for k, v in want.items() if v[0] == n and k in d]].rename(columns={k: v[1] for k, v in want.items()})
+                q = q[q["derate"].fillna(1) == 0].drop(columns="derate")
+                a = np.radians(q["wd"])
+                g = q.assign(sin=np.sin(a), cos=np.cos(a), ws2=q["ws"] ** 2 + q["sd1"] ** 2).resample("10min")
+                m = g.mean()
+                m["wd"] = np.degrees(np.arctan2(m["sin"], m["cos"])) % 360.0
+                m["sd"] = np.sqrt((m["ws2"] - m["ws"] ** 2).clip(lower=0))
+                m = m[(g["kw"].count() >= 8)]
+                made[n] = m[~steered.reindex(m.index).fillna(False).astype(bool)][["ws", "sd", "wd", "kw", "pitch"]]
+            pd.to_pickle(made, kept)
+    t = pd.DataFrame({"name": c.Turbine, "rated_kw": 2050.0, "hub_m": 80.0, "rotor_m": 82.0, "lat": c.Latitude, "lon": c.Longitude, "ground_m": np.nan}).reset_index(drop=True)
+    from bohemian_wind.terrain import metres_per_degree  # noqa: PLC0415
+    mx, my = metres_per_degree(float(t.lat.mean()))
+    t["x"], t["y"] = (t.lon - t.lon.mean()) * mx, (t.lat - t.lat.mean()) * my
+    return t, pd.read_pickle(kept)
+
+
 def load(name: str, static: Path, zips: list, out: Path, cache: Path) -> tuple:
     """(the turbines, {turbine: records}) of one of the farms."""
+    if name == "smarteole":
+        return smarteole(Path(zips[0]), cache)
     if name == "towie":
         m = pd.read_csv(static, encoding="utf-8-sig").rename(columns={"Turbine Name": "Title"}).assign(**{"Elevation (m)": np.nan})
         m.to_csv(out / "static.csv", index=False)
@@ -186,7 +221,7 @@ def load(name: str, static: Path, zips: list, out: Path, cache: Path) -> tuple:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("farm", choices=("penmanshiel", "kelmarsh", "towie"))
+    ap.add_argument("farm", choices=("penmanshiel", "kelmarsh", "towie", "smarteole"))
     ap.add_argument("static", type=Path)
     ap.add_argument("scada", type=Path, nargs="+")
     ap.add_argument("--out", type=Path, default=Path("flow_farm_out"))

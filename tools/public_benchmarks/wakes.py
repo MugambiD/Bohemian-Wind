@@ -23,6 +23,7 @@ With --ground (BW-11, written down on 23 December 2026 before it was run): each 
 program's wind map, as in the program. The map alone is then what the wakes have to beat, by the same mark.
 
     python tools/public_benchmarks/wakes.py METADATA.csv 2018.zip --farm towie --ground linear roughness
+    python tools/public_benchmarks/wakes.py - SMARTEOLE-WFC-open-dataset.zip --farm smarteole --ground linear          (BW-12)
 
 [COMPLIANCE] A developer test on public data. It validates no model for another farm.
 """
@@ -284,7 +285,7 @@ def main(argv=None) -> int:
     ap.add_argument("scada", type=Path, nargs="+")
     ap.add_argument("--out", type=Path, default=Path("wakes_out"))
     ap.add_argument("--models", nargs="+", default=["niayifar", "jensen075", "turbopark", "bastankhah"])
-    ap.add_argument("--farm", choices=("kelmarsh", "penmanshiel", "towie"), default="kelmarsh")
+    ap.add_argument("--farm", choices=("kelmarsh", "penmanshiel", "towie", "smarteole"), default="kelmarsh")
     ap.add_argument("--ground", nargs="+", default=[], choices=("linear", "linear_wide", "roughness"))
     ap.add_argument("--cache", type=Path)
     a = ap.parse_args(argv)

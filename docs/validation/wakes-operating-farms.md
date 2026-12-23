@@ -65,6 +65,8 @@ In the program the wakes never work alone: each turbine first gets its own wind 
 - **Second mark: met.** On the held-out farm the error of the two together is 43 % smaller than that of the wakes alone, and half of that with neither.
 - **In hills both together leave the turbine behind 7 to 9 % too little power.** At Hill of Towie the map is the reason: put the measured free-wind ratio in its place, and 1 % is left. At Penmanshiel 4 % is left, and that is the wakes. Over a year the effect is smaller, because most hours have no wake of this kind. See [farm energy](farm-energy.md).
 
+**A fourth farm gave no answer.** Sole du Moulin Vieux in France, seven turbines in a row on gentle ground, was held out with the same rules. Its three months hold too few records for them: one sector is left, with 32 records, and nothing can be read from one sector.
+
 ## What it shows
 
 - The default wake model has the smallest bias of the five at both farms, and all but the smallest error. It takes slightly too much power away.
@@ -87,4 +89,4 @@ python tools/public_benchmarks/wakes.py Kelmarsh_WT_static.csv Kelmarsh_SCADA_20
 python tools/public_benchmarks/wakes.py Hill_of_Towie_turbine_metadata.csv 2018.zip --farm towie --ground linear
 ```
 
-The records are open (CC BY 4.0, Cubico Sustainable Investments): [Kelmarsh](https://doi.org/10.5281/zenodo.5841834), [Penmanshiel](https://doi.org/10.5281/zenodo.5946808). Hill of Towie: CC BY 4.0, A. Clerc and E. Lingkan, [Zenodo 14870023](https://doi.org/10.5281/zenodo.14870023). Every sector and speed is in [`tools/public_benchmarks/results/`](../../tools/public_benchmarks/results/).
+The records are open (CC BY 4.0, Cubico Sustainable Investments): [Kelmarsh](https://doi.org/10.5281/zenodo.5841834), [Penmanshiel](https://doi.org/10.5281/zenodo.5946808). Hill of Towie: CC BY 4.0, A. Clerc and E. Lingkan, [Zenodo 14870023](https://doi.org/10.5281/zenodo.14870023). Sole du Moulin Vieux: SMARTEOLE Wind Farm Control open dataset, Etalab open licence 2.0, [Zenodo 7342466](https://doi.org/10.5281/zenodo.7342466). Every sector and speed is in [`tools/public_benchmarks/results/`](../../tools/public_benchmarks/results/).
