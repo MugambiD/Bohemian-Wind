@@ -1,0 +1,21 @@
+"""The electrical works' entries in the model catalogue."""
+from __future__ import annotations
+
+from .. import models
+
+_MIT = "MIT (part of Bohemian Wind)"
+_V1 = lambda: "1"      # noqa: E731
+
+models.register(models.Model(
+    "radial_flow", "electrical", "Load flow of a radial network",
+    "Backward and forward sweep over pi circuits with fixed power at the turbines and a fixed voltage at the substation, at a hundred load levels for the year.",
+    "Lengths, resistance, reactance, capacitance and rating of each stretch, the turbines' power, an hourly output or a wind climate.",
+    "Three equal phases, steady state, constant resistance at working temperature; no losses in the insulation or the screens.",
+    "Instant.", _MIT, "bohemian_wind/electrical/flow.py", label="Calculation-verified", evidence_ref="docs/methods/collector-network.md",
+    evidence="Against pandapower (an independent open load flow program) on random networks, and against a two-node case solved by hand.", version=_V1))
+models.register(models.Model(
+    "collector_layouts", "electrical", "Collector layouts by rule",
+    "Shortest tree (Prim); a tree with a limit on the turbines behind a cable (Esau and Williams, improved); strings (Clarke and Wright's savings and a sweep, improved). Crossings are avoided where another link exists.",
+    "Positions of the turbines and the substation, the rating of the largest cable, roads if given.",
+    "Good answers found by rule, not proven best ones. Straight lines unless roads are given; no land, soil or crossing of streams.",
+    "Seconds for a hundred turbines.", _MIT, "bohemian_wind/electrical/collector.py", version=_V1))
