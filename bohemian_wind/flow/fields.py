@@ -328,7 +328,8 @@ def roughness_map(c: FlowContext):
     try:
         table = roughness.read_table(st["roughness_table"]) if st.get("roughness_table") else None
         return roughness.from_rasters([f], c.grid.lat0, c.grid.lon0, half + roughness.REACH_M / 1000.0, table=table,
-                                      what="roughness" if st.get("landcover_kind") == "roughness" else "land cover", bound=str(st.get("roughness_bound") or ""))
+                                      what="roughness" if st.get("landcover_kind") == "roughness" else "land cover", bound=str(st.get("roughness_bound") or ""),
+                                      trees=st.get("trees_file") or None)
     except (roughness.RoughnessError, OSError) as e:
         raise FlowError(str(e)) from e
 
@@ -347,16 +348,26 @@ def _flow_roughness(c: FlowContext) -> FlowResult:
     top = ", ".join(f"{k} {100 * v:.0f} %" for k, v in list(rmap.shares.items())[:4] if v >= 0.01)
     notes = [f"Bohemian linear flow model v{linear.__version__} for the terrain, times the effect of changing roughness (internal boundary layers, "
              f"v{roughness.__version__}). Mean roughness length of the map {z0:.3f} m" + (f"; land cover: {top}." if top else ".")
-             + " Neutral air; a forest is a high roughness, not a canopy with a height.",
-             f"Roughness alone changes the wind at {c.height_m:g} m by {100 * (float(np.percentile(rough, 1)) - 1):+.0f} to "
+             + (" Neutral air; a forest is a high roughness, not a canopy with a height." if rmap.d is None else
+                f" Neutral air. Trees of {roughness.TREE_M:g} m or more stand on {100 * rmap.tree_share:.0f} % of the ground"
+                + (f", {rmap.tree_height:.0f} m high on average: a tenth of their height is the roughness length, and they lift the wind by two thirds of it." if rmap.tree_share else ".")),
+             f"Roughness {'alone changes' if rmap.d is None else 'and trees change'} the wind at {c.height_m:g} m by {100 * (float(np.percentile(rough, 1)) - 1):+.0f} to "
              f"{100 * (float(np.percentile(rough, 99)) - 1):+.0f} % of the reference point's, over directions and cells."]
     if "worldcover" in rmap.source.lower():
         notes.append(roughness.CREDIT)
+    if rmap.d is not None:
+        at_ref = float(np.mean([rmap.displaced(*c.mast_xy, float(a), 360.0 / len(c.centres))[0] for a in c.centres]))
+        notes.append(f"At the reference point the trees lift the wind by {at_ref:.1f} m, mean of all directions; at most {float(rmap.d.max()):.0f} m anywhere on the map. "
+                     "Radar terrain already holds part of the trees' height, so near forests a part may be counted twice.")
+        if "trees_" in Path(str((c.settings or {}).get("trees_file"))).name or Path(str((c.settings or {}).get("trees_file"))).name == "trees.tif":
+            notes.append(roughness.TREES_CREDIT)
     cautions = []
     if rmap.missing_share > 0.05:
         cautions.append(f"The land-cover map holds nothing for {100 * rmap.missing_share:.0f} % of the area the wind comes over: the mean roughness stands in there.")
     trees = sum(v for k, v in rmap.shares.items() if k in ("tree cover", "mangroves"))
-    if trees > 0.10:
+    if rmap.d is not None and rmap.trees_missing > 0.05:
+        cautions.append(f"The map of tree heights holds nothing for {100 * rmap.trees_missing:.0f} % of the area: only the land cover speaks there.")
+    if trees > 0.10 and rmap.d is None:
         cautions.append(f"Trees cover {100 * trees:.0f} % of the area. Their height is not in the map: near forest edges and low over trees the wind is less certain.")
     return FlowResult(hill * rough, grid, keep, notes, cautions)
 
@@ -402,11 +413,11 @@ _models.register(_models.Model(
     "The terrain speed-up of the linear model, times the effect of roughness that changes upwind: internal boundary layers ring by ring in "
     "each wind sector, relaxing to the geostrophic drag law (Troen and Petersen, 1989; Sempreviva and others, 1990).",
     "Terrain grid, a land-cover or roughness GeoTIFF reaching 20 km beyond the map, a table of roughness lengths, the reference point.",
-    "Neutral air, gentle slopes, one roughness length for each land-cover class; no canopy height, stability or obstacles.",
-    "Under a minute on a laptop.", "MIT (part of Bohemian Wind); ESA WorldCover land cover is CC BY 4.0", "bohemian_wind/flow/roughness.py",
+    "Neutral air, gentle slopes, one roughness length for each land-cover class. Trees have a height only where a map of tree heights is given; no stability or obstacles.",
+    "Under a minute on a laptop.", "MIT (part of Bohemian Wind); ESA WorldCover land cover and the Canopy Height Maps v2 are CC BY 4.0", "bohemian_wind/flow/roughness.py",
     label="Experimental", evidence_ref="docs/validation/flow-models.md", evidence="Hand-worked single changes, uniform ground and the far limit (the program's tests). Between the turbines of three operating farms "
-    "its error was 19 to 38 % smaller than taking the wind as the same everywhere: better than the linear model at one farm, worse at the held-out one "
-    "(docs/validation/flow-models.md).",
+    "its error was 19 to 38 % smaller than taking the wind as the same everywhere: better than the linear model at one farm, worse at the held-out one. "
+    "Tree heights changed that by less than 5 % either way. Land cover does not foretell the shear a mast measures (docs/validation/flow-models.md).",
     version=lambda: _roughness_version(), available=_rasterio_state, adapter=_flow_roughness))
 _models.register(_models.Model(
     "atlas", "flow", "Global Wind Atlas pattern scaled to the reference",

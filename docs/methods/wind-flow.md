@@ -50,6 +50,14 @@ Sources: Troen and Petersen (1989), *European Wind Atlas*, chapter 8; Sempreviva
 | Snow and ice | 0.003 | 0.001 to 0.006 |
 | Water | 0.0002 | 0.0001 to 0.001 |
 
+**Trees with a height.** The tool can fetch a free world map of tree heights as well (Canopy Height Maps v2, Meta and World Resources Institute, 10 m, CC BY 4.0), or it reads your own. Where trees stand 3 m or higher, their height h speaks in place of the class:
+
+- The roughness length is 0.1 h, and the wind is lifted by 2/3 h (Garratt, 1992, *The Atmospheric Boundary Layer*). The hub of a turbine in a forest is that much closer to the "ground" the wind feels.
+- The lift is felt over ten times its own height upwind, most at the point itself (Floors and others, 2021, *Wind Energy Science* 6, 1379).
+- A cell the land cover calls trees and the heights call lower than 3 m counts as shrubland.
+
+It is a choice, off at first. On the farms and masts of the [flow tests](../validation/flow-models.md) it changed the error by a few per cent, both ways. Its place is a forest site where the mast stands in the open and the turbines do not. It says nothing of the rolling air close behind a forest edge.
+
 The values follow the Davenport classes as revised by Wieringa (1992). They are provisional: a class is not a measured roughness. The tool shows what the ends of the ranges would give.
 
 ## Has the CFD map settled, and does it depend on its cells?

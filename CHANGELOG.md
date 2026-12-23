@@ -21,6 +21,7 @@ Engineering work across all twelve modules, with tests against public measuremen
 - **The mast's top anemometer and the one worked from are told apart** in the Word reports.
 - **Buildings known only from open data are called mapped buildings,** and not homes, on the maps and in the siting rules.
 - **OpenStreetMap is asked once for the whole area** before it is asked in parts, which took minutes where few buildings are mapped.
+- **The privacy page names every service the program can ask,** the new downloads of land cover and tree heights among them. A test now compares the page with the code.
 - **The time foretold for a CFD run** comes from measured runs. On a small computer it was many times too long.
 
 ### Added: land and layouts
@@ -37,6 +38,8 @@ Engineering work across all twelve modules, with tests against public measuremen
 - Thirteen ways to carry the wind upwards were compared on 47 public masts. None was shown to be better than the present one.
 
 ### Added: wind flow
+- **Forests with a height.** The roughness model can take a free world map of tree heights, or your own: a forest then lifts the wind as well as slowing it. A choice, off at first. On two hilly farms it changed the error by 1 to 3 %, once each way.
+- **The ground does not foretell the shear.** At 41 public masts the land cover upwind explained hardly any of the shear they measured. The program goes on using the measured shear, and the land-cover tool now says why.
 - **Test the flow models on your own masts.** Each mast predicts the others; the errors stand beside the simplest guess.
 - **A roughness map from land cover,** and the **terrain far around the map** in the linear model. Both are choices, not the default.
 - **Where the wind map can be trusted,** and where one more mast would help most.

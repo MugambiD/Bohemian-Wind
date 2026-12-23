@@ -1,6 +1,6 @@
 """Wind flow models between the turbines of an operating wind farm on hilly ground.
 
-    python tools/public_benchmarks/flow_on_farms.py penmanshiel STATIC.csv SCADA.zip [SCADA2.zip ...] [--atlas FOLDER] [--windninja]
+    python tools/public_benchmarks/flow_on_farms.py penmanshiel STATIC.csv SCADA.zip [SCADA2.zip ...] [--atlas FOLDER] [--windninja] [--trees]
     python tools/public_benchmarks/flow_on_farms.py towie METADATA.csv 2018.zip
     ... --cfd 240,270,210,170 [--cell 100]      CFD (OpenFOAM) at these directions beside the others; about an hour on two cores
 
@@ -35,7 +35,7 @@ from wakes import median_curve, wrap  # noqa: E402
 
 STEP, REACH_D, HALF, LEAST_FREE, LEAST_RECORDS, SPEEDS, SHEAR = 10.0, 25.0, 20.0, 3, 60, (6.0, 10.0), 0.2
 LOAD = (0.05, 0.85)
-NAMES = {"unchanged": "No difference", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map",
+NAMES = {"unchanged": "No difference", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "trees": "Linear with roughness map and tree heights",
          "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja", "cfd": "CFD"}
 
 
@@ -107,11 +107,13 @@ def modelled(t: pd.DataFrame, engines: list, centres, settings: dict, atlas=None
     xy = [grid.to_xy(a, b) for a, b in zip(t.lat, t.lon)]
     out = {}
     for key in engines:
-        kept = settings
-        if key == "roughness":
+        kept, model = settings, "roughness" if key == "trees" else key
+        if model == "roughness":
             f = roughness.fetch_worldcover(lat, lon, float(np.ceil(float(grid.x[-1]) / 1000.0 + roughness.REACH_M / 1000.0)) + 1.0, common.tiles_home().parent / "land cover", print)
             kept = {**settings, "landcover_file": str(f), "roughness_table": ""}
-        r = fields._models.get("flow", key).adapter(fields.FlowContext(grid=grid, centres=centres, height_m=hub, z0_m=z0, gwa_dir=atlas, settings=kept))
+        if key == "trees":
+            kept["trees_file"] = str(roughness.fetch_trees(lat, lon, float(np.ceil(float(grid.x[-1]) / 1000.0 + roughness.REACH_M / 1000.0)) + 1.0, common.tiles_home().parent / "land cover", print))
+        r = fields._models.get("flow", model).adapter(fields.FlowContext(grid=grid, centres=centres, height_m=hub, z0_m=z0, gwa_dir=atlas, settings=kept))
         out[key] = np.array([[float(r.grid.sample(x, y, r.ratio[s])) for x, y in xy] for s in range(len(centres))])
     out["unchanged"] = np.ones((len(centres), len(t)))
     shear = (t.hub_m.to_numpy() / hub) ** SHEAR
@@ -228,6 +230,7 @@ def main(argv=None) -> int:
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--atlas")
     ap.add_argument("--windninja", action="store_true")
+    ap.add_argument("--trees", action="store_true", help="the roughness model with a map of tree heights as well")
     ap.add_argument("--cfd", help="directions, with commas")
     ap.add_argument("--cell", type=float, default=100.0)
     a = ap.parse_args(argv)
@@ -242,7 +245,7 @@ def main(argv=None) -> int:
     seen = measured(t, data, speeds(t, data, curve), turn)
     print(f"{len(seen)} direction steps with {LEAST_FREE} free turbines or more; {sum(len(s['free']) for s in seen)} values.")
     centres = np.arange(12) * 30.0
-    engines = ["linear", "linear_wide", "roughness"] + (["atlas"] if a.atlas else []) + (["windninja"] if a.windninja else [])
+    engines = ["linear", "linear_wide", "roughness"] + (["trees"] if a.trees else []) + (["atlas"] if a.atlas else []) + (["windninja"] if a.windninja else [])
     from bohemian_wind.toolbox import common  # noqa: PLC0415
     models = modelled(t, engines, centres, {"tiles_dir": str(common.tiles_home()), "fetch_tiles": True, "log": print}, a.atlas)
     d = compare(t, seen, models, centres)

@@ -20,7 +20,9 @@ Renewables or anyone else: no analytics, no crash reports, no advertising.
 |---|---|---|
 | Long-term correction | NASA POWER (power.larc.nasa.gov) | the site's latitude and longitude and the years asked for |
 | Long-term methods compared, when you tick the download | NASA POWER (power.larc.nasa.gov) | the mast's latitude and longitude and the years asked for |
-| Terrain for the wind map | the public SRTM tiles on Amazon S3 (elevation-tiles-prod) | which 1° tiles cover the site |
+| Terrain for the wind map, and for a tool that needs the ground | the public SRTM tiles on Amazon S3 (elevation-tiles-prod) | which 1° tiles cover the site |
+| Land cover, when you ask the tool for it | ESA WorldCover on Amazon S3 (esa-worldcover) | which part of which 3° tile covers the site, so roughly where it is |
+| Tree heights, when you tick the download | Canopy Height Maps v2 of Meta and the World Resources Institute on Amazon S3 (dataforgood-fb-data) | which part of which map tile covers the site, so roughly where it is |
 | Site check, when you let it ask the map | OpenStreetMap through public Overpass servers | the area around your boundary, as a bounding box |
 | "Get buildings" | OpenStreetMap through public Overpass servers; Microsoft's Global ML Building Footprints (Azure storage and its README on GitHub) | the area around the site, as a bounding box or tile names |
 | The online street map, off until you switch it on | OpenStreetMap's map tiles (tile.openstreetmap.org) | which map tiles you look at, so roughly where the site is |

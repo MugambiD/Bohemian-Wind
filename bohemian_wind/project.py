@@ -85,7 +85,7 @@ def _feed_map(s: dict) -> dict:
     if m.get("engine") != "cfd":                   # and the CFD cell size only for CFD
         m.pop("cfd_resolution", None)
     if m.get("engine") != "roughness":             # and the land cover only for the model that reads it
-        for k in ("landcover_file", "landcover_kind", "roughness_table"):
+        for k in ("landcover_file", "landcover_kind", "roughness_table", "trees_file"):
             m.pop(k, None)
     return {**m, "direction_offset_deg": s["data"].get("direction_offset_deg") or 0.0,
             "shear_alpha": s["data"].get("shear_alpha")}
@@ -212,8 +212,9 @@ def defaults() -> dict:
                 # CFD cell size over the map: quick 200 m, standard 100 m, fine 50 m (bohemian_wind.flow.cfd)
                 "cfd_resolution": "quick",
                 # the roughness model: a land-cover or roughness GeoTIFF (empty: the one the tool "Land cover and roughness"
-                # put in this project), what it holds, and the user's own table of roughness lengths
-                "landcover_file": "", "landcover_kind": "land cover", "roughness_table": ""},
+                # put in this project), what it holds, the user's own table of roughness lengths, and a GeoTIFF of tree
+                # heights (empty: the one the tool put in this project, if it was asked to; "none": without)
+                "landcover_file": "", "landcover_kind": "land cover", "roughness_table": "", "trees_file": ""},
         "layout": {"turbine": "4.5 MW, 163 m rotor", "rated_kw": 4500.0, "rotor_m": 163.0, "hub_m": 120.0,
                    "n_turbines": 10, "cross_d": 3.0, "along_d": 7.0, "link_m": 2500.0, "wake": "niayifar", "refine": True,
                    # what the fine-tuning aims at: "energy", or "cost" (cost of energy; needs the costs below)
@@ -707,6 +708,8 @@ class Project:
         """A mark of the settings a step works from and of the files they name (see FEEDS)."""
         feed = FEEDS[step](self.s)
         files = {k: _file_mark(self.resolve(v)) for k, v in feed.items() if k.endswith("_file") and v}
+        if step == "map" and feed.get("engine") == "roughness":     # with no file named, the maps a tool put in this project are what it reads
+            files.update({k: _file_mark(v) for k, v in self.roughness_settings().items() if k.endswith("_file") and v})
         text = json.dumps([_canon(feed), files], sort_keys=True)
         return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]  # noqa: S324 (a change mark, not a secret)
 
@@ -1164,7 +1167,10 @@ class Project:
         """What the roughness model reads: the file of the settings, or the land cover fetched into this project."""
         m, own = self.s["map"], self.folder / "terrain" / "landcover.tif"
         given, table = self.resolve(m.get("landcover_file")), self.resolve(m.get("roughness_table"))
-        return {"landcover_file": str(given) if given else str(own) if own.is_file() else "",
+        grown, asked = self.folder / "terrain" / "trees.tif", str(m.get("trees_file") or "").strip()
+        trees = None if asked.lower() == "none" else self.resolve(asked) if asked else grown if grown.is_file() else None
+        return {**({"trees_file": str(trees)} if trees else {}),
+                "landcover_file": str(given) if given else str(own) if own.is_file() else "",
                 "landcover_kind": str(m.get("landcover_kind") or "land cover"), "roughness_table": str(table) if table else ""}
 
     def cfd_key(self, clim: dict, offset: float) -> dict:
@@ -1598,6 +1604,9 @@ class Project:
         if wf.engine == "roughness" and not m.get("landcover_file"):
             from .flow import roughness  # noqa: PLC0415
             credits.append(roughness.CREDIT)
+        if wf.engine == "roughness" and not str(m.get("trees_file") or "").strip() and (self.folder / "terrain" / "trees.tif").is_file():
+            from .flow import roughness  # noqa: PLC0415
+            credits.append(roughness.TREES_CREDIT)
         if wf.engine == "cfd":
             from .flow import cfd  # noqa: PLC0415
             credits.append(cfd.CREDIT)

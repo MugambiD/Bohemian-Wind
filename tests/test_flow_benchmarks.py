@@ -34,7 +34,7 @@ def test_the_page_holds_what_the_result_files_give(name, column):
     shear = d["unchanged"] if "unchanged" in d else 1.0                     # Kelmarsh's towers differ in height
     s = ff.score(d.assign(unchanged=shear), ["unchanged", *keys])
     table = PAGE.split("| Error, % of wind speed |")[1].split("\n\n")[0]
-    label = {"unchanged": "No difference between turbines", "linear": "Linear (the default)", "linear_wide": "Linear, wide terrain", "roughness": "Linear with a roughness map",
+    label = {"unchanged": "No difference between turbines", "linear": "Linear (the default)", "linear_wide": "Linear, wide terrain", "roughness": "Linear with a roughness map", "trees": "The same, with tree heights",
              "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
     for k in s.index:
         row = next(ln for ln in table.splitlines() if ln.startswith(f"| {label[k]} |"))

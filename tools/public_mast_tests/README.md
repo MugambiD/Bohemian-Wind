@@ -13,6 +13,7 @@ python tools/public_mast_tests/wind_map_pairs.py FOLDER      # 10 masts; needs t
 python tools/public_mast_tests/energy_methods.py FOLDER      # 47 masts; about 10 to 20 s each
 python tools/public_mast_tests/extreme_wind.py FOLDER        # 47 masts; the 50-year wind of one year against the other
 python tools/public_mast_tests/extrapolation_methods.py FOLDER   # 13 ways on 47 masts and 3 LiDARs
+python tools/public_mast_tests/shear_from_ground.py FOLDER   # land cover and tree heights against the shear; needs the internet for the maps
 python tools/public_mast_tests/sensor_faults.py FOLDER       # shadows, planted faults and clocks on 47 masts
 ```
 
@@ -25,6 +26,7 @@ With some of the files only, the tests run on those and say how many. Each line 
 | `pairs.csv` | The published result at each of the five pairs, in both directions |
 | `extreme_wind.csv` | The 50-year wind at each mast, and from each half of the record where it holds two years. Both marks of the storm method were missed: see [the page of the method](../../docs/methods/turbine-suitability.md) |
 | `extrapolation_methods.csv`, `extrapolation_methods_lidar.csv` | Every way at every mast and LiDAR, with its group |
+| `shear_from_ground.csv` | The exponent measured in each direction at 41 masts, and what the ground upwind foretells |
 | `sensor_faults.csv` | What the sensor check found at each mast, and the planted faults |
 | `long_term_methods.csv` | The published result of every long-term method and reference at 20 masts, both ways round, in both runs |
 

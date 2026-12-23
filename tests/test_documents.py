@@ -82,3 +82,21 @@ def test_the_two_turbine_prices_are_called_illustrative_scenarios_and_add_up():
     for turbine in (1.2, 1.0, 0.6, 0.5, 0.4):
         tariff = (((turbine + 0.5) * mw + 5) * 1e6 * crf + 45000 * mw) / gwh / 1000
         assert re.search(rf"\| {turbine}[^|]* \| {tariff:.1f} \|", page), (turbine, tariff)
+
+
+def test_the_privacy_page_names_every_service_the_program_can_ask():
+    """Every address in the program that is not its own window, an XML name or a link for the reader stands on the page."""
+    import re
+    page = (REPO / "docs" / "privacy.md").read_text(encoding="utf-8")
+    said = {"s3.amazonaws.com": "elevation-tiles-prod", "esa-worldcover.s3.eu-central-1.amazonaws.com": "esa-worldcover", "dataforgood-fb-data.s3.amazonaws.com": "dataforgood-fb-data",
+            "power.larc.nasa.gov": "power.larc.nasa.gov", "overpass-api.de": "Overpass", "overpass.openstreetmap.fr": "Overpass", "overpass.private.coffee": "Overpass",
+            "raw.githubusercontent.com": "README on GitHub", "bfppub.blob.core.windows.net": "Azure storage", "minedbuildings.z5.web.core.windows.net": "Azure storage",
+            "tile.openstreetmap.org": "tile.openstreetmap.org"}
+    no_request = {"www.opengis.net", "www.w3.org", "github.com", "localhost", "127.0.0.1", "schemas.openxmlformats.org"}     # names and links
+    found = set()
+    for f in [*(REPO / "bohemian_wind").rglob("*.py"), *(REPO / "bohemian_wind" / "app" / "static").glob("*.js")]:
+        if "vendor" not in f.parts:
+            found |= set(re.findall(r"https?://([a-z0-9][a-z0-9.-]*\.[a-z0-9]+)", f.read_text(encoding="utf-8")))
+    unknown = sorted(h for h in found - no_request if h not in said)
+    assert not unknown, f"not on the privacy page, or not in this list: {unknown}"
+    assert all(said[h] in page for h in found & set(said))

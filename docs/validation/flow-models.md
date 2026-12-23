@@ -34,11 +34,13 @@ The turbines of a farm are many anemometers at hub height. Where several stand i
 | Linear (the default) | **3.81** | 4.38 | 2.70 |
 | Linear, wide terrain | 3.80 | 4.37 | 2.70 |
 | Linear with a roughness map | 4.01 | **4.00** | **2.65** |
+| The same, with tree heights | 3.97 | 4.13 | **2.65** |
 | Global Wind Atlas pattern | 4.91 | 4.09 | 2.75 |
 | WindNinja | 4.43 | 4.49 | – |
 
 - At Hill of Towie the default model follows the measured pattern with a correlation of 0.82, and is better in 11 of 13 direction steps.
 - The roughness map helps at Penmanshiel and Kelmarsh and hurts a little at Hill of Towie. That is no reason to change the default.
+- **Tree heights** were added later the same morning, with a mark written down first: 5 % less error at Hill of Towie than the roughness map without them. The error fell by 1 %: **mark missed**. At Penmanshiel, where most turbines stand among plantations, it rose by 3 %. The terrain there comes from radar, which sees part of the trees already.
 - What is left holds the machines too: two turbines of one type differ by a per cent or two in the same wind.
 
 **CFD on the same farms.** It takes a quarter of an hour a direction, so six steps were named beforehand: four at Hill of Towie (the three with most records in the west and south-west, and one from the south) and two at Penmanshiel. Cells of 100 m, one run a direction, all six settled.
@@ -104,7 +106,29 @@ Height over the hill top:
 
 Turbines stand higher than any of these.
 
-## 4. Where the map ends
+## 4. Does the ground upwind foretell the shear at a mast?
+
+A roughness model also says how fast the wind grows with height. That can be tested at one mast alone, in every direction, and the public masts are many.
+
+**Written down before any result:** records with 7 m/s or more at the top height; sectors of 30° with 150 records or more; masts with four such sectors. The exponent is taken between the lowest cup from 30 m up and the top one. No figure of the models was fitted. The masts were split in two groups by the fingerprint of their files. One choice (which form of the tree heights to take) was made on the first group, and the marks were read on the second.
+
+| Mean absolute error of the exponent, second group | Exponent 0.14 everywhere | Land cover | Land cover and tree heights |
+|---|---|---|---|
+| Trees on a tenth of the ground or more within 5 km (6 masts) | 0.212 | 0.188 | 0.187 |
+| Fewer trees (19 masts) | 0.167 | 0.156 | 0.157 |
+| All 25 masts | 0.177 | 0.163 | 0.164 |
+
+| Mark | Asked | Found | |
+|---|---|---|---|
+| Tree heights better than land cover alone, where trees stand | 10 % | 0.3 % | **missed** |
+| Tree heights no worse elsewhere | 2 % | 0.5 % worse | met |
+| Land cover better than 0.14 everywhere | 10 % | 8 % | **missed** |
+
+The masts measured an exponent of 0.31 on average, the ground alone would give 0.15. From direction to direction the two hardly go together (correlation 0.1). The hour of the day does far more: in the same fast wind the exponent at a mast runs from 0.09 in its flattest hour to 0.33 in its steepest (mean of 45 masts). That is the air, stirred by day and still at night, and no neutral model knows of it.
+
+**What to take from it.** Never take the shear from the ground. The program uses the shear the mast measured, and this is why.
+
+## 5. Where the map ends
 
 The default model knows only the terrain of its map, and its answer changes with where the map ends.
 
@@ -115,7 +139,7 @@ The default model knows only the terrain of its map, and its answer changes with
 
 Root mean square within 8 km, at 80 m, wind from 210°. Between turbines on a farm the two models agree to 0.1 %.
 
-## 5. How large is the error, against the program's own rule?
+## 6. How large is the error, against the program's own rule?
 
 The energy calculation gives the carrying of the wind from the mast to a turbine an uncertainty by rule: 2 %, and more with distance and height. This look was not planned beforehand.
 
@@ -131,7 +155,7 @@ Part of the error is the machines. Even so, in hills the rule looks somewhat low
 
 - **Your site.** Three British farms, four Ethiopian pairs and one Nepalese valley.
 - **Hub heights above 80 m.**
-- **Trees, stable nights, breezes.** The models hold neutral air, and a forest is only a rough surface.
+- **Trees, stable nights, breezes.** The models hold neutral air. A forest is a rough surface or, with tree heights, one that also lifts the wind. No public mast here stands above a closed forest, so that part is untested.
 - **CFD on steep ground between real turbines or masts.** Only six directions on two farms of rounded hills.
 - **An outside eye.** Designed, run and written up by the people who make the program.
 
@@ -141,10 +165,12 @@ Part of the error is the machines. Even so, in hills the rule looks somewhat low
 python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_metadata.csv 2018.zip
 python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_metadata.csv 2018.zip --cfd 240,270,210,170
 python tools/public_benchmarks/flow_on_farms.py penmanshiel Penmanshiel_WT_static.csv Penmanshiel_SCADA_2018_*.zip
+python tools/public_benchmarks/flow_on_farms.py towie Hill_of_Towie_turbine_metadata.csv 2018.zip --trees
 python tools/public_benchmarks/askervein.py
+python tools/public_mast_tests/shear_from_ground.py FOLDER_WITH_THE_MASTS
 bohemian-wind tool run mast_cross_check --masts your_masts.csv
 ```
 
 Every value: [`tools/public_benchmarks/results`](../../tools/public_benchmarks/results).
 
-Data, all CC BY 4.0: Hill of Towie (A. Clerc and E. Lingkan, Zenodo 14870023), Penmanshiel and Kelmarsh (Zenodo 5946808 and 5841834, Cubico Sustainable Investments), Askervein (Zenodo 4095052), met masts of the World Bank via ENERGYDATA.info under projects funded by ESMAP, Global Wind Atlas (DTU, World Bank Group, Vortex, ESMAP), ESA WorldCover. Terrain: SRTM, NASA and USGS. Reanalysis: NASA POWER. Methods: [Wind flow](../methods/wind-flow.md).
+Data, all CC BY 4.0: Hill of Towie (A. Clerc and E. Lingkan, Zenodo 14870023), Penmanshiel and Kelmarsh (Zenodo 5946808 and 5841834, Cubico Sustainable Investments), Askervein (Zenodo 4095052), met masts of the World Bank via ENERGYDATA.info under projects funded by ESMAP, Global Wind Atlas (DTU, World Bank Group, Vortex, ESMAP), ESA WorldCover, Canopy Height Maps v2 (Meta and World Resources Institute). Terrain: SRTM, NASA and USGS. Reanalysis: NASA POWER. Methods: [Wind flow](../methods/wind-flow.md).
