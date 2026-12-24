@@ -33,7 +33,7 @@ _LOCK = threading.RLock()          # one picture at a time: two windows may ask 
 # the letter a point of the site baseline carries on the map, so that two kinds of one colour can be told apart
 SIGNS = {"settlement": "V", "school": "S", "health": "+", "worship": "W", "lodge": "L", "workplace": "P", "building": "B", "ruin": "R", "farm_structure": "F", "water_point": "w", "tower": "T",
          "met_mast": "M", "survey_beacon": "x", "small_windmill": "m", "existing_turbine": "E", "substation": "U", "cemetery": "C", "sacred_site": "*", "heritage": "H", "water_body": "D",
-         "biodiversity": "N", "quarry": "Q", "airfield": "A", "radar": "O", "public_facility": "I", "other": "?"}
+         "biodiversity": "N", "viewpoint": "v", "quarry": "Q", "airfield": "A", "radar": "O", "public_facility": "I", "other": "?"}
 GROUPS = ("Ground", "Wind", "Design", "People", "Screening", "Land", "Site baseline", "Result")
 OSM = "© OpenStreetMap contributors"
 MICROSOFT = "Microsoft building footprints (ODbL)"
@@ -47,6 +47,7 @@ MODULE_LAYERS = {
     "flow": ("relief", "contours", "wind", "turbines", "mast", "boundary"),
     "turbines": ("relief", "wind", "boundary", "land_left", "turbines", "mast"),
     "environment": ("relief", "boundary", "turbines", "homes_noise", "homes", "noise_lines", "no_turbine", "baseline"),
+    "baseline": ("relief", "boundary", "study_area", "no_turbine", "no_build", "study_left", "baseline", "stated", "stated_not_kept", "turbines", "mast"),
     "infrastructure": ("relief", "contours", "boundary", "turbines", "roads", "cables", "line", "mast"),
     "grid": ("relief", "boundary", "turbines", "cables", "line", "baseline"),
     "economics": ("relief", "boundary", "turbines", "roads", "cables", "line", "mast"),
@@ -212,12 +213,13 @@ def layer(key: str, group: str, name: str, kind: str, features: list | None = No
 def _home_layers(rows: list, noise: dict | None, flicker: dict | None, limits: dict) -> list:
     """The homes as points [lat, lon, name], and, once they are screened, those listed with their noise and flicker."""
     seen = {str(r.get("source") or "") for r in rows}
-    word = "Mapped building" if 2 * sum(str(r.get("source") or "") in ("osm", "microsoft") for r in rows) > len(rows) else "Home"
-    credit = "; ".join(c for c in (OSM if "osm" in seen else "", MICROSOFT if "microsoft" in seen else "") if c)
+    unsaid = [str(r.get("source") or "") in ("osm", "microsoft") or r.get("use_known") is False for r in rows]      # nobody has said that it is a home
+    word = "Mapped building" if 2 * sum(unsaid) > len(rows) else "Home"
+    credit = "; ".join(c for c in (OSM if "osm" in seen or any("openstreetmap" in str(r.get("given") or "").lower() for r in rows) else "", MICROSOFT if "microsoft" in seen else "") if c)
     out, n = [], len(rows)
-    mapped = seen <= {"osm", "microsoft"} and bool(rows)
+    mapped = bool(rows) and any(unsaid)
     if rows:
-        out.append(layer("homes", "People", ("Mapped buildings" if mapped else "Homes") + f" ({n:,})", "points",
+        out.append(layer("homes", "People", ("Mapped buildings" if all(unsaid) else "Homes and mapped buildings" if mapped else "Homes") + f" ({n:,})", "points",
                          points=[[round(r["lat"], 6), round(r["lon"], 6), r.get("name") or ""] for r in rows[:MOST_POINTS]], n=n, credit=credit,
                          note=("A building on a map is not a home until somebody says so." if mapped else "")
                          + (f" The first {MOST_POINTS:,} are drawn." if n > MOST_POINTS else "")))
@@ -353,10 +355,60 @@ def _baseline_layers(project) -> list:
     for c in baseline.CATEGORIES:
         its = [i for i in b.items if i.category == c.key]
         if its:
-            feats = [{"type": "Feature", "properties": {"name": i.id, "category": c.label, "status": i.status}, "geometry": _geometry(i)} for i in its]
-            out.append(layer(f"baseline:{c.key}", "Site baseline", f"{c.label} ({len(its)})", "baseline", feats, family=c.group, code=SIGNS.get(c.key, ""),
-                             credit=OSM if any("openstreetmap" in (i.source or "").lower() for i in its) else ""))
+            feats = [{"type": "Feature", "properties": {"name": i.name or i.id, "id": i.id, "category": c.label, "status": i.status}, "geometry": _geometry(i)} for i in its[:MOST_POINTS]]
+            out.append(layer(f"baseline:{c.key}", "Site baseline", f"{c.label} ({len(its):,})", "baseline", feats, family=c.group, code=SIGNS.get(c.key, ""),
+                             credit=OSM if any("openstreetmap" in (i.given or i.source or "").lower() for i in its) else ""))
     return out + _baseline_areas(project, b)
+
+
+def _study_layers(project) -> list:
+    """What the baseline assessment adds to the map: the land left after the baseline, and the distances somebody has stated, those
+    the present layout does not keep on a layer of their own."""
+    if not project.s["layout"].get("baseline_file"):
+        return _stated(project, project.stated_distances(), {}) if (project.s.get("study") or {}).get("stated") else []
+    from PIL import Image  # noqa: PLC0415
+
+    from . import baselines  # noqa: PLC0415
+    a, land, b = baselines.assessment(project)
+    pic = project.path(*KEEP, "study_left.png")
+    mark_ = project.path(*KEEP, "study_left.json")
+    left, grid = land.left, land.grid
+    now = _mark(left.shape, hashlib.sha1(np.packbits(left).tobytes()).hexdigest(), grid.res, grid.lat0, grid.lon0, float(grid.x[0]), float(grid.y[0]))
+    with _LOCK:
+        try:
+            was = json.loads(mark_.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            was = None
+        if was != now or not pic.is_file():
+            rgba = np.zeros(left.shape + (4,), np.uint8)
+            rgba[left] = (0, 122, 116, 105)
+            _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").save(p))
+            _put(mark_, lambda p: p.write_text(json.dumps(now), encoding="utf-8"))
+    out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²)", "picture", file=project.rel(pic), bounds=bounds_of(grid), swatch="land_left",
+                 note="After the distances of the baseline and the stated ones. Slope, wind and the search radius come on top in Micrositing and energy.")]
+    return out + _stated(project, project.stated_distances(b), {s["id"]: next((x for x in s["layouts"] if x["now"]), None) for s in a["stated"]})
+
+
+def _stated(project, stated: list, kept: dict) -> list:
+    """Each stated distance as the line it draws round its place."""
+    from .environment import baseline, baseline_study, desk_baseline  # noqa: PLC0415
+    good, bad = [], []
+    for s in stated:
+        m = float(s["distance_m"])
+        flat = [q for r in (s["coords"] if s["kind"] == "polygon" else [s["coords"]]) for q in r]
+        b = baseline.Baseline(path=Path("s"), origin=(float(np.mean([q[0] for q in flat])), float(np.mean([q[1] for q in flat]))))
+        if s["kind"] == "point":
+            polys = [desk_baseline._round(b, *s["coords"][0], m, 96)]          # noqa: SLF001
+        else:
+            b.items = [baseline.Item("stated", "", s["kind"], s["coords"], "other", s["id"], buffer_file=m)]
+            polys = baseline.area_polygons(b, None, 0.0, 0.0, res=max(10.0, m / 100.0))
+        row = kept.get(s["id"])
+        words = f"{m / 1000:g} km" if m >= 1000 else f"{m:g} m"
+        name = f"{words} from {s['place']}"
+        for q in polygons(polys, name):
+            q["properties"].update(category=f"Stated by {s['who'] or baseline_study.ROLES[s['role']]}" + (f". Not kept: {', '.join(str(t['id']) for t in row['too_near'][:6])}" if row and row["kept"] is False else ""))
+            (bad if row and row["kept"] is False else good).append(q)
+    return [layer(k, "Land", f"{n} ({len(v)})", "shapes", v) for k, n, v in (("stated", "Stated distances", good), ("stated_not_kept", "Stated distances not kept", bad)) if v]
 
 
 def _baseline_areas(project, b) -> list:
@@ -564,6 +616,7 @@ def project_layers(project, grid, notes: list) -> list:
     if grid is not None:
         add("The land left", lambda: _land_left(project, grid))
     add("The site baseline", lambda: _baseline_layers(project))
+    add("The baseline assessment", lambda: _study_layers(project))
 
     def homes() -> list:
         far: list = []
@@ -698,6 +751,10 @@ PART_NAMES = {"tree": "Cables, shortest tree", "branches": "Cables in branches",
               "protected": "Protected areas", "roads": "Roads", "homes": "Homes", "substations": "Substations", "power_lines": "Power lines"}
 
 
+# areas a tool sets apart that every map draws the same way: the key their look goes by
+AREAS = {"no-turbine area": "no_turbine", "no-build area": "no_build", "land left": "land_free", "land it frees": "land_freed"}
+
+
 def result_layers(rec: dict, folder: Path) -> list:
     """What a tool's run wrote as map files: a layer a file, and one for each layout or part it sets apart."""
     out, files = [], [f for f in ((rec.get("result") or {}).get("files") or []) if isinstance(f, dict)]
@@ -725,6 +782,11 @@ def result_layers(rec: dict, folder: Path) -> list:
             if one == "boundary":
                 if not any(x["key"] == "boundary" for x in out):
                     out.append(layer("boundary", "Land", "Boundary", "outline", mine))
+                continue
+            if one in AREAS:
+                if any(x["key"] == AREAS[one] for x in out):
+                    continue
+                out.append(layer(AREAS[one], "Land", one[:1].upper() + one[1:], "area", mine))
                 continue
             title = PART_NAMES.get(str(one).lower()) or (one or what).replace("_", " ")
             title = title[:1].upper() + title[1:]

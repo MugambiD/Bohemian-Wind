@@ -8,7 +8,7 @@ What Bohemian Wind holds today, module by module: how it is done, what it rests 
 
 **Where to see tests against measurements:** [flow models](validation/flow-models.md), [wake models on operating farms](validation/wakes-operating-farms.md), [the whole chain on operating farms](validation/farm-energy.md), [public masts](validation/public-masts.md), [ways of carrying wind upwards](validation/extrapolation-methods.md), [ways of working out energy](validation/energy-methods.md), [long-term methods](validation/long-term-methods.md), [Zambia](validation/zambia-esmap.md), [all validation](validation.md).
 
-**In all:** 69 tools and 54 models in 12 modules.
+**In all:** 70 tools and 54 models in 12 modules.
 
 ## Wind site prospecting
 
@@ -43,9 +43,9 @@ Where can turbines stand, and whose land is it?
 | Layouts and land side by side | Every kept layout of a project in one table: energy, wakes, homes affected, lengths, cost, and the parcels its turbines stand on with their land rights. | Experimental |
 | Screening profiles | Named sets of screening values for a country, a project stage or a turbine class, each value said for what it is: an assumption, a rule, or your own. | Experimental |
 
-**Simplified:** A parcel's rights are what your file says. Nothing is looked up in a land registry.
+**Simplified:** A parcel's rights are what your file says. Nothing is looked up in a land registry. The starting distances of the site baseline are provisional engineering assumptions, not any country's rules.
 
-**Not there:** Drawing zones and homes on the map: they come from files. Legal title and land agreements. The rights in a parcel file are your record, not a title search.
+**Not there:** The distances of any national rule: a screening profile of your own can hold them, each with its clause. Legal title and land agreements. The rights in a parcel file are your record, not a title search.
 
 ## Measurement campaign design
 
@@ -179,6 +179,7 @@ Who would hear or see the turbines?
 
 | Tool | What it does | Label |
 |---|---|---|
+| [Baseline assessment: what is there, and what it rules out](methods/baseline-assessment.md) | From a boundary or a baseline file, with open data if you ask for it: every constraint of the site with the land it takes, the land left, the distances somebody has stated, and what nobody has checked. | Experimental |
 | Noise at homes | The noise level at every home from turbine positions alone. No mast, wind map or project needed. | Calculation-verified |
 | [Noise at homes in octave bands](methods/noise-bands.md) | The noise level at every home, band by band from 63 Hz to 8 kHz, by a named method (UK, Germany, Denmark, New Zealand, ISO 1996 and 2024, CNOSSOS-EU), with the others beside it. | Experimental |
 | [Noise limits, neighbours and quiet modes](methods/noise-receptors.md) | Every home against limits by wind speed and time of day, with neighbouring farms added, what each turbine contributes, and the quieter modes that would keep every home within its limit. | Experimental |
@@ -193,9 +194,9 @@ Who would hear or see the turbines?
 | ISO 9613-2 in octave bands, 63 Hz to 8 kHz | Spreading, air absorption from temperature, humidity and pressure, ground effect by band in three stretches, hills as thin edges; summed over bands and turbines. Named ways of applying it: UK guide 2013, German interim method 2015, Danish order, NZS 6808 as applied in Australia, ISO 1996 and 2024; and CNOSSOS-EU beside them. | Downwind propagation; a point source at the hub; no trees, buildings or reflections; the generic spectrum comes from turbines up to 2 MW. | Seconds for hundreds of homes. | The published test cases T01 to T04, T06 and T08 of ISO/TR 17534-3, every band within 0.05 dB; TC01 to TC07 of ISO/TR 17534-4 for CNOSSOS-EU, within 0.02 dB; PyWake's own ISO 9613-2 on flat ground; the air table of the standard. ([page](methods/noise-bands.md)) | Experimental |
 | Astronomical worst-case shadow flicker **(default)** | The sun's position every minute of a year; a minute counts when the line from the window to the sun passes through the rotor disc. | Worst case: clear sky, rotor always turning and facing the home, no obstacle; the sun as a point. Hills hide the sun only if chosen. | Seconds to a minute. | Geometry cases with known answers (docs/validation.md). ([page](validation.md)) | Calculation-verified |
 
-**Simplified:** Noise from generic sound power unless you type the maker's. Flicker is the worst case unless sunshine shares are given. What a home hears or sees has not been set against measurements.
+**Simplified:** The desk baseline knows what OpenStreetMap holds. In rural areas many homes, paths, wells and graves are not on it: "none mapped" is never read as none. Noise from generic sound power unless you type the maker's. Flicker is the worst case unless sunshine shares are given. What a home hears or sees has not been set against measurements.
 
-**Not there:** Photomontages, radar and telecom studies, bird collision models. The environmental and social studies a permit asks for.
+**Not there:** An environmental impact assessment: the baseline assessment is a screening record. Photomontages, radar and telecom studies, bird collision models. The environmental and social studies a permit asks for.
 
 ## Preliminary civil and electrical works
 
@@ -297,9 +298,12 @@ One map stands on every page that has a place on it: the same layers, the same l
 |---|---|---|---|
 | Street pictures behind the map, off until you switch them on | the tile server of the OpenStreetMap Foundation (tile.openstreetmap.org) | Data: Open Database Licence. Server: its tile usage policy (operations.osmfoundation.org/policies/tiles), read on 24 December 2026: use the given address and keep it changeable; name the program and a contact in the User-Agent, never pose as a browser or another program; send no Referer from a program that is not a web page; keep pictures as the headers say, seven days at least where they cannot be read; ask again with the marks the server gave; never fetch in bulk or ahead of need; show the credit; the service may be refused without notice | Asks for the pictures on the screen and no others, four side by side at most, as `Bohemian-Wind/<version> (+repository)`. Keeps them on disk for as long as the headers say and seven days at least, then asks only whether they changed. Shows "© OpenStreetMap contributors" on the map and on every picture made from it. Says a refusal in words, shows the terrain, and leaves the server alone for an hour |
 | A map source of your own | the address you type | Yours to keep: the program does not know them | Asks for the pictures on the screen, keeps them only as that server's headers allow, and shows the credit line you typed. The address stays in the settings of the computer |
-| Buildings and site features | OpenStreetMap, through public Overpass servers | Open Database Licence; the servers ask for light use | Asks once for an area at your request and keeps the answer in the project |
+| Buildings and site features, for "Get buildings" and the site check | OpenStreetMap, through public Overpass servers | Open Database Licence; the servers ask for light use | Asks once for an area at your request and keeps the answer in the project |
+| The features of a desk baseline: twenty-one kinds, named in its [method page](methods/baseline-assessment.md) | OpenStreetMap, through the same servers | The same | Asks twice, at your request: for the kinds in a box round the project area, and for the protected and military areas that hold its middle. Keeps the answer in the project, gives every feature its source and date, and puts the credit on the map, the record and the files |
 | Building outlines | Microsoft Global ML Building Footprints | Open Database Licence | The same |
 | Heights of the ground | SRTM 1 arc-second, as Terrain Tiles on Amazon S3 | Public domain (U.S. Geological Survey, NASA) | Fetches the 1° tiles of the site once and keeps them |
 | Long-term wind | NASA POWER | Free to use, with credit | Fetches the years asked for and keeps them in the project |
 
 No satellite picture is built in.
+
+Databases of protected areas (WDPA), of key biodiversity areas (WDKBA) and the World Heritage lists are not asked for and not carried: the terms of the first two, read on 24 December 2026, allow neither use by or for a company nor passing them on without a licence, and the World Heritage Centre asks for written permission. Outlines you hold a right to can be brought in the site baseline.

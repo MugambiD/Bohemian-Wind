@@ -23,6 +23,9 @@ REPORTS = (
     ("site_check", "Site check record",
      "The site check's one page for a decision: land left after the siting rules, slopes, what the maps show and what is "
      "known about each topic, from the latest site check run in the project.", (), (), ("explore",)),
+    ("site_baseline", "Site baseline record",
+     "The Word report of the baseline assessment: what is there, the land it takes, the distances and where they come from, what is known "
+     "and what is not, with the map and the photos of a visit.", (), (), ("explore",)),
     ("wind_resource", "Wind resource analysis",
      "The Word report of that name: the measurement, its checks, wind statistics, the long-term correction, shear and "
      "uncertainty.", ("data",), ("longterm", "map", "layout", "environment"), ("measure",)),
@@ -99,6 +102,18 @@ def open_points(project, stages: tuple, stg: list | None = None) -> list:
     return out
 
 
+def baseline_points(project) -> list:
+    """The open points of the baseline assessment itself: what the Site baseline record lists."""
+    if not project.s["layout"].get("baseline_file"):
+        return []
+    from . import baselines  # noqa: PLC0415
+    from .project import ProjectError  # noqa: PLC0415
+    try:
+        return [("Baseline", o["text"]) for o in baselines.assessment(project)[0]["open"]]
+    except ProjectError:
+        return []
+
+
 def _calc_rows(project, keys) -> list:
     from . import workflows  # noqa: PLC0415
     memo: dict = {}
@@ -108,8 +123,8 @@ def _calc_rows(project, keys) -> list:
 def _files(project, key: str) -> list:
     """The report's files as they stand in the project, newest version only."""
     f, s = project.folder, slug(project)
-    if key in ("wind_resource", "layout_energy", "summary", "works_costs"):
-        name = {"wind_resource": f"Wind_Resource_Analysis_{s}", "layout_energy": f"Micrositing_{s}", "summary": f"Project_Wind_Summary_{s}",
+    if key in ("site_baseline", "wind_resource", "layout_energy", "summary", "works_costs"):
+        name = {"site_baseline": f"Site_Baseline_Record_{s}", "wind_resource": f"Wind_Resource_Analysis_{s}", "layout_energy": f"Micrositing_{s}", "summary": f"Project_Wind_Summary_{s}",
                 "works_costs": f"Preliminary_Works_and_Costs_{s}"}[key]
         return [f"reports/{name}{x}" for x in (".docx", ".pdf") if (f / "reports" / f"{name}{x}").is_file()]
     if key == "measurements":
@@ -142,6 +157,8 @@ def status(project, key: str | None = None):
                "Out of date: run " + ", ".join(stale) + " again first (Run workflow). Nothing out of date goes into a report." if stale and k != "full" else "")
         if k == "site_check" and not _site_check(project):
             why = "Needs a site check run in this project: open Site check in Explore and run it from the site's boundary."
+        if k == "site_baseline" and not project.s["layout"].get("baseline_file"):
+            why = "Needs a site baseline in this project: open Baseline assessment in Design and start one from open data, from a file or on the map."
         if k == "measurements" and project.result("data") and not project.result("data").get("report"):
             why = ("This mast is known from summary tables, so there are no records to report on. The wind resource analysis sets out "
                    "what the tables say.")
@@ -151,12 +168,14 @@ def status(project, key: str | None = None):
                    + "Needs a run of roads, foundations, cables, grid or costs for this layout: \"From the layout to its cost in one go\" makes them all.")
         if nomast and k in NOT_WITHOUT_MAST:
             why = NOT_WITHOUT_MAST[k]
-        pts = open_points(project, stg, all_stages)
+        pts = baseline_points(project) if k == "site_baseline" else open_points(project, stg, all_stages)
         based, made = "", _files(project, k)
         newest = max((str((project.result(c["key"]) or {}).get("at") or "") for c in calcs), default="")
         written = [x for x in made if not x.startswith("runs/")]      # what a run itself left is of that run
         older = bool(written and newest and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in written).strftime("%Y-%m-%d %H:%M:%S") < newest)
-        if k == "site_check" and _site_check(project):
+        if k == "site_baseline" and project.s["layout"].get("baseline_file"):
+            based = f"Baseline {project.s['layout']['baseline_file'].rsplit('/', 1)[-1]}"
+        elif k == "site_check" and _site_check(project):
             based = "Site check run of " + _at(_site_check(project) / "run.json")
         elif k == "works_costs" and works[0]:
             based = f"{len(works[0])} tool run{'s' if len(works[0]) != 1 else ''}, the newest of {max(str(r.get('at') or '') for _, r in works[0].values())}"
@@ -249,10 +268,11 @@ def create(project, key: str, log=print) -> dict:
     f, s = project.folder, slug(project)
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731
     files: list = []
-    if k in ("wind_resource", "layout_energy", "summary", "works_costs"):
-        from .reports import build, works  # noqa: PLC0415
+    if k in ("site_baseline", "wind_resource", "layout_energy", "summary", "works_costs"):
+        from .reports import baseline_record, build, works  # noqa: PLC0415
         from .reports.kit import ReportError as KitError  # noqa: PLC0415
-        fn, name = {"wind_resource": (build.wind_resource, f"Wind_Resource_Analysis_{s}.docx"),
+        fn, name = {"site_baseline": (baseline_record.site_baseline, f"Site_Baseline_Record_{s}.docx"),
+                    "wind_resource": (build.wind_resource, f"Wind_Resource_Analysis_{s}.docx"),
                     "layout_energy": (build.micrositing, f"Micrositing_{s}.docx"),
                     "summary": (build.summary, f"Project_Wind_Summary_{s}.docx"),
                     "works_costs": (works.works_costs, f"Preliminary_Works_and_Costs_{s}.docx")}[k]

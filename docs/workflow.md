@@ -19,17 +19,17 @@ Every data check and every folder of permitting evidence is written to a folder 
 | Workspace | Module | The question it answers | What is in it |
 |---|---|---|---|
 | Explore | Wind site prospecting | Is this place worth a closer look? | Site map, site check from a boundary, several sites side by side, wind at a place without a mast |
-| Explore | Land and constraints | Where can turbines stand, and whose land is it? | Boundary, zones, homes and buffers, the land each rule takes, two baselines compared, layouts on their parcels, screening profiles |
+| Explore | Land and constraints | Where can turbines stand, and whose land is it? | Boundary, zones, homes and buffers, the baseline assessment, the land each rule takes, two baselines compared, layouts on their parcels, screening profiles |
 | Measure | Measurement campaign design | Where should the mast go, and what must it carry? | Candidate mast positions and a field checklist |
 | Measure | Measurement analysis and monitoring | What did the mast really record, and is it typical? | Mast data, long-term correction, instrument diagnostics, rights register |
 | Design | Wind flow modelling | How does the wind change across the site? | Wind map, every model side by side, two maps compared, a map corrected with masts |
 | Design | Micrositing and energy | How many turbines, where, and how much energy? | Layout and energy, scenarios, two wake models compared |
-| Design | Environmental and social screening | Who would hear or see the turbines? | Noise and shadow flicker at every home |
+| Design | Environmental and social screening | What is there, what does it rule out, and who would hear or see the turbines? | Baseline assessment: a desk baseline from open data, the distances kept, the land left, distances somebody has stated, what a visit changed; noise and shadow flicker at every home |
 | Design | Preliminary civil and electrical works | How much road, cable and line would it take? | Road, cable and grid line lengths, access roads with a limit on their gradient, earthworks, foundation size, a bill of quantities at your own rates, collector cables |
 | Decide | Grid, storage and offtake | Who takes the energy, and when? | Generation against demand, a battery beside the wind farm, connections to the grid side by side, a line limit that follows the weather, wind and sun on one connection |
 | Decide | Project economics | At what tariff does it break even, on your own costs? | Your costs, cost of energy and break-even tariff, a cost table item by item, the yearly cash flow, what moves the result, alternatives side by side |
 | Decide | Development stage reviews | What is known, what is open, and what comes next? | What is still open, the decision record, stage reviews |
-| Decide | Reporting and handover | What can I hand to someone else today? | Eleven reports |
+| Decide | Reporting and handover | What can I hand to someone else today? | Twelve reports |
 
 A module is a question, not a step: none has to come before another, and each opens on its own. The list is kept in one place (`bohemian_wind/modules.py`), read by the screens, the command line and the assistant. Each module's page also says what is *not* in it.
 

@@ -251,7 +251,7 @@ def _profiles(a: dict, out: Path, log) -> dict:
     rows = []
     for p_ in ps:
         for k, v in p_["values"].items():
-            lab, shipped, unit = assume.SHIPPED[k][0], assume.SHIPPED[k][1], assume.SHIPPED[k][2]
+            lab, shipped, unit = assume.what(k) or (k, None, "")
             rows.append([p_["name"], p_.get("country") or "", lab, assume.shown(v, unit),
                          (assume.ENGINEERING + " (provisional)") if p_["built_in"] else p_["kinds"].get(k, assume.USER),
                          "" if p_["built_in"] else p_["sources"].get(k, "")])

@@ -114,7 +114,7 @@ class Job:
         self.finished = None
         self.halt = threading.Event()                # set by "Stop": a long step (CFD) ends at its next check
         self.tool, self.result = None, None          # a toolbox run: the tool's key and, when done, its record
-        self.ends_at_once = ("layout",)              # the calculations that a stop ends in the middle; the wind map too, by CFD
+        self.ends_at_once = ("layout", "desk")       # the calculations that a stop ends in the middle; the wind map too, by CFD
 
     def say(self, msg: str) -> None:
         self.log.append(str(msg))
@@ -824,6 +824,72 @@ class App:
             out["made"] = made["file"]
         return out
 
+    # ---------- the baseline assessment ----------
+
+    def study(self) -> dict:
+        """The page of the baseline assessment: what there is to start from, the assessment as it stands, and the lists its forms need."""
+        from .. import assumptions, baselines  # noqa: PLC0415
+        from ..environment import baseline, baseline_study  # noqa: PLC0415
+        p = self.need_project()
+        out = {"stamp": self.study_stamp(), "has": bool(p.s["layout"].get("baseline_file")), "boundary": bool(p.s["layout"].get("boundary_file")), "kept": baselines.settings(p),
+               "categories": [{"key": c.key, "label": c.label, "group": c.group, "kinds": c.kinds, "default": baseline.buffer_rule_text(c.buffer), "nobuild": c.nobuild, "receptor": c.receptor, "note": c.note}
+                              for c in baseline.CATEGORIES],
+               "sources": [n for n, _ in baseline.SOURCES if n != "Other"], "tenure": list(baseline.TENURE), "asked": list(baseline.ASKED), "roles": baseline_study.ROLES, "kinds": list(assumptions.KINDS),
+               "profiles": [], "history": [{k: v for k, v in h.items() if k != "written"} for h in baselines.history(p)], "assessment": None, "why": ""}
+        try:
+            out["profiles"] = [{"key": q["key"], "name": q["name"], "country": q.get("country", ""), "n": sum(1 for k in q["values"] if k.startswith(assumptions.DISTANCE))} for q in assumptions.profiles()]
+        except assumptions.AssumptionError as e:
+            out["profile_trouble"] = str(e)
+        if out["has"]:
+            try:
+                out["assessment"], _, b = baselines.assessment(p)
+                # what a stated distance can be tied to: everything but the thousands of single buildings that have no name
+                out["places"] = [{"id": i.id, "name": i.name, "label": baseline.BY_KEY[i.category].label} for i in b.items if i.name or i.category not in ("building_unknown", "building", "house")][:600]
+            except ProjectError as e:
+                out["why"] = str(e)
+        return out
+
+    def study_stamp(self) -> str:
+        from .. import mapdata  # noqa: PLC0415
+        return mapdata.mark(self.project) if self.project else ""
+
+    def study_action(self, body: dict) -> dict:
+        """A change to the baseline or to what is kept beside it: the state of the program, and a word on what was done."""
+        from .. import baselines as B  # noqa: PLC0415
+        what, said = str(body.get("action") or ""), {}
+        d = body.get("values") if isinstance(body.get("values"), dict) else {}
+        does = {
+            "add": lambda p: B.add_feature(p, d), "area": lambda p: B.draw_area(p, d.get("ring") or []), "field": B.start_field,
+            "mark": lambda p: B.mark(p, d.get("marks") or [], str(d.get("by") or ""), str(d.get("date") or "")), "not-found-out": B.take_not_found_out,
+            "stated": lambda p: B.add_stated(p, d), "stated-drop": lambda p: B.drop_stated(p, str(d.get("id") or "")),
+            "say": lambda p: B.say(p, str(d.get("key") or ""), str(d.get("state") or ""), str(d.get("by") or ""), str(d.get("date") or ""), str(d.get("note") or "")),
+            "ask": lambda p: B.ask(p, str(d.get("key") or ""), str(d.get("state") or ""), str(d.get("who") or ""), str(d.get("note") or "")),
+            "tenure": lambda p: B.tenure(p, str(d.get("id") or ""), str(d.get("tenure") or ""), str(d.get("agree") or ""), str(d.get("asked") or "not asked")),
+            "distance": lambda p: B.set_distance(p, str(d.get("key") or ""), d.get("value"), str(d.get("kind") or ""), str(d.get("source") or "")),
+            "profile": lambda p: B.use_profile(p, str(d.get("key") or "")), "profile-keep": lambda p: B.keep_profile(p, str(d.get("name") or ""), str(d.get("country") or "")),
+            "study-km": lambda p: B.set_study_km(p, d.get("km")), "write": B.write,
+        }
+        if what not in does:
+            raise ProjectError(f"The page sent something the program does not know: {what or 'nothing'}.")
+
+        def do(p):
+            said["did"] = does[what](p)
+        state = self.change(do)
+        return {"state": state, "did": said.get("did")}
+
+    def study_look(self, body: dict) -> dict:
+        """What one constraint costs, or a page of the features. Nothing in the project changes."""
+        from .. import baselines as B  # noqa: PLC0415
+        p, what = self.need_project(), str(body.get("what") or "")
+        if what == "take-out":
+            return B.take_out(p, str(body.get("key") or ""), shape=True)
+        if what == "energy":
+            return B.energy_without(p, str(body.get("key") or ""), log=lambda m: None)
+        if what == "features":
+            b = B.assessment(p)[2]
+            return B.features_of(b, str(body.get("text") or ""), str(body.get("category") or ""), str(body.get("status") or ""), int(body.get("start") or 0), min(int(body.get("most") or 100), 500))
+        raise ProjectError("The page asked for something the program does not know.")
+
     def change(self, fn) -> dict:
         """A settings change: refused while a run or a data check holds the project."""
         if self.busy() or not self.lock.acquire(timeout=0.3):
@@ -1021,6 +1087,8 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             self._api(lambda: {"tool": (q.get("tool") or [""])[0],
                                "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0])})
+        elif path == "/api/study":
+            self._api(self.app.study)
         elif path == "/api/overview":
             from .. import review  # noqa: PLC0415
             self._api(lambda: review.overview(self.app.need_project()))
@@ -1081,6 +1149,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/layout": lambda: app.layout_action(body),
             "/api/attach": lambda: app.change(lambda p: p.attach(str(body.get("kind")), body.get("path") or "")),
             "/api/baseline": lambda: app.baseline_action(body),
+            "/api/study": lambda: app.study_action(body),
+            "/api/study/look": lambda: app.study_look(body),
             "/api/run": lambda: app.run_workflow(body) if body.get("workflow") is not None else app.start(body.get("steps") or [body.get("step")]),
             "/api/workflow": lambda: app.set_workflow(body),
             "/api/report": lambda: app.create_report(body),
@@ -1112,7 +1182,7 @@ class Handler(BaseHTTPRequestHandler):
         self._api(fn, "any" if free else "read" if path in self.READS else "stop" if path == "/api/stop" else "change", hold=path == "/api/project")
 
     ANY_PROJECT = ("/api/project", "/api/pick", "/api/assistant", "/api/toolrun", "/api/quit", "/api/left", "/api/background")       # mean no project, or name it themselves
-    READS = ("/api/preview", "/api/ask", "/api/reveal", "/api/map/tool")                              # change nothing in the project
+    READS = ("/api/preview", "/api/ask", "/api/reveal", "/api/map/tool", "/api/study/look")                              # change nothing in the project
 
     def _api(self, fn, kind: str = "read", hold: bool = False) -> None:
         """kind: "any" (no project meant), "read", "change" or "stop" (of the project the window shows). A change is matched to

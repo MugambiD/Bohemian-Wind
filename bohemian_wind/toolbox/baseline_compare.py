@@ -8,31 +8,13 @@ import numpy as np
 
 from .. import terrain
 from ..environment import baseline as bl
-from ..environment.constraints import Feature, near_line, near_points, polygon_mask
+from ..environment.constraints import Feature, polygon_mask
 from . import Param, Tool, ToolError, common, register
 
 MOVED_M = 5.0
 
 
 STUDY = {1: "Baseline studies", 2: "Environmental studies"}
-
-
-def _mask(it, grid, buf: float) -> np.ndarray:
-    """The cells one feature rules out: its own area when nothing may be built on it, and everything within its buffer."""
-    m = np.zeros(grid.shape, bool)
-    if buf <= 0 and not it.nobuild:
-        return m
-    if it.kind == "polygon":
-        m |= polygon_mask(grid, Feature("polygon", it.coords))
-        if buf > 0:
-            for ring in it.coords:
-                m |= near_line(grid, Feature("line", list(ring)), buf)
-    elif it.kind == "line":
-        m |= near_line(grid, Feature("line", it.coords), max(buf, it.nobuild_m or 5.0))
-    else:
-        x, y = grid.to_xy(*it.coords[0])
-        m |= near_points(grid, np.array([[float(x), float(y)]]), max(buf, it.nobuild_m or 5.0))
-    return m
 
 
 def _area(b, grid) -> np.ndarray:
@@ -48,8 +30,33 @@ def _centre(it) -> tuple:
 
 
 def _shape(it) -> tuple:
+    """The outline as it lies on the ground: an area is the same area whichever corner it starts at and whichever way round it runs."""
     pts = it.coords[0] if it.kind == "polygon" else it.coords
-    return it.kind, len(pts), tuple(round(v, 6) for p in pts for v in p)
+    r = [(round(p[0], 6), round(p[1], 6)) for p in pts]
+    if it.kind == "polygon" and len(r) > 3 and r[0] == r[-1]:
+        q = r[:-1]
+        k = q.index(min(q))
+        q = q[k:] + q[:k]
+        r = min(q, [q[0], *q[:0:-1]])
+    return it.kind, len(pts), tuple(v for p in r for v in p)
+
+
+def what_changed(a, b, tip_m: float, rotor_m: float, overrides: dict | None = None) -> list:
+    """How one feature differs between two baselines, in the words of the list of categories. [] when it is the same."""
+    what = []
+    if a.category != b.category:
+        what.append(f"{bl.low(bl.BY_KEY[a.category].label)} to {bl.low(bl.BY_KEY[b.category].label)}")
+    ba, bb = bl.buffer_of(a, overrides, tip_m, rotor_m)[0], bl.buffer_of(b, overrides, tip_m, rotor_m)[0]
+    if abs(ba - bb) > 0.05:
+        what.append(f"buffer {ba:g} m to {bb:g} m")
+    if a.nobuild != b.nobuild:
+        what.append("now no-build" if b.nobuild else "no longer no-build")
+    if _shape(a) != _shape(b):
+        (la, lo), (lb, lob) = _centre(a), _centre(b)
+        m_lon, m_lat = terrain.metres_per_degree((la + lb) / 2.0)
+        d = float(np.hypot((lb - la) * m_lat, (lob - lo) * m_lon))
+        what.append(f"moved {d:.0f} m" if d > MOVED_M else "outline redrawn")
+    return what
 
 
 def compare(b1, b2, tip_m: float = 200.0, rotor_m: float = 160.0, density_mw_km2: float = 5.0, res: float = 25.0,
@@ -69,10 +76,15 @@ def compare(b1, b2, tip_m: float = 200.0, rotor_m: float = 160.0, density_mw_km2
     masks = {}
     for tag, b in (("1", b1), ("2", b2)):
         inside = _area(b, grid)
-        each = {it.id: _mask(it, grid, bl.buffer_of(it, overrides, tip_m, rotor_m)[0]) & inside for it in b.items if it.id}
-        cover = np.zeros(grid.shape, np.int16)
-        for m in each.values():
-            cover += m
+        each = {}                                # each feature in its own window of the grid: thousands of buildings fit in memory
+        for it in b.items:
+            if it.id:
+                got = bl.window_mask(it, grid, bl.buffer_of(it, overrides, tip_m, rotor_m)[0])
+                each[it.id] = None if got is None else (got[0], got[1], got[2] & inside[got[0], got[1]])
+        cover = np.zeros(grid.shape, np.int32)
+        for w in each.values():
+            if w is not None:
+                cover[w[0], w[1]] += w[2]
         masks[tag] = (inside, each, cover)
         out[f"area_{tag}_km2"] = float(inside.sum() * cell)
         out[f"left_{tag}_km2"] = float((inside & (cover == 0)).sum() * cell)
@@ -82,33 +94,27 @@ def compare(b1, b2, tip_m: float = 200.0, rotor_m: float = 160.0, density_mw_km2
 
     def alone(tag, fid):                         # land this feature rules out that nothing else in its baseline does
         _, each, cover = masks[tag]
-        return float((each[fid] & (cover == 1)).sum() * cell)
+        w = each[fid]
+        return 0.0 if w is None else float((w[2] & (cover[w[0], w[1]] == 1)).sum() * cell)
+
+    def taken(tag, fid):
+        w = masks[tag][1][fid]
+        return 0.0 if w is None else float(w[2].sum() * cell)
 
     for fid in sorted(set(i1) | set(i2)):
         a, b = i1.get(fid), i2.get(fid)
         if a and b:
-            what = []
-            if a.category != b.category:
-                what.append(f"category {a.category} to {b.category}")
-            ba, bb = bl.buffer_of(a, overrides, tip_m, rotor_m)[0], bl.buffer_of(b, overrides, tip_m, rotor_m)[0]
-            if abs(ba - bb) > 0.05:
-                what.append(f"buffer {ba:g} m to {bb:g} m")
-            if a.nobuild != b.nobuild:
-                what.append("now no-build" if b.nobuild else "no longer no-build")
-            if _shape(a) != _shape(b):
-                (la, lo), (lb, lob) = _centre(a), _centre(b)
-                d = float(np.hypot((lb - la) * m_lat, (lob - lo) * m_lon))
-                what.append(f"moved {d:.0f} m" if d > MOVED_M else "outline redrawn")
+            what = what_changed(a, b, tip_m, rotor_m, overrides)
             if not what:
                 continue
-            took1, took2 = float(masks["1"][1][fid].sum() * cell), float(masks["2"][1][fid].sum() * cell)
+            took1, took2 = taken("1", fid), taken("2", fid)
             rows.append({"id": fid, "category": b.category, "change": "changed: " + ", ".join(what), "ruled_out_1_km2": round(took1, 4),
                          "ruled_out_2_km2": round(took2, 4), "land_effect_km2": round(alone("1", fid) - alone("2", fid), 4)})
         elif b:
             rows.append({"id": fid, "category": b.category, "change": "added", "ruled_out_1_km2": 0.0,
-                         "ruled_out_2_km2": round(float(masks["2"][1][fid].sum() * cell), 4), "land_effect_km2": round(-alone("2", fid), 4)})
+                         "ruled_out_2_km2": round(taken("2", fid), 4), "land_effect_km2": round(-alone("2", fid), 4)})
         else:
-            rows.append({"id": fid, "category": a.category, "change": "removed", "ruled_out_1_km2": round(float(masks["1"][1][fid].sum() * cell), 4),
+            rows.append({"id": fid, "category": a.category, "change": "removed", "ruled_out_1_km2": round(taken("1", fid), 4),
                          "ruled_out_2_km2": 0.0, "land_effect_km2": round(alone("1", fid), 4)})
     for r in rows:
         r["capacity_effect_mw"] = round(r["land_effect_km2"] * density_mw_km2, 1)

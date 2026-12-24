@@ -387,8 +387,10 @@ def restore(project, name: str) -> dict:
 def table(project) -> dict:
     """Every scenario side by side (the scenario manager): capacity, energy, homes over the noise level and over a
     flicker limit, with the change against the first kept scenario, and which one the project holds now."""
+    from . import baselines  # noqa: PLC0415
     rows = []
     now = current(project)
+    stated = baselines.stated_by_layout(project)
     for x in listing(project):
         k = kept(project, x["name"])
         f, sc = k["figures"], k.get("screening") or {}
@@ -399,6 +401,8 @@ def table(project) -> dict:
                      "flicker_homes_over": sc.get("flicker_homes_over"), "screened": bool(k.get("screening")),
                      "current": k["name"] == now, "restorable": x["restorable"],
                      "wake_model": (k.get("basis") or {}).get("wake_model"), "ran_at": (k.get("basis") or {}).get("layout_ran_at")})
+        if stated:                          # only where somebody has stated a distance: every scenario is checked against all of them
+            rows[-1]["stated"] = stated.get(k["name"]) or []
     base = rows[0] if rows else None
     for r in rows:
         for q in ("turbines", "capacity_mw", "p50_gwh", "noise_homes_over", "flicker_homes_over"):

@@ -19,6 +19,7 @@ FILE = Path(__file__).with_name("tools.json")
 # What a tool needs before it can run, in one line, for the pages that list the tools of a module.
 NEEDS = {
     "owner_change": "A project with a layout, and its land parcels",
+    "baseline_assessment": "A boundary or a baseline file; open data, turbines and stated distances if you want them",
     "baseline_compare": "Two studies of one site: baselines or environmental studies",
     "parcels": "A file of land parcels",
     "scenarios": "A project with a layout; its land parcels if you have them",

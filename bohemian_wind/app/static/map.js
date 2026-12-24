@@ -41,6 +41,8 @@
     contours: { line: '#7d6a55', width: 0.8, alpha: 0.7 }, boundary: { line: '#111111', width: 2.6 }, study_area: { line: '#111111', width: 1.3, dash: [7, 5] },
     zones: { line: '#a33a2a', width: 1.6, fill: 0.16 }, clear: { line: '#a33a2a', width: 1.6, fill: 0.16 }, earlier: { line: '#6b7280', width: 1.6, fill: 0.12 }, later: { line: '#7a3db8', width: 1.6, fill: 0.12 },
     no_turbine: { line: '#c2700f', width: 1, fill: 0.2 }, no_build: { line: '#8b1e1e', width: 1, fill: 0.3 }, hard: { line: '#6b7280', width: 1, fill: 0.25 },
+    land_free: { line: '#007a74', width: 0.8, fill: 0.3 }, land_freed: { line: '#146c2e', width: 1.6, fill: 0.55 },
+    stated: { line: '#8a1f7a', width: 2, dash: [9, 5], fill: 0.02 }, stated_not_kept: { line: '#b3261e', width: 3, dash: [9, 4], fill: 0.05 },
     parcels: { line: '#4b5563', width: 1.2, fill: 0.1 }, streams: { line: '#1d6fb8', width: 1.6 }, roads: { line: '#7a4a1e', width: 2.6 }, roads_given: { line: '#7a4a1e', width: 1.8 },
     cables: { line: '#6d28d9', width: 2, dash: [6, 4] }, line: { line: '#111111', width: 2, dash: [10, 4, 2, 4] }, flicker_reach: { line: '#7a3db8', width: 1.6, dash: [5, 5] },
     homes: { dot: '#1f5fbf', r: 3.2 }, candidates: { dot: '#c2410c', r: 7, shape: 'triangle', hollow: true, names: true }, masts: { dot: '#c2410c', r: 7, shape: 'triangle', names: true },
@@ -58,7 +60,7 @@
   const level = (v, limit) => { const t = Math.max(0, Math.min(1, (v - 30) / 25)), mix = (a, b) => Math.round(a + (b - a) * t); return { line: `rgb(${mix(214, 122)},${mix(142, 30)},${mix(70, 20)})`, width: v === limit ? 2.8 : 1.5 }; };
   function lookOf(x) {
     if (LOOK[x.key]) return LOOK[x.key];
-    if (x.kind === 'baseline') { const c = FAMILY[x.family] || FAMILY.Other, w = WAY[x.key.slice(9)] || [1.6]; return { line: c, width: w[0], dash: w[1], fill: 0.2, dot: c, r: x.key === 'baseline:house' ? 3 : 7, code: x.key === 'baseline:house' ? '' : x.code, shape: 'square' }; }
+    if (x.kind === 'baseline') { const c = FAMILY[x.family] || FAMILY.Other, w = WAY[x.key.slice(9)] || [1.6]; return { line: c, width: w[0], dash: w[1], fill: 0.2, dot: c, r: x.key === 'baseline:house' || x.key === 'baseline:building_unknown' ? 3 : 7, hollow: x.key === 'baseline:building_unknown', code: x.key === 'baseline:house' || x.key === 'baseline:building_unknown' ? '' : x.code, shape: 'square' }; }
     if (x.kind === 'result') return { line: RESULT[(x.hue || 0) % RESULT.length], width: 2.4, fill: 0.16 };
     if (x.kind === 'marks') return { dot: '#be185d', r: 6, names: true };
     if (x.kind === 'points') return { dot: '#1f5fbf', r: 3.2 };

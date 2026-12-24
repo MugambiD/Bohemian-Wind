@@ -68,7 +68,8 @@
   const ORDER = ['data', 'longterm', 'map', 'layout', 'environment', 'pack'];
   // fetching the buildings for the layout runs like a calculation and shows on the layout's page, but is not one of its own
   STEP.buildings = { title: 'Buildings from open data', verb: 'Get buildings', short: '', photo: 'hero.jpg', why: '', empty: ['', ''] };
-  const pageOf = k => k === 'buildings' ? 'layout' : k;
+  STEP.desk = { title: 'Desk baseline from open data', verb: 'Ask OpenStreetMap', short: '', photo: 'land.jpg', why: '', empty: ['', ''] };       // the same, on the page of the baseline assessment
+  const pageOf = k => k === 'buildings' ? 'layout' : k === 'desk' ? 'baseline' : k;
   // what a calculation, a screen or a tool is called: the program's own list knows every one of them, so no key reaches the screen
   const itemOf = k => ((S && S.app && S.app.modules) || []).flatMap(m => m.items).find(i => i.key === k);
   const stepTitle = k => k === 'compare' ? 'Model comparison' : (STEP[k] || {}).title || (itemOf(k) || {}).title || (String(k).startsWith('tool:') ? 'a tool' : 'a calculation');
@@ -383,7 +384,7 @@
   const modState = m => ((S.project || {}).modules || {})[m.key] || { state: 'none', text: '', ran: {} };
   // what a menu or the panel lists for a module: inside a project, a tool that repeats a calculation on its own files is left to the module's page
   const itemsOf = m => m.items.filter(i => S.project ? !i.alone && !(m.key === 'economics' && i.key === 'costs') && !(m.key === 'land' && i.key === 'land') : i.kind === 'tool');
-  const shortName = i => ({ environment: 'Noise and flicker', 'tool:site_check': 'Site check', 'tool:wind_climate': 'Wind without a mast', 'tool:baseline_compare': 'Studies compared',
+  const shortName = i => ({ baseline: 'Baseline assessment', environment: 'Noise and flicker', 'tool:baseline_assessment': 'Baseline assessment', 'tool:site_check': 'Site check', 'tool:wind_climate': 'Wind without a mast', 'tool:baseline_compare': 'Studies compared',
     'tool:scenarios': 'Layouts and parcels', 'tool:instrument_diagnostics': 'Instrument diagnostics', 'tool:data_rights': 'Data rights', 'tool:map_correction': 'Correct with masts',
     'tool:flow_compare': 'Two wind maps', 'tool:wake_compare': 'Two wake models', 'tool:lengths': 'Lengths', 'tool:generation_vs_demand': 'Against demand', 'tool:storage': 'Battery',
     'tool:project_economics': 'Break-even tariff', 'tool:project_report': 'Consolidated report', 'tool:decision_record': 'Decision record', 'tool:compare_sites': 'Several sites',
@@ -472,7 +473,7 @@
       return t ? { models: [{ name: t.title, label: t.label }], state: shown ? { kind: 'complete', text: 'Up to date', icon: ICON.check } : { kind: 'none', text: 'Not run', icon: ICON.ring },
         source: shown ? `Run of ${when(toolResult.at)}, saved with its inputs` : '' } : null;
     }
-    if (!S.project || !STEP[v] || v === 'buildings') return null;
+    if (!S.project || !STEP[v] || v === 'buildings' || v === 'desk') return null;
     const P = S.project, st = stepOf(v), r = st.result, ms = [];
     const src = (r && r.settings_used && v === 'data' && r.settings_used.source) || P.data.source || 'mast';
     if (v === 'data') ms.push(model('resource', src === 'mast' ? 'mast' : src === 'atlas' ? 'atlas_point' : 'table'));
@@ -499,6 +500,7 @@
     // what has to stand there always comes without a class; "opt" gives way in a narrow window, where the page itself says it
     const bit = (html, opt) => `<span class="bit${opt ? ' opt' : ''}"><i class="sep"></i>${html}</span>`;
     const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`), bit(`<span class="st">${{ streets: 'Streets from OpenStreetMap, from the internet', own: 'My own map source, from the internet' }[BG.choice] || 'Map background: terrain only'}</span>`, BG.choice === 'terrain')];
+    if (S.app.trial) bits.unshift(bit(`<span class="st trial" title="Made from commit ${esc(S.app.trial)} to be tried. It is not the released version ${esc(S.app.version)}.">Trial ${esc(S.app.trial)}: not a release</span>`));
     if (p && p.demo) bits.push(bit('<span class="st">Demo data</span>', true));
     if (p && p.demo_site) bits.push(bit('<span class="st">Public demonstration data</span>', true));
     if (working) bits.push(bit(`<span class="st">${ICON.ring}Working: ${esc(small(jobTitle()))}</span>${stopButton(' foot-stop')}`));
@@ -616,7 +618,7 @@
           <label for="ask-model">Model name</label><input id="ask-model" type="text" placeholder="llama3.2" value="${esc(((S.app.assistant_model || {}).name) || '')}" spellcheck="false" autocomplete="off">
           <button class="mi" type="button" data-top="ask-model">Save the local model<small>Only an address on this computer. Without one, questions are recognised by their words.</small></button></div>
         <h3>Look</h3><button class="mi" type="button" data-top="theme">${UI.theme === 'auto' ? 'As this computer is set' : UI.theme === 'dark' ? 'Dark' : 'Light'}<small>Click to change: as this computer is set, light, or dark. The typeface is the computer's own.</small></button>
-        <h3>About</h3><p>Bohemian Wind ${esc(S.app.version)}. Free for every user, every tool included: no account, and nothing is sent anywhere unless you ask for a download or switch on an online map.</p><p>${esc(S.app.notice)}</p>`;
+        <h3>About</h3><p>Bohemian Wind ${esc(S.app.version)}.${S.app.trial ? ` <b>This is a trial made from commit ${esc(S.app.trial)}. It is not a release.</b>` : ''} Free for every user, every tool included: no account, and nothing is sent anywhere unless you ask for a download or switch on an online map.</p><p>${esc(S.app.notice)}</p>`;
     }
   }
 
@@ -755,7 +757,7 @@
     return (head + tail).length <= n + 8 ? head + tail : '…' + p.slice(-(n - 1));
   };
   const opened = t => { if (!t) return ''; const d = new Date(t.replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + t.slice(11, 16); };
-  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : v === 'reports' ? 'Reports' : STEP[v] ? STEP[v].title : (modOf(String(v).slice(4)) || {}).title || 'Overview';      // every place a project can be left at
+  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'baseline' ? 'Baseline assessment' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : v === 'reports' ? 'Reports' : STEP[v] ? STEP[v].title : (modOf(String(v).slice(4)) || {}).title || 'Overview';      // every place a project can be left at
   function startPanelHtml() {
     if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
         <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
@@ -868,6 +870,7 @@
 
   // Land and constraints, for the open project: what is kept clear, how much each rule takes, and what nobody has checked
   function landPanel() {
+    const BL = S.project.baseline;
     const st = stepOf('layout'), r = st.result, L = S.project.layout, busy = !!(job && job.status === 'running');
     const o = OV.data && OV.stamp === ovStamp() ? OV.data : null;
     if (!o) loadOverview();
@@ -881,6 +884,7 @@
           ${o && o.land ? tile('Land rights', `<span class="tile-words">${esc(o.land.state)}</span>`, esc(o.land.note || '')) : ''}</div>`
         : `<p class="note">${ICON.ring}The land left is worked out when the layout runs. Set what is kept clear here first.</p>`}`;
     const body = `
+      ${card('Baseline assessment <small>what is there, and what it rules out</small>', `<p class="note">${BL ? `${num(BL.features, 0)} features in ${esc(BL.file)}. What each takes from the land, what is not known, and which stated distances the layout keeps.` : 'Start it from open data, bring a baseline file, or add the first feature on the map.'}</p><div class="links"><button class="btn small" type="button" data-go="baseline">${BL ? 'Open the assessment' : 'Start the assessment'}</button></div>`)}
       ${st.status === 'stale' ? `<section class="card warnbox"><h2>${ICON.warn}The layout is out of date</h2><p class="note">Something it rests on has changed since it ran.</p><div class="links"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div></section>` : ''}
       <details class="settings" data-fold="land"${(settingsOpen.land ?? !r) ? ' open' : ''}><summary><span class="sf-t">What is kept clear</span><span class="sf-sum">${esc(landLine())}</span><span class="sf-act" aria-hidden="true"></span></summary>
         <div class="settings-grid">${layoutParts().land}</div></details>
@@ -986,10 +990,12 @@
     const wakes = [...new Set(R.map(r => r.wake_model).filter(Boolean))], wm = wakes.length === 1 ? model('wake', wakes[0]) : null;
     const head = R.length ? `<div class="evhead">${wm ? labelChip(wm.label) + `<b>${esc(wm.name)}</b>` : wakes.length > 1 ? '<b>Different wake models: each is named in its row</b>' : ''}
         <span>Kept completed runs · net P50 in GWh a year · homes above the noise level each was screened at · screening estimates</span></div>` : '';
+    // the distances somebody has stated for a place: every scenario says whether it keeps them all
+    const far = q => { if (!q) return ''; const bad = q.filter(x => x.too_near.length); return `<br>${state(bad.length ? 'over' : 'ok', bad.length ? `Stated distance not kept: ${esc(bad.map(x => `${x.place} (${x.too_near.slice(0, 6).join(', ')}${x.too_near.length > 6 ? ' ...' : ''})`).join('; '))}` : 'Stated distances kept')}`; };
     const rows = R.map(r => {
       const wx = wakes.length > 1 ? `<br><small>${esc((model('wake', r.wake_model) || {}).name || r.wake_model || '')} ${labelChip((model('wake', r.wake_model) || {}).label)}</small>` : '';
       return `<tr${r.current ? ' class="cur"' : ''}><td><b>${esc(r.name)}</b>${r.current ? ' <span class="chip cur">In use</span>' : ''}
-          ${r.parent ? `<br><small>From ${esc(r.parent)}${r.changes.length ? ': ' + esc(r.changes.join('; ')) : ''}</small>` : '<br><small>First layout</small>'}${wx}</td>
+          ${r.parent ? `<br><small>From ${esc(r.parent)}${r.changes.length ? ': ' + esc(r.changes.join('; ')) : ''}</small>` : '<br><small>First layout</small>'}${wx}${far(r.stated)}</td>
         <td class="num">${num(r.turbines, 0)}${r === base ? '' : `<br><small>${signed(r.turbines_change, 0)}</small>`}</td>
         <td class="num">${num(r.capacity_mw, 1)}${r === base ? '' : `<br><small>${signed(r.capacity_mw_change, 1)}</small>`}</td>
         <td class="num">${num(r.p50_gwh, 1)}${r === base ? '' : `<br><small>${signed(r.p50_gwh_change, 1)}</small>`}</td>
@@ -1385,6 +1391,11 @@
   };
 
   const layoutParts = () => INPUTS.layout_parts();
+
+  // the page of the baseline assessment (baseline.js), with what it needs of this one
+  const BASE = BWBaseline({ esc, num, ok, card, tile, state, ICON, day, api, toast, table, fileUrl, crumb: v => crumb(v), labelChip: l => labelChip(l), mapSide: k => mapSide(k), S: () => S, setState: x => { S = x; }, job: () => job,
+    view: () => view, lastError: () => lastError, workingPanel: () => workingPanel(), errorPanel: () => errorPanel(), render: keep => render(keep), run: steps => runSteps(steps), map: () => SM.m, open: k => !!settingsOpen[k],
+    forget: start => { const d = DRAFT.baseline; if (d) Object.keys(d).forEach(k => { if (!start || k.startsWith('#' + start)) delete d[k]; }); } });
   function channelsEditor() {
     const ch = S.project.data.channels || {};
     const rows = Object.entries(ch).map(([port, v]) => [port, v.height_m, v.direction_offset_deg]).concat([['', '', '']]);
@@ -1873,7 +1884,7 @@
     const held = SM.m && SM.sig && SM.sig === mapSig() ? SM.m.el : null, at = held && held.contains(document.activeElement) ? document.activeElement : null;
     if (held) held.remove(); else dropMap();
     if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
-    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
+    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
     main.insertAdjacentHTML('afterbegin', leftCard());
     if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
@@ -2030,14 +2041,19 @@
     const full = view === 'sitemap', forView = view;
     SM.stamp = smStamp();
     let d;
-    try { d = await mapData(); } catch (e) { toast(e.message, true); return; }
+    try { d = await mapData(); } catch (e) {
+      const box = document.getElementById('sitemap');
+      if (box && view === forView && !box.children.length) box.innerHTML = `<p class="note">The map could not be drawn. ${esc(e.message)}</p>`;
+      toast(e.message, true); return;
+    }
     const el = document.getElementById('sitemap');
     if (!el || !window.L || view !== forView) return;
     if (SM.m && SM.m.el === el && SM.sig === mapSig() && view !== 'sitemap') { applySelection('render'); return; }      // drawn already, by an earlier call for the same page
     SM.moved = false;
     const of = (el.closest('[data-map-of]') || {}).dataset, module = of ? of.mapOf : MAP_OF[view] || 'overview';
     drawMap(el, d, view, { on: (d.defaults || {})[module] || [], small: view === 'home', open: view === 'home' ? () => { view = 'sitemap'; render(); } : null,
-      drag: full ? () => smDragged() : null, press: full ? smPress : null });
+      drag: full ? () => smDragged() : null, press: full ? smPress : view === 'baseline' ? BASE.press : null });
+    if (view === 'baseline') BASE.mapDrawn();
     const note = document.getElementById('sm-note');
     if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run Layout and energy to place them.' : '');
     // A draft outlives the map being drawn again. A run that finishes clears it only when it was run for these very
@@ -2636,6 +2652,8 @@
       });
       return;
     }
+    const bs = e.target.closest('[data-base]');
+    if (bs) { if (!bs.disabled) BASE.click(bs.dataset.base, bs); return; }
     const bl = e.target.closest('[data-bl]');
     if (bl) {
       act(async () => {
@@ -2767,6 +2785,7 @@
       });
       return;
     }
+    if (el.dataset.basec) { BASE.change(el.dataset.basec, el); return; }
     if (el.dataset.blbuf) {
       act(async () => { S = await api('/api/baseline', { action: 'buffer', key: el.dataset.blbuf, value: el.value.trim() }); render(true); });
       return;

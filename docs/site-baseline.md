@@ -201,6 +201,7 @@ A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in 
 | Group | Category | Drawn as | Default buffer | No-build | Receptor | Note |
 |---|---|---|---|---|---|---|
 | People | **Home, lived in** | point, area | 500 m |  | yes | Draw a home on its own as a point, or as its outline. A noise and shadow flicker receptor. |
+| People | **Building, use not known** | point, area | 500 m |  | yes | Nobody has said yet what it is. Kept as far away as a home and counted as a possible home until somebody has looked: then give it its own category. |
 | People | **Village or settlement** | area | 500 m |  | yes | A group of homes as one outline. Add receptor points on its edge facing the site, or the noise and flicker screening takes the nearest point of the outline. |
 | People | **School** | point, area | 500 m |  | yes |  |
 | People | **Clinic or hospital** | point, area | 500 m |  | yes |  |
@@ -238,6 +239,8 @@ A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in 
 | Water | **Lake, dam or pond** | point, area | 100 m | yes |  | A dam's wall and spillway are part of it. |
 | Water | **Wetland, swamp or dambo** | area | 50 m | yes |  |  |
 | Nature and land | **Protected area** | area | 500 m | yes |  | Use the gazetted boundary. The buffer follows the area's own rules and the ESIA. |
+| Nature and land | **Outer zone of a protected place** | area | none | yes |  | The outline its authority gives for a buffer or protection zone. Never drawn from the core area: ask for it. |
+| Nature and land | **Wildlife corridor or dispersal area** | area | none | yes |  | The outline given by the wildlife authority or a named expert. |
 | Nature and land | **Sensitive habitat, nest or roost** | point, area | 500 m | yes |  | The ecologist sets the buffer: for a large eagle's nest it can be several kilometres. |
 | Nature and land | **Natural forest or woodland** | area | none |  |  | Turbines may stand here, at the cost of clearing: it also slows the wind. |
 | Nature and land | **Plantation or woodlot** | area | none |  |  |  |
@@ -246,6 +249,7 @@ A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in 
 | Nature and land | **Military area** | area | 500 m | yes |  |  |
 | Nature and land | **Airport or airstrip** | point, area, line | 3000 m | yes |  | Ask the civil aviation authority: its obstacle surfaces can reach 15 km and more. |
 | Nature and land | **Radar or navigation aid** | point, area | 5000 m | yes |  | Case by case with its owner. |
+| Nature and land | **Viewpoint or lookout** | point | none |  |  | Recorded for what is seen from it: no distance is kept. |
 | Nature and land | **Public facility** | point, area | 1 × tip height |  |  |  |
 | Nature and land | **Land not available** | area | none | yes |  | Land the project cannot use, for any reason: no buffer beyond it. |
 | Other | **Other** | point, line, area | none |  |  | Anything else: give its buffer in Buffer_m and say what it is in Notes. |
@@ -337,11 +341,16 @@ Receptors are what the noise and shadow flicker screening counts, so they are dr
 | NoBuild | yes or no | No | Yes where nothing may be built on the feature. Empty: the category's value | yes |
 | NoBuild_m | number | No | For a no-build point or line: how far round it, or each side of it, nothing may be built, in metres. Empty: 7.5 m | 15 |
 | Receptor | yes or no | No | Yes where it counts for noise and shadow flicker. Empty: the category's value | no |
-| Status | text | Baseline 2 | Verified, Changed, Not found or Not visited (§8.1) | Verified |
+| Status | text | Baseline 2 | Verified, Changed, New, Not found or Not visited (§8.1) | Verified |
 | Photo | text | No | File names or numbers of its photos | IMG_0412; IMG_0413 |
-| Notes | text | No | Anything else: the imagery date, the rule behind a buffer, what an Other is | County by-law, 2019 |
+| Notes | text | No | Anything else: the rule behind a buffer, what an Other is | County by-law, 2019 |
+| Name | text | No | The feature's name on the ground, beside its ID | Hillside Primary School |
+| Src_date | text | No | The date of the picture, survey or map it was drawn from: a day, a month or a year | 2026-05-14 |
+| Tenure | text | No | Whose land it is: private, customary, state or trust, protected. Empty: not known. Also on ProjectArea | customary |
+| Agree_with | text | No | Who must agree: an office, a council, a company. Not a private person's name (§13). Also on ProjectArea | Land committee |
+| Asked | text | No | Not asked, asked, or agreed in writing. Also on ProjectArea | asked |
 
-*Table 5. The fields of the Point, Line, Polygon and Receptor layers. ProjectArea and StudyArea need ID, Source and Notes only. Field names are read without regard to case; older names are read too (Descriptio or Description for Category, Buffer for Buffer_m, Immission for Receptor, Add_Info for Notes, and an Exclusion field of distances for NoBuild_m), with a warning where the content needs it.*
+*Table 5. The fields of the Point, Line, Polygon and Receptor layers. The last five are optional and change no distance: the baseline assessment shows them. ProjectArea and StudyArea need ID, Source and Notes only. Field names are read without regard to case; older names are read too (Descriptio or Description for Category, Buffer for Buffer_m, Immission for Receptor, Add_Info for Notes, and an Exclusion field of distances for NoBuild_m), with a warning where the content needs it.*
 <!-- fields:end -->
 
 > [!TIP]
@@ -400,6 +409,7 @@ Copy the day's data (edits, photos, tracks, forms) off every device the same eve
 |---|---|---|
 | Verified | Seen, and the category, position and use are as in Baseline 1 | Photo with position and bearing |
 | Changed | Seen, and something differs: moved, a different use, a new extent | Photo; the change in Notes |
+| New | Found on the visit, and in no earlier baseline | Photo with position and bearing |
 | Not found | Looked for at its position and not there | Photo of the empty spot; track |
 | Not visited | Not reached: access refused, no road, time | The reason in Notes |
 
@@ -594,7 +604,9 @@ A Baseline 2 report of ten to twenty pages, plus annexes, usually holds:
 *What the software does with each part of the file.*
 
 <!-- lead -->
-In Bohemian Wind, choose the file under **Site baseline** in Layout and energy. It is checked at once; a file with errors is not taken, and the check list opens to show why. A file that passes takes the place of the exclusion zones, homes and boundary files.
+In Bohemian Wind, choose the file on the page **Baseline assessment** (the first item of Environmental and social screening) or under **Site baseline** in Layout and energy. It is checked at once; a file with errors is not taken, and the check list opens to show why. A file that passes takes the place of the exclusion zones, homes and boundary files.
+
+The same page also makes a baseline: a desk baseline from open data, and features added on the map or marked as seen on a visit. Each change is the next revision, by the rules of this guide. What the page works out, and how, is in [Baseline assessment](methods/baseline-assessment.md).
 
 | Part of the file | Where it is used | How |
 |---|---|---|
@@ -602,7 +614,7 @@ In Bohemian Wind, choose the file under **Site baseline** in Layout and energy. 
 | StudyArea | Layout and energy; Noise and shadow flicker | Inside it, the baseline's receptors count; buildings fetched from open data count only beyond it |
 | Point, Line, Polygon | Layout and energy | Each feature removes its no-build area and its buffer; each category is a line in the record of siting rules |
 | Receptor (and receptor outlines) | Noise and shadow flicker | One receptor per ID, at its point nearest the turbines, for noise and shadow flicker |
-| Buffers | Layout and energy | Yours for a category, else the feature's Buffer_m, else the default; changed under "Buffers by category" |
+| Buffers | Layout and energy; Baseline assessment | Yours for a category, else the feature's Buffer_m, else the default. A warning names every feature whose own, larger distance is replaced by a smaller value of yours. A distance that somebody has stated for one place always holds |
 | Exclusion, Buffer | Check only | Compared with what the software draws from the features |
 | Survey | Check only | Kept as the record of the field work |
 | The whole baseline | Environmental and permitting evidence | The pack holds the baseline as used (shapefiles and KMZ, with each buffer, the receptors and the exclusion and buffer areas drawn), its check list, and the turbines as a shapefile |

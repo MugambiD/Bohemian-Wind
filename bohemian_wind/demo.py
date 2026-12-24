@@ -276,6 +276,78 @@ def baseline_example(folder, today: date | None = None) -> Path:
     return out
 
 
+def map_answer() -> dict:
+    """An invented answer of OpenStreetMap for the demo site, in the form its servers give (Overpass JSON): homes, villages, a school with
+    its building, roads, lines, water, a protected place, an airstrip beyond the study area whose distance still reaches in, and one that
+    does not. Nothing in it is real, and nobody was asked."""
+    m_lat, m_lon = 110574.0, 111320.0 * math.cos(math.radians(LAT))
+    out: list = []
+
+    def at(x, y):
+        return {"lat": round(LAT + y / m_lat, 7), "lon": round(LON + x / m_lon, 7)}
+
+    def meta(typ, num, tags, day):
+        return {"type": typ, "id": num, "timestamp": f"{day}T08:00:00Z", "version": 1, "tags": tags}
+
+    def node(num, x, y, tags, day="2025-06-10"):
+        out.append({**meta("node", num, tags, day), **at(x, y)})
+
+    def way(num, pts, tags, day="2025-06-10", closed=False, middle=False):
+        pts = [*pts, pts[0]] if closed else pts
+        geo = [at(*q) for q in pts]
+        body = {"center": at(sum(q[0] for q in pts[:-1]) / (len(pts) - 1), sum(q[1] for q in pts[:-1]) / (len(pts) - 1))} if middle else {"geometry": geo}
+        out.append({**meta("way", num, tags, day), **body})
+
+    def relation(num, outer, inner, tags, day="2025-06-10"):
+        mem = [{"type": "way", "ref": 9000 + num + k, "role": r, "geometry": [at(*q) for q in pts]} for k, (r, pts) in enumerate([("outer", w) for w in outer] + [("inner", w) for w in inner])]
+        out.append({**meta("relation", num, {"type": "multipolygon", **tags}, day), "members": mem})
+    rng = np.random.default_rng(7)
+    spots = [(640, 350), (-590, -650), (820, 1900), (1750, -3900), (1500, -1300), (1350, 900), (1900, 2700), (-1500, -2800), (-1400, 300), (-1700, 3400), (2300, -200), (-2200, 1700), (1250, 4300)]
+    for i, (x, y) in enumerate(spots):                                # single buildings on the ridge: half of them drawn years ago
+        way(101 + i, [(x, y), (x + 9, y), (x + 9, y + 7), (x, y + 7)], {"building": "yes" if i % 3 else "house"}, "2014-03-02" if i % 2 else "2025-08-19", closed=True, middle=True)
+    n = 200
+    for k, (cx, cy) in enumerate(((3600, -1500), (3900, 2600), (-3300, -4200))):        # three villages, and a fourth of which only the name is mapped
+        node(51 + k, cx, cy, {"place": "village", "name": f"Village {'ABC'[k]} (invented)"})
+        for _ in range(9):
+            dx, dy = (float(v) for v in 330 * rng.standard_normal(2))
+            n += 1
+            node(n, round(cx + dx, 1), round(cy + dy, 1), {"building": "yes"}, "2025-02-11")
+    node(54, -4600, 1500, {"place": "hamlet", "name": "Hamlet D (invented)"}, "2012-01-20")
+    way(301, [(-2300, -3600), (-2280, -3600), (-2280, -3585), (-2300, -3585)], {"building": "warehouse"}, closed=True, middle=True)
+    way(302, [(2150, 700), (2162, 700), (2162, 712), (2150, 712)], {"building": "ruins"}, closed=True, middle=True)
+    school = [(3950, -900), (4080, -900), (4080, -780), (3950, -780)]
+    way(311, school, {"amenity": "school", "name": "Hillside School (invented)"}, closed=True)
+    way(312, [(3990, -860), (4020, -860), (4020, -845), (3990, -845)], {"building": "yes"}, closed=True, middle=True)      # inside the school's grounds
+    way(313, [(3300, -2450), (3330, -2450), (3330, -2430), (3300, -2430)], {"building": "church", "amenity": "place_of_worship", "religion": "christian", "name": "Chapel (invented)"}, closed=True, middle=True)
+    way(313, [(3300, -2450), (3330, -2450), (3330, -2430), (3300, -2430)], {"building": "church", "amenity": "place_of_worship", "religion": "christian", "name": "Chapel (invented)"}, closed=True)
+    node(314, 4150, 2450, {"amenity": "clinic", "name": "Clinic (invented)"})
+    node(315, -4300, 4300, {"tourism": "camp_site", "name": "Ridge View Camp (invented)"})
+    way(401, [(-7800, -1900), (-2500, -2150), (0, -1850), (2600, -2300), (7800, -2000)], {"highway": "secondary", "surface": "gravel", "ref": "R1"})
+    way(402, [(-2000, -1000), (0, -800), (1500, -600)], {"highway": "track"})
+    way(403, [(5400, -9400), (5300, 0), (5500, 9400)], {"highway": "trunk", "surface": "asphalt", "name": "Valley highway (invented)"})
+    way(411, [(5700, -9400), (5650, 9400)], {"railway": "rail"})
+    way(421, [(-2700, -7800), (-2550, -2000), (-2900, 3000), (-2600, 7800)], {"power": "line", "voltage": "132000;33000"})
+    way(422, [(3600, -1500), (2400, -1200), (1500, -1300)], {"power": "minor_line"})
+    way(431, [(-2760, 2950), (-2700, 2950), (-2700, 3010), (-2760, 3010)], {"power": "substation", "voltage": "132000", "name": "Ridge substation (invented)"}, closed=True)
+    node(441, -1800, 5200, {"man_made": "mast", "tower:type": "communication"})
+    way(451, [(-3400, 1000), (-1000, 1200)], {"man_made": "pipeline", "substance": "water"})
+    way(501, [(4300, -8800), (3000, -3000), (3300, 0), (2800, 4000), (3100, 8800)], {"waterway": "stream", "intermittent": "yes"})
+    way(502, [(-1000, 1500), (-500, 2200), (-200, 3000)], {"waterway": "drain"})
+    way(503, [(-2350, -320), (-1950, -350)], {"waterway": "dam", "name": "Dam wall (invented)"})
+    relation(511, [[(-2350, -650), (-2000, -700)], [(-2350, -650), (-2300, -300), (-1950, -350)], [(-1950, -350), (-2000, -700)]],
+             [[(-2200, -520), (-2120, -520), (-2120, -450), (-2200, -450), (-2200, -520)]], {"natural": "water", "water": "reservoir", "name": "Dam (invented)"})
+    way(521, [(2500, 600), (3500, 1300), (3300, 300), (2700, 1600)], {"natural": "wetland", "wetland": "marsh"}, closed=True)       # its outline crosses itself
+    relation(601, [[(900, 4500), (1300, 6100)], [(-700, 4700), (900, 4500)], [(1300, 6100), (200, 6900), (-900, 6200), (-700, 4700)]], [],
+             {"boundary": "protected_area", "protect_class": "4", "protection_title": "Forest reserve", "name": "Forest reserve (invented)"})
+    relation(602, [[(9000, 3000), (12000, 3000), (12000, 8000), (9000, 8000), (9000, 3000)]], [], {"boundary": "protected_area", "name": "Far reserve (invented)"})
+    way(611, [(-250, -3050), (150, -3100), (200, -2750), (-200, -2700)], {"landuse": "cemetery"}, closed=True)
+    node(621, 2050, 4900, {"historic": "archaeological_site", "name": "Old terraces (invented)"})
+    way(701, [(6050, -4800), (6100, -3900)], {"aeroway": "runway", "name": "Airstrip (invented)", "surface": "grass"})      # some 2.6 km from the project area
+    way(702, [(-12500, 0), (-12500, 1200)], {"aeroway": "aerodrome", "name": "Far airstrip (invented)"})
+    way(801, [(-900, -5900), (-600, -5900), (-600, -5600), (-900, -5600)], {"landuse": "quarry", "resource": "gravel"}, closed=True)
+    return {"version": 0.6, "generator": "invented for the demonstration", "osm3s": {"timestamp_osm_base": "2025-09-01T00:00:00Z"}, "elements": out, "_server": "", "_asked_at": "2025-09-01 09:00", "_round": True, "_invented": True}
+
+
 def create(folder, today: date | None = None, months: int = 14, log=lambda m: None) -> Project:
     """Build the demo project in folder (which must not hold a project yet). Works offline."""
     folder = Path(folder)

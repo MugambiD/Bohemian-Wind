@@ -178,3 +178,23 @@ def test_one_tool_is_loaded_alone(tmp_path):
     r = subprocess.run([sys.executable, "-c", code], cwd=on_screen.REPO, capture_output=True, text=True, timeout=120)
     title, n = r.stdout.rsplit(" ", 1)
     assert title == "Screening profiles" and int(n) < 12, r.stdout + r.stderr
+
+
+def test_a_trial_build_says_so_in_its_foot_line_at_every_width(running):
+    """The program as a trial setup would answer: the foot line names the commit, and nothing beside it is cut."""
+    b, programs = running
+
+    def as_trial(route):
+        got = route.fetch()
+        body = got.json()
+        body["app"]["trial"] = "1a2b3c4"
+        route.fulfill(status=200, json=body)
+    for width in WIDTHS:
+        page = on_screen.page_of(b, programs["project"].url, width, HEIGHT[width])
+        assert "Trial" not in page.inner_text("#foot")                                   # this copy is none
+        page.route("**/api/state", as_trial)
+        page.reload()
+        page.wait_for_function("() => /Trial 1a2b3c4: not a release/.test(document.querySelector('#foot').innerText)", timeout=60_000)
+        assert not page.evaluate(FAULTS, keys()), width
+        assert "Not for financing decisions" in page.inner_text("#foot") and page.locator("#foot [data-notice]").is_visible()
+        page.context.close()

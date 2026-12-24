@@ -15,7 +15,6 @@ import on_screen
 from bohemian_wind import demos
 from bohemian_wind.app import ask, desktop
 from bohemian_wind.flow import cfd, procs
-from bohemian_wind.project import Project
 
 pytestmark = pytest.mark.screen
 ON_THE_PAGE_S, FROM_OUTSIDE_S, WITH_THE_PROGRAM_S = 10, 20, 5

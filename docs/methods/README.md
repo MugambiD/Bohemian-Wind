@@ -38,6 +38,7 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 
 ## Homes, land and nature
 
+- [Baseline assessment: what is there, and what it rules out](baseline-assessment.md)
 - [Land parcels and owners](land-parcels.md)
 - [An owner leaves or joins, and layouts on signed land](owner-change.md)
 - [Noise at homes in octave bands](noise-bands.md)

@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bohemian_wind import demos, toolbox, workflows  # noqa: E402
+from bohemian_wind import baselines, demos, toolbox, workflows  # noqa: E402
 from bohemian_wind.project import STEPS  # noqa: E402
 
 JS = (Path(__file__).resolve().parents[1] / "bohemian_wind" / "app" / "static" / "app.js").read_text(encoding="utf-8")
@@ -34,6 +34,10 @@ def run_demo(tmp_path_factory):
     try:
         p = demos.create("png-launakalana", tmp_path_factory.mktemp("wf") / "Launakalana", log=quiet)
         for step in workflows.CALCS:
+            if step == "layout":                                                                 # a small invented baseline, for its own record
+                m = p.site()
+                baselines.draw_area(p, [[m["lat"] + a, m["lon"] + b] for a, b in ((-0.03, -0.04), (-0.03, 0.04), (0.03, 0.04), (0.03, -0.04))])
+                baselines.add_feature(p, {"kind": "point", "coords": [[m["lat"] + 0.028, m["lon"] + 0.038]], "category": "house", "name": "Farm (invented)", "source": "Field visit"})
             p.run(step, log=quiet)
         yield p
     finally:
@@ -200,7 +204,7 @@ FORBIDDEN = ("ready", "complete", "compliant", "approved", "energy yield assessm
 
 def test_the_reports_are_one_list_and_the_screen_reads_it():
     from bohemian_wind import reporting
-    assert set(workflows.REPORT_TITLES) == set(reporting.KEYS) and len(reporting.KEYS) == 11
+    assert set(workflows.REPORT_TITLES) == set(reporting.KEYS) and len(reporting.KEYS) == 12
     for w in workflows.listing():
         assert w["report"]["key"] in reporting.KEYS
     for key, title, holds, *_ in reporting.REPORTS:                      # [COMPLIANCE] no report calls itself any of these
@@ -282,7 +286,7 @@ def test_reports_from_the_command_line_the_assistant_and_a_project_left_on_the_p
     out = capsys.readouterr().out
     assert "Wind resource analysis" in out and "points open" in out
     got = json.loads(mcp.call("reports", {"folder": str(run_demo.folder)}))
-    assert len(got["reports"]) == 11 and got["notice"]
+    assert len(got["reports"]) == 12 and got["notice"]
     assert "reports" in [t["name"] for t in mcp.TOOLS]
     monkeypatch.setattr(srv, "CONFIG", tmp_path / "config.json")
     (tmp_path / "config.json").write_text(json.dumps({"recent": [{"folder": str(run_demo.folder), "name": "L", "last_view": "pack"}]}), encoding="utf-8")

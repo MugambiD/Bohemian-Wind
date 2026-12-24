@@ -49,7 +49,7 @@ def test_a_finished_project_shows_everything_it_holds(ridge):
         assert abs(seen[r["name"]][3] - r["level_dba"]) < 0.051 and (seen[r["name"]][4] == 2) == bool(r["over_limit"])
     assert {f["properties"]["level"] for f in L["noise_lines"]["features"]} >= {40.0, env["noise"]["limit_dba"]}
     for module, on in d["defaults"].items():                  # every module starts with something on
-        assert module in (*modules.KEYS, "sitemap", "overview") and any(k in L for k in on), module
+        assert module in (*modules.KEYS, "sitemap", "overview", "baseline") and any(k in L for k in on), module
     assert set(modules.KEYS) <= set(d["defaults"])
     json.dumps(d)
 

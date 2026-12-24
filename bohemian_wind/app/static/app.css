@@ -514,6 +514,8 @@ ol.steps li strong { color: var(--ink); }
 .sm-turbine { --t: #0F2742; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--t); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); font: 700 11px/1 var(--font, system-ui); cursor: grab; }
 .sm-turbine.moved { --t: #b7791f; }
 .sm-mast span { display: block; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 15px solid #c2410c; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.sitemap:empty::before { content: "Drawing the map ..."; display: block; padding: 34px 18px; text-align: center; color: #4A5560; font-size: 13.5px; }
+.sitemap > .note { padding: 18px; color: #16202A; }
 .leaflet-container { font: inherit; }
 .smbar [hidden] { display: none !important; }
 
@@ -691,7 +693,7 @@ th.num .th-sort { justify-content: flex-end; width: 100%; }
 
 /* ---------- doc 60: the project explorer, the inspector and its guided workflow, the home, the demonstrations ---------- */
 #rail .ex-head { padding: 6px 18px 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-#rail .ex-head b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rail .ex-head b { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }      /* a long name takes a second line: nothing is cut */
 #rail .ex-head .linkish { margin-top: 6px; font-size: 13px; }
 #rail .ex-head small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rail .ex-sec { margin: 12px 20px 3px; font-size: 12px; font-weight: 650; color: var(--muted); letter-spacing: 0; text-transform: none; }
@@ -803,6 +805,7 @@ ol.gw li.running .gn { border-color: var(--signal); border-top-color: transparen
 /* the notice is never cut: the other parts of the status line give way first (doc 60, A8) */
 #foot .st { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #foot .st:first-child { flex: none; }
+#foot .st.trial { color: var(--warning); font-weight: 650; overflow: visible; }
 #foot .notice-s, #foot .foot-btn { flex: none; overflow: visible; text-overflow: clip; }
 #foot .bit { display: inline-flex; align-items: center; gap: 14px; flex: 0 0 auto; overflow: visible; }
 #foot .bit .st { flex: none; }
@@ -1089,3 +1092,78 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 .canvas-cards .card { box-shadow: none; border: 1px solid var(--line); margin: 0; }
 #tool-places:empty { display: none; }
 #tool-places { margin-top: 14px; }
+
+/* ---------- the baseline assessment ---------- */
+.basepage.late .tiles, .basepage.late .basetab, .basepage.late .basefind { opacity: 0.55; transition: opacity 0.2s 0.25s; }
+.basestate { display: flex; gap: 9px; align-items: flex-start; margin-top: 12px; font-size: 14px; color: var(--ink-2); max-width: 90ch; }
+.basestate b { color: var(--ink); }
+.basestate svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--warning); }
+.basepage > .card, .basepage > .tiles, .basepage > .msplit, .basepage > .mwide { margin-top: 14px; }
+.basepage .outside { margin-top: 16px; }
+.basefind ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.basefind li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; font-size: 13.5px; line-height: 1.5; }
+.basefind li > .state { align-items: flex-start; padding-top: 3px; }
+.basefind li.know { color: var(--ink-2); }
+.basefind li.act { font-weight: 600; }
+.basepage .basetiles, .basepage .basewithout .tiles { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.basepage .tiles > .tile { grid-column: auto; }
+.basetiles .tile, .basewithout .tile { padding: 12px 14px; }
+.basetiles .tile .v, .basewithout .tile .v { font-size: 21px; }
+.basewithout { box-shadow: 0 0 0 1px #4cc26b, var(--shadow); }
+.basewithout .tile { box-shadow: none; background: var(--raised); }
+details.card > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary h2 { margin: 0; }
+details.card > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translate(-2px, -2px); }
+details.card[open] > summary { margin-bottom: 12px; }
+details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.baseways .way + .way { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.baseways h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 6px; }
+.baseways .way .links, .basepage .card > .links { margin-top: 10px; }
+.baseways .way .field { margin-top: 10px; margin-bottom: 0; }
+.baseways .btn.on { background: var(--signal); color: var(--signal-ink); }
+.basedraw { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--tint); }
+.basetab td { vertical-align: top; }
+.basetab.cats { table-layout: fixed; min-width: 640px; }
+.basetab .state.info svg, .basefind .state.info svg { color: var(--muted); }
+.basetab .state { align-items: flex-start; } .basetab .state svg { margin-top: 3px; flex: none; }
+.basetab td small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.basetab td select { padding-right: 2px; }
+.basetab td select, .basetab td input[type=text] { width: 100%; min-width: 0; background: var(--field); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 8px; min-height: 32px; font-size: 13px; }
+.basetab td input[type=text] + .with-btn, .basetab td select + input { margin-top: 6px; }
+.basetab td select + small { display: block; margin-top: 4px; }
+.basetab .btn.quiet.small { padding: 3px 8px; min-height: 26px; }
+.basetab .acts { text-align: right; white-space: nowrap; padding-top: 4px; }
+.basetab .acts .btn { display: flex; margin: 0 0 0 auto; }
+.basetab th, .basetab td { white-space: normal; }
+.basetab .editrow td { background: var(--raised); padding: 12px 14px; }
+.basetab .editrow .row3 { margin-bottom: 0; }
+.basetab.none { table-layout: fixed; min-width: 560px; }
+.basetab.feats { table-layout: fixed; }
+.basepage .tw th, .basepage .tw td { white-space: normal; }
+.basefiles { list-style: none; margin: 12px 0 0; padding: 0; }
+.basefiles li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.basefiles a { font-weight: 600; }
+.basefiles small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.baseopen li { margin-bottom: 7px; }
+.baseopen li:last-child { margin-bottom: 0; }
+.basefilter { margin-top: 12px; }
+@container modpage (max-width: 700px) {
+  .basetab .editrow .row3, .basefilter, .baseways .row2, .baseways .row3, .basepage .row3 { grid-template-columns: minmax(0, 1fr); }
+  /* a narrow window shows each row as a block: nothing is cut and nothing scrolls sideways */
+  .basetab, .basetab.cats, .basetab.none { display: block; min-width: 0; }
+  .basetab thead, .basetab colgroup { display: none; }
+  .basetab tbody { display: block; }
+  .basetab tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .basetab tr:last-child { border-bottom: 0; }
+  .basetab td { border: 0; padding: 0; }
+  .basetab td:empty { display: none; }
+  .basetab td, .basetab td.num { text-align: left; }
+  .basetab td:first-child, .basetab td:nth-child(2):not([data-th]), .basetab.none td, .basetab.feats td, .basetab .editrow td { grid-column: 1 / -1; }
+  .basetab.none td.acts { text-align: left; }
+  .basetab [data-th]::before { content: attr(data-th); display: block; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .basetab .acts { grid-column: 1 / -1; padding: 0; }
+  .basetab .acts .btn { display: inline-flex; margin: 0 6px 0 -8px; }
+  .basetab .editrow { display: block; }
+  .basetab.cats .acts { grid-column: 2 / -1; align-self: end; }
+}

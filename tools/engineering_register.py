@@ -27,11 +27,12 @@ PAGES = {"access_roads": "access-roads", "earthworks": "earthworks", "foundation
          "noise_bands": "noise-bands", "noise_receptors": "noise-receptors", "flicker_schedule": "flicker-schedule", "visibility": "visibility", "wildlife_stops": "wildlife-stops",
          "turbine_library": "turbines", "turbine_import": "turbines", "turbine_compare": "turbines", "turbine_density": "air-density-power-curve", "turbine_operation": "operating-modes",
          "turbine_suitability": "turbine-suitability", "wake_study": "wake-study", "mast_cross_check": "wind-flow", "land_cover": "wind-flow", "cfd_cell_check": "wind-flow", "cfd_solvers": "wind-flow", "map_confidence": "wind-flow",
-         "parcels": "land-parcels", "owner_change": "owner-change", "signed_land": "owner-change", "layout_search": "layout-search", "turbine_count": "layout-search", "turbine_worth": "turbine-worth", "layout_quiet_modes": "layout-search", "mcp_compare": "measure-correlate-predict"}
+         "baseline_assessment": "baseline-assessment", "parcels": "land-parcels", "owner_change": "owner-change", "signed_land": "owner-change", "layout_search": "layout-search", "turbine_count": "layout-search", "turbine_worth": "turbine-worth", "layout_quiet_modes": "layout-search", "mcp_compare": "measure-correlate-predict"}
 # hand-written: what is simplified, what is not there
 SIMPLE = {
     "prospecting": ["Wind without a mast comes from the Global Wind Atlas: an indication, 13 % too high at one of two masts it was set against."],
-    "land": ["A parcel's rights are what your file says. Nothing is looked up in a land registry."],
+    "land": ["A parcel's rights are what your file says. Nothing is looked up in a land registry.",
+             "The starting distances of the site baseline are provisional engineering assumptions, not any country's rules."],
     "campaign": ["Candidate positions are compared by the ground they stand for, not by access, permits or a mast's own structure."],
     "measurement": ["Shadow of the mast: the cup out of the wake is used by direction. No speed-up at the side of the mast is corrected.",
                     "Vertical extrapolation: one shear exponent by default. Twelve other ways were tried on 47 public masts, and none was shown to be better.",
@@ -43,7 +44,8 @@ SIMPLE = {
                  "Blockage is shown apart, by two models that nobody agrees on, and is in no energy figure.",
                  "Most losses and uncertainties start as assumptions. The program says which.",
                  "Suitability sets a site beside a design class, item by item. It is no load calculation."],
-    "environment": ["Noise from generic sound power unless you type the maker's.", "Flicker is the worst case unless sunshine shares are given.",
+    "environment": ["The desk baseline knows what OpenStreetMap holds. In rural areas many homes, paths, wells and graves are not on it: \"none mapped\" is never read as none.",
+                    "Noise from generic sound power unless you type the maker's.", "Flicker is the worst case unless sunshine shares are given.",
                     "What a home hears or sees has not been set against measurements."],
     "infrastructure": ["Terrain of 30 m cells cannot price earthworks: its height error alone multiplies the volume on gentle ground.",
                        "One soil for the whole site.", "Roads are not set against built ones."],
@@ -54,12 +56,12 @@ SIMPLE = {
 }
 MISSING = {
     "prospecting": ["Mesoscale model runs of its own."],
-    "land": ["Drawing zones and homes on the map: they come from files."],
+    "land": ["The distances of any national rule: a screening profile of your own can hold them, each with its clause."],
     "campaign": ["Mast and foundation design."],
     "measurement": ["Raw SymphoniePRO and Symphonie files without the maker's own free reader.", "Correction of LiDAR in complex terrain."],
     "flow": ["Stability, forest canopy and obstacles.", "Coupling to a weather model.", "A held-out test of CFD: between the turbines of two farms seen before it did as well as the linear map, and no better."],
     "turbines": ["Loads, fatigue and site-specific certification.", "Wakes of large farms over tens of kilometres."],
-    "environment": ["Photomontages, radar and telecom studies, bird collision models."],
+    "environment": ["An environmental impact assessment: the baseline assessment is a screening record.", "Photomontages, radar and telecom studies, bird collision models."],
     "infrastructure": ["Geotechnics, drainage and pavement design.", "Structural design of foundations."],
     "grid": ["Load flow, fault level and stability studies of the grid itself."],
     "economics": ["Finance models for lenders."],
@@ -87,12 +89,15 @@ One map stands on every page that has a place on it: the same layers, the same l
 |---|---|---|---|
 | Street pictures behind the map, off until you switch them on | the tile server of the OpenStreetMap Foundation (tile.openstreetmap.org) | Data: Open Database Licence. Server: its tile usage policy (operations.osmfoundation.org/policies/tiles), read on 24 December 2026: use the given address and keep it changeable; name the program and a contact in the User-Agent, never pose as a browser or another program; send no Referer from a program that is not a web page; keep pictures as the headers say, seven days at least where they cannot be read; ask again with the marks the server gave; never fetch in bulk or ahead of need; show the credit; the service may be refused without notice | Asks for the pictures on the screen and no others, four side by side at most, as `Bohemian-Wind/<version> (+repository)`. Keeps them on disk for as long as the headers say and seven days at least, then asks only whether they changed. Shows "© OpenStreetMap contributors" on the map and on every picture made from it. Says a refusal in words, shows the terrain, and leaves the server alone for an hour |
 | A map source of your own | the address you type | Yours to keep: the program does not know them | Asks for the pictures on the screen, keeps them only as that server's headers allow, and shows the credit line you typed. The address stays in the settings of the computer |
-| Buildings and site features | OpenStreetMap, through public Overpass servers | Open Database Licence; the servers ask for light use | Asks once for an area at your request and keeps the answer in the project |
+| Buildings and site features, for "Get buildings" and the site check | OpenStreetMap, through public Overpass servers | Open Database Licence; the servers ask for light use | Asks once for an area at your request and keeps the answer in the project |
+| The features of a desk baseline: twenty-one kinds, named in its [method page](methods/baseline-assessment.md) | OpenStreetMap, through the same servers | The same | Asks twice, at your request: for the kinds in a box round the project area, and for the protected and military areas that hold its middle. Keeps the answer in the project, gives every feature its source and date, and puts the credit on the map, the record and the files |
 | Building outlines | Microsoft Global ML Building Footprints | Open Database Licence | The same |
 | Heights of the ground | SRTM 1 arc-second, as Terrain Tiles on Amazon S3 | Public domain (U.S. Geological Survey, NASA) | Fetches the 1° tiles of the site once and keeps them |
 | Long-term wind | NASA POWER | Free to use, with credit | Fetches the years asked for and keeps them in the project |
 
 No satellite picture is built in.
+
+Databases of protected areas (WDPA), of key biodiversity areas (WDKBA) and the World Heritage lists are not asked for and not carried: the terms of the first two, read on 24 December 2026, allow neither use by or for a company nor passing them on without a licence, and the World Heritage Centre asks for written permission. Outlines you hold a right to can be brought in the site baseline.
 """
 
 

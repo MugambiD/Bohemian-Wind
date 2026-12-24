@@ -36,6 +36,16 @@ def _features(project, key: str):
         return None, f.name
 
 
+def _from_baseline(project) -> dict:
+    """What the site baseline knows of each topic. {} when it cannot be read: the line then says where it comes from, as before."""
+    from . import baselines  # noqa: PLC0415
+    from .project import ProjectError  # noqa: PLC0415
+    try:
+        return baselines.evidence_of(project)
+    except ProjectError:
+        return {}
+
+
 def lines(project) -> list:
     said = project.s.get("evidence") or {}
     L = project.s["layout"]
@@ -57,14 +67,16 @@ def lines(project) -> list:
     else:
         out.append(ev.line("Wind", ev.UNKNOWN, "", "not asked", ev.UNASSESSED, "No wind data has been read yet.", None, "wind"))
     # what the project's files show
+    based: dict = {}
     homes, hname = _features(project, "receptors_file")
     fetched = project.result("buildings") or {}
     n_fetched = (fetched.get("n_osm") or 0) + (fetched.get("n_added_from_microsoft") or 0) if L.get("buildings_file") else 0
     if L.get("baseline_file"):
         src = f"site baseline {project.resolve(L['baseline_file']).name}"
+        based = _from_baseline(project)
         for key, topic in FILE_TOPICS:
-            out.append(ev.with_person(ev.line(topic, ev.PRESENT, src, "the baseline's area", ev.MODERATE,
-                                              "From the site baseline file; see its revision and date.", None, key), said.get(key)))
+            out.append(ev.with_person(based.get(key) or ev.line(topic, ev.PRESENT, src, "the baseline's area", ev.MODERATE,
+                                                                "From the site baseline file; see its revision and date.", None, key), said.get(key)))
     else:
         if homes is not None or n_fetched:
             n = (len([f for f in homes if f.kind == "point"]) if homes is not None else 0) + int(n_fetched or 0)
@@ -84,7 +96,9 @@ def lines(project) -> list:
     # what only a person or a register can say
     ex, ename = _features(project, "exclusions_file")
     for key, topic in PERSON_TOPICS:
-        if key in WORDS and ex is not None:
+        if key in based:
+            item = based[key]
+        elif key in WORDS and ex is not None:
             w = WORDS[key]
             n = len([f for f in ex if w.search(f.name or "") or w.search(" ".join(str(v) for v in f.props.values()))])
             item = ev.mapped(topic, n, f"the project's file {ename}", True, key, "the area the file covers")

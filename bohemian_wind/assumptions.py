@@ -30,6 +30,7 @@ ENGINEERING, REGULATORY, USER, VALIDATED = ("engineering assumption", "regulator
                                             "measurement-validated")
 KINDS = (ENGINEERING, REGULATORY, USER, VALIDATED)
 GENERAL = "general"
+DISTANCE = "distance."                   # a profile may also hold the distance of a baseline category: "distance.river" (environment.baseline)
 FORMAT = "bohemian-wind-screening-profiles/1"
 
 
@@ -92,6 +93,19 @@ def home() -> Path:
     return Path.home() / ".bohemian-wind" / "screening_profiles.json"
 
 
+def what(key: str) -> tuple | None:
+    """(label, the program's starting value, unit) of a value a profile can hold, or None: the settings above, and the distance
+    kept round each category of the site baseline."""
+    if key in SHIPPED:
+        return SHIPPED[key][0], SHIPPED[key][1], SHIPPED[key][2]
+    if key.startswith(DISTANCE):
+        from .environment import baseline  # noqa: PLC0415
+        c = baseline.BY_KEY.get(key[len(DISTANCE):])
+        if c is not None:
+            return f"Distance kept round: {c.label.lower()}", None, "m"
+    return None
+
+
 def _load(path: Path | None = None) -> dict:
     p = Path(path) if path else home()
     if not p.exists():
@@ -139,21 +153,22 @@ def save_profile(name: str, values: dict, country: str = "", stage: str = "", te
     kinds, sources = dict(kinds or {}), dict(sources or {})
     clean = {}
     for k, v in (values or {}).items():
-        if k not in SHIPPED:
-            raise AssumptionError(f"{k!r} is not a screening setting. Settings: {', '.join(SHIPPED)}.")
+        known = what(k)
+        if known is None:
+            raise AssumptionError(f"{k!r} is not a screening setting. Settings: {', '.join(SHIPPED)}, and {DISTANCE}<category> for a distance of the site baseline.")
         if v is None or v == "":
             continue
         try:
             clean[k] = float(v)
         except (TypeError, ValueError) as e:
-            raise AssumptionError(f"{SHIPPED[k][0]}: {v!r} is not a number.") from e
+            raise AssumptionError(f"{known[0]}: {v!r} is not a number.") from e
         if clean[k] < 0:
-            raise AssumptionError(f"{SHIPPED[k][0]} cannot be negative.")
+            raise AssumptionError(f"{known[0]} cannot be negative.")
         kind = kinds.get(k) or USER
         if kind not in KINDS:
             raise AssumptionError(f"{kind!r} is not a kind of value. Kinds: {', '.join(KINDS)}.")
         if kind in (REGULATORY, VALIDATED) and not str(sources.get(k) or "").strip():
-            raise AssumptionError(f"{SHIPPED[k][0]} is called a {kind}: say where that is written (source).")
+            raise AssumptionError(f"{known[0]} is called a {kind}: say where that is written (source).")
         kinds[k] = kind
     if not clean:
         raise AssumptionError("A profile needs at least one value.")

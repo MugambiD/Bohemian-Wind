@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from bohemian_wind import APP_NOTICE, DISCLAIMER, demos, issuer, notices, reporting, workflows  # noqa: E402
+from bohemian_wind import APP_NOTICE, DISCLAIMER, baselines, demos, issuer, notices, reporting, workflows  # noqa: E402
 from bohemian_wind.project import Project, ProjectError  # noqa: E402
 
 COMPANY = "Bohemian Renewables"
@@ -81,7 +81,12 @@ def test_no_output_of_a_demonstration_names_the_company_and_the_users_name_is_wh
         raise OSError("no internet in this test")
     monkeypatch.setattr(socket, "create_connection", refuse)
     p = demos.create("png-launakalana", tmp_path / "Launakalana", log=quiet)
-    for step in ("data", "longterm", "map", "layout", "environment"):
+    for step in ("data", "longterm", "map"):
+        p.run(step, log=quiet)
+    m = p.site()                                                                              # a small invented baseline, for its own record
+    baselines.draw_area(p, [[m["lat"] + a, m["lon"] + b] for a, b in ((-0.03, -0.04), (-0.03, 0.04), (0.03, 0.04), (0.03, -0.04))])
+    baselines.add_feature(p, {"kind": "point", "coords": [[m["lat"] + 0.028, m["lon"] + 0.038]], "category": "house", "name": "Farm (invented)", "source": "Field visit"})
+    for step in ("layout", "environment"):
         p.run(step, log=quiet)
     workflows.run_one(p, "compare", log=quiet)
     _site_check_run(p)
@@ -121,7 +126,7 @@ def test_no_output_of_a_demonstration_names_the_company_and_the_users_name_is_wh
                 body = z.read("word/document.xml").decode("utf-8")
             assert body.count(NAME) >= 2 and "Prepared by" in body                             # the cover and the document control
             if k != "wind_resource":
-                about = "access roads" if k == "works_costs" else "wind"
+                about = {"works_costs": "access roads", "site_baseline": "land left"}.get(k, "wind")
                 assert re.search(rf"{about}[^<]*\. Prepared by {NAME}", body), k               # under a map
         else:
             html = f.read_text(encoding="utf-8")

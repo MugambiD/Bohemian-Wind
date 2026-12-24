@@ -88,8 +88,9 @@ def record(project) -> dict:
                                     "flicker_budget_loss_pct": (fl.get("budget") or {}).get("shutdown_loss_pct"),
                                     "quiet_modes_loss_pct": (nz.get("quiet_modes") or {}).get("energy_loss_pct")}
         steps[step] = entry
+    from . import trial  # noqa: PLC0415
     return {"format": FORMAT, "written": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "notice": APP_NOTICE,
-            "program": {"name": "Bohemian Wind", "version": __version__, "python": sys.version.split()[0],
+            "program": {"name": "Bohemian Wind", "version": __version__, **({"trial_build_of_commit": trial.commit()} if trial.commit() else {}), "python": sys.version.split()[0],
                         "system": platform.system(), "packages": _versions()},
             "project": {"name": project.s.get("name"), "created": project.s.get("created"),
                         "made_with_version": project.s.get("version"), "demo": bool(project.s.get("demo"))},

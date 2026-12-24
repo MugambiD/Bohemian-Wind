@@ -21,6 +21,8 @@ from .reporting import REPORTS
 CALCS = ("data", "longterm", "map", "layout", "environment")
 SCREENS = {"sitemap": ("Site map", "Terrain, wind, boundary, zones, homes and turbines on one map you can work on. No connection needed."),
            "land": ("Land rules of this project", "The boundary, the zones and homes kept clear, the buffers, and the land each rule takes."),
+           "baseline": ("Baseline assessment: what is there, and what it rules out",
+                        "Homes, roads, lines, water and protected places from open data, a file or the map: the land each takes, what is not known, and the distances somebody has stated."),
            "compare": ("Model comparison", "Every wind map and wake model that can run here, side by side. Nothing is ranked."),
            "scenarios": ("Scenarios", "Layouts kept with their results: change one, compare, and go back without running it again."),
            "costs": ("Costs of this project", "Your own costs, for a cost of energy beside every layout."),
@@ -57,7 +59,7 @@ MODULES = (
      "outside": "Loads and the maker's own site suitability check. No maker's curve comes with the program: you bring in your own."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
      "question": "Who would hear or see the turbines?",
-     "items": ("environment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker", "tool:flicker_schedule", "tool:visibility", "tool:wildlife_stops"), "reports": ("environment",),
+     "items": ("baseline", "environment", "tool:baseline_assessment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker", "tool:flicker_schedule", "tool:visibility", "tool:wildlife_stops"), "reports": ("site_baseline", "environment"),
      "outside": "The environmental and social studies a permit asks for."},
     {"key": "infrastructure", "title": "Preliminary civil and electrical works", "short": "Roads and cables", "workspace": "Design",
      "question": "How much road, cable and line would it take?",
@@ -82,7 +84,7 @@ MODULES = (
 )
 KEYS = tuple(m["key"] for m in MODULES)
 # tools that do on their own files what a calculation or a screen does inside a project: not listed twice in a project
-ALONE = ("tool:mast", "tool:model_lineup", "tool:noise", "tool:flicker")
+ALONE = ("tool:mast", "tool:model_lineup", "tool:noise", "tool:flicker", "tool:baseline_assessment")
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
 CALC_TITLES = {"data": ("Mast data", "Reads the logger files, flags what cannot be trusted and describes the wind that was measured."),
                "longterm": ("Long-term correction", "Sets the measured months against 20 years, so a windy or a calm campaign is put in proportion."),
@@ -96,6 +98,7 @@ HANDS = {"data": ("Logger files of a mast, or a table of the wind", "Checked rec
          "layout": ("A wind map and a turbine; a boundary and homes if you have them", "Positions, wake loss and yearly energy, turbine by turbine"),
          "environment": ("A layout and homes", "Noise and shadow flicker at every home, beside your limits"),
          "sitemap": ("A project", "The site on one map, a boundary drawn by hand, and a first figure for a turbine you move"),
+         "baseline": ("The project area; open data, a baseline file, or what you add on the map", "The no-build and no-turbine areas, the land left, what each constraint costs, and what nobody has checked"),
          "compare": ("A wind map; a layout adds energy and wakes", "What each model says of the wind and the energy, turbine by turbine"),
          "scenarios": ("A layout", "Layouts kept with their results, side by side"),
          "still_open": ("A project", "The open points of every topic, and what to look into next"),
@@ -127,7 +130,7 @@ def title(key: str) -> str:
     if key.startswith("tool:"):
         from . import toolbox  # noqa: PLC0415
         return toolbox.title(key[5:])
-    return {"buildings": "Buildings from open data", "pack": "Environmental and permitting evidence"}.get(key, "A calculation")
+    return {"buildings": "Buildings from open data", "desk": "Desk baseline from open data", "pack": "Environmental and permitting evidence"}.get(key, "A calculation")
 
 
 def _item(key: str, tools: dict) -> dict:

@@ -110,7 +110,9 @@ FEEDS = {
                           if (s["data"].get("source") or "mast") != "mast" else {})},
     "longterm": _feed_longterm,
     "map": _feed_map,
-    "layout": lambda s: _without_unset(s["layout"], {"objective": ("energy", None, ""), "costs": ({}, None)}),
+    "layout": lambda s: {**_without_unset(s["layout"], {"objective": ("energy", None, ""), "costs": ({}, None)}),
+                         # the distances stated for a named place are rules of the layout as soon as there is one
+                         **({"stated": [{k: x.get(k) for k in ("id", "kind", "coords", "distance_m", "feature")} for x in s["study"]["stated"]]} if (s.get("study") or {}).get("stated") else {})},
     "environment": lambda s: _without_unset(s["environment"], {"sunshine_share": (None, "", []), "flicker_budget_hours": (None, ""),
                                                                "noise_modes": ([], None),
                                                                # off, the terrain settings leave earlier projects as they were
@@ -1740,19 +1742,13 @@ class Project:
         with self.put_back_on_cancel("layout", "reports", "provenance.json"):
             return self._run_layout(cancellable)
 
-    def _run_layout(self, log=print) -> dict:
-        from . import maps  # noqa: PLC0415
-        from .energy import EnergyError, assess, cost  # noqa: PLC0415
-        from .energy.turbine import air_density  # noqa: PLC0415
+    def land_rules(self, wf, turbine, log=print, without: str | None = None) -> dict:
+        """Where turbines may stand by the settings of this project, on the cells of the wind map: the search radius, the project area
+        or the boundary, slope, height and wind, the site baseline or the zones, the distances stated for a named place, and the
+        homes. without: the same with one constraint of the baseline taken out (a category, "feature:<id>" or "stated:<id>"), to see
+        what it costs; nothing is written to the project then."""
         from .environment import constraints  # noqa: PLC0415
-        self._guard("layout")
-        L = self.s["layout"]
-        turbine = self.turbine()
-        n = int(_num(L.get("n_turbines"), "Number of turbines", 1, 150))
-        clim = self.climate()
-        site = self.site()
-        wf = self.wind_field(turbine.hub_m, log)
-        grid = wf.grid
+        L, grid = self.s["layout"], wf.grid
         R = L["rules"]
         rules = constraints.Rules(
             radius_km=min(_num(R.get("radius_km"), "Search radius", 1, 30), float(self.s["map"]["half_km"])),
@@ -1763,6 +1759,9 @@ class Project:
             line_buffer_m=_num(R.get("line_buffer_m"), "Buffer along roads and lines", 0, 5000),
             receptor_setback_m=_num(R.get("receptor_setback_m"), "Setback from homes", 0, 5000))
         bl, layers = self.baseline(), None
+        kind, _, name = str(without or "").partition(":")
+        if bl is not None and without and kind != "stated":
+            bl.items = [i for i in bl.items if not (i.id == name if kind == "feature" else i.category == without)]
         if bl is not None:                      # the baseline takes the place of the zones, homes and boundary files
             from .environment import baseline  # noqa: PLC0415
             tip, rotor = turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m
@@ -1771,11 +1770,18 @@ class Project:
             boundary = [constraints.Feature("polygon", p, "project area") for p in bl.project_area]
             rules.boundary_label, rules.boundary_setback_m = "the project area", rotor / 2.0
             layers = baseline.siting_layers(bl, grid, tip, rotor, overrides)
-            self.s["results"]["baseline"] = baseline.summary(bl, overrides, tip, rotor)
+            if without is None:
+                self.s["results"]["baseline"] = baseline.summary(bl, overrides, tip, rotor)
             log(f"Site baseline {Path(L['baseline_file']).name}: {len(bl.items)} features in "
                 f"{len(layers)} categories with a buffer or no-build area; the rotor kept {rotor / 2.0:g} m inside the project area.")
         else:
             exclusions, boundary = self.features("exclusions"), self.features("boundary")
+        held = [s for s in self.stated_distances(bl) if not (kind == "stated" and s["id"] == name)]
+        if held:                                 # a distance somebody has stated for a named place always holds, on top of every other rule
+            from .environment import baseline_study  # noqa: PLC0415
+            layers = (layers or []) + baseline_study.stated_layers(held, grid)
+            log(f"{len(held)} stated distance{'s' if len(held) != 1 else ''} kept: " + "; ".join(f"{s['distance_m']:g} m from {s['place']}" for s in held[:5])
+                + (f"; and {len(held) - 5} more" if len(held) > 5 else "") + ".")
         outside: list = []
         receptors, origin = self.receptors(grid, outside)
         left = "" if bl is not None else constraints.no_homes(self.features("receptors"))
@@ -1795,6 +1801,34 @@ class Project:
         mask, rep = constraints.buildable(grid, rules, exclusions=exclusions, receptors=setback_rows,
                                           boundary=boundary, mean_ws=wf.mean_ws, layers=layers)
         log(f"Buildable area: {rep['buildable_km2']:.1f} km2 after {len(rep['steps']) - 1} rules.")
+        return {"rules": rules, "baseline": bl, "left": left, "receptors": receptors, "origin": origin, "outside": outside, "setback_m": sb, "mask": mask, "report": rep,
+                "exclusions": exclusions, "boundary": boundary, "stated": held}
+
+    def stated_distances(self, bl=None) -> list:
+        """The distances somebody has stated for a named place (an authority, an expert, a neighbour, or the developer in public), each
+        with the outline its feature has in the baseline as it stands."""
+        kept = (self.s.get("study") or {}).get("stated") or []
+        if not kept:
+            return []
+        from .environment import baseline_study  # noqa: PLC0415
+        return baseline_study.stated_now(kept, bl if bl is not None else self.baseline())
+
+    def _run_layout(self, log=print) -> dict:
+        from . import maps  # noqa: PLC0415
+        from .energy import EnergyError, assess, cost  # noqa: PLC0415
+        from .energy.turbine import air_density  # noqa: PLC0415
+        from .environment import constraints  # noqa: PLC0415
+        self._guard("layout")
+        L = self.s["layout"]
+        turbine = self.turbine()
+        n = int(_num(L.get("n_turbines"), "Number of turbines", 1, 150))
+        clim = self.climate()
+        site = self.site()
+        wf = self.wind_field(turbine.hub_m, log)
+        grid = wf.grid
+        land = self.land_rules(wf, turbine, log)
+        rules, bl, left, receptors, sb, mask, rep = (land[k] for k in ("rules", "baseline", "left", "receptors", "setback_m", "mask", "report"))
+        exclusions, boundary, origin, held = (land[k] for k in ("exclusions", "boundary", "origin", "stated"))
         elev = site.get("elevation_m") if site.get("elevation_m") is not None else float(grid.sample(0.0, 0.0))
         d = clim.get("density") or {}
         rho, rho_src = air_density(elev, turbine.hub_m, d.get("mean"), d.get("sensor_height_m"),
@@ -1929,6 +1963,10 @@ class Project:
         res["receptors_in_area"] = len(receptors)
         if left:
             res["warnings"].append(left)
+        if held:                                   # a given layout is taken as it is: said first where it does not keep a stated distance
+            from .environment import baseline_study  # noqa: PLC0415
+            res["stated"] = baseline_study.check_stated(held, res["positions"], grid.to_xy)
+            res["warnings"][:0] = baseline_study.not_kept(held, res["stated"])
         res["receptor_origin"] = origin
         constraints.say_no_homes(res)
         if bl is not None:
@@ -2221,13 +2259,24 @@ class Project:
         self.save()
         return out
 
+    def run_desk(self, log=print) -> dict:
+        """The desk baseline from open data (baselines.start_desk): what OpenStreetMap holds round the project area, asked for now.
+        Not one of the six steps: the layout is run again afterwards."""
+        from . import baselines  # noqa: PLC0415
+        from . import demo  # noqa: PLC0415
+        out = baselines.start_desk(self, demo.map_answer() if self.s.get("demo") else None, log=log)      # an invented site has an invented map
+        out["at"] = f"{datetime.now():%Y-%m-%d %H:%M:%S}"
+        self.s["results"]["desk"] = out
+        self.save()
+        return out
+
     @staticmethod
     def _metres(lat: float) -> tuple:
         from .terrain import metres_per_degree  # noqa: PLC0415
         return metres_per_degree(lat)
 
     RUNNERS = {"data": "run_data", "longterm": "run_longterm", "map": "run_map", "layout": "run_layout",
-               "environment": "run_environment", "pack": "run_pack", "buildings": "run_buildings"}
+               "environment": "run_environment", "pack": "run_pack", "buildings": "run_buildings", "desk": "run_desk"}
 
     def run(self, step: str, log=print) -> dict:
         if step not in self.RUNNERS:
@@ -2248,8 +2297,9 @@ def describe() -> dict:
     """Fixed texts and choices the interface shows."""
     from .energy import wakes  # noqa: PLC0415
     from .energy.turbine import PRESETS  # noqa: PLC0415
+    from . import trial  # noqa: PLC0415
     from .turbines import library  # noqa: PLC0415
-    return {"version": __version__, "disclaimer": DISCLAIMER, "notice": APP_NOTICE, "estimate_note": ESTIMATE_NOTE,
+    return {"version": __version__, "trial": trial.commit(), "disclaimer": DISCLAIMER, "notice": APP_NOTICE, "estimate_note": ESTIMATE_NOTE,
             "steps": [{"key": k, "name": STEP_NAMES[k]} for k in STEPS],
             "turbines": [{"key": k, **v.as_dict()} for k, v in PRESETS.items()] + library.choices(),
             "wake_models": [{"key": k, "name": v} for k, v in wakes.WAKE_MODELS.items()],

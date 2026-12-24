@@ -38,7 +38,7 @@ New in this version:
 | **Explore** | Is this site worth a closer look? | A site check from a KML, KMZ or GeoJSON boundary: land left after buildings, roads, power lines, protected areas and steep ground, a capacity range with its assumptions, the nearest substation and a wind indication. Works without a mast. |
 | **Measure** | What did my mast really record? | Logger files read as they arrive: faults flagged with reasons, wind speed, shear, turbulence, wind rose and a report. Long-term correction to a 20-year average. A folder watch that warns when data stops. Where to put the next mast. |
 | **Design** | What can I build here? | Wind maps by three methods (a linear terrain model, the Global Wind Atlas, or CFD with OpenFOAM). Turbines placed on the land left after your exclusion zones and buffers. Wakes, losses and P50 to P90, or the P50 alone where a turbine stands in complex terrain. Noise and shadow flicker at every home. Road and cable lengths. |
-| **Decide** | Which option should I take? | Layouts kept as scenarios and compared side by side: energy, homes affected, land, lengths and cost of energy. Generation against a demand profile. A project overview that names the next thing to investigate and why. Ten reports, each listing the points still open on its first page; one traces every figure back to its inputs. |
+| **Decide** | Which option should I take? | Layouts kept as scenarios and compared side by side: energy, homes affected, land, lengths and cost of energy. Generation against a demand profile. A project overview that names the next thing to investigate and why. Twelve reports, each listing the points still open on its first page; one traces every figure back to its inputs. |
 
 <table>
 <tr>
@@ -51,7 +51,7 @@ New in this version:
 </tr>
 </table>
 
-**Also inside:** hourly output for hybrid solar and battery tools · baseline and environmental studies compared · a field checklist · a one-page decision record · Word and PDF reports · Google Earth (KMZ) and GIS files that open in QGIS · environmental and permitting evidence, one of eleven reports · light and dark themes · every tool from the command line and from AI assistants.
+**Also inside:** hourly output for hybrid solar and battery tools · baseline and environmental studies compared · a field checklist · a one-page decision record · Word and PDF reports · Google Earth (KMZ) and GIS files that open in QGIS · environmental and permitting evidence, one of twelve reports · light and dark themes · every tool from the command line and from AI assistants.
 
 **Reads what your loggers send:** NRG SymphoniePRO and Symphonie, Campbell Scientific TOA5, SecondWind Nomad2, WindPRO exports, and the World Bank's public mast and LiDAR data, straight from the folder or from ZIP, RAR, 7z and tar archives.
 

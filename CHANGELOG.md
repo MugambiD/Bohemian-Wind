@@ -7,6 +7,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- **Baseline assessment: what is there, and what it rules out.** The first item of *Environmental and social screening*. Start a desk baseline from open data (OpenStreetMap is asked once, when you press the button), bring a baseline file, or add features on the map. The page shows the no-build area, the no-turbine area and the land left, what each category takes and takes alone, and where each distance comes from. It says first that nobody has checked a desk baseline on the ground, and it never shows a bare 0: a category is confirmed present, confirmed absent, none mapped, conflicting or unknown. The tool of the same name does it on a boundary file without a project. How it works: `docs/methods/baseline-assessment.md`.
+- **Distances somebody has stated always hold.** A distance that an authority, an expert or a neighbour has stated for one place, or that you have promised in public, is entered once. The layout keeps it, every scenario is checked against it, and one that the present layout does not keep is the first finding, with the turbines to move or drop.
+- **Take one constraint out and see what it frees,** in land and in energy. Nothing in the project changes.
+- **Desk, then field.** Mark each feature as seen, changed, new or gone, with a note and a photo. The page shows what the visit changed in the land left and in the homes. *Site baseline record* writes it all in Word, and the map files open in QGIS and Google Earth.
 - **The same map on every page.** The module pages, the overview, the wind map, the layout, the noise screening and every tool whose files hold places show the site on one map, each with its own layers on: relief and contour lines from your own terrain, the land that is left, the wind in the colours of the printed map, turbines with their rotors, homes with their noise, parcels, roads, cables and the site baseline with its distances. It needs no connection. One panel holds the layers and the legend. What you choose on a map is chosen in the table, the chart and the right panel as well.
 - **A ruler, the place under the pointer** in latitude and longitude and in UTM, and **a picture to keep**: the map as it stands, with its legend, scale, credits and the screening notice.
 - **Streets behind the map when you switch them on,** from OpenStreetMap, or **a map source of your own** (XYZ or WMTS), for imagery you hold a licence for. The map says what is sent and to whom, the program fetches only what is on the screen and keeps it for the next look, and a refusal is said in words. Your source's address stays in the settings of the computer, never in a project or a report.
@@ -14,6 +18,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **Ask Bohemian answers everyday questions:** the mean wind, where it comes from, how many turbines, the capacity factor, the nearest home, what is up to date, what a word means and more, each from the completed runs. To "Is this a good site?" it gives no verdict.
 
 ### Changed
+- **The decision page reads the site baseline.** Homes, protected areas, heritage sites, airfields and towers say what the baseline holds and whether anybody has seen it. A person's "none" against a mapped feature shows as conflicting.
 - **The screens use their space.** Cards are as tall as what they hold and fill their row, long lists fold ("Show all 18"), and a module's page lists its tools with what each needs and gives, with the site's map beside them. In a project it also says what you still have to add.
 - **The twelve modules are there at once.** They used to wait until every tool was loaded, a quarter of a minute the first time. The latest runs and the list of models fill in afterwards.
 - **Nothing is cut at the window's edge,** from a small laptop to a large screen: the top bar and the foot line give up words before they lose a button, and table headings wrap.
@@ -21,6 +26,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The work of a run is shown at the top of the page,** for the calculations and for the tools. "More settings" stays folded unless a value in it was changed.
 
 ### Corrected
+- **The outline of the study area drawn round a project area** lay inside it instead of outside, on the map and in the exported files. The calculation always used the right one.
+- **A baseline status written as "unverified" is read as not visited.** It was read as verified.
+- **The table of two baselines and the check of a baseline with thousands of buildings** need far less memory.
 - **[COMPLIANCE] Ask Bohemian answers "No" first** to any question about banks, loans, lenders, investors or bankability: these are screening estimates, and they must not be used for financing decisions. It used to say that it did not recognise the question.
 - **Two windows with two projects can no longer mix them.** Every change and every run carries the project it was made for. When another window has opened a different project, the older window says so, changes nothing, and offers to go back to its own project or to show the new one.
 - **A layout without homes says so first,** on the page, among the open points and in the Micrositing report. No screen writes a distance kept from homes when none are loaded. Before turbines are placed, the program asks: get the buildings from open data, run without homes, or do not run.

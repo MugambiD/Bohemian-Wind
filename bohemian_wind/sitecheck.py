@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -53,14 +54,45 @@ def overpass_query(south: float, west: float, north: float, east: float) -> str:
 
 def fetch(south: float, west: float, north: float, east: float, timeout: float = 90.0, log=print) -> dict:
     """The Overpass answer for the box, from the first public server that gives one. Needs internet."""
+    return ask(overpass_query(south, west, north, east), timeout, log)
+
+
+def _patiently(do, check):
+    """do() beside this thread, while check() is asked five times a second whether the user has stopped the run (it raises then).
+    A server that does not answer holds nobody up: its question runs out by itself."""
+    if check is None:
+        return do()
+    out: dict = {}
+
+    def work() -> None:
+        try:
+            out["got"] = do()
+        except Exception as e:  # noqa: BLE001 - handed on to the caller below
+            out["error"] = e
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    while t.is_alive():
+        t.join(0.2)
+        check()
+    if "error" in out:
+        raise out["error"]
+    return out["got"]
+
+
+def ask(query: str, timeout: float = 90.0, log=print, check=None) -> dict:
+    """The answer to a question in Overpass's language, from the first public server that gives one. Needs internet.
+    check: raises when the user has stopped the run (project.check_cancelled)."""
     from .environment import buildings  # noqa: PLC0415
-    data = urllib.parse.urlencode({"data": overpass_query(south, west, north, east)}).encode()
+    data = urllib.parse.urlencode({"data": query}).encode()
     failure = None
     for url in buildings.OVERPASS_URLS:
         host = urllib.parse.urlsplit(url).netloc
-        try:
+
+        def one(url=url) -> dict:
             with buildings._open(url, data=data, timeout=timeout) as r:      # noqa: SLF001
-                obj = json.loads(r.read())
+                return json.loads(r.read())
+        try:
+            obj = _patiently(one, check)
             if isinstance(obj, dict) and "elements" in obj and "error" not in str(obj.get("remark") or "").lower():
                 obj["_server"] = host
                 return obj
