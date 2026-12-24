@@ -1068,7 +1068,7 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 .bm-north svg { width: 13px; height: 18px; display: block; margin: 0 auto; }
 .bm-tip { font-family: inherit; font-size: 12.5px; line-height: 1.35; color: #16202A; }
 .sitemap.measuring, .sitemap.measuring .leaflet-interactive { cursor: crosshair; }
-.sitemap .leaflet-control-attribution { max-width: calc(100% - 140px); box-sizing: border-box; font-size: 10.5px; line-height: 1.35; text-align: right; background: rgba(255,255,255,.85); color: #424245; }
+.sitemap .leaflet-control-attribution { max-width: calc(100cqw - 140px); box-sizing: border-box; font-size: 10.5px; line-height: 1.35; text-align: right; background: rgba(255,255,255,.85); color: #424245; }
 .sitemap .leaflet-control-attribution a { color: #006E69; }
 .sitemap .leaflet-control-scale-line { color: #16202A; background: rgba(255,255,255,.85); font-size: 11.5px; line-height: 1.25; }
 .sitemap .leaflet-bar a { width: 28px; height: 28px; line-height: 27px; font-size: 18px; }
