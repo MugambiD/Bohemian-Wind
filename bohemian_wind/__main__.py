@@ -144,6 +144,8 @@ def main(argv=None) -> int:
             say(f"Demo project ready in {project.folder}")
             return 0
         project = Project.open(args.folder)
+        if project.mended:                       # a calculation that the program's end had cut off was put back: say it first
+            say(project.mended)
         if args.cmd == "run" and args.workflow:
             from . import workflows
             ran = workflows.run(project, args.workflow, log=say)

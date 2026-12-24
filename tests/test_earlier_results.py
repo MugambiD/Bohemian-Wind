@@ -87,8 +87,8 @@ def test_the_same_run_again_leaves_no_copy_and_a_failed_run_loses_nothing(projec
     monkeypatch.setattr(project, "run_environment", halfway)
     with pytest.raises(ProjectError):
         project.run("environment", log=quiet)
-    place = project.folder / earlier.listing(project)[0]["folder"] / "files"
-    assert _files(place) == files                                                 # written over by a run that failed: the copy stays
+    # written over by a run that failed: the file is put back as it was, so no copy is needed (until 61b5c27 the file stayed half new, beside a copy)
+    assert _files(project.folder / "environment") == files and earlier.listing(project) == [] and not (project.folder / ".set-aside").exists()
 
 
 def test_a_full_disk_stops_the_run_before_anything_is_replaced(project, monkeypatch):

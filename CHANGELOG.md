@@ -30,6 +30,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **No page is half empty.** The settings of the wind map and of the long-term correction use the whole width, the page of the campaign design shows what a mast and its place need, and the page of the reports lists what each report holds.
 
 ### Corrected
+- **A calculation leaves its whole result or nothing, also when the program or the computer ends in the middle of it.** After a crash, "End task" or a power cut the files of that calculation could be half new while the page still said "up to date": a turbine table, maps and an hourly output of a layout that was never finished. The next time the project is opened, everything is put back as it was before that calculation, and the page says so. A calculation that fails, and one broken off with Ctrl+C on the command line, are put back at once. While one copy of the program works on a project, another does not start a calculation on it. The project file is on the disk before it takes the place of the old one.
 - **The outline of the study area drawn round a project area** lay inside it instead of outside, on the map and in the exported files. The calculation always used the right one.
 - **The size of the project area is one figure on every page and in every report.** The site baseline took a degree of latitude to be as long as at the equator, so the area came out too small far from it: by 0.2 % at 25 degrees and by 0.8 % at 51.
 - **A baseline status written as "unverified" is read as not visited.** It was read as verified.

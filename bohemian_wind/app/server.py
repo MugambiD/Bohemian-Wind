@@ -166,7 +166,7 @@ class App:
         self.had_page = False
         self.empty_since: float | None = None        # when the last window was closed
         self.stop = threading.Event()                # set to end the application (the installed start watches it)
-        self.left: list = []                         # what was found of an earlier copy that ended in the middle of a CFD run
+        self.left: list = []                         # what was found, and put in order, of an earlier copy that ended in the middle of a CFD run or of a calculation
         self.tidied = threading.Event()
         self.tidied.set()                            # nothing to wait for until tidy() is asked for
         self.asks = False                            # the installed start asks what is to become of a run when its window is closed
@@ -338,6 +338,7 @@ class App:
         self.project = project
         if project:
             self.folders[project_id(project.folder)] = project.folder
+            self.say_mended(project)
         self.remember()
         if project and project.s["data"].get("watch"):
             self.start_watch()
@@ -375,6 +376,12 @@ class App:
             raise ProjectError("Unknown action.")
         return self.state()
 
+    def say_mended(self, project: Project) -> None:
+        """Opening a project put a calculation back that the program's end had cut off: the page says so, once."""
+        if project.mended:
+            self.left = [*self.left, project.mended]
+            project.mended = None
+
     def need_project(self) -> Project:
         if not self.project:
             raise ProjectError("Open or create a project first.")
@@ -392,6 +399,7 @@ class App:
             return False
         try:
             p.reload()
+            self.say_mended(p)
             self.reloaded_at = datetime.now().strftime("%H:%M:%S")
         except ProjectError:
             return False
@@ -431,7 +439,7 @@ class App:
         """What a copy that ended in the middle of a CFD run left behind is ended and taken away; the page says so."""
         try:
             from ..flow import solvers  # noqa: PLC0415
-            self.left = solvers.tidy()
+            self.left = [*self.left, *solvers.tidy()]     # beside what opening a project has put in order meanwhile
         except Exception:  # noqa: BLE001  (a clean-up must never keep the program from starting)
             traceback.print_exc()
         finally:

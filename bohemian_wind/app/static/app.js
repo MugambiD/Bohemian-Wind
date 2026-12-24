@@ -217,7 +217,7 @@
     else location.reload();
   }
 
-  // What this start found of a copy that ended in the middle of a CFD run, and has put in order: said once, until it is read.
+  // What the program found of a copy that ended in the middle of a CFD run or of a calculation, and has put in order: said once, until it is read.
   const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card" role="status"><h2>${ICON.check}Put in order after an earlier copy</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}
       <div class="links"><button class="btn small" type="button" data-act="left-seen">OK</button></div></section></div>` : '';
 

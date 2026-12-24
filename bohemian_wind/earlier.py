@@ -98,7 +98,8 @@ def _drop(place: Path) -> None:
 
 @contextlib.contextmanager
 def keeping(project, step: str, log=print):
-    """Around a run of a step: its completed result is set aside first and kept if the run replaced it."""
+    """Around a run of a step: its completed result is set aside first and kept if the run replaced it. Gives the folder of
+    that copy, or None when this run made none."""
     try:
         place = _set_aside(project, step)
     except OSError as e:                                # a full disk: the user hears it before anything is replaced
@@ -106,11 +107,11 @@ def keeping(project, step: str, log=print):
         raise ProjectError(f"The result this calculation has could not be set aside, so it was not run again: {e}. "
                            "Free some space or close the program that has the file open, then run it again.") from e
     if place is None:
-        yield
+        yield None
         return
     was, before = copy.deepcopy(project.result(step)), _marks(project.folder / WRITES[step])
     try:
-        yield
+        yield place
     except BaseException:
         if _marks(project.folder / WRITES[step]) == before:
             _drop(place)

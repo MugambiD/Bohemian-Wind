@@ -39,6 +39,10 @@ from .notices import ESTIMATE_NOTE
 
 FILE = "project.json"
 CFD_ASIDE = "run-in-progress.json"      # in the cfd folder: a CFD run is being made in place of the one that is stored
+SET_ASIDE = ".set-aside"                # in the project folder while a calculation works: what it may replace, as it was before
+RUN_NOTE = "calculation.json"           # in it: which calculation, begun when, by which copy of the program, and what was there before
+SIGN_EVERY_S = 2.0                      # how often a calculation at work leaves a sign of life on that note
+STRANGER_AFTER_S = 60.0                 # what appears in its folders later than this after its last sign of life is not the calculation's
 STEPS = ("data", "longterm", "map", "layout", "environment", "pack")
 ENGINE_NAMES = {"linear": "Own linear flow model (terrain speed-up)",
                 "linear_wide": "Own linear flow model, with the terrain far around the map",
@@ -211,6 +215,132 @@ class RunCancelled(ProjectError):
     """The user stopped the run: the last completed result and its files stand as they were."""
 
 
+_AT_WORK: set = set()                   # the project folders a calculation of this very copy of the program is at work on
+
+
+def _host() -> str:
+    import platform  # noqa: PLC0415
+    return platform.node()
+
+
+def _at_work(note: dict) -> bool:
+    """Whether the copy of the program that wrote this note is still at work, on this computer."""
+    from .flow import procs  # noqa: PLC0415
+    return note.get("host") == _host() and procs.same(note.get("pid"), note.get("born"))
+
+
+def _calculation(note: dict) -> str:
+    return {**STEP_NAMES, "buildings": "Buildings round the site", "desk": "Desk baseline"}.get(str(note.get("step")), "a calculation")
+
+
+def _newest(f: Path) -> float:
+    st = f.stat()
+    return max(st.st_mtime, getattr(st, "st_birthtime", st.st_ctime))
+
+
+def _take_away(path: Path, within) -> list:
+    """A file or a folder the run made is taken away. within: (from, until) in seconds, or None. With it, only what was written in
+    that time goes, and the names of what stays are returned: somebody else put it there."""
+    strangers = []
+    if path.is_dir() and not path.is_symlink():
+        for q in sorted(path.iterdir()):
+            strangers += _take_away(q, within)
+        with contextlib.suppress(OSError):
+            path.rmdir()
+    elif path.exists() or path.is_symlink():
+        if within is not None and not within[0] <= _newest(path) <= within[1]:
+            return [path]
+        path.unlink()
+    return strangers
+
+
+def _put_back(folder: Path, note: dict, within=None) -> tuple:
+    """The files of a calculation that did not finish, back as its note says they were. Returns (what could not be put back,
+    what was left because somebody else put it there). Only the names in RUN_WRITES are ever touched."""
+    side, failed, strangers = folder / SET_ASIDE, [], []
+    was = note.get("was") if isinstance(note.get("was"), dict) else {}
+    for name in RUN_WRITES.get(str(note.get("step")), ()):
+        if name not in was:
+            continue
+        kind, here, there = was[name], folder / name, side / name
+        try:
+            if isinstance(kind, list):                             # "x/*": what the run added to the folder goes
+                for q in [q for q in sorted(here.parent.iterdir()) if q.name not in kind] if here.parent.is_dir() else []:
+                    strangers += _take_away(q, within)
+            elif kind is None:                                     # the run made it
+                strangers += _take_away(here, within)
+            elif kind == "file":
+                if there.is_file() and (not here.is_file() or (here.stat().st_size, here.stat().st_mtime_ns) != (there.stat().st_size, there.stat().st_mtime_ns)):
+                    shutil.copy2(there, here)
+            elif kind == "folder" and there.is_dir():
+                old = {f.relative_to(there) for f in there.rglob("*") if f.is_file()}
+                for f in [f for f in here.rglob("*") if f.is_file() and f.relative_to(here) not in old] if here.is_dir() else []:
+                    strangers += _take_away(f, within)
+                for rel in sorted(old):
+                    a, b = there / rel, here / rel
+                    if not b.is_file() or (b.stat().st_size, b.stat().st_mtime_ns) != (a.stat().st_size, a.stat().st_mtime_ns):
+                        b.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(a, b)
+        except OSError as e:                                       # a report open in Word, for one
+            failed.append(f"{name} ({getattr(e, 'filename', None) or e})")
+    had = set(note.get("had") or [])
+    made = [d for d, _, _ in os.walk(folder) if Path(d).relative_to(folder).as_posix() not in had and not Path(d).is_relative_to(side)]
+    for d in sorted(made, key=len, reverse=True):                  # folders the run made: gone again when nothing is left in them
+        with contextlib.suppress(OSError):
+            os.rmdir(d)
+    return failed, strangers
+
+
+def after_a_sudden_end(folder, mine: bool = False) -> str | None:
+    """The program ended in the middle of a calculation (ended from outside, a crash, the power gone), and its note is still in
+    the project: the files it had written are taken away, those it replaced are put back with their times, and project.json is
+    the one from before, so that the last completed result and its files are as they were. Returns what there is to tell the
+    user, or None when nothing was done: no note, or the copy that makes the calculation is still at work (mine: also a note
+    of this very copy, after files that could not be put back at the time).
+
+    What stands in the calculation's folders but was written before it began, or more than a minute after its last sign of
+    life, is not its own: somebody put it there, and it stays."""
+    from .flow import procs  # noqa: PLC0415
+    folder = Path(folder)
+    side = folder / SET_ASIDE
+    note = procs.read(side / RUN_NOTE)
+    if note is None or note.get("step") not in RUN_WRITES or (_at_work(note) and not (mine and int(note.get("pid") or 0) == os.getpid())):
+        return None
+    try:
+        within = (float(note["began_s"]) - 5.0, (side / RUN_NOTE).stat().st_mtime + STRANGER_AFTER_S)
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
+    failed, strangers = _put_back(folder, note, within)
+    before, now = side / FILE, folder / FILE
+    try:
+        if before.is_file() and (not now.is_file() or (now.stat().st_size, now.stat().st_mtime_ns) != (before.stat().st_size, before.stat().st_mtime_ns)):
+            part = folder / (FILE + ".tmp")
+            shutil.copy2(before, part)
+            part.replace(now)
+    except OSError as e:
+        failed.append(f"{FILE} ({e})")
+    kept = note.get("earlier")
+    if kept and not failed:                                        # the copy of the result before the run: that result is the present one again
+        place, root = (folder / str(kept)).resolve(), (folder / "earlier").resolve()
+        if place.is_relative_to(root) and place != root:
+            shutil.rmtree(place, ignore_errors=True)
+            for up in (place.parent, place.parent.parent):         # no empty folders left behind
+                with contextlib.suppress(OSError):
+                    up.rmdir()
+    said = (f"Bohemian Wind ended in the middle of a calculation ({_calculation(note)}) that began at {str(note.get('began'))[:16]}. ")
+    if failed:
+        return (said + "Not all of its files could be put back as they were, most likely because another program has them open: " + "; ".join(failed)
+                + ". Close them and open the project again.")
+    shutil.rmtree(side, ignore_errors=True)
+    said += "What it had written was taken away, and the last completed result and its files are as they were."
+    if strangers:
+        names = ", ".join(Path(q).relative_to(folder).as_posix() for q in strangers[:3])
+        one = len(strangers) == 1
+        said += (f" {len(strangers)} file{'' if one else 's'} in its folders {'was' if one else 'were'} written at another time, so {'it' if one else 'they'} may not be "
+                 f"the calculation's own and {'was' if one else 'were'} left in place: {names}{' and more' if len(strangers) > 3 else ''}.")
+    return said
+
+
 def defaults() -> dict:
     from .energy import budget  # noqa: PLC0415
     return {
@@ -369,6 +499,8 @@ class Project:
         self._reports_wait = None    # the steps whose reports are written at the end (reports_at_end); None: after each step
         self.reports_with_runs = True    # the command line leaves the Word reports beside the results; the application writes one when it is asked for
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
+        self.mended = None           # what opening the project put in order after a calculation that the program's end cut off (after_a_sudden_end)
+        self._sign = None            # the note of the calculation at work, and when it last got a sign of life
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
 
     # ---------- open, create, save ----------
@@ -394,6 +526,7 @@ class Project:
         if not f.is_file():
             raise ProjectError(f"No project found in {folder} (there is no {FILE} there). Choose the project's folder, "
                                "or create a new project.")
+        mended = after_a_sudden_end(folder) if (folder / SET_ASIDE / RUN_NOTE).is_file() else None
         try:
             seen = f.stat().st_mtime_ns
             raw = json.loads(f.read_text(encoding="utf-8"))
@@ -401,6 +534,7 @@ class Project:
             raise ProjectError(f"{f} cannot be read ({e.msg}, line {e.lineno}).") from None
         p = cls(folder, _merge(defaults(), raw))
         p.seen = seen
+        p.mended = mended
         lay = (p.s.get("results") or {}).get("layout")
         if isinstance(lay, dict) and lay.get("positions"):
             from .environment import constraints  # noqa: PLC0415
@@ -411,7 +545,11 @@ class Project:
 
     def save(self) -> None:
         tmp = self.folder / (FILE + ".tmp")
-        tmp.write_text(jsonout.dumps(self.s, indent=1, default=str), encoding="utf-8")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(jsonout.dumps(self.s, indent=1, default=str))
+            f.flush()
+            with contextlib.suppress(OSError):
+                os.fsync(f.fileno())        # on the disk before it takes the old file's place: a power cut leaves the old file or the new one, never an empty one
         tmp.replace(self.folder / FILE)
         try:
             self.seen = (self.folder / FILE).stat().st_mtime_ns
@@ -432,6 +570,7 @@ class Project:
         self.s.clear()
         self.s.update(fresh.s)
         self.seen = fresh.seen
+        self.mended = fresh.mended or self.mended
 
     def path(self, *parts) -> Path:
         p = self.folder.joinpath(*parts)
@@ -652,78 +791,110 @@ class Project:
 
     def check_cancelled(self) -> None:
         """Stop here if the user asked. Every line a run writes to its log looks here, and the layout all the way through; what
-        the run had written by then is put back by put_back_on_cancel, so that the last completed result and its files stay as they were."""
+        the run had written by then is put back by whole_or_nothing, so that the last completed result and its files stay as they were."""
+        self.sign_of_life()
         if self.halt and self.halt():
             raise RunCancelled(CANCELLED)
 
     @contextlib.contextmanager
-    def put_back_on_cancel(self, *names):
-        """While a step that can be cancelled runs: the folders and files it writes are set aside first, and if the
-        run is cancelled they are put back exactly (their contents and their times), files the run added are taken
-        away, and the settings and results in memory go back to what they were. Nothing is done for a run that
-        finishes or fails in another way. names: folders and files of the project, by their names; "x/*": only what the run adds to
-        the folder x is taken away again (RUN_WRITES)."""
-        side = self.folder / ".set-aside"
+    def whole_or_nothing(self, step: str, kept_earlier=None):
+        """While a calculation runs: the folders and files it writes (RUN_WRITES) are set aside first, with a note of the run.
+        When it finishes, the copies go. When it does not (stopped, failed, broken off with Ctrl+C), they are put back exactly
+        (their contents and their times), what the run added is taken away, and the settings and results in memory go back to
+        what they were. When the program itself ends in the middle (ended from outside, a crash, the power gone), the note is
+        still there, and the next opening of the project does the same (after_a_sudden_end). So a calculation leaves its whole
+        result or nothing. "x/*" in RUN_WRITES: only what the run adds to the folder x is taken away again.
+        kept_earlier: the copy of the result before this run, when this run made one (the folder of earlier results)."""
+        from .flow import procs  # noqa: PLC0415
+        names = RUN_WRITES[step]
+        side = self.folder / SET_ASIDE
         shutil.rmtree(side, ignore_errors=True)
         kept = copy.deepcopy(self.s)
         was = {}
-        had = {d for d, _, _ in os.walk(self.folder)}
-        for name in names:
-            src = self.folder / name
-            if name.endswith("/*"):
-                was[name] = {q.name for q in src.parent.iterdir()} if src.parent.is_dir() else set()
-            elif src.is_dir():
-                shutil.copytree(src, side / name)
-                was[name] = "folder"
-            elif src.is_file():
-                (side / name).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, side / name)
-                was[name] = "file"
-            else:
-                was[name] = None
+        had = sorted(Path(d).relative_to(self.folder).as_posix() for d, _, _ in os.walk(self.folder))
+        began = time.time()
+        try:
+            for name in names:
+                src = self.folder / name
+                if name.endswith("/*"):
+                    was[name] = sorted(q.name for q in src.parent.iterdir()) if src.parent.is_dir() else []
+                elif src.is_dir():
+                    shutil.copytree(src, side / name)
+                    was[name] = "folder"
+                elif src.is_file():
+                    (side / name).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, side / name)
+                    was[name] = "file"
+                else:
+                    was[name] = None
+            side.mkdir(parents=True, exist_ok=True)
+            if (self.folder / FILE).is_file():
+                shutil.copy2(self.folder / FILE, side / FILE)
+            me = os.getpid()
+            note = {"step": step, "began": f"{datetime.fromtimestamp(began):%Y-%m-%d %H:%M:%S}", "began_s": began, "pid": me, "born": procs.born(me), "host": _host(),
+                    "was": was, "had": had, "earlier": self.rel(kept_earlier) if kept_earlier else None, "made_with": __version__}
+            procs.write(side / RUN_NOTE, note)
+        except OSError as e:                                       # a full disk: the user hears it before anything is replaced
+            shutil.rmtree(side, ignore_errors=True)
+            raise ProjectError(f"What this calculation may replace could not be set aside, so it was not run: {e}. "
+                               "Free some space or close the program that has the file open, then run it again.") from e
+        self._sign = [side / RUN_NOTE, time.monotonic()]
+        mark = str(self.folder.resolve())
+        _AT_WORK.add(mark)
         try:
             yield
-        except RunCancelled:
-            failed = []
-            for name, kind in was.items():
-                here, there = self.folder / name, side / name
-                try:
-                    if isinstance(kind, set):
-                        for q in [q for q in here.parent.iterdir() if q.name not in kind] if here.parent.is_dir() else []:
-                            shutil.rmtree(q) if q.is_dir() else q.unlink()
-                    elif kind is None:                             # the run made it: take it away
-                        if here.is_dir():
-                            shutil.rmtree(here)
-                        elif here.exists():
-                            here.unlink()
-                    elif kind == "file":
-                        shutil.copy2(there, here)
-                    else:
-                        old = {f.relative_to(there) for f in there.rglob("*") if f.is_file()}
-                        for f in [f for f in here.rglob("*") if f.is_file() and f.relative_to(here) not in old]:
-                            f.unlink()
-                        for rel in old:
-                            a, b = there / rel, here / rel
-                            if not b.is_file() or (b.stat().st_size, b.stat().st_mtime_ns) != (a.stat().st_size, a.stat().st_mtime_ns):
-                                b.parent.mkdir(parents=True, exist_ok=True)
-                                shutil.copy2(a, b)
-                except OSError as e:                               # a report open in Word, for one
-                    failed.append(f"{name} ({getattr(e, 'filename', None) or e})")
-            made = [d for d, _, _ in os.walk(self.folder) if d not in had and not Path(d).is_relative_to(side)]
-            for d in sorted(made, key=len, reverse=True):          # folders the run made: gone again when nothing is left in them
-                with contextlib.suppress(OSError):
-                    os.rmdir(d)
-            self.s.clear()
-            self.s.update(kept)
-            self.save()
+        except BaseException as e:                                 # stopped, failed or broken off: nothing of it stays
+            _AT_WORK.discard(mark)
+            self._sign = None
+            failed, _ = _put_back(self.folder, note)
+            if self.s != kept:
+                self.s.clear()
+                self.s.update(kept)
+                self.save()
             if failed:
-                raise RunCancelled("The run was stopped, but some files could not be put back as they were, most likely because "
-                                   "another program has them open: " + "; ".join(failed) + f". The copies set aside are kept in {side}. "
-                                   "Close the files and run it again.") from None
+                trouble = ("some files could not be put back as they were, most likely because another program has them open: " + "; ".join(failed)
+                           + f". The copies set aside are kept in {side}. Close the files and run it again.")
+                if isinstance(e, RunCancelled):
+                    raise RunCancelled("The run was stopped, but " + trouble) from None
+                if isinstance(e, Exception):
+                    raise ProjectError(f"{e} Also, {trouble}") from e
+                raise
             shutil.rmtree(side, ignore_errors=True)
             raise
         else:
+            _AT_WORK.discard(mark)
+            self._sign = None
             shutil.rmtree(side, ignore_errors=True)
+
+    def settle_before_a_run(self, log=print) -> None:
+        """Before a calculation sets anything aside: no other copy of the program may be at work on this project, and a calculation
+        that the program's end cut off is put back first (a project that was open all the while has not seen it yet)."""
+        from .flow import procs  # noqa: PLC0415
+        side = self.folder / SET_ASIDE
+        there = procs.read(side / RUN_NOTE)
+        if there is None:
+            return
+        if _at_work(there) and (int(there.get("pid") or 0) != os.getpid() or str(self.folder.resolve()) in _AT_WORK):
+            raise ProjectError(f"Another copy of Bohemian Wind is at work on this project: {_calculation(there)}, since {str(there.get('began'))[:16]}. "
+                               "Wait until it has finished, or stop it there." if int(there.get("pid") or 0) != os.getpid() else
+                               f"A calculation is still at work on this project: {_calculation(there)}, since {str(there.get('began'))[:16]}. Wait until it has finished.")
+        said = after_a_sudden_end(self.folder, mine=True)
+        if (side / RUN_NOTE).is_file():
+            raise ProjectError(said or "An earlier calculation could not be put back as it was. Close the files of this project that are open in other programs and run it again.")
+        if said:
+            log(said)
+        if self.changed_on_disk():
+            self.reload()
+            self.mended = None                               # said in the log just now
+
+    def sign_of_life(self) -> None:
+        """The calculation at work says that it still is, now and then: after a sudden end, what appeared in its folders long after
+        the last sign is known not to be its own (after_a_sudden_end)."""
+        sign = self._sign
+        if sign is not None and time.monotonic() - sign[1] >= SIGN_EVERY_S:
+            sign[1] = time.monotonic()
+            with contextlib.suppress(OSError):
+                os.utime(sign[0])
 
     def result(self, step: str) -> dict | None:
         r = self.s["results"].get(step)
@@ -2298,8 +2469,16 @@ class Project:
         def say(m):
             self.check_cancelled()
             log(m)
-        say.plain = log
-        with self.put_back_on_cancel(*RUN_WRITES[step]), stopping.heed(self.halt):
+
+        def plain(m):                                       # a part that looks for a stop by itself (the CFD run): its lines are signs of life too
+            self.sign_of_life()
+            log(m)
+        say.plain = plain
+
+        def look() -> bool:                                 # every place that looks for a stop also says that the run is still at work
+            self.sign_of_life()
+            return bool(self.halt())
+        with stopping.heed(look):
             try:
                 out = getattr(self, self.RUNNERS[step])(log=say)
                 self.check_cancelled()                      # asked for in the very end, or lost on the way: a stop is a stop
@@ -2323,9 +2502,13 @@ class Project:
         if step not in self.RUNNERS:
             raise ProjectError(f"Unknown step '{step}'.")
         from . import earlier  # noqa: PLC0415
+        def alive(m):                                       # a run nobody can stop: each line of its log is its sign of life
+            self.sign_of_life()
+            log(m)
         try:
-            with earlier.keeping(self, step, log):          # the completed result it has is not destroyed
-                return self._stoppable(step, log) if self.halt else getattr(self, self.RUNNERS[step])(log=log)
+            self.settle_before_a_run(log)
+            with earlier.keeping(self, step, log) as kept, self.whole_or_nothing(step, kept):     # the completed result it has is not destroyed, and the run leaves its whole result or nothing
+                return self._stoppable(step, log) if self.halt else getattr(self, self.RUNNERS[step])(log=alive)
         except OSError as e:
             # Windows reports a file whose path is too long as missing: say what the trouble really is
             name = getattr(e, "filename", None)
