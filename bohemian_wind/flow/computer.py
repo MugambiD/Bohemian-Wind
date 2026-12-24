@@ -19,46 +19,77 @@ from . import cfd
 EVERY_S = 15.0
 COLUMNS = ("time", "minutes", "solvers_at_work", "memory_free_gb", "disk_written_mb_min", "written_by_the_solvers_mb_min", "paging_mb_min",
            "processor_clock_pct", "microseconds_a_cell_and_iteration", "power")
-COUNTERS = {"disk": r"\PhysicalDisk(_Total)\Disk Write Bytes/sec", "paging": r"\Memory\Pages/sec",
-            "clock": r"\Processor Information(_Total)\% Processor Performance"}
 
 
-class _Value(ctypes.Structure):                       # PDH_FMT_COUNTERVALUE holding a double
-    _fields_ = [("status", ctypes.c_ulong), ("value", ctypes.c_double)]
+class _DiskPerformance(ctypes.Structure):             # DISK_PERFORMANCE
+    _fields_ = [(n, ctypes.c_longlong) for n in ("read", "written", "read_time", "write_time", "idle_time")] + \
+               [(n, ctypes.c_ulong) for n in ("reads", "writes", "queue", "splits")] + \
+               [("asked_at", ctypes.c_longlong), ("number", ctypes.c_ulong), ("name", ctypes.c_wchar * 8)]
+
+
+class _Processor(ctypes.Structure):                   # PROCESSOR_POWER_INFORMATION
+    _fields_ = [(n, ctypes.c_ulong) for n in ("number", "most_mhz", "now_mhz", "limit_mhz", "deepest", "state")]
 
 
 class _Windows:
-    """The system's own performance counters, asked for by their English names so that they work in every language."""
+    """Three plain questions to the system, each answered from what it counts anyway: what the disks have written, what
+    moved between memory and disk, and the processors' clock. The performance counters of Windows are not used: opening
+    them loads the counters of every program on the computer, which can hold it up for minutes."""
 
     def __init__(self):
-        self.pdh = ctypes.WinDLL("pdh")
-        vp, dw, ws = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_wchar_p
-        for name, args in (("PdhOpenQueryW", (ws, ctypes.c_size_t, vp)), ("PdhAddEnglishCounterW", (vp, ws, ctypes.c_size_t, vp)),
-                           ("PdhCollectQueryData", (vp,)), ("PdhGetFormattedCounterValue", (vp, dw, vp, vp)), ("PdhCloseQuery", (vp,))):
-            f = getattr(self.pdh, name)
-            f.restype, f.argtypes = ctypes.c_long, args
-        self.q = ctypes.c_void_p()
-        if self.pdh.PdhOpenQueryW(None, 0, ctypes.byref(self.q)):
-            raise OSError("no performance counters")
-        self.c = {}
-        for k, path in COUNTERS.items():
-            h = ctypes.c_void_p()
-            if self.pdh.PdhAddEnglishCounterW(self.q, path, 0, ctypes.byref(h)) == 0:
-                self.c[k] = h
-        self.pdh.PdhCollectQueryData(self.q)           # a rate is the change since the look before
+        k = self.k = ctypes.WinDLL("kernel32", use_last_error=True)
+        vp, dw = ctypes.c_void_p, ctypes.c_ulong
+        k.CreateFileW.restype, k.CreateFileW.argtypes = vp, (ctypes.c_wchar_p, dw, dw, vp, dw, dw, vp)
+        k.DeviceIoControl.restype, k.DeviceIoControl.argtypes = ctypes.c_int, (vp, dw, vp, dw, vp, dw, vp, vp)
+        k.CloseHandle.restype, k.CloseHandle.argtypes = ctypes.c_int, (vp,)
+        self.nt, self.power = ctypes.WinDLL("ntdll"), ctypes.WinDLL("powrprof")
+        self.nt.NtQuerySystemInformation.restype, self.nt.NtQuerySystemInformation.argtypes = ctypes.c_long, (dw, vp, dw, vp)
+        self.power.CallNtPowerInformation.restype, self.power.CallNtPowerInformation.argtypes = ctypes.c_long, (ctypes.c_int, vp, dw, vp, dw)
+        self.was = self._look()
+
+    def _written(self) -> int | None:
+        """Bytes written to all disks since the computer started. A handle that asks for no access may be had by any user."""
+        total, seen = 0, False
+        for i in range(16):
+            h = self.k.CreateFileW(f"\\\\.\\PhysicalDrive{i}", 0, 3, None, 3, 0, None)
+            if h in (None, ctypes.c_void_p(-1).value):
+                break
+            try:
+                d, n = _DiskPerformance(), ctypes.c_ulong()
+                if self.k.DeviceIoControl(h, 0x70020, None, 0, ctypes.byref(d), ctypes.sizeof(d), ctypes.byref(n), None):
+                    total, seen = total + d.written, True
+            finally:
+                self.k.CloseHandle(h)
+        return total if seen else None
+
+    def _paged(self) -> int | None:
+        """Pages read from and written to the disk for want of memory since the computer started (SYSTEM_PERFORMANCE_INFORMATION)."""
+        buf, n = (ctypes.c_ulong * 256)(), ctypes.c_ulong()
+        if self.nt.NtQuerySystemInformation(2, buf, ctypes.sizeof(buf), ctypes.byref(n)) != 0:
+            return None
+        return buf[20] + buf[24]                       # PageReadCount and DirtyPagesWriteCount
+
+    def _look(self) -> tuple:
+        return time.time(), self._written(), self._paged()
+
+    def _clock(self) -> float | None:
+        n = os.cpu_count() or 1
+        a = (_Processor * n)()
+        if self.power.CallNtPowerInformation(11, None, 0, a, ctypes.sizeof(a)) != 0 or not a[0].most_mhz:
+            return None
+        return 100.0 * sum(min(x.now_mhz, x.limit_mhz or x.now_mhz) / x.most_mhz for x in a if x.most_mhz) / n
 
     def read(self) -> dict:
-        self.pdh.PdhCollectQueryData(self.q)
-        out = {}
-        for k, h in self.c.items():
-            v = _Value()
-            if self.pdh.PdhGetFormattedCounterValue(h, 0x200 | 0x8000, None, ctypes.byref(v)) == 0:       # as a double, not cut at 100
-                out[k] = float(v.value)
-        return {"disk_mb_min": out["disk"] * 60 / 1e6 if "disk" in out else None,
-                "paging_mb_min": out["paging"] * 4096 * 60 / 1e6 if "paging" in out else None, "clock_pct": out.get("clock")}
+        now, was = self._look(), self.was
+        self.was = now
+        minutes = max(1e-6, (now[0] - was[0]) / 60)
+
+        def rate(i, size):
+            return (now[i] - was[i]) * size / 1e6 / minutes if None not in (now[i], was[i]) and now[i] >= was[i] else None
+        return {"disk_mb_min": rate(1, 1), "paging_mb_min": rate(2, 4096), "clock_pct": self._clock()}
 
     def close(self) -> None:
-        self.pdh.PdhCloseQuery(self.q)
+        pass
 
 
 class _Linux:
@@ -99,10 +130,7 @@ class Meter:
         self._t0, self._was = time.time(), (time.time(), None)
         self._end = threading.Event()
         self.file = Path(folder) / "computer.csv"
-        try:
-            self._system = _Windows() if os.name == "nt" else _Linux()
-        except Exception:  # noqa: BLE001  (a computer that gives no counters is measured by its memory alone)
-            self._system = None
+        self._system = None
         try:
             with open(self.file, "w", newline="", encoding="utf-8") as fh:
                 csv.writer(fh).writerow(COLUMNS)
@@ -112,6 +140,10 @@ class Meter:
         self._thread.start()
 
     def _go(self) -> None:
+        try:                                           # here and not before the run: nothing the system is slow to answer may hold the solvers up
+            self._system = _Windows() if os.name == "nt" else _Linux()
+        except Exception:  # noqa: BLE001  (a computer that gives no counters is measured by its memory alone)
+            self._system = None
         while not self._end.wait(EVERY_S):
             try:
                 self.look()
@@ -156,7 +188,7 @@ class Meter:
 
     def close(self) -> None:
         self._end.set()
-        self._thread.join(5)
+        self._thread.join(2)
         if self._system:
             try:
                 self._system.close()

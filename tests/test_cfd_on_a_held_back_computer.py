@@ -269,6 +269,31 @@ def test_times_and_counts_are_said_as_one_says_them():
     assert cfd.start_line(e, 1).startswith("CFD: 1 wind direction, ") and "1 wind directions" not in cfd.start_line(e, 1)
 
 
+def test_the_computer_is_read_in_a_moment_and_never_holds_the_run_up(tmp_path):
+    """The table beside a run says what the computer was short of. Reading it must cost nothing: on Windows the performance
+    counters took more than a minute to open on a busy machine, and the solvers waited for them."""
+    from bohemian_wind.flow import computer
+    t = time.time()
+    m = computer.Meter(tmp_path, lambda: 2)
+    assert time.time() - t < 0.5                                                     # the run goes on at once
+    s = computer._Windows() if os.name == "nt" else computer._Linux()
+    time.sleep(0.3)
+    got = s.read()
+    assert time.time() - t < 5 and set(got) == {"disk_mb_min", "paging_mb_min", "clock_pct"}
+    assert all(v is None or 0 <= v < 1e7 for v in got.values())
+    if os.name == "nt":
+        assert got["paging_mb_min"] is not None and got["clock_pct"] is None or 0 < got["clock_pct"] <= 400
+        buf, n = (ctypes.c_ulong * 256)(), ctypes.c_ulong()
+        assert s.nt.NtQuerySystemInformation(2, buf, ctypes.sizeof(buf), ctypes.byref(n)) == 0
+        assert abs(buf[11] * 4096 / 1e9 - cfd.memory_gb(free=True)) < 1.0            # the free memory stands where the table of the system has it
+        assert "PdhOpenQuery" not in open(computer.__file__, encoding="utf-8").read()
+    m.look()
+    assert "GB of memory free" in m.words() and len((tmp_path / "computer.csv").read_text().splitlines()) == 2
+    t = time.time()
+    m.close()
+    assert time.time() - t < 2.5
+
+
 def test_the_count_is_chosen_from_what_was_measured():
     rows = [{"solvers": 1, "us_machine": 5.0, "slowed": 1.1}, {"solvers": 2, "us_machine": 2.8, "slowed": 1.3},
             {"solvers": 4, "us_machine": 2.6, "slowed": 1.9}, {"solvers": 8, "us_machine": 2.0, "slowed": 4.0}]
