@@ -173,6 +173,34 @@ def test_a_project_without_a_boundary_begins_by_drawing_its_area(ridge, chrome, 
         page.context.close()
 
 
+def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_back(ridge, chrome, tmp_path):
+    """The form for a stated distance stands far below the map. "Choose a point on the map" used to leave the user between the
+    two, with another card opened above."""
+    inside = """q => { const m = document.querySelector('#main').getBoundingClientRect(), r = document.querySelector(q).getBoundingClientRect(); return r.top >= m.top - 1 && r.bottom <= m.bottom + 1; }"""
+    with on_screen.Program(tmp_path, shutil.copytree(ridge, tmp_path / "projects" / "ridge"), **CUT) as app:
+        page = on_screen.page_of(chrome, app.url, width=1366, height=768)
+        page.evaluate(HOOK)
+        begin(page)
+        drawn(page, "baseline")
+        page.click('details[data-fold="base-stated"] > summary')
+        page.locator('[data-base="stated"]').scroll_into_view_if_needed()
+        assert not page.evaluate(inside, "#sitemap")                        # as far down as this the map is out of sight
+        page.click('details[data-fold="base-stated"] [data-base="draw"]')
+        on_screen.until(lambda: page.evaluate(inside, "#sitemap"), 10, "the map in view")
+        assert not page.evaluate("document.querySelector('details[data-fold=\"base-add\"]').open")
+        box = page.query_selector("#sitemap").bounding_box()
+        page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.45)
+        page.wait_for_selector("#bt-at")
+        on_screen.until(lambda: page.evaluate(inside, "#bt-place") and page.evaluate(inside, "#bt-at"), 10, "the form in view again")
+        assert page.evaluate("document.activeElement.id") == "bt-place" and re.fullmatch(r"-?\d+\.\d+, -?\d+\.\d+", page.input_value("#bt-at"))
+        page.keyboard.type("Look-out (invented)")                           # its name is typed at once
+        page.fill("#bt-m", "5000")
+        page.fill("#bt-who", "Tourism board (invented)")
+        page.click('[data-base="stated"]')
+        on_screen.appears(page, app, "() => !!document.querySelector('tr[data-stated]')", 60, ".basefind")
+        assert "5.0 km from Look-out (invented)" in page.inner_text(".basefind li") and page.faults == []
+
+
 def test_one_constraint_taken_out_shows_its_land_and_its_energy(ridge, chrome, tmp_path):
     with on_screen.Program(tmp_path, shutil.copytree(ridge, tmp_path / "projects" / "ridge"), **CUT) as app:
         page = on_screen.page_of(chrome, app.url)

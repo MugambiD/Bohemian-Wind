@@ -1084,7 +1084,8 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 .sitemap.tiny .sm-turbine.sel { background: radial-gradient(circle, var(--t) 0 6px, #fff 6.6px 8.4px, rgba(0,122,116,.45) 9px 12px, transparent 12.6px); }
 .sitemap.over-streets .bm-pic { opacity: 0.62; }
 :root[data-theme="dark"] .bm-pic, :root[data-theme="dark"] .bm-tile { filter: brightness(0.86); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bm-pic, :root:not([data-theme="light"]) .bm-tile { filter: brightness(0.86); } }
+:root[data-theme="dark"] #main .leaflet-container { background: #C8CBC9; }      /* the ground beside the pictures, as much darker as they are */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bm-pic, :root:not([data-theme="light"]) .bm-tile { filter: brightness(0.86); } :root:not([data-theme="light"]) #main .leaflet-container { background: #C8CBC9; } }
 /* the overview's small map: one press opens the site map */
 .ov-site { display: grid; gap: 14px; margin: 0 0 18px; align-items: stretch; }
 .ov-site .sitemap { height: 300px; min-height: 0; border: 0; border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; }

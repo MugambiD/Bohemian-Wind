@@ -111,7 +111,7 @@ window.BWBaseline = (kit => {
       ${A ? '' : `${field('at-boundary', 'Or a boundary file', `<div class="with-btn"><input id="at-boundary" type="text" spellcheck="false" placeholder="GeoJSON, KML, KMZ or shapefile"><button class="btn" type="button" data-pick="file" data-for="at-boundary" data-attach="boundary" data-title="Site boundary"${off}>Browse</button></div>`)}`}</div>`;
     const refused = S().project.baseline_refused, bad = refused && !A ? `<div class="note warnbox" role="alert"><p><b>${esc(refused.file)} was not taken: ${n_(refused.errors, 'error')}.</b></p><ul class="plain">${refused.first.slice(0, 4).map(e => `<li>${esc(e.code)}${e.id ? ' · ' + esc(e.id) : ''}: ${esc(e.text)}</li>`).join('')}</ul></div>` : '';
     if (!A) return `<section class="card baseways"><h2>${has ? 'Three ways to begin' : 'First the project area'}</h2>${bad}${has ? '' : area}${desk}${file}${has ? addForm(D, A) : ''}</section>`;
-    return `<details class="card baseways" ${fold('base-add', B.draw || B.geo)}><summary><h2>Add to the baseline</h2></summary>${addForm(D, A)}${desk}${file}${area}</details>`;
+    return `<details class="card baseways" ${fold('base-add', drawing_('add') || drawing_('area'))}><summary><h2>Add to the baseline</h2></summary>${addForm(D, A)}${desk}${file}${area}</details>`;
   }
 
   const KIND = { point: 'P', line: 'L', polygon: 'A' }, SHAPE = { point: 'Point', line: 'Line', polygon: 'Area' };
@@ -135,6 +135,7 @@ window.BWBaseline = (kit => {
       <div class="links" style="margin-top:10px"><button class="btn primary small" type="button" data-base="add"${off}>Add it: next revision</button><button class="btn quiet small" type="button" data-base="draw-cancel">Cancel</button></div></div>`;
   }
   const NEED = { point: 1, line: 2, polygon: 3 };
+  const drawing_ = what => (B.draw || B.geo || {}).for === what;
   const places = pts => pts.map(p => `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`).join('; ');
   const drawing = d => `<div class="note basedraw" role="status"><p>${d.kind === 'point' ? 'Click on the map where it is.' : `Click the ${d.kind === 'line' ? 'points of the line' : 'corners of the area'} on the map, then finish. A double click ends it too. ${n_(d.pts.length, 'point')} so far.`}</p>
     <div class="links">${d.kind === 'point' ? '' : `<button class="btn small" type="button" data-base="draw-finish"${d.pts.length >= NEED[d.kind] ? '' : ' disabled'}>Finish</button>${d.pts.length ? '<button class="btn quiet small" type="button" data-base="draw-back">Take the last point back</button>' : ''}`}<button class="btn quiet small" type="button" data-base="draw-cancel">Cancel</button>
@@ -183,7 +184,7 @@ window.BWBaseline = (kit => {
       ${field('bt-feature', 'The place it was stated for', input('bt-feature', { list: 'bt-list', placeholder: g ? 'a point on the map' : 'a feature of the baseline: type its name or ID' }), `Or <button class="btn quiet small" type="button" data-base="draw" data-kind="point" data-for="stated"${off}>choose a point on the map</button>`)}
       ${g ? field('bt-at', 'Where', `<input id="bt-at" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude.') : ''}
       <datalist id="bt-list">${named.map(f => `<option value="${esc(f.id)}">${esc(f.name || f.label)}</option>`).join('')}</datalist>${d ? drawing(d) : ''}
-      <div class="row3">${field('bt-place', 'Its name', input('bt-place', { placeholder: 'empty: the name in the baseline' }))}${field('bt-m', 'Distance, m', input('bt-m', { type: 'number', min: 1, max: 50000 }))}${field('bt-role', 'Stated by', `<select id="bt-role">${Object.entries(D.roles).map(([k, v]) => opt(k, v, '')).join('')}</select>`)}</div>
+      <div class="row3">${field('bt-place', 'Its name', input('bt-place', { placeholder: g ? 'as people call it' : 'empty: the name in the baseline' }))}${field('bt-m', 'Distance, m', input('bt-m', { type: 'number', min: 1, max: 50000 }))}${field('bt-role', 'Stated by', `<select id="bt-role">${Object.entries(D.roles).map(([k, v]) => opt(k, v, '')).join('')}</select>`)}</div>
       <div class="row3">${field('bt-who', 'Who', input('bt-who', { placeholder: 'the office, the expert, the neighbour' }))}${field('bt-date', 'When', input('bt-date', { placeholder: '2026-12-24' }))}${field('bt-doc', 'In which document', input('bt-doc', { placeholder: 'letter, minutes, page' }))}</div>
       ${field('bt-species', 'Species, for birds and bats', input('bt-species', {}))}
       <div class="links"><button class="btn primary small" type="button" data-base="stated"${off}>Add it</button></div></details>`;
@@ -297,17 +298,26 @@ window.BWBaseline = (kit => {
     if (B.draw.kind === 'point') finish(); else { sketch(); kit.render(true); }
     return true;
   }
+  // what the user is asked to use next comes into view when it is not wholly there: the map to click on, then the form again
+  function see(el) {
+    if (!el) return;
+    const m = document.getElementById('main').getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < m.top || r.bottom > m.bottom) el.scrollIntoView({ block: 'center' });
+  }
   function finish() {
     const d = B.draw;
     B.draw = null; pen(false);
     if (d.for === 'area') { send('area', { ring: d.pts }, 'The project area is saved.').then(done => { if (!done) { B.geo = { for: 'area', kind: 'polygon', pts: d.pts }; sketch(); kit.render(true); } }); return; }       // refused: the corners stay, to be mended
     B.geo = { for: d.for, kind: d.kind, pts: d.pts };
     sketch(); kit.render(true);
+    const next = document.getElementById(d.for === 'stated' ? 'bt-place' : 'ba-cat');      // back to the form, where it goes on
+    see(next); if (next) next.focus({ preventScroll: true });
   }
   function start(kind, for_) {
     B.geo = null; B.draw = { for: kind === 'area' ? 'area' : for_ || 'add', kind: kind === 'area' ? 'polygon' : kind, pts: [] };
     B.at = 0; pen(true); ['ba-coords', 'ba-ring', 'bt-at'].forEach(k => kit.forget(k));         // a new drawing, not the numbers typed for the last one
     sketch(); kit.render(true);
+    see(document.getElementById('sitemap'));
     toast(kind === 'point' ? 'Click on the map where it is.' : `Click the ${kind === 'line' ? 'points of the line' : 'corners'} on the map, then finish.`);
   }
   const typed = text => text.split(';').map(p => p.split(',').map(v => Number(v.trim()))).filter(p => p.length === 2 && p.every(v => Number.isFinite(v)));
