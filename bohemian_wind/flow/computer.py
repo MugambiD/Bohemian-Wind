@@ -19,6 +19,7 @@ from . import cfd
 
 EVERY_S = 15.0
 LOOK_S = 0.2                                           # how long the processors are watched to see which of them are at work
+LOOKS = 5                                              # and how often, until one is found: the system moves work from one to another at times
 BUSY = 0.5                                             # one is at work when it had something to do for this share of that time
 LAST = 4                                               # readings the clock of a run is judged on: the last minute
 COLUMNS = ("time", "minutes", "solvers_at_work", "memory_free_gb", "disk_written_mb_min", "written_by_the_solvers_mb_min", "paging_mb_min",
@@ -108,6 +109,17 @@ class _Windows:
         was, self.spent = self.spent, self._time_spent()
         return of_those_at_work(self._clocks(), was, self.spent)
 
+    def find_at_work(self) -> float | None:
+        """The same, watched for a moment now. Work that moved from one processor to another in that moment kept neither of them busy:
+        then the next moment is watched."""
+        for _ in range(LOOKS):
+            self.at_work()
+            time.sleep(LOOK_S)
+            got = self.at_work()
+            if got is not None:
+                return got
+        return None
+
     def read(self) -> dict:
         now, was = self._look(), self.was
         self.was = now
@@ -116,9 +128,8 @@ class _Windows:
         def rate(i, size):
             return (now[i] - was[i]) * size / 1e6 / minutes if None not in (now[i], was[i]) and now[i] >= was[i] else None
         every = self._clocks()
-        self.at_work()
-        time.sleep(LOOK_S)
-        return {"disk_mb_min": rate(1, 1), "paging_mb_min": rate(2, 4096), "clock_pct": sum(every) / len(every) if every else None, "clock_at_work_pct": self.at_work()}
+        return {"disk_mb_min": rate(1, 1), "paging_mb_min": rate(2, 4096), "clock_pct": sum(every) / len(every) if every else None,
+                "clock_at_work_pct": self.find_at_work() if every else None}
 
     def close(self) -> None:
         pass
@@ -154,17 +165,15 @@ class _Linux:
         rows = [[int(v) for v in line.split()[1:9]] for line in Path("/proc/stat").read_text().splitlines() if re.match(r"cpu\d", line)]
         return [(r[3] + r[4], sum(r)) for r in rows]
 
-    at_work = _Windows.at_work
+    at_work, find_at_work = _Windows.at_work, _Windows.find_at_work
 
     def read(self) -> dict:
         now, was = self._look(), self.was
         self.was = now
         minutes = max(1e-6, (now[0] - was[0]) / 60)
         every = self._clocks()
-        self.at_work()
-        time.sleep(LOOK_S)
         return {"disk_mb_min": (now[1] - was[1]) / 1e6 / minutes, "paging_mb_min": (now[2] - was[2]) / 1e6 / minutes,
-                "clock_pct": sum(every) / len(every) if every else None, "clock_at_work_pct": self.at_work()}
+                "clock_pct": sum(every) / len(every) if every else None, "clock_at_work_pct": self.find_at_work() if every else None}
 
     def close(self) -> None:
         pass

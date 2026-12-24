@@ -245,20 +245,46 @@ def test_only_the_processors_at_work_are_judged():
 def test_this_computer_says_which_of_its_processors_are_at_work():
     from bohemian_wind.flow import computer
     s = computer.system()
-    busy = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+    busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())]        # one for each: a single one may be moved from one to another
     try:
         time.sleep(1.0)
         a = s._time_spent()
         time.sleep(0.5)
         b = s._time_spent()
     finally:
-        busy.kill()
-        busy.wait()
+        for p in busy:
+            p.kill()
+        for p in busy:
+            p.wait()
     assert len(a) == len(b) == os.cpu_count()
     shares = [1 - (j[0] - i[0]) / (j[1] - i[1]) for i, j in zip(a, b) if j[1] > i[1]]
-    assert max(shares) > 0.5 and all(-0.05 <= x <= 1.0001 for x in shares), shares                                 # the loop keeps one of them busy
+    assert max(shares) > 0.7 and all(-0.05 <= x <= 1.0001 for x in shares), shares
     clocks = s._clocks()
     assert clocks is None or len(clocks) == os.cpu_count() and all(1 < c < 1000 for c in clocks), clocks
+
+
+def test_work_that_moves_between_processors_is_found_in_the_next_moment(monkeypatch):
+    """What GitHub's Windows machine did with one busy program: 42 % of a moment on one processor and 50 % on another. A moment in which
+    nobody was kept busy says nothing, so the next one is watched; and a computer at rest is not watched for ever."""
+    from bohemian_wind.flow import computer
+    monkeypatch.setattr(computer, "LOOK_S", 0.001)
+
+    class Moves(computer._Linux):
+        def __init__(self, shares):
+            self.shares, self.t, self.spent, self.looks = list(shares), [(0.0, 0.0)] * 4, None, 0
+
+        def _clocks(self):
+            return [80.0, 80.0, 40.0, 40.0]
+
+        def _time_spent(self):
+            self.looks += 1
+            if self.looks % 2 == 0:                                                                             # the end of a moment
+                one = self.shares.pop(0) if self.shares else [0.0] * 4
+                self.t = [(i + 1.0 - x, a + 1.0) for (i, a), x in zip(self.t, one)]
+            return self.t
+    assert Moves([[0.42, 0.45, 0.0, 0.1], [0.45, 0.49, 0.0, 0.0], [0.1, 0.9, 0.0, 0.0]]).find_at_work() == 80.0
+    still = Moves([])
+    assert still.find_at_work() is None and still.looks == 2 * computer.LOOKS
 
 
 def test_a_count_the_user_chose_is_kept_and_the_run_only_says_that_it_is_slow(slow_solvers, tmp_path):
