@@ -91,7 +91,8 @@ def test_the_privacy_page_names_every_service_the_program_can_ask():
     said = {"s3.amazonaws.com": "elevation-tiles-prod", "esa-worldcover.s3.eu-central-1.amazonaws.com": "esa-worldcover", "dataforgood-fb-data.s3.amazonaws.com": "dataforgood-fb-data",
             "power.larc.nasa.gov": "power.larc.nasa.gov", "overpass-api.de": "Overpass", "overpass.openstreetmap.fr": "Overpass", "overpass.private.coffee": "Overpass",
             "raw.githubusercontent.com": "README on GitHub", "bfppub.blob.core.windows.net": "Azure storage", "minedbuildings.z5.web.core.windows.net": "Azure storage",
-            "tile.openstreetmap.org": "tile.openstreetmap.org"}
+            "tile.openstreetmap.org": "tile.openstreetmap.org",
+            "www.openstreetmap.org": "opens in your browser when you press it"}                         # the credit on the map: a link
     no_request = {"www.opengis.net", "www.w3.org", "github.com", "localhost", "127.0.0.1", "schemas.openxmlformats.org"}     # names and links
     found = set()
     for f in [*(REPO / "bohemian_wind").rglob("*.py"), *(REPO / "bohemian_wind" / "app" / "static").glob("*.js")]:

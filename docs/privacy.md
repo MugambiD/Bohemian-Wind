@@ -1,14 +1,16 @@
 # Privacy
 
 Bohemian Wind is a program that runs on your own computer. This page says what it does with data. It applies to every
-way of getting it: the setup program, the Microsoft Store and the source code. It is written for version 0.5.0; earlier
-versions do less of what is listed here, and nothing more.
+way of getting it: the setup program, the Microsoft Store and the source code. It is written for the version it comes
+with; earlier versions do less of what is listed here, and nothing more.
 
 ## What stays on your computer
 
 - Your projects, the measurement data you open, the turbine layouts, homes and other files you give it, and every
   result it makes. Projects are kept where you choose (by default `Documents\Bohemian Wind`).
-- Its settings and its log, in the folder `.bohemian-wind` of your user folder. Your report details (name, organisation,
+- Its settings and its log, in the folder `.bohemian-wind` of your user folder, with the terrain, the pictures of a street
+  map and the other downloads it uses again. The address of a map source of your own is kept there and nowhere else: not
+  in a project, a run record or a report. Your report details (name, organisation,
   logo, foot line) are kept there and in the project, and go only into the reports you create.
 
 The program has no account and no sign-in. It sends nothing about you, your projects or your use of it to Bohemian
@@ -25,10 +27,14 @@ Renewables or anyone else: no analytics, no crash reports, no advertising.
 | Tree heights, when you tick the download | Canopy Height Maps v2 of Meta and the World Resources Institute on Amazon S3 (dataforgood-fb-data) | which part of which map tile covers the site, so roughly where it is |
 | Site check, when you let it ask the map | OpenStreetMap through public Overpass servers | the area around your boundary, as a bounding box |
 | "Get buildings" | OpenStreetMap through public Overpass servers; Microsoft's Global ML Building Footprints (Azure storage and its README on GitHub) | the area around the site, as a bounding box or tile names |
-| The online street map, off until you switch it on | OpenStreetMap's map tiles (tile.openstreetmap.org) | which map tiles you look at, so roughly where the site is |
+| Streets behind the map, off until you switch them on | the tile server of the OpenStreetMap Foundation (tile.openstreetmap.org) | which map tiles you look at, so roughly where the site is |
+| A map source of your own behind the map, off until you name it and switch it on | the address you typed | which map tiles you look at, and whatever that address holds, a key for example |
 
-Like any web request, each of these also tells the service your computer's internet address, and the program names itself and its version (for example `bohemian-wind/0.5.0`). Their own privacy
-terms apply to what they receive. Your measurements are never part of a request. The program asks for nothing else from
+Like any web request, each of these also tells the service your computer's internet address, and the program names itself and its version (for example `Bohemian-Wind/0.6.0`). Their own privacy
+terms apply to what they receive. The page you see asks no other server for anything: the program fetches the map
+pictures, keeps them on this computer for a week at least, and asks for no more than is on the screen. *Layers* on the
+map says how much is kept and removes it. The credit on the map links to www.openstreetmap.org (its copyright page, and
+*report a map issue*); a link opens in your browser when you press it, and not before. Your measurements are never part of a request. The program asks for nothing else from
 the internet, and once a project's reference data are there it runs offline.
 
 ## AI, inside and outside the program

@@ -22,13 +22,15 @@ def test_map_works_offline_and_a_dragged_turbine_is_saved_and_the_layout_rerun(t
         raise AssertionError("the site map must not use the network")
     monkeypatch.setattr(urllib.request, "urlopen", no_network)
     p = demo.create(tmp_path / "Demo Ridge", today=date(2026, 11, 18))
+    layers = lambda d: {x["key"]: x for x in d["layers"]}      # noqa: E731
     d = sitemap.data(p)                                   # before any step: the terrain, the site's shapes, no turbines
-    assert [o["key"] for o in d["overlays"]] == ["terrain"] and d["turbines"] == [] and d["bounds"][0][0] < d["bounds"][1][0]
-    assert len(d["layers"]["homes"]["features"]) == 40 and len(d["layers"]["boundary"]["features"]) == 1
+    assert {"relief", "contours", "boundary", "homes"} <= set(layers(d)) and not {"wind", "turbines", "land_left"} & set(layers(d))
+    assert d["turbines"] == [] and d["bounds"][0][0] < d["bounds"][1][0]
+    assert len(layers(d)["homes"]["points"]) == 40 and len(layers(d)["boundary"]["features"]) == 1
     for step in ("data", "longterm", "map", "layout"):
         p.run(step, log=lambda m: None)
     d = sitemap.data(p)
-    assert [o["key"] for o in d["overlays"]] == ["terrain", "wind"] and all((p.folder / o["file"]).stat().st_size > 2000 for o in d["overlays"])
+    assert {"relief", "wind", "turbines", "land_left"} <= set(layers(d)) and all((p.folder / layers(d)[k]["file"]).stat().st_size > 2000 for k in ("relief", "wind"))
     assert d["point"]["label"] == "Met mast" and len(d["turbines"]) == 10
     before = p.result("layout")
     moved = [dict(t) for t in d["turbines"]]
@@ -55,13 +57,11 @@ def test_map_works_offline_and_a_dragged_turbine_is_saved_and_the_layout_rerun(t
         sitemap.save_boundary(p, ring[:2])
 
 
-def test_the_page_carries_the_map_library_from_this_computer_and_asks_before_going_online():
+def test_the_page_carries_the_map_library_from_this_computer_and_asks_no_other_server():
     static = Path(server.STATIC)
     page = (static / "index.html").read_text(encoding="utf-8")
     assert "/static/vendor/leaflet/leaflet.js" in page and "http" not in page.split("<body>")[0].replace("http-equiv", "")
     assert (static / "vendor" / "leaflet" / "leaflet.js").stat().st_size > 100_000 and "BSD 2-Clause" in (static / "vendor" / "leaflet" / "LICENSE").read_text()
-    js = (static / "app.js").read_text(encoding="utf-8")
-    assert "tile.openstreetmap.org" in js and "sm-online" in js and "This sends the area you look at" in js      # only on the user's tick
-    assert "tile.openstreetmap.org" in server.CSP
+    assert page.index("/static/map.js") < page.index("/static/app.js") and "https://" not in server.CSP            # one map for every page; the background comes through the program (test_map_background.py)
     notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.md"      # beside the tests in the source tree; not in an installed bundle
     assert not notices.is_file() or "Leaflet" in notices.read_text(encoding="utf-8")

@@ -47,7 +47,7 @@ def busy_solvers(monkeypatch, tmp_path):
     class Seen(real):
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
-            if str(burn) in str(a[0] if a else k.get("args")):                       # a solver, and not the guard that watches over them
+            if str(burn) in [str(x) for x in (a[0] if a else k.get("args") or [])]:  # a solver, and not the guard that watches over them
                 started.append(self)
     monkeypatch.setattr(cfd.subprocess, "Popen", Seen)
     monkeypatch.setattr(cfd, "find_openfoam", lambda: {"bin": "", "env": dict(os.environ), "label": "none", "version": "v2606"})

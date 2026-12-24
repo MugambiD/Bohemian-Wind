@@ -270,8 +270,7 @@ def test_times_and_counts_are_said_as_one_says_them():
 
 
 def test_the_computer_is_read_in_a_moment_and_never_holds_the_run_up(tmp_path):
-    """The table beside a run says what the computer was short of. Reading it must cost nothing: on Windows the performance
-    counters took more than a minute to open on a busy machine, and the solvers waited for them."""
+    """The table beside a run says what the computer was short of. Reading it must cost the run nothing."""
     from bohemian_wind.flow import computer
     t = time.time()
     m = computer.Meter(tmp_path, lambda: 2)

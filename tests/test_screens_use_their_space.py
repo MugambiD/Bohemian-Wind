@@ -28,7 +28,7 @@ FAULTS = r"""keys => {
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), R = document.createRange();
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const el = n.parentElement, t = n.textContent.trim();
-    if (!t || !el || el.closest('script, style, svg, [hidden], .sr, .skip, .leaflet-container, .logbox, option, #toast')) continue;
+    if (!t || !el || el.closest('script, style, svg, [hidden], .sr, .skip, .leaflet-pane, .logbox, option, #toast')) continue;
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     for (const k of keys) if (t.includes(k)) out.push(`a key on the screen: "${t.slice(0, 60)}"`);
     R.selectNodeContents(n);
@@ -115,6 +115,7 @@ def test_the_top_bar_is_never_cut(running):
     page = on_screen.page_of(b, programs["project"].url)
     for width in range(760, 1921, 20):
         page.set_viewport_size({"width": width, "height": 800})
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")      # the bar fits itself when the window has changed
         out = page.evaluate("""() => { const out = [], box = s => document.querySelector(s).getBoundingClientRect();
           for (const e of document.querySelectorAll('#topbar *')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > innerWidth + 0.5 || r.left < -0.5)) out.push(e.className || e.tagName); }
           if (box('.brand').right > box('.wsm').left + 0.5 || box('.wsm').right > box('.tb-acts').left + 0.5) out.push('one over the other'); return out; }""")

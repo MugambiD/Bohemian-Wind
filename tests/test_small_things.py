@@ -47,7 +47,7 @@ def test_a_result_says_which_version_made_it_and_an_old_one_stays_as_it_was(proj
 
 
 def test_the_words_on_the_screens():
-    assert "Street map off" in JS and "'Offline'" not in JS
+    assert "Map background: terrain only" in JS and "'Offline'" not in JS
     assert "/^np-/.test(e.target.id)" in JS                                                     # Enter creates the project
     assert JS.index('data-act="close">Switch project') < JS.index("ex-foot")                    # beside the project's name, not under the long list
     assert "first start takes" in (STATIC / "index.html").read_text(encoding="utf-8")

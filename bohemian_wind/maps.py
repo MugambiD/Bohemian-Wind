@@ -22,6 +22,7 @@ from matplotlib.patches import Circle, Patch  # noqa: E402
 
 from .notices import FOOT
 from .terrain import Grid
+from .windcolours import WIND_COLOURS, WIND_EDGES, wind_class, wind_class_labels  # noqa: F401  (part of what this module offers)
 
 THEMES = {
     "dark": {"plane": "#0A1322", "surface": "#101C2F", "ink": "#EAF0F7", "ink2": "#B5C2D3", "muted": "#8696AC",
@@ -37,26 +38,6 @@ THEMES = {
               "noise": ["#FBE9DA", "#F6CBA6", "#EFA872", "#E28446", "#C4622A", "#964719"],
               "mast": "#eb6834", "home": "#2a78d6", "built": "#CF6C2E"},
 }
-# Mean wind speed classes, m/s: below 5; 5 to 5.5; quarter steps to 6; 0.2 steps to 11; quarter steps to 12; half
-# steps to 13; 13 and above. One colour each.
-WIND_EDGES = ([5.0, 5.5, 5.75] + [round(6.0 + 0.2 * i, 2) for i in range(26)] + [11.25, 11.5, 11.75, 12.0, 12.5, 13.0])
-WIND_COLOURS = [
-    "#E6F4F9", "#CAE8F2", "#92D0E6", "#62BCDC", "#49B2D7", "#449CC4", "#3E8098", "#407C6E", "#499B43", "#5FB850",
-    "#8FCD6D", "#AEDD75", "#D6F1A5", "#FFF2A3", "#FFDF69", "#FBD329", "#FCBD3E", "#FD9727", "#F86E06", "#FC5724",
-    "#FF3E09", "#EF2A03", "#DA0000", "#CB0C07", "#AC2E49", "#C03250", "#CE4260", "#D8667E", "#E490A2", "#EBB7B8",
-    "#E2C3AC", "#D6AB8A", "#C99065", "#BE7845", "#A4673A", "#875530"]
-assert len(WIND_COLOURS) == len(WIND_EDGES) + 1
-
-
-def wind_class(mean_ws) -> np.ndarray:
-    """The class (0 to len(WIND_COLOURS) - 1) of each wind speed; a speed on a limit belongs to the class above."""
-    return np.digitize(np.asarray(mean_ws, dtype=float), WIND_EDGES)
-
-
-def wind_class_labels() -> list:
-    """One label per class, as the legends print them."""
-    e = WIND_EDGES
-    return ([f"below {e[0]:.2f}"] + [f"{a:.2f} to {b - 0.01:.2f}" for a, b in zip(e[:-1], e[1:])] + [f"{e[-1]:.2f} and above"])
 
 
 def wind_rgb(mean_ws) -> np.ndarray:

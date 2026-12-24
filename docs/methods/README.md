@@ -4,6 +4,10 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 
 > **[COMPLIANCE]** Developer screening methods. No result is an accredited or bankable assessment, and none is for financing decisions.
 
+## The map
+
+- [The map: what it draws, and the background from the internet](maps.md)
+
 ## Measurement
 
 - [Long-term methods and how they are tested](measure-correlate-predict.md)

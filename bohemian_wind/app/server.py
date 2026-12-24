@@ -2,8 +2,8 @@
 
 It listens on 127.0.0.1 only. Every request to the programming interface must carry the session token that the
 page receives when it loads, and the Host header must be this computer: another website open in the browser can
-neither read data from the application nor start a run. Nothing is sent anywhere except the two downloads a
-project may ask for (NASA POWER reference data and SRTM terrain tiles).
+neither read data from the application nor start a run. Nothing is sent anywhere except the downloads the user asks
+for (docs/privacy.md lists them).
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-from .. import APP_NOTICE, __version__, earlier, jsonout, modules, stopping
+from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, stopping
 from ..project import STEPS, Project, ProjectError, describe
 from .early import Server, bind
 
@@ -60,8 +60,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
          ".kmz": "application/vnd.google-earth.kmz", ".pdf": "application/pdf", ".zip": "application/zip",
          ".md": "text/markdown; charset=utf-8"}
-# the street map tiles are asked for only when the user switches the online map on (the site map says what that sends)
-CSP = "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
+# the page asks no other server for anything: the background of a map, when the user switches one on, is fetched by the program (background.py)
+CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
 PICKER = r'''
 import sys, tkinter as tk
 from tkinter import filedialog
@@ -172,6 +172,7 @@ class App:
         self.tidied = threading.Event()
         self.tidied.set()                            # nothing to wait for until tidy() is asked for
         self.asks = False                            # the installed start asks what is to become of a run when its window is closed
+        self.background = background.Background(lambda: load_config(), lambda **k: save_config(**k))      # what stands behind the maps on this computer
 
     # ---------- which project a window means ----------
 
@@ -264,7 +265,6 @@ class App:
     def recent(self) -> list:
         """Recent projects, newest first: where the user left each one, how far it has got and whether there is a
         map to show for it."""
-        from ..project import STEPS  # noqa: PLC0415
         out = []
         for i, r in enumerate(self._stored()):
             try:
@@ -307,9 +307,9 @@ class App:
         run = self.running()
         running = run.view(len(run.log)) if run else None
         from ..intake import ACCEPTED  # noqa: PLC0415
-        from .. import demos, workflows  # noqa: PLC0415
+        from .. import demos, mapdata, workflows  # noqa: PLC0415
         from ..flow.solvers import from_outside  # noqa: PLC0415
-        out = {"app": dict(describe(), projects_home=str(projects_home()), stop_outside=from_outside(), asks_on_close=self.asks, formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
+        out = {"app": dict(describe(), projects_home=str(projects_home()), stop_outside=from_outside(), asks_on_close=self.asks, background=self.background.short(), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
                            reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), modules=modules.listing(), workflows=workflows.listing(),
                            workflow_items=[{"key": k, "title": v[0], "kind": v[1]} for k, v in workflows.ITEMS.items()]),
                "recent": self.recent(),
@@ -317,6 +317,7 @@ class App:
         if self.project:
             out["project"] = self.project.state()
             out["project"]["id"] = project_id(self.project.folder)
+            out["project"]["map_mark"] = mapdata.mark(self.project)
             st = watch.load_status(self.project)
             st["watching"] = bool(self.watch_stop and not self.watch_stop.is_set())
             out["project"]["intake"] = st
@@ -439,6 +440,7 @@ class App:
             traceback.print_exc()
         finally:
             self.tidied.set()
+        self.background.tidy()                       # the kept pictures of the street map stay within their size
 
     def busy(self) -> bool:
         return self.running() is not None
@@ -624,6 +626,20 @@ class App:
         if not any(folder.resolve().is_relative_to(r.resolve()) for r in self.tool_roots() if r.is_dir()) or not (folder / "run.json").is_file():
             raise ProjectError("That run was not found.")
         return json.loads((folder / "run.json").read_text(encoding="utf-8"))
+
+    def set_background(self, body: dict) -> dict:
+        """The user's choice of what stands behind the maps, kept for this computer."""
+        return self.background.choose(body)
+
+    def tool_map(self, body: dict, alone: bool = False) -> dict:
+        """The map of a tool: of the run in "folder", or of what stands in its form ("values")."""
+        from .. import mapdata, toolbox  # noqa: PLC0415
+        rec = self.tool_record(body) if body.get("folder") else None
+        try:
+            key = toolbox.get(str((rec or {}).get("tool") or body.get("key") or "")).key
+        except toolbox.ToolError as e:
+            raise ProjectError(str(e)) from e
+        return mapdata.tool_map(key, body.get("values") or {}, rec, None if alone else self.project)
 
     # ---------- daily intake ----------
 
@@ -979,6 +995,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._fail(404, "Not found.")
                 return
             self._file(root / parts[4], root)
+        elif path.startswith("/tiles/"):       # a picture of the background the user switched on: /tiles/<token>/<which>/<zoom>/<column>/<row>
+            self._tile(path.split("/"))
+        elif path.startswith("/mapfiles/"):    # the ground under a tool's places: /mapfiles/<token>/<its folder>/<file>
+            from .. import mapdata  # noqa: PLC0415
+            parts = path.split("/", 3)
+            if len(parts) != 4 or not secrets.compare_digest(parts[2], self.app.token):
+                self._fail(403, "Not allowed.")
+                return
+            self._file(mapdata.scratch_home() / parts[3], mapdata.scratch_home())
+        elif path == "/api/background":
+            self._api(lambda: self.app.background.view(), "any")
         elif path == "/api/sitemap":
             from .. import sitemap  # noqa: PLC0415
             self._api(lambda: sitemap.data(self.app.need_project()))
@@ -1013,6 +1040,20 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(404, "Not found.")
 
     do_HEAD = do_GET  # noqa: N815
+
+    def _tile(self, parts: list) -> None:
+        """One picture of the background map. Why there is none is said in words by /api/background."""
+        if len(parts) != 7 or not secrets.compare_digest(parts[2], self.app.token):
+            self._fail(403, "Not allowed.")
+            return
+        try:
+            kind, body = self.app.background.tile(parts[3], int(parts[4]), int(parts[5]), int(parts[6]))
+        except ValueError:
+            self._fail(404, "Not found.")
+        except background.NoPicture as e:
+            self._fail(503 if e.said else 404, e.said or "No picture of this place.")
+        else:
+            self._send(200, body, kind)
 
     def do_POST(self):  # noqa: N802
         if not self._local():
@@ -1059,17 +1100,19 @@ class Handler(BaseHTTPRequestHandler):
             "/api/view": lambda: app.set_view(body),
             "/api/quit": lambda: app.quit(),
             "/api/left": lambda: app.seen_left(),
+            "/api/background": lambda: app.set_background(body),
+            "/api/map/tool": lambda: app.tool_map(body, alone=self.headers.get("X-BW-Project") == ""),
         }
         path = urllib.parse.urlsplit(self.path).path
         fn = routes.get(path)
         if not fn:
             self._fail(404, "Not found.")
             return
-        free = path in self.ANY_PROJECT or (path == "/api/reveal" and body.get("tool_folder")) or (path == "/api/tool" and self.headers.get("X-BW-Project") == "")
+        free = path in self.ANY_PROJECT or (path == "/api/reveal" and body.get("tool_folder")) or (path in ("/api/tool", "/api/map/tool") and self.headers.get("X-BW-Project") == "")
         self._api(fn, "any" if free else "read" if path in self.READS else "stop" if path == "/api/stop" else "change", hold=path == "/api/project")
 
-    ANY_PROJECT = ("/api/project", "/api/pick", "/api/assistant", "/api/toolrun", "/api/quit", "/api/left")       # mean no project, or name it themselves
-    READS = ("/api/preview", "/api/ask", "/api/reveal")                                               # change nothing in the project
+    ANY_PROJECT = ("/api/project", "/api/pick", "/api/assistant", "/api/toolrun", "/api/quit", "/api/left", "/api/background")       # mean no project, or name it themselves
+    READS = ("/api/preview", "/api/ask", "/api/reveal", "/api/map/tool")                              # change nothing in the project
 
     def _api(self, fn, kind: str = "read", hold: bool = False) -> None:
         """kind: "any" (no project meant), "read", "change" or "stop" (of the project the window shows). A change is matched to
@@ -1086,7 +1129,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(answer)
         except OtherProject as e:
             self._json({"error": str(e), "other_project": self.app.other()}, 409)
-        except ProjectError as e:
+        except (ProjectError, background.BackgroundError) as e:
             self._fail(400, str(e))
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()

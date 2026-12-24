@@ -33,8 +33,8 @@ class _Processor(ctypes.Structure):                   # PROCESSOR_POWER_INFORMAT
 
 class _Windows:
     """Three plain questions to the system, each answered from what it counts anyway: what the disks have written, what
-    moved between memory and disk, and the processors' clock. The performance counters of Windows are not used: opening
-    them loads the counters of every program on the computer, which can hold it up for minutes."""
+    moved between memory and disk, and the processors' clock. The performance counters of Windows are not used: the first
+    look at them can load those of every program that is installed, and nothing here may cost the run any time."""
 
     def __init__(self):
         k = self.k = ctypes.WinDLL("kernel32", use_last_error=True)

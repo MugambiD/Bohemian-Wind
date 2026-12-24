@@ -21,6 +21,7 @@ from bohemian_wind.project import STEPS, ProjectError  # noqa: E402
 
 STATIC = Path(server.STATIC)
 JS = (STATIC / "app.js").read_text("utf-8")
+MAP = (STATIC / "map.js").read_text("utf-8")
 CSS = (STATIC / "app.css").read_text("utf-8")
 PAGE = (STATIC / "index.html").read_text("utf-8")
 quiet = lambda m: None  # noqa: E731
@@ -105,7 +106,7 @@ def test_the_frame_has_a_top_bar_two_panels_that_fold_a_canvas_and_one_status_li
     assert "const WSS = ['Explore', 'Measure', 'Design', 'Decide'];" in JS and tuple(toolbox.WORKSPACES) == ("Explore", "Measure", "Design", "Decide")
     assert "avatar" not in JS and "Sign in" not in JS                           # no accounts: a settings control, not a person
     foot = JS[JS.index("function renderFoot"):JS.index("function renderTop")]
-    for part in ("Saved locally", "Street map off", "Demo data", "Screening estimates", "Not for financing decisions", 'id="coords"', "Working:"):
+    for part in ("Saved locally", "Map background: terrain only", "Demo data", "Screening estimates", "Not for financing decisions", 'id="coords"', "Working:"):
         assert part in foot
     assert re.search(r"#app \{[^}]*grid-template-rows: var\(--top\) minmax\(0, 1fr\) var\(--foot\)", CSS)
     assert "localStorage.getItem('bw-ui')" in JS and "try {" in JS[JS.index("const UI = "):JS.index("const keepUI")]     # a failed store never stops the screen
@@ -150,13 +151,13 @@ def test_the_canvas_shows_one_result_as_map_chart_or_table_with_one_selection():
     assert 'id="canvas-ev"' in block and "evidenceLine(evidenceFor(key))" in block          # label, run state and source once, above what they cover
     assert re.search(r"\.canvas-bar \{[^}]*position: sticky", CSS)
     sel = JS[JS.index("function applySelection"):JS.index("function renderMain")]
-    assert "[data-sel]" in sel and "SM.markers" in sel and "SM.homes" in sel and "renderInspector()" in sel and "setView" in sel
-    assert "m.on('click', () => select('turbine', t.id, 'map'));" in JS and "select('home', h.name, 'map')" in JS
+    assert "[data-sel]" in sel and "SM.m.choose(" in sel and "renderInspector()" in sel
+    assert "pick: (kind, id, about) => select(kind, id, 'map', about)" in JS and "o.pick('turbine', one.id" in MAP and "'home' : 'place'" in MAP and "setView" in MAP[MAP.index("M.choose = "):][:1200]
     render = JS[JS.index("function renderMain"):JS.index("function render(")]
     assert "restoreDrafts()" in render and "applySelection('render')" in render            # drawn again, the screen keeps what was typed and chosen
     assert "SEL = null" not in JS[JS.index("const wsb = "):JS.index("const task = ")]       # a change of workspace does not clear the selection
     # the first press on the map does not move the page, or the click would miss the turbine
-    assert "focus.call(el, { ...o, preventScroll: true })" in JS[JS.index("SM.map = L.map(el"):][:400]
+    assert "focus.call(el, { ...p, preventScroll: true })" in MAP[:MAP.index("L.map(el")]
 
 
 def test_complete_describes_the_run_and_the_label_describes_the_model():

@@ -78,6 +78,24 @@ What Bohemian Wind holds today, module by module: how it is done, what it rests 
 """
 
 
+# hand-written: what the program asks of others, and on what terms
+SERVICES = """## The map, and what the program asks of others
+
+One map stands on every page that has a place on it: the same layers, the same legend, the same choice. It works with no connection, from what the project holds. How it is drawn and what it leaves out: [the map](methods/maps.md).
+
+| What | From | Terms, as read | What the program does |
+|---|---|---|---|
+| Street pictures behind the map, off until you switch them on | the tile server of the OpenStreetMap Foundation (tile.openstreetmap.org) | Data: Open Database Licence. Server: the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/), read on 24 December 2026: use the given address and keep it changeable; name the program and a contact in the User-Agent, never pose as a browser or another program; send no Referer from a program that is not a web page; keep pictures as the headers say, seven days at least where they cannot be read; ask again with the marks the server gave; never fetch in bulk or ahead of need; show the credit; the service may be refused without notice | Asks for the pictures on the screen and no others, four side by side at most, as `Bohemian-Wind/<version> (+repository)`. Keeps them on disk for as long as the headers say and seven days at least, then asks only whether they changed. Shows "© OpenStreetMap contributors" on the map and on every picture made from it. Says a refusal in words, shows the terrain, and leaves the server alone for an hour |
+| A map source of your own | the address you type | Yours to keep: the program does not know them | Asks for the pictures on the screen, keeps them only as that server's headers allow, and shows the credit line you typed. The address stays in the settings of the computer |
+| Buildings and site features | OpenStreetMap, through public Overpass servers | Open Database Licence; the servers ask for light use | Asks once for an area at your request and keeps the answer in the project |
+| Building outlines | Microsoft Global ML Building Footprints | Open Database Licence | The same |
+| Heights of the ground | SRTM 1 arc-second, as Terrain Tiles on Amazon S3 | Public domain (U.S. Geological Survey, NASA) | Fetches the 1° tiles of the site once and keeps them |
+| Long-term wind | NASA POWER | Free to use, with credit | Fetches the years asked for and keeps them in the project |
+
+No satellite picture is built in.
+"""
+
+
 NO_RESULT = {"cfd_solvers": "measures this computer's speed: no engineering result"}     # tools that carry no model at all
 
 def cell(text) -> str:
@@ -124,6 +142,7 @@ def page() -> str:
     missing = sorted(set(tools) - shown)
     if missing:
         raise SystemExit("These tools stand in no module: " + ", ".join(missing))
+    out.append(SERVICES)
     return "\n".join(out).rstrip() + "\n"
 
 

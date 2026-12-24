@@ -96,8 +96,8 @@ _READ = None
 def make() -> dict:
     """The list from the tools themselves: every one of them is loaded for it."""
     from .. import jsonout  # noqa: PLC0415
-    from .. import toolbox  # noqa: PLC0415
-    tools = [{**t.describe(), "needs": NEEDS[t.key], "file": t.file} for t in toolbox.tools()]
+    from .. import mapdata, toolbox  # noqa: PLC0415
+    tools = [{**t.describe(), "needs": NEEDS[t.key], "file": t.file, "places": mapdata.holds_places([(p.key, p.kind) for p in t.params])} for t in toolbox.tools()]
     return json.loads(jsonout.dumps(tools, default=str))
 
 

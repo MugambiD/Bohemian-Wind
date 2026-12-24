@@ -1,4 +1,4 @@
-/* Bohemian Wind: the interface. Plain JavaScript; the only library is the map (Leaflet), carried with the program.
+/* Bohemian Wind: the interface. Plain JavaScript; the only library is the map (Leaflet, drawn by map.js), carried with the program.
    The frame (doc 60): a light top bar (the name, the Explore, Measure, Design and Decide menus, All modules, the guided
    workflow, undo, saved, export, the panels, light or dark, settings), a left panel (the project explorer with its
    scenarios), the canvas in the middle (a map, a chart or a table of the same result), a right panel (the inspector:
@@ -498,7 +498,7 @@
     const warns = st && st.result ? ((st.result.warnings || []).length + (st.result.cautions || []).length) : 0;
     // what has to stand there always comes without a class; "opt" gives way in a narrow window, where the page itself says it
     const bit = (html, opt) => `<span class="bit${opt ? ' opt' : ''}"><i class="sep"></i>${html}</span>`;
-    const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`), bit(`<span class="st">${SM.online ? 'Street map on, from the internet' : 'Street map off'}</span>`)];
+    const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`), bit(`<span class="st">${{ streets: 'Streets from OpenStreetMap, from the internet', own: 'My own map source, from the internet' }[BG.choice] || 'Map background: terrain only'}</span>`, BG.choice === 'terrain')];
     if (p && p.demo) bits.push(bit('<span class="st">Demo data</span>', true));
     if (p && p.demo_site) bits.push(bit('<span class="st">Public demonstration data</span>', true));
     if (working) bits.push(bit(`<span class="st">${ICON.ring}Working: ${esc(small(jobTitle()))}</span>${stopButton(' foot-stop')}`));
@@ -515,6 +515,14 @@
     }
   }
 
+  // the top bar gives up its words one by one until everything in it fits, whatever the window and the typeface
+  function fitTop() {
+    for (let i = 0; i <= 5; i++) {
+      topbar.className = Array.from({ length: i }, (_, k) => 'f' + (k + 1)).join(' ');
+      const box = q => { const e = topbar.querySelector(q); return e ? e.getBoundingClientRect() : { left: 0, right: 0 }; };
+      if (topbar.scrollWidth <= topbar.clientWidth && box('.brand').right <= box('.wsm').left && box('.wsm').right <= box('.tb-acts').left) return;
+    }
+  }
   // ---------- the top bar: the name, the four workspace menus, all tools, the guided workflow and the actions ----------
   function renderTop() {
     const p = S.project, busy = !!(job && job.status === 'running');
@@ -536,6 +544,7 @@
         <button class="tb" type="button" data-top="theme" title="Look: ${esc(look)}. Click to change." aria-label="Look: ${esc(look)}">${isDark() ? ICON.moon : ICON.sun}</button>
         <button class="tb" type="button" data-top="settings" aria-haspopup="true" aria-expanded="${menuOpen === 'settings'}" title="Settings" aria-label="Settings">${ICON.gear}</button>
       </div>`;
+    fitTop();
   }
   function applyUI() {
     const bare = !S || !S.project;
@@ -663,6 +672,14 @@
     const then = g.next ? `<p class="gw-then">After this: <button class="btn quiet small" type="button" data-wf="${esc(g.next.key)}">${esc(g.next.title)}</button></p>` : '';
     return `${pick}<p class="gw-intro">${esc(g.text)}. Close this panel at any time and carry on from the menus.</p>${own}<ol class="gw">${rows}</ol>${next}${main}${then}`;
   }
+  // a place chosen on a map that no calculation of the project lists: what the map knows of it
+  function placePanel() {
+    const a = SEL.about, row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '', D = SM.data || {};
+    const near = (D.turbines || []).filter(t => String(t.id) !== SEL.id).map(t => [BWMap.metres([a.lat, a.lon], [t.lat, t.lon]), t]).filter(x => x[0] < 1e5).sort((x, y) => x[0] - y[0])[0];
+    const w = BWMap.placeWords(a.lat, a.lon).split(' · ');
+    return `<h2>Selected</h2><h3>${esc(SEL.id)}</h3><p>${esc(a.layer || '')}</p><dl class="kv" style="margin-top:10px">${row('What it is', esc(a.info || ''))}${row('On site', esc(a.status || ''))}${row('Position', `${esc(w[0])}<br><small>${esc(w[1])}</small>`)}
+      ${near ? row('Nearest turbine', `${esc(near[1].id)} <small>${num(near[0], 0)} m</small>`) : ''}</dl><div class="links"><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
+  }
   function renderInspector() {
     shell.classList.toggle('no-right', !UI.right || ((!S || !S.project) && !(S && evidenceFor(view)))); placeToasts();
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
@@ -686,7 +703,8 @@
           + row('Nearest turbine', `<button class="btn quiet" type="button" data-pick-sel="turbine:${esc(n.nearest_turbine)}">${esc(n.nearest_turbine)}</button> <small>${num(n.distance_m, 0)} m</small>`) : row('Noise level', 'not assessed')}
         ${f ? row('Shadow flicker, worst case', `${num(f.hours_per_year, 1)} <small>h a year</small>`) + row('Longest day', `${num(f.max_minutes_per_day, 0)} <small>min</small>`) : ''}</dl>
         <div class="links"><button class="btn" type="button" data-show="environment:map">Show on the map</button><button class="btn" type="button" data-show="environment:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
-    } else if (S.project && (CANVAS[view] || view === 'sitemap')) h += '<h2>Selected</h2><p>Nothing selected. Choose a turbine or a home on the map, in the chart or in the table: it stays selected in all of them, and when you move to another workspace.</p>';
+    } else if (SEL && SEL.about) h += placePanel();
+    else if (S.project && (CANVAS[view] || document.getElementById('sitemap'))) h += '<h2>Selected</h2><p>Nothing selected. Choose a turbine or a home on the map, in the chart or in the table: it stays selected in all of them, and when you move to another workspace.</p>';
     const mod = inModule(view);
     if (S.project && view.startsWith('mod:') && mod) { const st = modState(mod); h += `<h2>Where it stands</h2><h3>${esc(st.fact || st.text)}</h3>${st.fact ? `<p>${esc(st.text)}</p>` : ''}`; }
     const e = evidenceFor(view);
@@ -1157,7 +1175,8 @@
     if (running) h += workingPanel() + '<div style="height:18px"></div>';
     else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
     h += headline();
-    h += `<section class="card mods-ov"><h2>The project, module by module</h2>${modBoard()}</section><div style="height:18px"></div>`;
+    h += `<div class="ov-wrap"><div class="ov-site"><div id="sitemap" class="sitemap" role="img" aria-label="Map of the site. Press to open the site map."></div>
+      <section class="card mods-ov"><h2>The project, module by module</h2>${modBoard()}</section></div></div>`;
     if (p.demo || p.demo_site) h += demoGuide() + '<div style="height:18px"></div>';
     h += overviewCards();
     return h + '</div>';
@@ -1833,17 +1852,14 @@
       <div class="canvas-body">${canvasBody(key, r, mode)}</div><div class="canvas-foot">${foot}</div></section>`;
   }
   // one selection for the whole window: marked wherever the thing is drawn, and kept when the screen changes
-  function select(kind, id, from) {
-    SEL = { kind, id: String(id) };
+  function select(kind, id, from, about) {       // about: what the map knows of a place that no result lists
+    SEL = { kind, id: String(id), about: about || (SEL && SEL.id === String(id) ? SEL.about : null) };
     applySelection(from);
   }
   function applySelection(from) {
     const key = SEL ? SEL.kind + ':' + SEL.id : '';
-    document.querySelectorAll('[data-sel]').forEach(el => { const on = !!key && el.dataset.sel === key; el.classList.toggle('sel', on); if (el.tagName === 'TR') el.setAttribute('aria-selected', on); });
-    let hit = null;
-    SM.markers.forEach(m => { const on = !!SEL && SEL.kind === 'turbine' && m.id === SEL.id, el = m.marker.getElement(); if (el) el.classList.toggle('sel', on); if (on) hit = m.marker; });
-    (SM.homes || []).forEach(m => { const on = !!SEL && SEL.kind === 'home' && m.id === SEL.id, el = m.marker.getElement(); if (el) el.classList.toggle('sel', on); if (on) hit = m.marker; });
-    if (hit && SM.map && from !== 'map') SM.map.setView(hit.getLatLng(), Math.max(SM.map.getZoom(), SEL.kind === 'home' ? 14 : SM.map.getZoom()), { animate: false });
+    document.querySelectorAll('[data-sel]').forEach(el => { const on = !!key && (el.dataset.sel === key || (el.dataset.place !== undefined && el.dataset.place === SEL.id)); el.classList.toggle('sel', on); if (el.tagName === 'TR') el.setAttribute('aria-selected', on); });
+    if (SM.m) SM.m.choose(SEL ? SEL.kind : null, SEL ? SEL.id : null, from === 'render' ? 'show' : from !== 'map');
     if (from !== 'table' && from !== 'chart') { const row = document.querySelector('tr[data-sel].sel'); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' }); }
     renderInspector();
   }
@@ -1851,14 +1867,19 @@
   function renderMain(keepScroll) {
     const y = main.scrollTop;
     uid = 0;
+    if (SEL && SEL.about && SEL.about.of && SEL.about.of !== view) SEL = null;      // a place of one tool's own files means nothing elsewhere
     if (view === 'sitemap' && S.project) { renderSiteMap(); if (!keepScroll) main.scrollTop = 0; return; }
-    if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
+    // a page drawn again around the same map keeps the map as it stands: where it looks, its ruler, a form that is open on it
+    const held = SM.m && SM.sig && SM.sig === mapSig() ? SM.m.el : null, at = held && held.contains(document.activeElement) ? document.activeElement : null;
+    if (held) held.remove(); else dropMap();
     if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
     main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
     main.insertAdjacentHTML('afterbegin', leftCard());
     if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
-    if (document.getElementById('sitemap')) loadSiteMap(); else applySelection('render');
+    const hole = document.getElementById('sitemap');
+    if (held && hole) { hole.replaceWith(held); if (at) at.focus({ preventScroll: true }); applySelection('render'); }
+    else { if (held) dropMap(); if (isToolView()) loadToolMap(); else if (hole) loadSiteMap(); else applySelection('render'); }
     main.scrollTop = keepScroll ? y : 0;
   }
   // what was typed and not yet saved comes back when the screen is drawn again
@@ -1877,17 +1898,49 @@
     if (here && here !== sentView) { sentView = here; api('/api/view', { view }).catch(() => {}); }
   }
 
-  // ---------- the site map: terrain and wind as pictures, the site's shapes, turbines that can be dragged ----------
-  const SM = { map: null, data: null, stamp: '', moved: false, drawing: null, top: null, markers: [], homes: [], cache: null, cacheFor: '',
+  // ---------- the maps: one component (map.js), one list of layers (mapdata.py), on every page ----------
+  const SM = { m: null, map: null, sig: '', data: null, stamp: '', moved: false, drawing: null, adding: false, cache: null, cacheFor: '',
+    get markers() { return this.m ? this.m.turbines : []; },
     rev: 0, draft: null, preview: null, runRev: null, late: false };      // the draft: turbines dragged and not yet run; rev counts the edits
-  const smStamp = () => S.project ? S.project.folder + '|' + ['data', 'map', 'layout'].map(k => ((stepOf(k) || {}).result || {}).at || '').join('|') + '|' + (S.project.layout.boundary_file || '') : '';
+  // what stands behind the maps on this computer: the choice comes with the state, the address and the rest when a map is drawn
+  const BG = { choice: 'terrain', credit_shown: '', read: false };
+  async function readBackground() { const v = await api('/api/background'); Object.assign(BG, v, { read: true }); return v; }
+  async function setBackground(body) { const v = await api('/api/background', body); Object.assign(BG, v, { read: true }); renderFoot(); return v; }
+  const KEPT = {};           // how each map was left: the layers that are on and where it looks, by project and page
+  const keptMap = page => { const k = (S.project ? S.project.folder : '') + '|' + page; return KEPT[k] || (KEPT[k] = {}); };
+  function dropMap() { if (SM.m) SM.m.remove(); SM.m = null; SM.map = null; SM.sig = ''; SM.adding = false; SM.drawing = null; }
+  // which map belongs on this page: the page, and the state of the project or the run it shows
+  const mapSig = () => view.startsWith('tool:') ? view + '|' + toolMark(view.slice(5)) : view + '|' + smStamp();
+  const turbineTip = t => `${esc(t.id)}${ok(t.p50_mwh) ? `: ${num(t.p50_mwh, 0)} MWh a year, wake ${num(t.wake_loss_pct, 1)} %` : ''}`;
+  const mapFile = x => x.where === 'scratch' ? `/mapfiles/${TOKEN}/${x.file}` : fileUrl(x.file, SM.stamp);
+  function drawMap(el, d, page, more) {
+    dropMap();
+    const p = S.project;
+    SM.m = BWMap.create(el, d, { keep: keptMap(page), url: mapFile, tiles: `/tiles/${TOKEN}/`, bg: BG, setBackground, readBackground, tip: turbineTip, pick: (kind, id, about) => select(kind, id, 'map', about),
+      coords: t => { const c = document.getElementById('coords'); if (c) c.textContent = t; }, title: p ? p.name : 'Map', notice: `${S.app.notice} Bohemian Wind ${S.app.version}, ${new Date().toLocaleDateString('en-GB')}.`, ...more });
+    SM.map = SM.m.map; SM.data = d; SM.sig = mapSig();
+    return SM.m;
+  }
+  const smStamp = () => S.project ? S.project.folder + '|' + S.project.map_mark : '';
+  // the open project's map data: asked for once, for all pages, until the project changes
+  async function mapData() {
+    const stamp = smStamp();
+    if (SM.cacheFor !== stamp || !SM.cache) {              // two drawings that ask at the same moment wait for one answer
+      if (!SM.asking || SM.asking.stamp !== stamp) SM.asking = { stamp, answer: api('/api/sitemap') };
+      const mine = SM.asking;
+      try { SM.cache = await mine.answer; SM.cacheFor = stamp; } finally { if (SM.asking === mine) SM.asking = null; }
+    }
+    if (!BG.read) await readBackground();
+    SM.stamp = stamp;
+    return SM.cache;
+  }
   function renderSiteMap() {
     const busy = !!(job && job.status === 'running');
     // the canvas of the layout and of the noise screening draws its map in an element of the same name: only the site map's own page is kept
     if (!document.querySelector('.sitemap-page #sitemap')) {
-      if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
+      dropMap();
       main.innerHTML = `<div class="page step-page sitemap-page"><header>${crumb('sitemap')}<h1>Site map</h1>
-        <p>Terrain, wind, boundary, zones, homes and turbines on one map, with no connection needed. Drag a turbine and a preliminary estimate shows at once; the full calculation runs when you ask, and only its result is kept.</p></header>
+        <p>Everything the project holds that has a place, on one map, with no connection needed. Drag a turbine and a preliminary estimate shows at once; the full calculation runs when you ask, and only its result is kept.</p></header>
         <div class="card smbar"><div class="links">
           <button class="btn primary small" type="button" data-sm="save" disabled>Run updated layout</button>
           <button class="btn small" type="button" data-sm="undo" disabled>Return to original</button>
@@ -1897,8 +1950,6 @@
           <button class="btn small" type="button" data-sm="finish" hidden>Finish the boundary</button>
           <button class="btn quiet small" type="button" data-sm="cancel" hidden>Cancel</button>
           <button class="btn quiet small" type="button" data-sm="3d" aria-pressed="false" title="Optional: the terrain in 3D, with the wind map and the turbines draped over it. Off by default; the 2D map stays as it is.">3D terrain</button></div>
-          <div class="smrow"><div class="smswipe"><label for="sm-swipe">Swipe: wind map over terrain</label><input id="sm-swipe" type="range" min="0" max="100" value="100"></div>
-          <label class="smonline"><input type="checkbox" id="sm-online"> Street map from the internet <small>This sends the area you look at to OpenStreetMap's servers.</small></label></div>
           <p class="smline" id="sm-line" role="status"></p>
           <p class="hint" id="sm-note"></p></div>
         <div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div>
@@ -1942,17 +1993,18 @@
     const style = { version: 8, sources: { dem: { type: 'raster-dem', tiles: ['/terrain3d/' + TOKEN + '/' + shownId() + '/{z}/{x}/{y}.png'], tileSize: 256, encoding: 'mapbox', maxzoom: 15 } },
       layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e0' } }, { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.5 } }],
       terrain: { source: 'dem', exaggeration: 1.5 } };
-    (d.overlays || []).forEach((o, i) => { style.sources['ov' + i] = { type: 'image', url: fileUrl(o.file) + '?t=' + encodeURIComponent(SM.stamp), coordinates: corner(o.bounds) }; style.layers.push({ id: 'ov' + i, type: 'raster', source: 'ov' + i, paint: { 'raster-opacity': o.base ? 0.85 : 0.75 } }); });
-    const L2 = d.layers || {};
-    if (L2.zones && L2.zones.features.length) { style.sources.zones = { type: 'geojson', data: L2.zones }; style.layers.push({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': '#a33a2a', 'fill-opacity': 0.25 } }); }
-    if (L2.boundary && L2.boundary.features.length) { style.sources.boundary = { type: 'geojson', data: L2.boundary }; style.layers.push({ id: 'boundary', type: 'line', source: 'boundary', paint: { 'line-color': '#111', 'line-width': 2.5 } }); }
-    if (L2.homes && L2.homes.features.length) { style.sources.homes = { type: 'geojson', data: L2.homes }; style.layers.push({ id: 'homes', type: 'circle', source: 'homes', paint: { 'circle-radius': 3, 'circle-color': '#1f5fbf' } }); }
+    const at = k => (d.layers || []).find(x => x.key === k), fc = f => ({ type: 'FeatureCollection', features: f });
+    ['relief', 'wind'].map(at).filter(Boolean).forEach((o, i) => { style.sources['ov' + i] = { type: 'image', url: mapFile(o), coordinates: corner(o.bounds) }; style.layers.push({ id: 'ov' + i, type: 'raster', source: 'ov' + i, paint: { 'raster-opacity': o.key === 'relief' ? 0.85 : 0.75 } }); });
+    const zones = (at('zones') || at('no_turbine') || {}).features || [], outline = (at('boundary') || {}).features || [], homes = ((at('homes') || {}).points || []).map(q => ({ type: 'Feature', properties: { name: q[2] }, geometry: { type: 'Point', coordinates: [q[1], q[0]] } }));
+    if (zones.length) { style.sources.zones = { type: 'geojson', data: fc(zones) }; style.layers.push({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': '#a33a2a', 'fill-opacity': 0.25 } }); }
+    if (outline.length) { style.sources.boundary = { type: 'geojson', data: fc(outline) }; style.layers.push({ id: 'boundary', type: 'line', source: 'boundary', paint: { 'line-color': '#111', 'line-width': 2.5 } }); }
+    if (homes.length) { style.sources.homes = { type: 'geojson', data: fc(homes) }; style.layers.push({ id: 'homes', type: 'circle', source: 'homes', paint: { 'circle-radius': 3, 'circle-color': '#1f5fbf' } }); }
     const tf = { type: 'FeatureCollection', features: (d.turbines || []).map(t => ({ type: 'Feature', properties: { id: t.id }, geometry: { type: 'Point', coordinates: [t.lon, t.lat] } })) };
     style.sources.turbines = { type: 'geojson', data: tf };
     style.layers.push({ id: 'turbines', type: 'circle', source: 'turbines', paint: { 'circle-radius': 6, 'circle-color': '#0b1f3a', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     // Framed on the turbines and the boundary, looked at across the line of turbines so their labels stand apart.
     const pts = (d.turbines || []).map(t => [t.lon, t.lat]);
-    ((L2.boundary || {}).features || []).forEach(f => JSON.stringify(f.geometry.coordinates).match(/-?\d+\.?\d*,-?\d+\.?\d*/g).forEach(c => pts.push(c.split(',').map(Number))));
+    outline.forEach(f => JSON.stringify(f.geometry.coordinates).match(/-?\d+\.?\d*,-?\d+\.?\d*/g).forEach(c => pts.push(c.split(',').map(Number))));
     let frame = [[w0, s0], [e0, n0]], bearing = -20;
     if (pts.length) {
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
@@ -1973,65 +2025,28 @@
     m.on('error', e => { if (e && e.error) console.warn('3D view:', e.error.message); });
   }
 
+  const MAP_OF = { map: 'flow', layout: 'turbines', environment: 'environment', home: 'overview', sitemap: 'sitemap' };      // the module whose layers a page starts with
   async function loadSiteMap() {
-    const full = view === 'sitemap', forView = view, stamp = smStamp() + '|' + ((stepOf('environment') || {}).result || {}).at;
+    const full = view === 'sitemap', forView = view;
     SM.stamp = smStamp();
-    let d = SM.cacheFor === stamp ? SM.cache : null;       // the canvas is drawn again often: the map's data is asked for once
-    if (!d) { try { d = await api('/api/sitemap'); } catch (e) { toast(e.message, true); return; } SM.cache = d; SM.cacheFor = stamp; }
+    let d;
+    try { d = await mapData(); } catch (e) { toast(e.message, true); return; }
     const el = document.getElementById('sitemap');
     if (!el || !window.L || view !== forView) return;
-    SM.data = d; SM.moved = false; SM.markers = []; SM.adding = false; SM.homes = []; SM.drawing = null;
-    if (SM.map) SM.map.remove();
-    const map = SM.map = L.map(el, { zoomControl: true, attributionControl: true, zoomSnap: 0.25 });
-    el.focus = o => HTMLElement.prototype.focus.call(el, { ...o, preventScroll: true });    // Leaflet focuses the map on the first press: without this the page jumps and the click misses the turbine
-    map.attributionControl.setPrefix('');
-    // the full map opens on the turbines, so that each can be told apart and dragged; the small one shows the whole site
-    const tb = full && (d.turbines || []).length > 1 ? L.latLngBounds(d.turbines.map(t => [t.lat, t.lon])).pad(0.3) : null;
-    if (tb) map.fitBounds(tb); else if (d.bounds) map.fitBounds(d.bounds); else map.setView(d.centre || [0, 0], d.centre ? 12 : 2);
-    const over = {};
-    SM.top = null;
-    (d.overlays || []).forEach(o => {
-      const layer = L.imageOverlay(fileUrl(o.file) + '?t=' + encodeURIComponent(SM.stamp), o.bounds, { opacity: 1, interactive: false }).addTo(map);
-      over[o.name] = layer;
-      if (!o.base) SM.top = layer;
-    });
-    const style = { boundary: { color: '#111', weight: 2.5, fill: false }, zones: { color: '#a33a2a', weight: 1.5, fillOpacity: 0.18 } };
-    ['zones', 'boundary'].forEach(k => {
-      const fc = (d.layers || {})[k];
-      if (fc && fc.features.length) over[k === 'zones' ? 'Exclusion zones, roads and lines' : 'Site boundary'] = L.geoJSON(fc, { style: () => style[k], pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 4, ...style[k] }) }).bindTooltip(l => l.feature.properties.name || '').addTo(map);
-    });
-    const homes = (d.layers || {}).homes;
-    const env = view === 'environment' ? (stepOf('environment') || {}).result : null;
-    if (env) homesShown(env).filter(h => ok(h.lat) && ok(h.lon)).forEach(h => {       // homes that can be chosen: the ones the table lists
-      const m = L.marker([h.lat, h.lon], { keyboard: false, icon: L.divIcon({ className: 'sm-home' + (h.over_limit ? ' over' : ''), html: '', iconSize: [12, 12], iconAnchor: [6, 6] }) }).addTo(map);
-      m.bindTooltip(`${h.name}: ${num(h.level_dba, 1)} dB(A)`); m.on('click', () => select('home', h.name, 'map'));
-      SM.homes.push({ id: h.name, marker: m });
-    });
-    else if (homes && homes.features.length) over['Homes'] = L.geoJSON(homes, { pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 3, color: '#1f5fbf', weight: 1, fillOpacity: 0.9 }) }).bindTooltip(l => l.feature.properties.name || 'Home').addTo(map);
-    if (d.point) L.marker([d.point.lat, d.point.lon], { icon: L.divIcon({ className: 'sm-mast', html: '<span></span>', iconSize: [16, 16], iconAnchor: [8, 8] }), keyboard: false }).bindTooltip(d.point.label).addTo(map);
-    (d.turbines || []).forEach(t => {
-      const m = L.marker([t.lat, t.lon], { draggable: full, title: full ? `${t.id}: drag to move` : t.id, icon: L.divIcon({ className: 'sm-turbine', html: `<b>${esc(t.id.replace(/^T0?/, ''))}</b>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(map);
-      m.bindTooltip(`${t.id}${ok(t.p50_mwh) ? `: ${num(t.p50_mwh, 0)} MWh a year, wake ${num(t.wake_loss_pct, 1)} %` : ''}`);
-      m.on('dragend', () => { m.getElement().classList.add('moved'); smDragged(); });
-      m.on('click', () => select('turbine', t.id, 'map'));
-      SM.markers.push({ id: t.id, marker: m, lat: t.lat, lon: t.lon, tip: m.getTooltip() ? m.getTooltip().getContent() : t.id });
-    });
-    L.control.layers(null, over, { collapsed: true }).addTo(map);
-    L.control.scale({ imperial: false }).addTo(map);
-    map.on('mousemove', e => { const c = document.getElementById('coords'); if (c) c.textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`; });
-    map.on('mouseout', () => { const c = document.getElementById('coords'); if (c) c.textContent = ''; });
-    map.on('click', e => { if (SM.adding && full) { smAddHere(e.latlng); return; } if (!SM.drawing) return; SM.drawing.pts.push([e.latlng.lat, e.latlng.lng]); SM.drawing.line.setLatLngs(SM.drawing.pts); smButtons(); });
+    if (SM.m && SM.m.el === el && SM.sig === mapSig() && view !== 'sitemap') { applySelection('render'); return; }      // drawn already, by an earlier call for the same page
+    SM.moved = false;
+    const of = (el.closest('[data-map-of]') || {}).dataset, module = of ? of.mapOf : MAP_OF[view] || 'overview';
+    drawMap(el, d, view, { on: (d.defaults || {})[module] || [], small: view === 'home', open: view === 'home' ? () => { view = 'sitemap'; render(); } : null,
+      drag: full ? () => smDragged() : null, press: full ? smPress : null });
     const note = document.getElementById('sm-note');
     if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run Layout and energy to place them.' : '');
-    const sw = document.getElementById('sm-swipe');
-    if (sw) { sw.disabled = !SM.top; sw.value = 100; }
     // A draft outlives the map being drawn again. A run that finishes clears it only when it was run for these very
     // positions: after a later drag, the finished result is for the earlier edit and the newer one stays a draft.
-    if (full) {                                  // the small map on a step's page leaves the draft alone
+    if (full) {                                  // the map on a step's page leaves the draft alone
       const ran = SM.runRev; SM.runRev = null;
       if (SM.draft && (ran === null || SM.draft.rev > ran || (stepOf('layout') || {}).status !== 'done')) {
         SM.late = ran !== null && SM.draft.rev > ran;
-        SM.markers.forEach(mk => { const q = SM.draft.pos[mk.id]; if (q && (Math.abs(q[0] - mk.lat) > 1e-7 || Math.abs(q[1] - mk.lon) > 1e-7)) { mk.marker.setLatLng(q); mk.marker.getElement().classList.add('moved'); SM.moved = true; } });
+        SM.markers.forEach(mk => { const q = SM.draft.pos[mk.id]; if (q && (Math.abs(q[0] - mk.lat) > 1e-7 || Math.abs(q[1] - mk.lon) > 1e-7)) { mk.marker.setLatLng(q); if (mk.circle) mk.circle.setLatLng(q); mk.marker.getElement().classList.add('moved'); SM.moved = true; } });
         (SM.draft.added || []).forEach(a => { smAddMarker(a.id, a.lat, a.lon); SM.moved = true; });      // turbines added on the map stay a draft too
         if (SM.moved) previewNow(); else { SM.draft = null; SM.preview = null; SM.late = false; }
       } else { SM.draft = null; SM.preview = null; SM.late = false; }
@@ -2039,12 +2054,17 @@
     smButtons(); drawPreview();
     applySelection('render');
   }
+  // a click on the site map while a turbine is being added or a boundary drawn; false when it means nothing special
+  function smPress(q) {
+    if (SM.adding) { smAddHere(q); return true; }
+    if (!SM.drawing) return false;
+    SM.drawing.pts.push([q.lat, q.lng]); SM.drawing.line.setLatLngs(SM.drawing.pts); smButtons();
+    return true;
+  }
   const smPositions = () => SM.markers.map(m => Object.assign({ id: m.id, lat: m.marker.getLatLng().lat, lon: m.marker.getLatLng().lng }, m.added ? { new: true } : {}));
   function smAddMarker(id, lat, lon) {       // a turbine added on the map: a draft until the updated layout is run
-    const m = L.marker([lat, lon], { draggable: true, title: `${id}: drag to move`, icon: L.divIcon({ className: 'sm-turbine added', html: '<b>+</b>', iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(SM.map);
-    m.bindTooltip(`${id}: added on the map, not yet run`);
-    m.on('dragend', () => smDragged());
-    SM.markers.push({ id, marker: m, lat, lon, tip: `${id}: added on the map, not yet run`, added: true });
+    const one = SM.m.add({ id, lat, lon });
+    one.tip = `${id}: added on the map, not yet run`; one.marker.setTooltipContent(one.tip);
   }
   function smAddHere(ll) {
     SM.adding = false; SM.map.getContainer().classList.remove('adding');
@@ -2121,8 +2141,8 @@
   async function smAct(act) {
     if (act === 'add') { SM.adding = !SM.adding; SM.map.getContainer().classList.toggle('adding', SM.adding); if (SM.adding) toast('Click on the map where the new turbine should stand.'); smButtons(); return; }
     if (act === 'undo') {      // back to the completed run: the draft goes, and a move already saved for a run is taken back
-      SM.markers.filter(m => m.added).forEach(m => m.marker.remove()); SM.markers = SM.markers.filter(m => !m.added); SM.added = 0;
-      SM.markers.forEach(m => { m.marker.setLatLng([m.lat, m.lon]); m.marker.getElement().classList.remove('moved'); m.marker.setTooltipContent(m.tip || m.id); });
+      SM.markers.filter(m => m.added).forEach(m => SM.m.drop(m)); SM.added = 0;
+      SM.markers.forEach(m => { m.marker.setLatLng([m.lat, m.lon]); if (m.circle) m.circle.setLatLng([m.lat, m.lon]); m.marker.getElement().classList.remove('moved'); m.marker.setTooltipContent(m.tip || m.id); });
       SM.moved = false; SM.draft = null; SM.preview = null; SM.late = false; SM.rev += 1;
       if (lastError && lastError.kind === 'cancelled') lastError = null;
       try { const r = await api('/api/sitemap', { action: 'restore' }); S = r.state || S; toast('Back to the original positions: the completed result is up to date again.'); render(true); }
@@ -2195,20 +2215,68 @@
     return `<div class="field">${lab}<input id="${id}" type="${numeric ? 'number' : 'text'}"${numeric ? ' step="any"' : ''}${p.low != null ? ` min="${p.low}"` : ''}${p.high != null ? ` max="${p.high}"` : ''} data-tp="${esc(p.key)}" value="${esc(v)}" autocomplete="off">${help}</div>`;
   }
   function toolFileUrl(rec, f) { return '/toolfiles/' + TOKEN + '/' + encodeURIComponent(rec.folder.split(/[\\/]/).pop()) + '/' + String(f).split('/').map(encodeURIComponent).join('/'); }
+  const toolTable = tb => {
+    const names = TMAP.names || new Set();
+    const rows = tb.rows.map(row => { const id = String(row[0] ?? '').trim(), at = names.has(id); return `<tr${at ? ` data-sel="place:${esc(id)}" data-place="${esc(id)}" tabindex="0" aria-selected="false"` : ''}>${row.map((c, i) => `<td${i ? ' class="num"' : ''}><span style="white-space:normal">${esc(c ?? '')}</span></td>`).join('')}</tr>`; });
+    const some = rows.some(x => x.includes('data-place'));
+    return card(esc(tb.title || ''), (some ? `${filterBox(rows.length)}<div class="tw"><table><thead><tr>${sortHead(tb.head.map(esc), tb.head.map((_, i) => i).slice(1), rows.length)}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+      : table(tb.head.map(esc), tb.rows.map(row => row.map(c => `<span style="white-space:normal">${esc(c ?? '')}</span>`)), tb.head.map((_, i) => i).slice(1))) + (tb.note ? `<p class="hint">${esc(tb.note)}</p>` : ''));
+  };
+  const toolImages = (rec, r) => (r.images || []).map(im => `<figure class="card mapcard"><a href="${toolFileUrl(rec, im.file)}" target="_blank" rel="noopener"><img src="${toolFileUrl(rec, im.file)}" alt="${esc(im.alt || '')}" loading="lazy"></a></figure>`).join('');
+  // Map, Table and Chart of the same result, the map first
+  function toolCanvas(rec, r) {
+    const key = 'tool:' + rec.tool, modes = ['map', ...((r.tables || []).length ? ['table'] : []), ...((r.images || []).length ? ['chart'] : [])], mode = modes.includes(canvasMode[key]) ? canvasMode[key] : 'map';
+    const body = mode === 'map' ? '<div id="sitemap" class="sitemap" role="application" aria-label="Map of the places of this run"></div>' : `<div class="canvas-cards">${mode === 'table' ? r.tables.map(toolTable).join('') : toolImages(rec, r)}</div>`;
+    return `<section class="canvas" id="canvas" data-canvas-of="${key}"><div class="canvas-bar"><div class="seg" role="tablist" aria-label="Show as">${modes.map(m => `<button type="button" role="tab" aria-selected="${m === mode}" data-canvas="${m}">${ICON[m]}${MODE_NAME[m]}</button>`).join('')}</div></div>
+      <div class="canvas-body">${body}</div></section>`;
+  }
   function toolResultHtml(rec) {
-    const r = rec.result || {};
+    const r = rec.result || {}, mapped = mayHaveMap(rec);
     let h = r.headline ? `<p class="headline" role="status">${esc(r.headline)}</p>` : '';
     if (rec.example) h = '<p class="note"><span class="chip">Invented data</span> An example run, to show what the tool gives. It is not part of any project.</p>' + h;
     if ((r.tiles || []).length) h += `<div class="tiles">${r.tiles.map((t, i) => tile(esc(t.k), esc(t.v), esc(t.s || ''), i === 0)).join('')}</div>`;
     if ((r.cautions || []).length) h += card(`${ICON.warn}Check before relying on this`, list(r.cautions), 'warnbox');
+    if (mapped) h += toolCanvas(rec, r);
     if ((r.findings || []).length) h += card('What the checks found', list(r.findings));
-    (r.images || []).forEach(im => { h += `<figure class="card mapcard"><a href="${toolFileUrl(rec, im.file)}" target="_blank" rel="noopener"><img src="${toolFileUrl(rec, im.file)}" alt="${esc(im.alt || '')}" loading="lazy"></a></figure>`; });
-    (r.tables || []).forEach(tb => { h += card(esc(tb.title || ''), table(tb.head.map(esc), tb.rows.map(row => row.map(c => `<span style="white-space:normal">${esc(c ?? '')}</span>`)), tb.head.map((_, i) => i).slice(1)) + (tb.note ? `<p class="hint">${esc(tb.note)}</p>` : '')); });
+    if (!mapped) h += toolImages(rec, r) + (r.tables || []).map(toolTable).join('');
     if ((r.notes || []).length) h += card('What this rests on', list(r.notes));
     if ((r.files || []).length) h += card('Files', `<div class="links">${r.files.map(f => `<a class="btn" href="${toolFileUrl(rec, f.file)}" target="_blank" rel="noopener">${esc(f.what)}</a>`).join('')}</div>
       <p class="hint">Saved in ${esc(rec.folder)} with a record of this run (run.json): the inputs, a mark of every input file, and the versions used (Bohemian Wind ${esc((rec.versions || {}).bohemian_wind || '')}). <button class="btn quiet" type="button" data-act="reveal-tool" data-folder="${esc(rec.folder)}">Open the folder</button></p>`);
     return h;
   }
+  // ---------- the map of a tool: the places in its files before it runs, and what it found after ----------
+  const TMAP = { mark: '', data: null, names: null };
+  const toolTask = key => toolResult && toolResult.tool === key && !(job && job.status === 'running' && job.tool === key) && !(toolError && toolError.tool === key) ? { folder: toolResult.folder } : { key, values: toolValues[key] || {} };
+  const toolMark = key => JSON.stringify(toolTask(key)) + smStamp();
+  const placesOf = key => !!((TB && TB.tools.find(t => t.key === key)) || {}).places;
+  // a run has a map unless it is known that nothing in it has a place
+  function mayHaveMap(rec) {
+    if (TMAP.data && TMAP.mark === toolMark(rec.tool)) return TMAP.data.layers.length > 0;
+    return placesOf(rec.tool) || ((rec.result || {}).files || []).some(f => /\.geojson$/.test(f.file));
+  }
+  async function loadToolMap() {
+    if (!view.startsWith('tool:') || !TB || !window.L) return;
+    const key = view.slice(5), task = toolTask(key), mark = toolMark(key), of = view, hole = $('#tool-places');
+    if (!$('#sitemap') && !(hole && placesOf(key))) { applySelection('render'); return; }
+    if (TMAP.mark !== mark || !TMAP.data) {
+      TMAP.mark = mark; TMAP.data = null; TMAP.names = null;
+      let d;
+      try { d = await api('/api/map/tool', task); if (!BG.read) await readBackground(); } catch (e) { d = { layers: [], turbines: [] }; }
+      if (TMAP.mark !== mark || view !== of) return;
+      TMAP.data = d; TMAP.names = new Set([...(d.turbines || []).map(t => String(t.id)), ...d.layers.flatMap(x => (x.points || []).map(q => String(q[2])))].filter(Boolean));
+      if (task.folder && !d.layers.length) { render(true); return; }              // nothing in this run has a place: its tables and pictures stand as they are
+    }
+    const d = TMAP.data, box = $('#tool-places');
+    if (box && SM.m && SM.sig === mapSig() && document.body.contains(SM.m.el)) return;
+    if (box) {
+      if (!d.layers.length) { dropMap(); box.innerHTML = ''; return; }
+      if (!$('#sitemap')) box.innerHTML = '<section class="canvas"><div class="canvas-bar"><b class="canvas-t">The places in your files</b></div><div class="canvas-body"><div id="sitemap" class="sitemap" role="application" aria-label="Map of the places in your files"></div></div></section>';
+    }
+    const el = $('#sitemap');
+    if (el && !(SM.m && SM.m.el === el && SM.sig === mapSig())) { const t = TB.tools.find(x => x.key === key); drawMap(el, d, of + (task.folder ? '|' + task.folder : ''), { on: d.on, title: t.title, pick: (kind, id, about) => select(d.own ? kind : 'place', id, 'map', { ...about, of }) }); }
+    applySelection('render');
+  }
+
   // A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly
   // output, time series, boundary, position and settings. Only what exists, and never over what was typed.
   const PREFILLED = {};
@@ -2249,7 +2317,7 @@
     const work = running ? workingPanel() : '';
     const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
     return `<div class="page step-page tool-page"><header>${crumb('tool:' + t.key)}<h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
-      ${err}${work}${form}<div class="results" id="results">${blank}${res}</div></div>`;
+      ${err}${work}${form}${shown || running ? '' : '<div id="tool-places"></div>'}<div class="results" id="results">${blank}${res}</div></div>`;
   }
   // a setting the user changed: the starting values of a form are no reason to spring open what was folded away
   const changed = (p, v) => !['', null, undefined].includes(v) && String(v) !== String(p.default ?? (p.kind === 'bool' ? false : ''));
@@ -2689,13 +2757,8 @@
 
   main.addEventListener('change', e => {
     const el = e.target;
-    if (el.id === 'sm-online' && SM.map) {
-      if (el.checked) SM.online = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(SM.map).bringToBack();
-      else if (SM.online) { SM.online.remove(); SM.online = null; }
-      renderFoot();
-      return;
-    }
-    if (el.id === 'sm-swipe') return;
+    if (el.closest('.sitemap')) return;          // the map's own controls (map.js)
+    if (el.dataset.tp && view.startsWith('tool:')) { (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); if ($('#tool-places')) loadToolMap(); }
     if (el.id === 'watch-on' || el.id === 'watch-min' || el.id === 'watch-stale') {
       act(async () => {
         try { S = await api('/api/watch', { on: $('#watch-on').checked, minutes: $('#watch-min').value, stale_hours: $('#watch-stale').value }); }
@@ -2760,11 +2823,7 @@
   });
 
   document.addEventListener('input', e => {
-    if (e.target.id === 'sm-swipe' && SM.top) {        // the wind picture is cut from the right: what is under it shows
-      const img = SM.top.getElement();
-      if (img) img.style.clipPath = `inset(0 ${100 - Number(e.target.value)}% 0 0)`;
-      return;
-    }
+    if (e.target.closest && e.target.closest('.sitemap')) return;       // the map's own controls (map.js)
     const t = e.target;
     if (t.dataset && t.dataset.tp && view.startsWith('tool:')) { (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[t.dataset.tp] = t.type === 'checkbox' ? t.checked : t.value.trim(); return; }
     if (main.contains(t) && t.type !== 'checkbox' && t.type !== 'radio' && t.type !== 'range' && t.id !== 'tool-q') { const k = draftKey(t); if (k) (DRAFT[view] = DRAFT[view] || {})[k] = t.value; }
@@ -2824,7 +2883,7 @@
   });
 
   if (DARK_Q && DARK_Q.addEventListener) DARK_Q.addEventListener('change', () => { if (UI.theme === 'auto' && S) render(true); });
-  window.addEventListener('resize', () => { if (menuOpen) placeMenu(); });
+  window.addEventListener('resize', () => { fitTop(); if (menuOpen) placeMenu(); });
 
   // ---------- start ----------
   (async () => {
