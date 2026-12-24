@@ -238,7 +238,7 @@ def test_the_last_calculation_of_a_run_is_stopped_and_what_was_finished_before_i
     assert time.time() - t0 < 3
     j = run.view()
     assert (j["status"], j["kind"], j["done"]) == ("error", "cancelled", ["longterm"])
-    assert j["error"] == f"{modules.title('environment')} was stopped before it had a result. What this run had finished before it is kept: {modules.title('longterm')}."
+    assert j["error"] == f"Stopped before it was finished, so it left no new result. What this run had finished before it is kept: {modules.title('longterm')}."
     assert {k: v for k, v in picture(p.folder).items() if k != "project.json"} == after_first
     assert p.status("longterm") == "done" and p.result("environment") is None
 

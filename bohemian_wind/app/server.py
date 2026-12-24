@@ -528,8 +528,8 @@ class App:
                         except ProjectError as e:
                             end = {"status": "error", "error": str(e), "kind": "cancelled" if isinstance(e, RunCancelled) else error_kind(e)}
                             if isinstance(e, RunCancelled):
-                                if str(e) == CANCELLED:
-                                    end["error"] = f"{modules.title(step)} was stopped" + (". Its last completed result is as it was." if project.result(step) else " before it had a result.")
+                                if str(e) == CANCELLED:             # the page puts the calculation's name before it, and says after it what stands
+                                    end["error"] = "Stopped before it was finished, so it left no new result."
                                 if job.done:
                                     end["error"] += f" What this run had finished before it is kept: {', '.join(modules.title(s) for s in job.done)}."
                             break
