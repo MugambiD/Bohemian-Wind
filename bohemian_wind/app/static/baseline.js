@@ -244,7 +244,7 @@ window.BWBaseline = (kit => {
 
   // ---------- what is not in the baseline ----------
   function absent(D, A) {
-    const rows = A.empty.map(r => `<tr data-empty="${esc(r.key)}"><td>${esc(r.label)}</td><td>${known(r.state)}</td><td><small>${esc(r.note)}</small></td><td class="acts"><button class="btn quiet small" type="button" data-base="say" data-key="${esc(r.key)}" aria-expanded="${B.say === r.key}">Somebody looked</button></td></tr>${B.say === r.key ? sayRow(D, r) : ''}`).join('');
+    const rows = A.empty.map(r => `<tr data-empty="${esc(r.key)}"><td>${esc(r.label)}</td><td>${known(r.state)}</td><td><small>${esc(r.note)}${/^confirmed|^conflicting/.test(r.state) && r.from ? ` ${esc(r.from[0].toUpperCase() + r.from.slice(1))}.` : ''}</small></td><td class="acts"><button class="btn quiet small" type="button" data-base="say" data-key="${esc(r.key)}" aria-expanded="${B.say === r.key}">Somebody looked</button></td></tr>${B.say === r.key ? sayRow(D, r) : ''}`).join('');
     const nm = A.empty.filter(r => r.state === 'none mapped').length, un = A.empty.filter(r => r.state === 'unknown').length;
     return `<details class="card" ${fold('base-absent', B.say)}><summary><h2>Not in this baseline <small>${num(nm, 0)} none mapped, ${num(un, 0)} unknown</small></h2></summary><div class="tw"><table class="basetab none"><colgroup><col style="width:24%"><col style="width:17%"><col><col style="width:138px"></colgroup><thead><tr><th>What</th><th>Known</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="hint">“None mapped” means that the map was asked and holds none. That is not the same as none there. “Unknown” means that nobody has looked.</p></details>`;
@@ -348,7 +348,7 @@ window.BWBaseline = (kit => {
     if (what === 'distance') { send('distance', { key, value: val('bd-m'), kind: val('bd-kind'), source: val('bd-src') }, 'Saved. The layout is out of date until it runs again.', () => { B.edit = null; kit.forget('bd-'); }); return; }
     if (what === 'distance-clear') { send('distance', { key, value: '' }, 'Your value is out.', () => { B.edit = null; kit.forget('bd-'); }); return; }
     if (what === 'profile') { send('profile', { key: val('bp-use') }, d => `${n_(d.values, 'distance')} of “${d.profile}” in use here.`); return; }
-    if (what === 'profile-keep') { send('profile-keep', { name: val('bp-name') }, d => `${n_(d.values, 'distance')} kept in the profile “${d.profile}” on this computer.`); return; }
+    if (what === 'profile-keep') { send('profile-keep', { name: val('bp-name') }, d => `${n_(d.values, 'distance')} kept in the profile “${d.profile}” on this computer.`, () => { B.stamp = ''; kit.forget('bp-'); }); return; }
     if (what === 'out') { takeOut(key); return; }
     if (what === 'out-close') { B.out = null; free(); kit.render(true); return; }
     if (what === 'energy') { energy(); return; }

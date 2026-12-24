@@ -493,22 +493,35 @@
   // what the screen's results rest on, what is running, and the notice that never leaves the screen: its short form
   // here, the full text one click away, never cut mid-word (doc 60, A8).
   let noticeOpen = false;
+  // The notice and the button beside it always stand whole, whatever else there is to say. What the page says itself gives way
+  // first, one after the other from the right, and then the name of what is at work is shortened: "Stop" stays.
+  function fitFoot() {
+    const box = $('#foot .bits');
+    if (!box) return;
+    const over = () => { const edge = box.getBoundingClientRect().right + 0.5; return [...box.children].some(b => !b.hidden && b.getBoundingClientRect().right > edge); };
+    [...box.children].forEach(b => { b.hidden = false; });
+    box.classList.remove('tight');
+    for (const b of [...box.querySelectorAll('.bit.opt')].reverse()) { if (!over()) break; b.hidden = true; }
+    if (over()) box.classList.add('tight');
+  }
+  window.addEventListener('resize', fitFoot);
   function renderFoot() {
     const p = S.project, e = evidenceFor(view), working = job && job.status === 'running';
     const st = p && STEP[view] && view !== 'buildings' ? stepOf(view) : null;
     const warns = st && st.result ? ((st.result.warnings || []).length + (st.result.cautions || []).length) : 0;
-    // what has to stand there always comes without a class; "opt" gives way in a narrow window, where the page itself says it
-    const bit = (html, opt) => `<span class="bit${opt ? ' opt' : ''}"><i class="sep"></i>${html}</span>`;
-    const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`), bit(`<span class="st">${{ streets: 'Streets from OpenStreetMap, from the internet', own: 'My own map source, from the internet' }[BG.choice] || 'Map background: terrain only'}</span>`, BG.choice === 'terrain')];
-    if (S.app.trial) bits.unshift(bit(`<span class="st trial" title="Made from commit ${esc(S.app.trial)} to be tried. It is not the released version ${esc(S.app.version)}.">Trial ${esc(S.app.trial)}: not a release</span>`));
+    // what has to stand there always comes without a class; "opt" gives way where there is no room for all (fitFoot), and the page itself says it
+    const bit = (html, opt) => `<span class="bit${opt === true ? ' opt' : opt ? ' ' + opt : ''}"><i class="sep"></i>${html}</span>`;
+    const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`, true), bit(`<span class="st">${{ streets: 'Streets from OpenStreetMap, from the internet', own: 'My own map source, from the internet' }[BG.choice] || 'Map background: terrain only'}</span>`, BG.choice === 'terrain')];
+    if (S.app.trial) bits.unshift(bit(`<span class="st trial" title="Made from commit ${esc(S.app.trial)} to be tried. It is not the released version ${esc(S.app.version)}."><span>Trial ${esc(S.app.trial)}<span class="more">: not a release</span></span></span>`));
     if (p && p.demo) bits.push(bit('<span class="st">Demo data</span>', true));
     if (p && p.demo_site) bits.push(bit('<span class="st">Public demonstration data</span>', true));
-    if (working) bits.push(bit(`<span class="st">${ICON.ring}Working: ${esc(small(jobTitle()))}</span>${stopButton(' foot-stop')}`));
+    if (working) bits.push(bit(`<span class="st" title="Working: ${esc(small(jobTitle()))}">${ICON.ring}<span>Working: ${esc(small(jobTitle()))}</span></span>${stopButton(' foot-stop')}`, 'work'));
     if (e && e.models.length) bits.push(bit(`<span class="st">${esc([...new Set(e.models.map(m => m.label || 'No label'))].join(' and '))} · ${esc(e.state.text)}</span>`, true));
     else if (e) bits.push(bit(`<span class="st">${esc(e.state.text)}</span>`, true));
     if (warns) bits.push(bit(`<span class="st warn">${ICON.warn}${warns} to check</span>`));
-    $('#foot').innerHTML = bits.join('') + `<span class="bit"><i class="sep"></i><span class="st" id="coords"></span></span><span class="grow"></span>`
+    $('#foot').innerHTML = `<span class="bits">${bits.join('')}<span class="bit opt"><i class="sep"></i><span class="st" id="coords"></span></span></span>`
       + `<span class="notice-s">Screening estimates · Not for financing decisions</span><button type="button" class="foot-btn" data-notice aria-expanded="${noticeOpen}" aria-controls="notice">Read the notice</button>`;
+    fitFoot();
     const box = $('#notice');
     if (box) {
       box.hidden = !noticeOpen;

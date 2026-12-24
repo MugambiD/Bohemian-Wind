@@ -496,7 +496,7 @@ ol.steps li strong { color: var(--ink); }
 .toolsearch { max-width: 420px; margin-bottom: 6px; }
 .tool-page .gives { color: var(--ink-2); font-size: 14px; margin-top: 4px; }
 .tool-page header .step a { color: inherit; }
-.toolform, .toolwork { max-width: 760px; margin-bottom: 14px; }
+.toolform, .toolwork, .tool-page > .workcard { max-width: 760px; margin-bottom: 14px; }
 .toolform .field { margin-bottom: 12px; }
 .field.check label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
 .headline { font-size: 17px; font-weight: 700; margin: 4px 0 2px; max-width: 80ch; }
@@ -544,7 +544,6 @@ ol.steps li strong { color: var(--ink); }
 #foot .st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
 #foot .st svg { width: 13px; height: 13px; }
 #foot .sep { flex: none; width: 1px; height: 14px; background: var(--line-strong); }
-#foot .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #foot .warn { color: var(--warning); }
 
 /* ---------- home: what would you like to do today ---------- */
@@ -807,10 +806,14 @@ ol.gw li.running .gn { border-color: var(--signal); border-top-color: transparen
 #foot .st:first-child { flex: none; }
 #foot .st.trial { color: var(--warning); font-weight: 650; overflow: visible; }
 #foot .notice-s, #foot .foot-btn { flex: none; overflow: visible; text-overflow: clip; }
+#foot .bits { display: flex; align-items: center; gap: 14px; flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; }      /* the notice beside it is never pushed out: what does not fit here gives way (fitFoot) */
 #foot .bit { display: inline-flex; align-items: center; gap: 14px; flex: 0 0 auto; overflow: visible; }
+#foot .bit[hidden] { display: none; }
 #foot .bit .st { flex: none; }
+#foot .bits.tight .more { display: none; }
+#foot .bits.tight .bit.work { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+#foot .bits.tight .bit.work .st { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 #foot .bit:first-child > .sep { display: none; }
-@media (max-width: 1240px) { #foot .bit.opt { display: none; } }
 
 /* Comparison tables: the model's name wraps, so the figures and the evidence stay in view beside both panels */
 table.fitcols td:first-child { white-space: normal; min-width: 13em; }

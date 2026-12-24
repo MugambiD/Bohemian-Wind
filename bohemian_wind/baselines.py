@@ -613,7 +613,7 @@ def _fetched_inside(project, b: bl.Baseline) -> list:
     except buildings.BuildingsError:
         return []
     n = int(b.in_study_area(np.array([r["lat"] for r in rows]), np.array([r["lon"] for r in rows])).sum()) if rows else 0
-    return [{"what": "the buildings fetched from OpenStreetMap and Microsoft", "n": n, "then": " Ask the open map again, and they join this baseline."}]
+    return [{"what": "the buildings fetched from OpenStreetMap and Microsoft", "n": n, "then": " They join this baseline when you ask the open map from this page."}]
 
 
 def _mark(project) -> str:

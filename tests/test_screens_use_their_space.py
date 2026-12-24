@@ -198,3 +198,39 @@ def test_a_trial_build_says_so_in_its_foot_line_at_every_width(running):
         assert not page.evaluate(FAULTS, keys()), width
         assert "Not for financing decisions" in page.inner_text("#foot") and page.locator("#foot [data-notice]").is_visible()
         page.context.close()
+
+
+FOOT = r"""() => { const f = document.querySelector('#foot').getBoundingClientRect(), whole = s => { const e = document.querySelector('#foot ' + s); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= f.left - 0.5 && r.right <= f.right + 0.5 && e.scrollWidth <= e.clientWidth + 1; };
+  const bits = [...document.querySelectorAll('#foot .bit')].filter(b => b.checkVisibility()), box = document.querySelector('#foot .bits').getBoundingClientRect(), stop = document.querySelector('#foot .stop'), s = stop && stop.getBoundingClientRect();
+  return { notice: whole('.notice-s'), button: whole('[data-notice]'), stop: !!s && s.width > 20 && s.right <= box.right + 0.5, cut: bits.filter(b => b.getBoundingClientRect().right > box.right + 0.5).map(b => b.innerText) }; }"""
+
+
+@pytest.mark.parametrize("trial", ["", "1a2b3c4"])
+def test_the_notice_and_stop_stand_whole_in_the_foot_line_while_something_works(running, trial):
+    """A tool with a long name at work, in the program and in a trial of it: at every width the notice, the button beside it and
+    "Stop" are there whole, and the working card stands apart from the form under it."""
+    b, programs = running
+    app = programs["project"]
+    job = {"id": 1, "steps": ["tool:cfd_cell_check"], "titles": ["CFD: does the size of the cells matter?"], "stop": "now", "stopping": False, "current": "tool:cfd_cell_check", "done": [], "status": "running",
+           "tool": "cfd_cell_check", "log": ["Cells of 200 m, wind from 240 degrees ..."], "seconds": 12.0}
+
+    def at_work(route):
+        body = route.fetch().json()
+        body["app"]["trial"], body["job"] = trial, job
+        route.fulfill(status=200, json=body)
+    page = on_screen.page_of(b, app.url)
+    page.route("**/api/state", at_work)
+    page.route("**/api/job*", lambda r: r.fulfill(status=200, json={**job, "log": []}))
+    page.reload()
+    page.wait_for_function("() => /Working: CFD/.test(document.querySelector('#foot').innerText)", timeout=60_000)
+    on_screen.go(page, "tool:cfd_cell_check")
+    page.wait_for_selector(".workcard", timeout=30_000)
+    for width in range(800, 1921, 40):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        seen = page.evaluate(FOOT)
+        assert seen == {"notice": True, "button": True, "stop": True, "cut": []}, (width, seen)
+        gap = page.evaluate("() => { const w = document.querySelector('.workcard').getBoundingClientRect(), f = document.querySelector('.toolform').getBoundingClientRect(); return [f.top - w.bottom, f.width - w.width]; }")
+        assert 8 <= gap[0] <= 24 and abs(gap[1]) < 1, (width, gap)
+    assert not page.faults
+    page.context.close()

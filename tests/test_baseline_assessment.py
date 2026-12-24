@@ -362,6 +362,15 @@ def test_a_word_of_a_person_and_a_survey_of_birds(based):
     assert cat(baselines.assessment(based)[0], "quarry")["state"] == ev.PRESENT
 
 
+def test_a_persons_word_says_what_is_missing_from_it(based):
+    baselines.say(based, "military", "absent", "The ministry (invented)", "", "asked by letter")
+    r = cat(baselines.assessment(based)[0], "military")
+    assert r["state"] == ev.ABSENT and r["note"].endswith("When is not recorded.") and "Who checked" not in r["note"] and "The ministry (invented): asked by letter" in r["from"]
+    item = ev.mapped("Military areas", 0, "a map", True, "military")
+    assert "Who checked, and when, is not recorded." in ev.with_person(item, {"state": "absent"})["note"]
+    assert ev.with_person(item, {"state": "absent", "by": "A. Surveyor", "date": "2026-12-20"})["note"] == "A person checked and found none."
+
+
 def test_the_decision_page_reads_the_baseline(based):
     L = {x["key"]: x for x in decide.lines(based)}
     assert L["protected"]["state"] == ev.PRESENT and L["protected"]["count"] == 1 and "Not all of it has been checked on the ground" in L["protected"]["note"]

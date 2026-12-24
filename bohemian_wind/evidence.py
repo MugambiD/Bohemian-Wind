@@ -75,8 +75,8 @@ def with_person(item: dict, said: dict | None) -> dict:
                    note=f"The source shows {item['count']:,}, and a person confirmed none: one of the two is wrong.")
     elif what == "absent":
         out.update(state=ABSENT, confidence=HIGH if said.get("by") and said.get("date") else MODERATE, source=src,
-                   note="A person checked and found none." + ("" if said.get("by") and said.get("date")
-                                                               else " Who checked, and when, is not recorded."))
+                   note="A person checked and found none." + ("" if said.get("by") and said.get("date") else " When is not recorded." if said.get("by")
+                                                               else " Who checked is not recorded." if said.get("date") else " Who checked, and when, is not recorded."))
     else:
         out.update(state=PRESENT, confidence=HIGH if said.get("by") and said.get("date") else MODERATE,
                    source=f"{item['source']}; {src}" if item["source"] and item["state"] != UNKNOWN else src,
