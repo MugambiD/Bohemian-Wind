@@ -61,7 +61,7 @@ def page_of(b, url: str, width: int = 1366, height: int = 860, theme: str = "lig
     page.faults = []
     page.on("pageerror", lambda e: page.faults.append(str(e)))
     page.goto(url)
-    page.wait_for_function("document.querySelector('#main .page, #main header') !== null", timeout=120_000)
+    page.wait_for_function("document.querySelector('#main .page, #main .home') !== null", timeout=120_000)
     return page
 
 

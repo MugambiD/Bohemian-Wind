@@ -325,6 +325,7 @@ class App:
             out["project"]["lineup"] = self.latest_tool_run("model_lineup")
             out["project"]["workflow"] = workflows.guide(self.project)
             out["project"]["modules"] = modules.states(self.project)
+            out["project"]["inputs"] = sorted(workflows.from_project(self.project))
             out["project"]["earlier"] = earlier.listing(self.project)
             out["project"]["layouts"] = {"kept": layouts.listing(self.project), "sets": layouts.sets(self.project),
                                          "compare": getattr(self, "compare", None) if getattr(self, "compare_for", None) == str(self.project.folder) else None}
@@ -548,8 +549,13 @@ class App:
         return [toolbox.runs_home()] + ([self.project.folder / "tools"] if self.project else [])
 
     def tools(self) -> dict:
-        """The tools, the model catalogue and the latest runs (newest first)."""
-        from .. import models, toolbox  # noqa: PLC0415
+        """The tools with their inputs, at once: from the list made with the program."""
+        from .. import toolbox  # noqa: PLC0415
+        return {"tools": toolbox.listing(), "workspaces": list(toolbox.WORKSPACES)}
+
+    def tools_more(self) -> dict:
+        """What takes longer to find out: the models with what is on this computer, and the latest runs (newest first)."""
+        from .. import models  # noqa: PLC0415
         recent = []
         for root in self.tool_roots():
             if root.is_dir():
@@ -563,8 +569,7 @@ class App:
                         except (OSError, ValueError):
                             continue
         recent.sort(key=lambda r: r["at"] or "", reverse=True)
-        return {"tools": toolbox.listing(), "workspaces": list(toolbox.WORKSPACES), "models": models.catalogue(),
-                "recent": recent[:15]}
+        return {"models": models.catalogue(), "recent": recent[:15]}
 
     def tool_run(self, body: dict, alone: bool = False) -> dict:
         """alone: the window shows no project, so the run is kept with the tools' own runs, whatever another window has open."""
@@ -977,6 +982,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/sitemap":
             from .. import sitemap  # noqa: PLC0415
             self._api(lambda: sitemap.data(self.app.need_project()))
+        elif path == "/api/tools/more":
+            self._api(lambda: self.app.tools_more(), "any")
         elif path == "/api/tools":
             self._api(lambda: self.app.tools(), "any")
         elif path == "/api/reports":

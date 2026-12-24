@@ -17,6 +17,7 @@ from bohemian_wind.app import ask, desktop
 from bohemian_wind.flow import cfd, procs
 from bohemian_wind.project import Project
 
+pytestmark = pytest.mark.screen
 ON_THE_PAGE_S, FROM_OUTSIDE_S, WITH_THE_PROGRAM_S = 10, 20, 5
 
 
@@ -68,6 +69,7 @@ def kept(project) -> dict:
 def nothing_left(app, folder, project, was) -> None:
     on_screen.until(lambda: not folder.exists(), 30, "the case folder was left behind")
     on_screen.until(lambda: app.record() is None, 10, "the record of the run was left behind")
+    on_screen.until(lambda: app.p.poll() is not None or app.ask("state")["job"] is None, 10, "the run did not come to its end")
     assert not list(app.temp.glob("bw-cfd-*"))
     assert kept(project) == was, "the last completed result is not as it was"
     assert not (project / "cfd" / "run-in-progress.json").exists()

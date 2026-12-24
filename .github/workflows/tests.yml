@@ -76,7 +76,7 @@ jobs:
           BW_DEMO_CSV: ${{ matrix.demo }}
           BW_OPENFOAM_DIR: ${{ matrix.openfoam }}
         # one worker a core; a file stays with one worker, so what its tests share is made once
-        run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15 --ignore tests/test_a_cfd_run_can_always_be_stopped.py
+        run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15 -m "not screen"
       # The program itself in the browser of this machine, with the real solver. They are timed, so they run alone, and
       # nothing is skipped: a missing browser or solver fails the step.
       - name: The program in a browser, with the real solver
@@ -86,7 +86,7 @@ jobs:
           BW_OPENFOAM_DIR: ${{ matrix.openfoam }}
         run: |
           screen=""; if [ "$RUNNER_OS" = "Linux" ]; then screen="xvfb-run -a"; fi
-          $screen python -m pytest tests/test_a_cfd_run_can_always_be_stopped.py -q -rs --durations=10
+          $screen python -m pytest tests -q -rs -m screen --durations=10
       # A new Windows PC opens no path of more than 259 characters by itself; the runner has that limit switched off.
       # With the limit back on, logger files that lie deeper than that are read all the same.
       - name: Windows as a new PC has it

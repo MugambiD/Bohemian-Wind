@@ -297,14 +297,16 @@ def _file(project, rel) -> str | None:
 
 
 def prefill(project, tool_key: str) -> dict:
-    """The inputs a tool can take from the project: its folder, turbines, homes, hourly output, time series, boundary,
-    position and settings. Only what exists is given; the user can change any of it before running the tool."""
+    """The inputs a tool can take from the project. Only what exists is given; the user can change any of it before
+    running the tool."""
     from . import toolbox  # noqa: PLC0415
-    try:
-        tool = toolbox.get(tool_key)
-    except toolbox.ToolError:
-        return {}
-    keys = {p.key for p in tool.params}
+    keys = {p["key"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
+    return {k: v for k, v in from_project(project).items() if k in keys}
+
+
+def from_project(project) -> dict:
+    """What the project has for the tools: its folder, turbines, homes, hourly output, time series, boundary, position
+    and settings, by the names the tools use for their inputs."""
     s, f = project.s, project.folder
     lay, d = project.result("layout"), project.result("data")
     found = {"project": str(f), "name": s.get("name")}
@@ -333,7 +335,7 @@ def prefill(project, tool_key: str) -> dict:
         found.update({"lat": site.get("lat"), "lon": site.get("lon")})
     except Exception:  # noqa: BLE001  (a project with no wind yet has no position to give)
         pass
-    return {k: v for k, v in found.items() if k in keys and v not in (None, "")}
+    return {k: v for k, v in found.items() if v not in (None, "")}
 
 
 def main(argv, say=print) -> int:

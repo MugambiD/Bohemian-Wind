@@ -4,6 +4,7 @@ import threading
 
 import pytest
 
+import on_screen
 from bohemian_wind.app import server as srv
 from bohemian_wind.project import Project
 from test_app import _call
@@ -115,15 +116,11 @@ def test_no_project_can_be_opened_between_the_check_and_the_change(two, monkeypa
     assert got["a"] == 200 and Project.open(one.folder).s["layout"]["n_turbines"] == 4 and app.project.folder == other.folder
 
 
+@pytest.mark.screen
 def test_two_pages_in_a_browser(two):
-    api = pytest.importorskip("playwright.sync_api")
     one, other, app, url = two
     app.set_project(Project.open(one.folder))
-    with api.sync_playwright() as pw:
-        try:
-            browser = pw.chromium.launch()
-        except api.Error:
-            pytest.skip("no browser on this computer")
+    with on_screen.browser() as browser:
         of = browser.new_context(bypass_csp=True)                                  # the test itself evaluates scripts in the page
         a, b = of.new_page(), of.new_page()
         a.goto(url)
@@ -150,4 +147,3 @@ def test_two_pages_in_a_browser(two):
         b.click("[data-other=open]")
         b.wait_for_selector("#other", state="hidden")
         assert "One" in b.inner_text("#rail") + b.inner_text("#topbar")
-        browser.close()

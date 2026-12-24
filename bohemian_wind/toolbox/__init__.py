@@ -70,6 +70,7 @@ class Tool:
     gives: str = ""                  # what comes out, in a line
     label: str = ""                  # an evidence label when the tool rests on one model
     example: object = None           # inputs that run offline, for "Try it": a dict, or a function(folder) -> dict
+    file: str = ""                   # the file of this folder that registers it: loaded alone when the tool is run
 
     def describe(self) -> dict:
         return {"key": self.key, "title": self.title, "workspace": self.workspace, "summary": self.summary,
@@ -92,6 +93,7 @@ def register(tool: Tool) -> Tool:
     for p in tool.params:
         if p.kind not in KINDS:
             raise ValueError(f"Unknown input kind {p.kind!r} in the tool {tool.key}.")
+    tool.file = sys._getframe(1).f_globals.get("__name__", "").rpartition(".")[2]
     _REGISTRY[tool.key] = tool
     return tool
 
@@ -112,7 +114,13 @@ def tools() -> list:
 
 
 def get(key: str) -> Tool:
-    _load()
+    if key not in _REGISTRY:                       # only the file this tool is in, where the list names it
+        import importlib  # noqa: PLC0415
+        name = next((t["file"] for t in listing() if t["key"] == key), None)
+        if name in _MODULES:
+            importlib.import_module(f"{__name__}.{name}")
+        else:
+            _load()
     if key not in _REGISTRY:
         raise ToolError(f"Unknown tool {key!r}. The tools are: {', '.join(sorted(_REGISTRY))}.")
     return _REGISTRY[key]
@@ -120,17 +128,13 @@ def get(key: str) -> Tool:
 
 def title(key: str) -> str:
     """What a tool is called on the screens."""
-    t = _REGISTRY.get(key)
-    if t is None:
-        try:
-            t = get(key)
-        except ToolError:
-            return "A tool"
-    return t.title
+    return next((t["title"] for t in listing() if t["key"] == key), "A tool")
 
 
 def listing() -> list:
-    return [t.describe() for t in tools()]
+    """Every tool as a list or a form shows it, from the list made with the program (listed.py): no tool is loaded."""
+    from . import listed  # noqa: PLC0415
+    return listed.read()
 
 
 # ---------- running ----------

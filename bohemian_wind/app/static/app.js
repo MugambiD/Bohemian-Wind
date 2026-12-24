@@ -433,12 +433,19 @@
 
   // the way back up from a screen: its workspace and its module
   const crumb = v => { const m = inModule(v); return m ? `<div class="step"><a href="#" data-ws="${m.workspace}">${m.workspace}</a> <span aria-hidden="true">›</span> <a href="#" data-go="${modGo(m)}">${esc(m.title)}</a></div>` : ''; };
-  // a module as a card: its question, where the project stands in it, and what it holds, each one click away
+  // a module as a card: its question, where the project stands in it, and what it holds, each one click away. The card is as
+  // tall as that; a long list is folded and opens on request.
+  const FOLD_AT = 7, unfolded = new Set();
   function modCard(m, hit) {
     const st = modState(m), items = hit ? m.items.filter(hit) : itemsOf(m).length ? itemsOf(m) : m.items;
+    const open = unfolded.has(m.key) || items.length <= FOLD_AT + 1, shown = open ? items : items.slice(0, FOLD_AT);
     return `<article class="modcard"><div class="mc-h"><h3><button type="button" data-go="${modGo(m)}">${esc(m.title)}</button></h3>${S.project ? `<span class="mc-s ${st.state}">${esc(st.text)}</span>` : ''}</div>
-      <p>${esc(m.question)}</p><ul>${items.map(i => `<li><button type="button" ${itemGo(i)} title="${esc(i.text)}">${esc(i.title)}</button></li>`).join('')
-        || `<li><button type="button" data-go="${modGo(m)}">Open</button></li>`}</ul></article>`;
+      <p>${esc(m.question)}</p><ul>${shown.map(i => `<li><button type="button" ${itemGo(i)} title="${esc(i.text)}">${esc(i.title)}</button></li>`).join('')
+        || `<li><button type="button" data-go="${modGo(m)}">Open</button></li>`}</ul>${items.length > FOLD_AT + 1 ? `<button type="button" class="mc-more" data-unfold="${m.key}" aria-expanded="${open}">${open ? 'Show fewer' : `Show all ${items.length}`}</button>` : ''}</article>`;
+  }
+  // The modules by workspace. Explore and Measure hold two each and share a row where there is room for four.
+  function modSets(cards) {
+    return `<div class="modsets">${WSS.map(w => { const ms = cards(w); return ms.length ? `<section class="modset${['Explore', 'Measure'].includes(w) ? ' half' : ''}"><h2 class="start-h">${esc(w)} <small>${esc(WS_WHY[w])}</small></h2><div class="modgrid">${ms.join('')}</div></section>` : ''; }).join('')}</div>`;
   }
   // the four workspaces side by side with their modules: the home screen and the overview
   function modBoard() {
@@ -447,7 +454,7 @@
   }
 
   // ---------- evidence: the label says how far the model was tested, the run state says whether the run finished ----------
-  const model = (family, key) => TB ? TB.models.find(m => m.family === family && (key ? m.key === key : m.default)) : null;
+  const model = (family, key) => TM ? TM.models.find(m => m.family === family && (key ? m.key === key : m.default)) : null;
   function runState(st) {
     if (job && job.status === 'running' && job.current === st.key) return { kind: 'run', text: 'Running', icon: ICON.ring };
     if (!st.result) return { kind: 'none', text: 'Not run', icon: ICON.ring };
@@ -489,14 +496,16 @@
     const p = S.project, e = evidenceFor(view), working = job && job.status === 'running';
     const st = p && STEP[view] && view !== 'buildings' ? stepOf(view) : null;
     const warns = st && st.result ? ((st.result.warnings || []).length + (st.result.cautions || []).length) : 0;
-    const bits = [`<span class="st">${ICON.check}Saved locally</span>`, `<span class="st">${SM.online ? 'Street map on, from the internet' : 'Street map off'}</span>`];
-    if (p && p.demo) bits.push('<span class="st">Demo data</span>');
-    if (p && p.demo_site) bits.push('<span class="st">Public demonstration data</span>');
-    if (working) bits.push(`<span class="st">${ICON.ring}Working: ${esc(small(jobTitle()))}</span>${stopButton(' foot-stop')}`);
-    if (e && e.models.length) bits.push(`<span class="st">${esc([...new Set(e.models.map(m => m.label || 'No label'))].join(' and '))} · ${esc(e.state.text)}</span>`);
-    else if (e) bits.push(`<span class="st">${esc(e.state.text)}</span>`);
-    if (warns) bits.push(`<span class="st warn">${ICON.warn}${warns} to check</span>`);
-    $('#foot').innerHTML = bits.join('<i class="sep"></i>') + `<i class="sep"></i><span class="st" id="coords"></span><span class="grow"></span>`
+    // what has to stand there always comes without a class; "opt" gives way in a narrow window, where the page itself says it
+    const bit = (html, opt) => `<span class="bit${opt ? ' opt' : ''}"><i class="sep"></i>${html}</span>`;
+    const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`), bit(`<span class="st">${SM.online ? 'Street map on, from the internet' : 'Street map off'}</span>`)];
+    if (p && p.demo) bits.push(bit('<span class="st">Demo data</span>', true));
+    if (p && p.demo_site) bits.push(bit('<span class="st">Public demonstration data</span>', true));
+    if (working) bits.push(bit(`<span class="st">${ICON.ring}Working: ${esc(small(jobTitle()))}</span>${stopButton(' foot-stop')}`));
+    if (e && e.models.length) bits.push(bit(`<span class="st">${esc([...new Set(e.models.map(m => m.label || 'No label'))].join(' and '))} · ${esc(e.state.text)}</span>`, true));
+    else if (e) bits.push(bit(`<span class="st">${esc(e.state.text)}</span>`, true));
+    if (warns) bits.push(bit(`<span class="st warn">${ICON.warn}${warns} to check</span>`));
+    $('#foot').innerHTML = bits.join('') + `<span class="bit"><i class="sep"></i><span class="st" id="coords"></span></span><span class="grow"></span>`
       + `<span class="notice-s">Screening estimates · Not for financing decisions</span><button type="button" class="foot-btn" data-notice aria-expanded="${noticeOpen}" aria-controls="notice">Read the notice</button>`;
     const box = $('#notice');
     if (box) {
@@ -798,38 +807,44 @@
       <p class="hint" style="margin-top:22px">Free wind-project software that runs on your own computer, offline. No account.</p></div>`;
   }
 
-  // A workspace on its own screen: its modules.
+  // A workspace on its own screen: its modules, and beside them the site, or the way to a project.
   function viewWorkspace(w) {
-    const p = S.project;
-    return `<div class="page modpage"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
-      ${p ? '' : '<p class="note">No project is open. The tools here run on their own; a project\'s calculations open with a project. <a href="#" data-go="home">Back to the tasks</a></p>'}
-      <div class="modgrid">${MODS().filter(m => m.workspace === w).map(m => modCard(m)).join('')}</div>
+    const p = S.project, ms = MODS().filter(m => m.workspace === w);
+    const start = `<section class="card noproj"><h3>No project is open</h3><p class="note">The tools here run on your own files. A project's calculations open with a project.</p>
+      <div class="links"><button class="btn small" type="button" data-act="to-start" data-panel="new">Create a project</button><button class="btn small" type="button" data-act="to-start" data-panel="open">Open a project</button><button class="btn small" type="button" data-act="to-start" data-panel="demos">Try a demonstration</button></div></section>`;
+    return `<div class="page modpage${p || ms.length > 2 ? '' : ' two'}"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
+      <div class="${p ? 'wsplit' : 'wsalone'} n${ms.length}">${p ? '' : start}<div class="modgrid">${ms.map(m => modCard(m)).join('')}</div>${p ? mapSide(ms[0].key) : ''}</div>
       <p class="hint" style="margin-top:14px">Each module opens on its own: none has to come before another. Every tool is free to every user.</p></div>`;
   }
+
+  // One line of a module's page: what a calculation, a screen or a tool does, what it needs and what it gives; for what has
+  // run in the project, its result. "You add" names what the project does not hold yet.
+  function itemRow(m, i) {
+    const p = S.project, st = p && i.kind === 'calc' ? stepOf(i.key) : null, r = p && i.kind === 'tool' ? (modState(m).ran || {})[i.key.slice(5)] : null;
+    const line = st ? sumLine(i.key, st.result) || i.text : i.key === 'scenarios' && p ? scenarioLine() : i.key === 'compare' && p && p.lineup ? (p.lineup.headline || (p.lineup.result || {}).headline || i.text) : r && r.headline ? r.headline : i.text;
+    const asks = p && i.asks ? i.asks.filter(k => !(p.inputs || []).includes(k)) : [];
+    const t = asks.length && TB ? TB.tools.find(x => x.key === i.key.slice(5)) : null, add = t ? asks.map(k => (t.params.find(q => q.key === k) || {}).label).filter(Boolean).map(x => small(x.replace(/ \(CSV\)$/, ''))) : [];
+    const told = line !== i.text || !i.gives, has = told && !!(st && st.result);       // a result, or a line that no "gives" repeats: shown beside a map as well
+    return `<li><button type="button" class="mrow" ${itemGo(i)}><span class="mr-t"><b>${esc(i.title)}</b>${st ? pill(st) : r ? `<small class="ran">Run here ${esc(when(r.at))}</small>` : labelChip(i.label)}</span><span class="mr-w${told ? ' told' : ''}">${esc(line)}</span>
+      ${i.needs && !has ? `<span class="mr-n"><i>Needs</i><span>${esc(i.needs)}${add.length ? `<em>You add: ${esc(add.join(', '))}</em>` : ''}</span></span>` : ''}${i.gives && !has ? `<span class="mr-n"><i>Gives</i><span>${esc(i.gives)}</span></span>` : ''}</button></li>`;
+  }
+  const itemList = (title, m, items) => items.length ? `${title ? `<h2>${title}</h2>` : ''}<ul class="mlist">${items.map(i => itemRow(m, i)).join('')}</ul>` : '';
+  // the site beside a list, for the open project
+  const mapSide = k => `<aside class="mapside" data-map-of="${k}"><div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div></aside>`;
 
   // A module on its own screen: the question it answers, what the open project has in it, its tools, its reports, and what stays outside.
   function viewModule(k) {
     const m = modOf(k), p = S.project;
     if (!m) return '<div class="page"><p class="note">There is no module of that name.</p></div>';
-    const ran = modState(m).ran || {};
     const own = p ? m.items.filter(i => i.kind !== 'tool' && !['land', 'costs'].includes(i.key)) : [];
     const tools = m.items.filter(i => i.kind === 'tool'), main_ = tools.filter(i => !i.alone), alone = tools.filter(i => i.alone);
-    const ownCard = i => {
-      const st = i.kind === 'calc' ? stepOf(i.key) : null;
-      const line = st ? sumLine(i.key, st.result) || i.text : i.key === 'scenarios' ? scenarioLine() : i.key === 'compare' && p.lineup ? (p.lineup.headline || (p.lineup.result || {}).headline || i.text) : i.text;
-      return `<button type="button" class="toolcard" ${itemGo(i)}><b>${esc(i.title)}</b><span>${esc(line)}</span>${st ? pill(st) : ''}</button>`;
-    };
-    const toolCard = i => { const r = ran[i.key.slice(5)];
-      return `<button type="button" class="toolcard" data-go="${i.key}"><b>${esc(i.title)}</b><span>${esc(r && r.headline ? r.headline : i.text)}</span>${r ? `<small class="ran">Run here ${esc(when(r.at))}</small>` : labelChip(i.label)}</button>`; };
-    const sec = (t, list, f) => list.length ? `<h2>${t}</h2><div class="toolgrid">${list.map(f).join('')}</div>` : '';
     const reports = p && m.key !== 'reporting' && m.reports.length ? `<h2>Reports</h2><div class="links">${m.reports.map(r => `<button class="btn" type="button" data-go="reports">${esc(r.title)}</button>`).join('')}</div>` : '';
+    const panel = !p ? null : k === 'land' ? landPanel() : k === 'economics' ? costsPanel() : null;
+    const lists = `${itemList(p ? 'In this project' : '', m, own)}${itemList(p && (own.length || panel) ? 'Tools' : '', m, p ? main_ : tools)}${p ? itemList('On its own, with files of your own', m, alone) : ''}`;
     return `<div class="page modpage"><header><div class="step"><a href="#" data-ws="${m.workspace}">${esc(m.workspace)}</a></div><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>
       ${p ? '' : `<p class="note">No project is open. ${tools.length ? 'These tools run on their own files.' : 'This module opens with a project.'} <a href="#" data-go="home">Open or create a project</a></p>`}
-      ${p && k === 'land' ? landPanel() : ''}${p && k === 'economics' ? costsPanel() : ''}
-      ${sec(p ? 'In this project' : '', own, ownCard)}
-      ${sec(p && (own.length || k === 'land' || k === 'economics') ? 'Tools' : '', p ? main_ : tools, toolCard)}
-      ${p ? sec('On its own, with files of your own', alone, toolCard) : ''}
-      ${reports}
+      ${panel ? panel.head : ''}
+      ${p ? `<div class="msplit"><div class="mside">${panel ? panel.body : ''}${lists}${reports}</div>${mapSide(k)}</div>` : `<div class="mwide">${lists}</div>`}
       <p class="hint outside"><b>Not in this module:</b> ${esc(m.outside)}</p></div>`;
   }
 
@@ -841,18 +856,20 @@
     const alerts = lastError && lastError.step === 'buildings' ? errorPanel() : '';
     const steps = r && r.constraints ? r.constraints.steps : null;
     const first = steps && steps.length ? steps[0].removed_km2 + steps[0].left_km2 : null;
-    return `${busy ? workingPanel() : alerts}${homesNote()}
+    const head = `${busy ? workingPanel() : alerts}${homesNote()}
       ${steps ? `<div class="tiles">${tile('Land left for turbines', `${num(r.constraints.buildable_km2, 1)} <small>km²</small>`, `of ${num(first, 1)} km² looked at; ${st.status === 'done' ? 'up to date' : 'out of date'}`, true)}
           ${homesKnown(r) ? tile('Kept from homes', `${num(L.rules.receptor_setback_m, 0)} <small>m</small>`, 'a screening value you can change') : tile('Kept from homes', '<span class="tile-words">No homes loaded</span>', 'no distance was kept from any')}
           ${tile('Steepest ground used', `${num(L.rules.slope_max_pct, 0)} <small>%</small>`, 'steeper ground is ruled out')}
           ${o && o.land ? tile('Land rights', `<span class="tile-words">${esc(o.land.state)}</span>`, esc(o.land.note || '')) : ''}</div>`
-        : `<p class="note">${ICON.ring}The land left is worked out when the layout runs. Set what is kept clear here first.</p>`}
+        : `<p class="note">${ICON.ring}The land left is worked out when the layout runs. Set what is kept clear here first.</p>`}`;
+    const body = `
       ${st.status === 'stale' ? `<section class="card warnbox"><h2>${ICON.warn}The layout is out of date</h2><p class="note">Something it rests on has changed since it ran.</p><div class="links"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div></section>` : ''}
       <details class="settings" data-fold="land"${(settingsOpen.land ?? !r) ? ' open' : ''}><summary><span class="sf-t">What is kept clear</span><span class="sf-sum">${esc(landLine())}</span><span class="sf-act" aria-hidden="true"></span></summary>
         <div class="settings-grid">${layoutParts().land}</div></details>
       ${steps ? card(`What each rule takes <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, table(['Rule', 'Removed, km²', 'Left, km²'], steps.map(s => [esc(s.rule), num(s.removed_km2, 2), num(s.left_km2, 2)]), [1, 2])) : ''}
       ${baselineResult()}${buildingsCard()}
       ${o ? card('What is known about the land', table(['Topic', 'State'], o.constraints.concat(o.land ? [o.land] : []).map(x => [esc(x.topic), state_(/confirmed|adequate/.test(x.state) ? 'ok' : 'near', x.state)])) + '<p class="hint">Unknown means nobody has checked. "None mapped" is never "none there".</p>') : ''}`;
+    return { head, body };
   }
   // the homes the project holds now, and those a layout was made with
   const noneMapped = () => !!S.project.buildings && !(S.project.buildings.n > 0);      // the open data were asked and hold no building here
@@ -878,14 +895,16 @@
   // Project economics, for the open project: its own costs, and the cost of energy they give beside the layout
   function costsPanel() {
     const st = stepOf('layout'), r = st.result, c = r && r.cost, busy = !!(job && job.status === 'running');
-    return `${busy ? workingPanel() : ''}
+    const head = `${busy ? workingPanel() : ''}
       ${c && c.cost_of_energy_per_mwh ? `<div class="tiles">${tile('Cost of energy', `${num(c.cost_of_energy_per_mwh, 1)} <small>${esc(c.currency)} per MWh</small>`, `a first figure; ${st.status === 'done' ? 'up to date' : 'out of date'}`, true)}
           ${tile('Capital cost', `${num(c.capex / 1e6, 1)} <small>million ${esc(c.currency)}</small>`, `${num(r.capacity_mw, 1)} MW and ${num(c.link_m / 1000, 1)} km of cables and roads`)}
           ${tile('Cost a year', `${num(c.yearly_cost / 1e6, 2)} <small>million ${esc(c.currency)}</small>`, 'capital recovered over the life, and running cost')}
-          ${tile('Energy', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, 'the P50 of the layout in use')}</div>` : `<p class="note">${ICON.ring}No costs are entered yet. The program holds no price list: give your own, then run Layout and energy.</p>`}
+          ${tile('Energy', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, 'the P50 of the layout in use')}</div>` : `<p class="note">${ICON.ring}No costs are entered yet. The program holds no price list: give your own, then run Layout and energy.</p>`}`;
+    const body = `
       ${st.status === 'stale' ? `<div class="links" style="margin:10px 0"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div>` : ''}
       <details class="settings" data-fold="costs"${(settingsOpen.costs ?? !(c && c.cost_of_energy_per_mwh)) ? ' open' : ''}><summary><span class="sf-t">Costs of this project</span><span class="sf-sum">${c ? `${num(c.inputs.capex_per_mw, 0)} ${esc(c.currency)} per MW; ${num(c.inputs.years, 0)} years at ${num(c.inputs.discount_pct, 1)} %` : 'None entered'}</span><span class="sf-act" aria-hidden="true"></span></summary>
         <div class="settings-grid">${layoutParts().costs}</div></details>`;
+    return { head, body };
   }
 
   // ---------- scenarios (U6): every kept layout with its parent, side by side, restorable without a rerun ----------
@@ -2130,37 +2149,40 @@
   }
 
   // ---------- the toolbox: every tool on its own, with or without a project ----------
-  let TB = null;             // tools, models and latest runs from the application
+  let TB = null;             // the tools with their inputs: there in a moment
+  let TM = null;             // the models with what is on this computer, and the latest runs: filled in afterwards
   let toolResult = null;     // the record of the run shown
   let toolError = null;
   let toolQuery = '';
   const toolValues = {};     // what was typed into each tool's form, kept while moving about
   const isToolView = () => view === 'toolbox' || view.startsWith('tool:');
   async function loadToolbox() { try { TB = await api('/api/tools'); } catch (e) { toast(e.message, true); view = 'home'; } render(); }
+  async function loadMore() { try { TM = await api('/api/tools/more'); if (view === 'toolbox') { const el = $('#tb-more'); if (el) el.innerHTML = toolboxMore(); } else if (isToolView() || S.project) render(true); } catch (e) { /* asked again after the next run */ } }
+  // under the twelve modules: the latest runs and the models, which take a moment longer to find out
+  function toolboxMore() {
+    if (!TM) return '<p class="hint" role="status">The latest runs and the list of models are being read ...</p>';
+    const fams = [...new Set(TM.models.map(m => m.family_name))];
+    const models = fams.map(f => `<h3 class="fam">${esc(f)}</h3>` + table(['Model', 'Tested how far', 'Licence', 'Version', 'On this computer'],
+      TM.models.filter(m => m.family_name === f).map(m => [`<span style="white-space:normal"><b>${esc(m.name)}</b>${m.default ? ' <small>(default)</small>' : ''}<br><small>${esc(m.method)} ${esc(m.assumptions)}</small></span>`,
+        `<span style="white-space:normal">${labelChip(m.label)}<br><small>${esc(m.evidence || 'No evidence recorded yet.')} Independent review: ${esc(m.independent_review || 'none on record')}.${m.evidence_ref ? ' See ' + esc(m.evidence_ref) + '.' : ''}${m.conditions ? ' For: ' + esc(m.conditions) + '.' : ''}</small></span>`, `<span style="white-space:normal">${esc(m.licence)}</span>`, esc(m.version || ''), m.available ? 'ready' : `<span style="white-space:normal">${esc(m.not_available_because || 'not installed')}</span>`]))).join('');
+    const recent = (TM.recent || []).length ? card('Latest runs', table(['When', 'Tool', 'Result', ''], TM.recent.map(r => [esc(when(r.at)), esc(r.title || stepTitle('tool:' + r.tool)), `<span style="white-space:normal">${esc(r.headline)}</span>`, `<button class="btn quiet" type="button" data-toolrun="${esc(r.folder)}" data-tool="${esc(r.tool)}">Open</button>`]))) : '';
+    return `${recent}
+      <details class="settings models-cat"><summary><b>The models behind the tools</b><small>${TM.models.length} models, each with its licence and how far it has been tested</small></summary><div class="card">${models}<p class="hint">The labels say how far a model has been tested. They never limit who may use it: every model is free to every user. A model that is added never replaces a default.</p></div></details>`;
+  }
   const LABEL_TIP = { 'Experimental': 'Experimental: integrated and working, with documented assumptions and limits. Not yet checked against known answers.', 'Calculation-verified': 'Calculation-verified: checked against analytical solutions, published examples or independently calculated values. That proves the calculation, not that the method fits a given site.', 'Measurement-validated': 'Measurement-validated: tested against independent real measurements the model did not see, under the conditions named.', 'Recommended': 'Recommended for a defined application: enough evidence for use within the range of conditions named.' };
   const labelChip = l => l ? `<span class="chip ${l === 'Experimental' ? 'exp' : l === 'Calculation-verified' ? 'calc' : l === 'Measurement-validated' ? 'meas' : l === 'Recommended' ? 'rec' : ''}" data-tip="${esc(LABEL_TIP[l] || l)} A label says how far something has been tested; it never limits who may use it.">${esc(l)}</span>` : '';
   function viewToolbox() {
-    if (!TB) return '<div class="page"><p class="loading">Opening the toolbox ...</p></div>';
     const q = toolQuery.trim().toLowerCase();
-    const more = i => i.kind === 'tool' ? (TB.tools.find(t => t.key === i.key.slice(5)) || {}).gives || '' : '';
-    const hit = i => !q || (i.title + ' ' + i.text + ' ' + i.key + ' ' + more(i)).toLowerCase().includes(q);
-    const groups = WSS.map(w => {
-      const ms = MODS().filter(m => m.workspace === w).map(m => {
-        const whole = q && (m.title + ' ' + m.question).toLowerCase().includes(q);
-        return !q ? modCard(m, i => S.project ? true : i.kind === 'tool' || !m.items.some(x => x.kind === 'tool')) : whole ? modCard(m, () => true) : m.items.some(hit) ? modCard(m, hit) : '';
-      }).filter(Boolean);
-      return ms.length ? `<h2 class="start-h">${esc(w)} <small>${esc(WS_WHY[w])}</small></h2><div class="modgrid">${ms.join('')}</div>` : '';
-    }).join('');
-    const fams = [...new Set(TB.models.map(m => m.family_name))];
-    const models = fams.map(f => `<h3 class="fam">${esc(f)}</h3>` + table(['Model', 'Tested how far', 'Licence', 'Version', 'On this computer'],
-      TB.models.filter(m => m.family_name === f).map(m => [`<span style="white-space:normal"><b>${esc(m.name)}</b>${m.default ? ' <small>(default)</small>' : ''}<br><small>${esc(m.method)} ${esc(m.assumptions)}</small></span>`,
-        `<span style="white-space:normal">${labelChip(m.label)}<br><small>${esc(m.evidence || 'No evidence recorded yet.')} Independent review: ${esc(m.independent_review || 'none on record')}.${m.evidence_ref ? ' See ' + esc(m.evidence_ref) + '.' : ''}${m.conditions ? ' For: ' + esc(m.conditions) + '.' : ''}</small></span>`, `<span style="white-space:normal">${esc(m.licence)}</span>`, esc(m.version || ''), m.available ? 'ready' : `<span style="white-space:normal">${esc(m.not_available_because || 'not installed')}</span>`]))).join('');
-    const recent = (TB.recent || []).length ? card('Latest runs', table(['When', 'Tool', 'Result', ''], TB.recent.map(r => [esc(when(r.at)), esc(r.title || r.tool), `<span style="white-space:normal">${esc(r.headline)}</span>`, `<button class="btn quiet" type="button" data-toolrun="${esc(r.folder)}" data-tool="${esc(r.tool)}">Open</button>`]))) : '';
+    const hit = i => !q || (i.title + ' ' + i.text + ' ' + i.key + ' ' + (i.gives || '') + ' ' + (i.needs || '')).toLowerCase().includes(q);
+    let found = 0;
+    const groups = modSets(w => MODS().filter(m => m.workspace === w).map(m => {
+      const whole = q && (m.title + ' ' + m.question).toLowerCase().includes(q);
+      return !q ? modCard(m, i => S.project ? true : i.kind === 'tool' || !m.items.some(x => x.kind === 'tool')) : whole ? modCard(m, () => true) : m.items.some(hit) ? modCard(m, hit) : '';
+    }).filter(x => x && ++found));
     return `<div class="page toolbox-page modpage"><header><h1>Twelve modules</h1><p>Everything Bohemian Wind does, by the question it answers. Open any of them: none has to come before another, and every tool also runs on its own files. Each run is saved with its inputs and the versions used.</p></header>
       <div class="field toolsearch"><label for="tool-q">Find a module or a tool</label><input id="tool-q" type="search" value="${esc(toolQuery)}" placeholder="For example: noise, mast, battery, tariff" autocomplete="off"></div>
-      ${groups || '<p class="note">Nothing matches that.</p>'}
-      ${recent}
-      <details class="settings models-cat"><summary><b>The models behind the tools</b><small>${TB.models.length} models, each with its licence and how far it has been tested</small></summary><div class="card">${models}<p class="hint">The labels say how far a model has been tested. They never limit who may use it: every model is free to every user. A model that is added never replaces a default.</p></div></details></div>`;
+      ${found ? groups : '<p class="note">Nothing matches that.</p>'}
+      <div id="tb-more">${toolboxMore()}</div></div>`;
   }
   function toolField(t, p, vals) {
     const id = 'tp-' + p.key, v = vals[p.key] ?? (p.default ?? '');
@@ -2202,7 +2224,7 @@
     if (n && view === 'tool:' + key) { toast(`Filled in from ${p.name}: ${n} input${n > 1 ? 's' : ''}. Change any of them before running.`); render(true); }
   }
   function viewTool(key) {
-    if (!TB) return '<div class="page"><p class="loading">Opening the toolbox ...</p></div>';
+    if (!TB) { const i = itemOf('tool:' + key); return `<div class="page step-page tool-page"><header><h1>${esc(i ? i.title : 'Tool')}</h1><p>${esc(i ? i.text : '')}</p></header><p class="loading">Opening its form ...</p></div>`; }
     const t = TB.tools.find(x => x.key === key);
     if (!t) return '<div class="page"><p class="note">That tool is not in this version.</p></div>';
     if (S.project) setTimeout(() => prefillTool(key), 0);
@@ -2295,7 +2317,7 @@
     if (REP) REP.stamp = '';                        // a run can make a report possible (a site check, a model comparison): read the list again
     if (j.tool) {
       if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast(j.kind === 'cancelled' ? 'Stopped. Earlier runs are as they were.' : 'The tool did not finish.', j.kind !== 'cancelled'); }
-      else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.`); try { TB = await api('/api/tools'); } catch (e) { /* the list of runs is refreshed next time */ } }
+      else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.`); loadMore(); }
       job = null; SM.cancelAsked = false; quietBar(); render(true);
       if (view === 'tool:' + j.tool) main.scrollTop = 0;      // the result stands at the top now
       return;
@@ -2423,7 +2445,7 @@
     if (task) {
       const t = TASKS.find(x => x.key === task.dataset.task);
       if (!t) { need = null; pendingView = null; render(true); return; }
-      if (t.go) { need = null; view = t.go; if (!TB) { render(); loadToolbox(); return; } render(); main.focus({ preventScroll: true }); return; }
+      if (t.go) { need = null; view = t.go; render(); if (view.startsWith('tool:') && !TB) loadToolbox(); main.focus({ preventScroll: true }); return; }
       need = need === t.key ? null : t.key; pendingView = need && t.step ? t.step : null; startPanel = null; render(true);
       const np = $('.need'); if (np) np.scrollIntoView({ block: 'nearest' });
       return;
@@ -2433,6 +2455,8 @@
     if (pickSel) { const [k, ...id] = pickSel.dataset.pickSel.split(':'); select(k, id.join(':'), 'panel'); return; }
     const selEl = e.target.closest('[data-sel]');
     if (selEl && !e.target.closest('a, button, input, select')) { const [k, ...id] = selEl.dataset.sel.split(':'); select(k, id.join(':'), selEl.tagName === 'TR' ? 'table' : 'chart'); return; }
+    const uf = e.target.closest('[data-unfold]');
+    if (uf) { const k = uf.dataset.unfold; if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); render(true); const b = main.querySelector(`[data-unfold="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }
     const cv = e.target.closest('[data-canvas]');
     if (cv) { canvasMode[$('#canvas').dataset.canvasOf] = cv.dataset.canvas; render(true); return; }
     const show = e.target.closest('[data-show]');
@@ -2448,7 +2472,7 @@
       e.preventDefault();
       if (go.getAttribute('aria-disabled') === 'true') { toast('Open or create a project first.'); return; }
       view = go.dataset.go; need = null; menuOpen = null;
-      if (isToolView() && !TB) { render(); loadToolbox(); return; }
+      if (view.startsWith('tool:') && !TB) { render(); loadToolbox(); return; }
       if (view.startsWith('tool:')) toolResult = (toolResult && toolResult.tool === view.slice(5)) ? toolResult : null;
       render();
       main.focus({ preventScroll: true });
@@ -2606,6 +2630,7 @@
       S = await api('/api/project', { action: 'open', folder: a.dataset.folder });
       view = land('home'); startPanel = null; lastError = null; render();
     });
+    else if (what === 'to-start') { view = 'home'; need = null; demoPicker = a.dataset.panel === 'demos'; startPanel = demoPicker ? null : a.dataset.panel; render(); const d = $(demoPicker ? '#demos' : '.start-form'); if (d) d.scrollIntoView({ block: 'nearest' }); }
     else if (what === 'start-panel') {
       startPanel = startPanel === a.dataset.panel ? null : (a.dataset.panel || null); render(true);
       const form = $('.start-form'), first = $(startPanel === 'new' ? '#np-name' : '#op-folder');
@@ -2808,6 +2833,7 @@
     if (S.job) { job = S.job; logLines = []; }
     render();
     if (job) poll();
-    try { if (!TB) { TB = await api('/api/tools'); render(true); } } catch (e) { /* the toolbox asks again when it is opened */ }
+    try { if (!TB) { TB = await api('/api/tools'); if (view.startsWith('tool:') || view.startsWith('mod:')) render(true); } } catch (e) { /* a tool's page asks again when it is opened */ }
+    loadMore();
   })();
 })();

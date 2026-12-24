@@ -89,6 +89,17 @@ CALC_TITLES = {"data": ("Mast data", "Reads the logger files, flags what cannot 
                "map": ("Wind map", "Carries the wind from the mast across the terrain around it."),
                "layout": ("Layout and energy", "Places turbines inside the rules and estimates wakes, losses and yearly energy."),
                "environment": ("Noise and shadow flicker", "Screens every home for turbine noise and shadow flicker, against the limits you set.")}
+# what a calculation or a screen of the project needs and what it gives, as the tools say it (toolbox/listed.py)
+HANDS = {"data": ("Logger files of a mast, or a table of the wind", "Checked records, the mean wind, its rose, shear and turbulence"),
+         "longterm": ("Mast data, and a reference: downloaded or your own", "The long-term mean, and how the measured months stand to it"),
+         "map": ("Mast data, and the terrain round it", "The wind at hub height over the whole site"),
+         "layout": ("A wind map and a turbine; a boundary and homes if you have them", "Positions, wake loss and yearly energy, turbine by turbine"),
+         "environment": ("A layout and homes", "Noise and shadow flicker at every home, beside your limits"),
+         "sitemap": ("A project", "The site on one map, a boundary drawn by hand, and a first figure for a turbine you move"),
+         "compare": ("A wind map; a layout adds energy and wakes", "What each model says of the wind and the energy, turbine by turbine"),
+         "scenarios": ("A layout", "Layouts kept with their results, side by side"),
+         "still_open": ("A project", "The open points of every topic, and what to look into next"),
+         "reports": ("A project with mast data", "Word and PDF files with their open points on the first page")}
 
 
 class ModuleError(ValueError):
@@ -122,15 +133,18 @@ def title(key: str) -> str:
 def _item(key: str, tools: dict) -> dict:
     if key.startswith("tool:"):
         t = tools[key[5:]]
-        return {"key": key, "kind": "tool", "title": t.title, "text": t.summary, "label": t.label, "alone": key in ALONE}
+        return {"key": key, "kind": "tool", "title": t["title"], "text": t["summary"], "label": t["label"], "alone": key in ALONE,
+                "needs": t["needs"], "gives": t["gives"], "asks": [p["key"] for p in t["params"] if p["required"]]}
     kind, (title, text) = ("calc", CALC_TITLES[key]) if key in CALCS else ("screen", SCREENS[key])
-    return {"key": key, "kind": kind, "title": title, "text": text, "label": ""}
+    needs, gives = HANDS.get(key, ("", ""))
+    return {"key": key, "kind": kind, "title": title, "text": text, "label": "", "needs": needs, "gives": gives}
 
 
 def listing() -> list:
-    """The twelve modules with everything in them, for the screens, the command line and the assistant."""
+    """The twelve modules with everything in them, for the screens, the command line and the assistant. No tool and no
+    calculation library is loaded for it."""
     from . import toolbox  # noqa: PLC0415
-    tools = {t.key: t for t in toolbox.tools()}
+    tools = {t["key"]: t for t in toolbox.listing()}
     names = {r[0]: r[1] for r in REPORTS}
     return [{**{k: m[k] for k in ("key", "title", "short", "workspace", "question", "outside")}, "items": [_item(i, tools) for i in m["items"]],
              "reports": [{"key": r, "title": names[r]} for r in m["reports"]]} for m in MODULES]

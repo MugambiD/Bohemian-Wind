@@ -11,6 +11,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **Ask Bohemian answers everyday questions:** the mean wind, where it comes from, how many turbines, the capacity factor, the nearest home, what is up to date, what a word means and more, each from the completed runs. To "Is this a good site?" it gives no verdict.
 
 ### Changed
+- **The screens use their space.** Cards are as tall as what they hold and fill their row, long lists fold ("Show all 18"), and a module's page lists its tools with what each needs and gives, with the site's map beside them. In a project it also says what you still have to add.
+- **The twelve modules are there at once.** They used to wait until every tool was loaded, a quarter of a minute the first time. The latest runs and the list of models fill in afterwards.
+- **Nothing is cut at the window's edge,** from a small laptop to a large screen: the top bar and the foot line give up words before they lose a button, and table headings wrap.
 - **A run calculates and writes no report.** The three Word reports and their PDFs used to be written after every run, which added a minute or more. *Reports* writes the one you ask for, and says when a report there is older than the last run. A run from the command line still leaves them beside the results.
 - **The work of a run is shown at the top of the page,** for the calculations and for the tools. "More settings" stays folded unless a value in it was changed.
 
