@@ -26,6 +26,7 @@ CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 200        # while a run takes the whole computer the windows' questions wait here: Windows refuses what finds no room, and a window would take the program for ended
     # On Windows "reuse address" lets a second program listen on a port that is already taken, so two copies of the
     # application would answer on one port in turn. Switched off there, a taken port is refused and the next is tried.
     allow_reuse_address = not sys.platform.startswith("win")

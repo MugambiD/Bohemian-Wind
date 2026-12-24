@@ -136,7 +136,7 @@ def test_ping_gives_nothing_away_and_only_the_page_can_stop_the_application():
     port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        assert call(port, "/ping") == (200, {"app": "bohemian-wind", "version": __version__})
+        assert call(port, "/ping")[0] == 200 and {**call(port, "/ping")[1], "copy": ""} == {"app": "bohemian-wind", "version": __version__, "copy": ""}
         assert call(port, "/api/state")[0] == 403
         assert call(port, "/api/quit", {})[0] == 403 and not app.stop.is_set()
         assert app.closed_for() is None                       # no window has loaded the page yet
@@ -179,7 +179,7 @@ def test_the_port_is_held_and_a_starting_page_shown_until_the_application_has_lo
         # the application takes the port over: the very next request reaches it
         same, app, url = srv.serve(open_browser=False, quiet=True, server=server)
         assert same is server and url == f"http://127.0.0.1:{port}/"
-        assert call(port, "/ping") == (200, {"app": "bohemian-wind", "version": __version__})
+        assert call(port, "/ping")[0] == 200 and {**call(port, "/ping")[1], "copy": ""} == {"app": "bohemian-wind", "version": __version__, "copy": ""}
         assert desktop.loaded(port) and token_of(port) == app.token
         assert call(port, "/api/state", token=app.token)[0] == 200
     finally:

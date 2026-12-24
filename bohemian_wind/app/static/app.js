@@ -133,8 +133,8 @@
     if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     let r;
     if (wait && window.AbortSignal && AbortSignal.timeout) opt.signal = AbortSignal.timeout(wait);       // a question that is asked again soon does not wait for ever
-    try { r = await fetch(path, opt); } catch (e) { throw new Error('Bohemian Wind is not running. Start it again, then reload this page.'); }
-    heard = Date.now(); quietBar();
+    try { r = await fetch(path, opt); } catch (e) { whoIsThere(); throw new Error('Bohemian Wind does not answer. If it has ended, start it again: this window then comes back by itself.'); }
+    if (r.status === 403) whoIsThere(); else { heard = Date.now(); quietBar(); }       // refused: it may be another copy of the program by now
     const data = await r.json().catch(() => ({}));
     if (r.status === 409 && data.other_project) { otherProject(data.other_project); const e = new Error(data.error); e.other = true; throw e; }
     if (!r.ok) throw new Error(data.error || `The request failed (${r.status}).`);
@@ -156,14 +156,64 @@
   const QUIET_MS = 10000;
   function quietBar() {
     const box = $('#quiet'); if (!box || document.hidden) return;
-    const on = !!(job && job.status === 'running') && Date.now() - heard > QUIET_MS;
+    const on = !gone && !!(job && job.status === 'running') && Date.now() - heard > QUIET_MS;
     if (on === !box.hidden) return;
     box.hidden = !on;
     const w = S && S.app ? S.app.stop_outside : '';
     box.innerHTML = on ? `<b>Bohemian Wind has not answered for ten seconds.</b> The run may be taking all of this computer. ${esc(w)} Your last completed result stays as it is.` : '';
   }
   setInterval(quietBar, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) heard = Date.now(); });       // a hidden page asks seldom: its silence says nothing
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { heard = Date.now(); whoIsThere(true); } });       // a hidden page asks seldom: its silence says nothing
+
+  // The copy of the program behind this window. A window can outlive it. Every two seconds the window asks which copy answers at its
+  // address ("/ping" tells nothing else). None: the program has ended, and the window says so in place of what was going on. Another
+  // one: the program was started again, and the window loads itself anew. One that takes long to answer has not ended (quietBar).
+  const COPY = document.querySelector('meta[name="bw-copy"]').content;
+  const ASK_MS = 2000, AGAIN_MS = 700, HELD_MS = 5000, MISSES = 2;
+  let gone = false, misses = 0, held = false, askTimer = 0, asking = false, endedRun = '';
+  async function whoIsThere(now) {
+    if (asking) return;
+    asking = true; clearTimeout(askTimer);
+    try {
+      if (!now && !gone && !misses && Date.now() - heard < ASK_MS - 100) return;       // it has just answered something else
+      let a = null, refused = false;
+      try {
+        const r = await fetch('/ping', { cache: 'no-store', ...(window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {}) });
+        a = await r.json();
+      } catch (e) { refused = !/Timeout|Abort/.test(e.name); }
+      held = !a && !refused;                                    // at full work: it is asked less often, so that the questions do not pile up
+      if (a && a.app === 'bohemian-wind') {
+        misses = 0;
+        if (a.starting) ended(true);
+        else if (a.copy !== COPY) loadAnew();
+        else { heard = Date.now(); if (gone) await goOn(); }
+      } else if (refused) { misses += 1; if (misses >= MISSES) ended(false); }
+    } finally {
+      asking = false;
+      askTimer = setTimeout(whoIsThere, misses && !gone ? AGAIN_MS : held ? HELD_MS : ASK_MS);
+    }
+  }
+  function ended(starting, words) {
+    const first = !gone, box = $('#ended');
+    gone = true;
+    if (job && job.status === 'running') endedRun = jobTitle();
+    const html = words || (starting ? '<b>Bohemian Wind is starting again.</b> This window comes back by itself in a moment.'
+      : `<b>Bohemian Wind has ended.</b> ${endedRun ? `${esc(endedRun)} ended with it, unfinished; your last completed result stays as it is.` : 'What was saved stays as it is.'} Start it again, and this window comes back by itself.`);
+    if (box.dataset.said !== html) { box.innerHTML = html; box.dataset.said = html; }       // said once to who listens to the page
+    box.hidden = false; $('#quiet').hidden = true;
+    if (first) { job = null; if (S) { freshStops(); render(true); } }       // nothing is at work any more: no card, no line and no "Stop" says so
+  }
+  async function goOn() {       // the same copy after all: the window goes on where it is
+    gone = false; endedRun = ''; $('#ended').hidden = true;
+    try { S = await api('/api/state'); } catch (e) { return; }
+    job = S.job || null; logLines = []; render(true); if (job) poll();
+  }
+  function loadAnew() {
+    let last = 0;
+    try { last = Number(sessionStorage.getItem('bw-anew')) || 0; sessionStorage.setItem('bw-anew', String(Date.now())); } catch (e) { /* the page may keep nothing: load it all the same */ }
+    if (Date.now() - last < 8000) ended(false, '<b>This page is out of date.</b> Reload it.');       // it has just done so, and still is not the page of the copy that answers
+    else location.reload();
+  }
 
   // What this start found of a copy that ended in the middle of a CFD run, and has put in order: said once, until it is read.
   const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card" role="status"><h2>${ICON.check}Put in order after an earlier copy</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}
@@ -512,6 +562,7 @@
     // what has to stand there always comes without a class; "opt" gives way where there is no room for all (fitFoot), and the page itself says it
     const bit = (html, opt) => `<span class="bit${opt === true ? ' opt' : opt ? ' ' + opt : ''}"><i class="sep"></i>${html}</span>`;
     const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`, true), bit(`<span class="st">${{ streets: 'Streets from OpenStreetMap, from the internet', own: 'My own map source, from the internet' }[BG.choice] || 'Map background: terrain only'}</span>`, BG.choice === 'terrain')];
+    if (gone) bits.splice(0, bits.length, bit(`<span class="st warn">${ICON.warn}Not running</span>`));
     if (S.app.trial) bits.unshift(bit(`<span class="st trial" title="Made from commit ${esc(S.app.trial)} to be tried. It is not the released version ${esc(S.app.version)}."><span>Trial ${esc(S.app.trial)}<span class="more">: not a release</span></span></span>`));
     if (p && p.demo) bits.push(bit('<span class="st">Demo data</span>', true));
     if (p && p.demo_site) bits.push(bit('<span class="st">Public demonstration data</span>', true));
@@ -2411,12 +2462,11 @@
   async function poll() {
     if (!job) return;
     let j;
-    try { j = await api(`/api/job?id=${job.id}&since=${logLines.length}`, undefined, 15000); poll.lost = 0; } catch (e) {
-      if (e.other) return;
-      poll.lost = (poll.lost || 0) + 1;                       // a computer at full work can leave a question unanswered: ask again
-      if (poll.lost > 200) { poll.lost = 0; toast(e.message, true); return; }
-      setTimeout(poll, 3000); return;
+    try { j = await api(`/api/job?id=${job.id}&since=${logLines.length}`, undefined, 15000); } catch (e) {
+      if (!e.other) setTimeout(poll, 3000);                    // a computer at full work can leave a question unanswered: ask again (one that has ended: whoIsThere)
+      return;
     }
+    if (!job) return;                                          // the program ended meanwhile
     if (j.status === 'gone') { job = null; S = await api('/api/state'); render(true); return; }
     logLines.push(...j.log);
     const moved = j.current !== job.current || j.done.length !== job.done.length;
@@ -2939,12 +2989,14 @@
   window.addEventListener('resize', () => { fitTop(); if (menuOpen) placeMenu(); });
 
   // ---------- start ----------
+  whoIsThere();
   (async () => {
     try { S = await api('/api/state'); } catch (e) { main.innerHTML = `<p class="loading">${esc(e.message)}</p>`; return; }
     reloadedSeen = (S.app || {}).reloaded_at || null;
     if (S.job) { job = S.job; logLines = []; }
     render();
     if (job) poll();
+    try { if (Date.now() - Number(sessionStorage.getItem('bw-anew')) < 15000) toast('Bohemian Wind was started again. This window shows the copy that runs now.'); } catch (e) { /* the page may keep nothing */ }
     try { if (!TB) { TB = await api('/api/tools'); if (view.startsWith('tool:') || view.startsWith('mod:')) render(true); } } catch (e) { /* a tool's page asks again when it is opened */ }
     loadMore();
   })();

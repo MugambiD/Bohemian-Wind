@@ -158,6 +158,7 @@ class OtherProject(ProjectError):
 class App:
     def __init__(self):
         self.token = secrets.token_urlsafe(24)
+        self.copy = secrets.token_hex(6)             # what tells this copy of the program from another one at the same address (/ping)
         self.project: Project | None = None
         self.gate = threading.RLock()                # held while a request is matched to its project and carried out
         self.folders: dict = {}                      # project id -> folder, of the projects opened since the start
@@ -1018,7 +1019,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         path = urllib.parse.unquote(url.path)
         if path in ("/", "/index.html"):
-            page = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{TOKEN}}", self.app.token)
+            page = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{TOKEN}}", self.app.token).replace("{{COPY}}", self.app.copy)
             self._send(200, page.replace("{{VERSION}}", __version__).encode("utf-8"), TYPES[".html"])
         elif path.startswith("/static/"):
             self._file(STATIC / path[len("/static/"):], STATIC)
@@ -1098,8 +1099,8 @@ class Handler(BaseHTTPRequestHandler):
             from .. import assumptions  # noqa: PLC0415
             self._api(lambda: {"rows": assumptions.project_rows(self.app.need_project()), "kinds": list(assumptions.KINDS),
                                "step_titles": assumptions.STEP_TITLES})
-        elif path == "/ping":             # how a second start finds the copy that is running; it says nothing else
-            self._json({"app": "bohemian-wind", "version": __version__})
+        elif path == "/ping":             # how a second start finds the copy that is running, and a window whether it still is the one it knows; it says nothing else
+            self._json({"app": "bohemian-wind", "version": __version__, "copy": self.app.copy})
         elif path == "/api/state":
             self._api(lambda: self.app.state())
         elif path == "/api/job":

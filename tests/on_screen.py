@@ -77,8 +77,8 @@ def go(page, view: str) -> None:
 class Program:
     """One running copy, with a user folder and a folder for temporary files of its own."""
 
-    def __init__(self, home: Path, project: Path | None = None, command: str = "app", **env):
-        self.home, self.port, self.project = Path(home), free_port(), project
+    def __init__(self, home: Path, project: Path | None = None, command: str = "app", port: int | None = None, **env):
+        self.home, self.port, self.project = Path(home), port or free_port(), project
         self.temp = self.home / "temp"
         self.temp.mkdir(parents=True, exist_ok=True)
         t = str(self.temp)

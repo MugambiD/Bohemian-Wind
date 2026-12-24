@@ -127,6 +127,7 @@ def test_a_stop_from_outside_while_the_program_cannot_answer(user):
             page.wait_for_selector("#quiet:not([hidden])", timeout=20_000)                         # the page says how to stop it without the page
             assert 8 < time.time() - t0 < 16
             assert "has not answered for ten seconds" in page.inner_text("#quiet") and "stop" in page.inner_text("#quiet").lower()
+            assert page.is_hidden("#ended")                                                        # held, not ended
             t0 = time.time()
             r = app.command("cfd", "stop")
             on_screen.all_gone(solvers, max(0.1, FROM_OUTSIDE_S - (time.time() - t0)))
