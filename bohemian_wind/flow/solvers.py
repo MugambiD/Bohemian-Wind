@@ -14,6 +14,7 @@ down. Ten at once on a 16-thread laptop moved less air in an hour than one alone
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -24,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import cfd, procs
+from . import cfd, computer, procs
 
 COUNTS = (1, 2, 4, 8)
 ITERATIONS = 40                    # of each solver in the measurement; the first few are left out of the pace
@@ -79,7 +80,11 @@ def _together(of: dict, cases: list, stop=None) -> dict:
             fh = open(c / "log.simpleFoam", "w", encoding="utf-8", errors="replace")
             logs.append(fh)
             ps.append(cfd._start(of, c, ["simpleFoam"], fh))
-        first, last, probes, free = [None] * len(cases), [None] * len(cases), [], []
+        first, last, probes, free, clocks = [None] * len(cases), [None] * len(cases), [], [], []
+        try:
+            asked = computer.system()
+        except Exception:  # noqa: BLE001  (a computer that gives no counters is measured without them)
+            asked = None
         t0 = time.time()
         while any(p.poll() is None for p in ps):
             if stop is not None and stop():
@@ -95,6 +100,8 @@ def _together(of: dict, cases: list, stop=None) -> dict:
             if all(f is not None for f in first):
                 probes.append(_probe())
                 free.append(cfd.memory_gb(free=True))
+                with contextlib.suppress(Exception):
+                    clocks.append(asked.at_work())
             time.sleep(0.25)
         if stop is not None and stop():                  # ended from outside the page: a stop, not a failure
             raise cfd.CfdError("stopped")
@@ -104,7 +111,8 @@ def _together(of: dict, cases: list, stop=None) -> dict:
             if p.returncode != 0 or "FOAM FATAL" in text or first[i] is None or last[i][1] <= first[i][1]:
                 raise cfd.CfdError("simpleFoam did not finish the measurement:\n" + "\n".join(text.strip().splitlines()[-8:]))
             each.append((last[i][0] - first[i][0]) / (last[i][1] - first[i][1]))
-        return {"each_s": each, "probe_s": _median(probes), "free_gb": min(free) if free else cfd.memory_gb(free=True),
+        clocks = [c for c in clocks[1:] if c is not None]        # the first look speaks of the time before
+        return {"each_s": each, "probe_s": _median(probes), "free_gb": min(free) if free else cfd.memory_gb(free=True), "clock_pct": sum(clocks) / len(clocks) if clocks else None,
                 "written_b": sum(_written(c) for c in cases) / len(cases)}
     finally:
         for p in ps:
@@ -171,11 +179,12 @@ def measure(counts=None, log=print, stop=None, keep: bool = True) -> dict:
             each = sum(got["each_s"]) / k * 1e6 / cells
             row = {"solvers": k, "us_each": round(each, 2), "us_machine": round(each / k, 2), "slowed": round(got["probe_s"] / idle, 2) if got["probe_s"] == got["probe_s"] else 1.0,
                    "free_gb": round(got["free_gb"], 1),
-                   "written_mb_min": round(k * got["written_b"] / (sum(got["each_s"]) / k) * 60 / 1e6, 2)}
+                   "written_mb_min": round(k * got["written_b"] / (sum(got["each_s"]) / k) * 60 / 1e6, 2), "clock_pct": None if got["clock_pct"] is None else round(got["clock_pct"])}
             rows.append(row)
             log(f"CFD measure: {k} at a time: {row['us_machine']:.1f} microseconds a cell and iteration for the whole computer "
                 f"({row['us_each']:.1f} for each solver); a small sum took {row['slowed']:.1f} times as long as with nothing running; "
-                f"{row['free_gb']:.1f} GB of memory stayed free; at this pace a run writes {row['written_mb_min']:.1f} MB a minute to the disk.")
+                f"{row['free_gb']:.1f} GB of memory stayed free; at this pace a run writes {row['written_mb_min']:.1f} MB a minute to the disk."
+                + (f" The processors at work ran at {row['clock_pct']} % of their rated clock." if row["clock_pct"] is not None else ""))
         best, why = choose(rows)
         out = {"version": VERSION, "at": time.strftime("%Y-%m-%d %H:%M"), "processors": n, "system": sys.platform, "cells": cells, "iterations": ITERATIONS,
                "rows": rows, "best": best, "why": why, "not_tried": [c for c in asked if c not in fit], "power": cfd.power_state(), "openfoam": of["label"]}

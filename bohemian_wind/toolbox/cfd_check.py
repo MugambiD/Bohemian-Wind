@@ -137,10 +137,14 @@ def solvers_run(a: dict, out: Path, log) -> dict:
     now = cfd.side_by_side(288120, 12)
     count = cfd.chosen() or now
     why = ("your own choice" if cfd.chosen() else (m["why"] if m else f"a careful count for {os.cpu_count() or 2} processors that nobody has measured"))
-    held = cfd.held_back()
     rows = (m or {}).get("rows") or []
+    clocks = [r["clock_pct"] for r in (found or {}).get("rows") or [] if r.get("clock_pct") is not None]
+    state = {**cfd.power_state(), "clock_pct": min(clocks) if clocks else None}
+    held, check = cfd.held_back(state), cfd.what_to_check(state)
     cautions = []
-    if held:
+    if check:
+        cautions.append(f"This computer is held back: {held}. {check} Then measure again: these figures are those of a computer that is held back.")
+    elif held:
         cautions.append(f"This computer is held back now: {held}. " + ("The measurement was made in that state; make it again on mains power. " if found else "") + "Until then half the count is used.")
     if found and found.get("not_tried"):
         cautions.append(f"Not tried, for want of processors or free memory: {', '.join(str(n) for n in found['not_tried'])} at a time.")

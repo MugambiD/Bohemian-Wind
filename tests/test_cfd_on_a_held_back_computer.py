@@ -75,6 +75,14 @@ def test_a_computer_on_its_battery_is_seen(tmp_path):
     assert cfd.held_back({"battery": True, "saver": False}) == "it runs on its battery"
     assert cfd.held_back({"battery": False, "saver": True}) == "its battery saver is on"
     assert cfd.held_back({"battery": False, "saver": False}) == "" and cfd.held_back({"battery": None, "saver": None}) == ""
+    mains = {"battery": False, "saver": False}                                       # a clock below the rated one counts beside the two
+    assert cfd.held_back({**mains, "clock_pct": 82.4}) == "its processors work at 82 % of their rated clock, although it is on mains power"
+    assert cfd.held_back({**mains, "clock_pct": 100.0}) == cfd.held_back({**mains, "clock_pct": 131.0}) == cfd.held_back({**mains, "clock_pct": None}) == ""
+    assert cfd.held_back({"battery": None, "saver": None, "clock_pct": 60.0}) == "its processors work at 60 % of their rated clock"      # the system does not name its power
+    assert cfd.held_back({"battery": True, "saver": False, "clock_pct": 60.0}) == "it runs on its battery"      # which explains the clock
+    check = cfd.what_to_check({**mains, "clock_pct": 82.4})
+    assert "power mode" in check and "maker" in check and "heat" in check and ("Settings, System, Power & battery" in check) == (os.name == "nt")
+    assert cfd.what_to_check({"battery": True, "saver": False, "clock_pct": 60.0}) == cfd.what_to_check({**mains, "clock_pct": 100.0}) == ""
     for name, kind, online in (("AC", "Mains", "0"), ("BAT0", "Battery", None)):     # a Linux laptop, unplugged
         (tmp_path / name).mkdir()
         (tmp_path / name / "type").write_text(kind + "\n")
@@ -156,6 +164,101 @@ def test_a_run_that_is_held_back_says_so_and_takes_fewer_at_a_time(slow_solvers,
     assert slow_solvers["most"] == 4 and slow_solvers["most_after"] <= 2
     assert (tmp_path / "out" / "cfd.npz").is_file() and not cfd.running_file().exists()
     assert not [m for m in said if " hours" in m and "0." in m.split(" hours")[0][-4:]]         # "6 minutes", never "0.1 hours"
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The computer's own answers taken by the test's: the clock of the processors at work, and mains power."""
+    from bohemian_wind.flow import computer
+    now = {"at_work": 100.0, "power": {"battery": False, "saver": False}}
+
+    class Computer:
+        def read(self):
+            return {"disk_mb_min": 1.0, "paging_mb_min": 0.0, "clock_pct": 71.0, "clock_at_work_pct": now["at_work"]}      # those with nothing to do are slow in any case
+
+        def close(self):
+            pass
+    monkeypatch.setattr(computer, "system", Computer)
+    monkeypatch.setattr(computer, "EVERY_S", 0.05)
+    monkeypatch.setattr(cfd, "power_state", lambda *a, **k: dict(now["power"]))
+    return now
+
+
+def a_run(slow_solvers, tmp_path, pace: float, estimate: float, log=lambda m: None, n: int = 12) -> list:
+    """The log of a run whose solvers go at pace seconds an iteration where the estimate says so many microseconds a cell."""
+    said = []
+    g = tr.from_function(lambda x, y: 1000.0 + 0 * x, 0.0, 30.0, **GROUND)
+    slow_solvers["pace"] = pace
+    cfd.MACHINE_US_16 = cfd.ONE_SECTOR_US = estimate
+    cfd.run(g, [30.0 * i for i in range(n)], tmp_path / "out", 1500.0, cfd.Settings(cell_m=300.0, buffer_m=1500.0, layers=12), log=lambda m: (said.append(m), log(m)))
+    return said
+
+
+def test_processors_below_their_rated_clock_are_named_with_what_the_user_can_check(slow_solvers, clock, tmp_path):
+    """On mains, at 82 % of the clock and just under twice as slow as estimated: the notice of a run that is held back never came."""
+    clock["at_work"] = 82.0
+    said = a_run(slow_solvers, tmp_path, 0.05, 100.0)
+    assert not [m for m in said if "times slower than estimated" in m] and [m for m in said if "at this computer's own pace" in m]
+    held = [m for m in said if "held back" in m]
+    assert len(held) == 1, held                                                      # once, not at every look
+    assert "its processors work at 82 % of their rated clock, although it is on mains power" in held[0]
+    assert "What you can check: " in held[0] and "power mode" in held[0] and "maker" in held[0] and "heat" in held[0]
+    assert slow_solvers["most"] == 4                                                 # the count stays: fewer would only make the run longer
+    assert "82 %" in json.loads((tmp_path / "out" / "cfd.json").read_text(encoding="utf-8"))["held_back"]
+    rows = (tmp_path / "out" / "computer.csv").read_text(encoding="utf-8").splitlines()
+    assert rows[0].endswith(",power,clock_of_those_at_work_pct") and rows[-1].endswith(",mains,82") and ",71," in rows[-1]
+
+
+def test_a_clock_that_falls_late_is_said_when_it_falls(slow_solvers, clock, tmp_path):
+    def heat(m):
+        if "at this computer's own pace" in m:                                       # all is well for the first two minutes
+            clock["at_work"] = 64.0
+    said = a_run(slow_solvers, tmp_path, 0.05, 100.0, heat)
+    held = [i for i, m in enumerate(said) if "held back" in m]
+    assert len(held) == 1 and held[0] > next(i for i, m in enumerate(said) if "at this computer's own pace" in m)
+    assert "rated clock" in said[held[0]] and "heat" in said[held[0]]
+
+
+def test_a_clock_as_rated_or_a_battery_says_nothing_of_the_clock(slow_solvers, clock, tmp_path):
+    assert not [m for m in a_run(slow_solvers, tmp_path, 0.05, 100.0) if "held back" in m]
+    clock["at_work"], clock["power"] = 55.0, {"battery": True, "saver": False}
+    said = a_run(slow_solvers, tmp_path, 0.05, 100.0)
+    assert "This computer is held back: it runs on its battery." in said[0] and not [m for m in said[1:] if "held back" in m or "What you can check" in m]
+
+
+def test_a_run_more_than_twice_too_slow_names_the_clock_as_the_reason(slow_solvers, clock, tmp_path):
+    clock["at_work"] = 45.0
+    slow = [m for m in a_run(slow_solvers, tmp_path, 0.05, 0.01) if "held back" in m]
+    assert len(slow) == 1 and "times slower than estimated" in slow[0] and "45 % of their rated clock" in slow[0] and "What you can check: " in slow[0]
+    assert "From here on 2 wind directions run at a time instead of 4" in slow[0] and "weak charger" not in slow[0]
+
+
+def test_only_the_processors_at_work_are_judged():
+    from bohemian_wind.flow import computer
+    was = [(0, 0)] * 4
+    assert computer.of_those_at_work([100, 100, 40, 40], was, [(1, 10), (2, 10), (10, 10), (9, 10)]) == 100      # two at work, two resting at a slow clock
+    assert computer.of_those_at_work([80, 90, 40, 40], was, [(1, 10), (2, 10), (10, 10), (9, 10)]) == 85
+    assert computer.of_those_at_work([80, 90], was[:2], [(10, 10), (10, 10)]) is None                              # nobody at work: nothing to say
+    assert computer.of_those_at_work(None, was, was) is None and computer.of_those_at_work([80, 90], None, was) is None and computer.of_those_at_work([80], was, was) is None
+
+
+def test_this_computer_says_which_of_its_processors_are_at_work():
+    from bohemian_wind.flow import computer
+    s = computer.system()
+    busy = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+    try:
+        time.sleep(1.0)
+        a = s._time_spent()
+        time.sleep(0.5)
+        b = s._time_spent()
+    finally:
+        busy.kill()
+        busy.wait()
+    assert len(a) == len(b) == os.cpu_count()
+    shares = [1 - (j[0] - i[0]) / (j[1] - i[1]) for i, j in zip(a, b) if j[1] > i[1]]
+    assert max(shares) > 0.5 and all(-0.05 <= x <= 1.0001 for x in shares), shares                                 # the loop keeps one of them busy
+    clocks = s._clocks()
+    assert clocks is None or len(clocks) == os.cpu_count() and all(1 < c < 1000 for c in clocks), clocks
 
 
 def test_a_count_the_user_chose_is_kept_and_the_run_only_says_that_it_is_slow(slow_solvers, tmp_path):
@@ -278,10 +381,10 @@ def test_the_computer_is_read_in_a_moment_and_never_holds_the_run_up(tmp_path):
     s = computer._Windows() if os.name == "nt" else computer._Linux()
     time.sleep(0.3)
     got = s.read()
-    assert time.time() - t < 5 and set(got) == {"disk_mb_min", "paging_mb_min", "clock_pct"}
+    assert time.time() - t < 5 and set(got) == {"disk_mb_min", "paging_mb_min", "clock_pct", "clock_at_work_pct"}
     assert all(v is None or 0 <= v < 1e7 for v in got.values())
     if os.name == "nt":
-        assert got["paging_mb_min"] is not None and got["clock_pct"] is None or 0 < got["clock_pct"] <= 400
+        assert got["paging_mb_min"] is not None and all(got[k] is None or 0 < got[k] <= 400 for k in ("clock_pct", "clock_at_work_pct"))
         buf, n = (ctypes.c_ulong * 256)(), ctypes.c_ulong()
         assert s.nt.NtQuerySystemInformation(2, buf, ctypes.sizeof(buf), ctypes.byref(n)) == 0
         assert abs(buf[11] * 4096 / 1e9 - cfd.memory_gb(free=True)) < 1.0            # the free memory stands where the table of the system has it

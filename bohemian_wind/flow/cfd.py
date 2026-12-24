@@ -752,6 +752,7 @@ def memory_gb(free: bool = False) -> float:
 
 CAREFUL_MOST = 4                   # solvers at a time on a computer nobody has measured: never more than this
 SLOW_FACTOR = 2.0                  # the solvers are held back when they run this many times slower than estimated
+RATED_PCT = 99.5                   # and when the processors at work run below this share of their rated clock: it reads as less than 100 %
 PACE_AFTER_S = 120.0               # the pace is first judged when solvers have been at work this long
 PACE_EVERY_S = 10.0                # how often a solver's log is read for the iteration it has reached
 PACE_OVER_S = 20.0                 # a solver counts in the pace once it has been read over this long
@@ -785,7 +786,8 @@ class _PowerStatus(ctypes.Structure):                 # Windows' SYSTEM_POWER_ST
 def power_state(kernel32=None, supplies: Path | None = None) -> dict:
     """What the system says of its power: {"battery": on its battery, "saver": battery saver on}; None where it does not
     say. A computer on its battery or with the saver on is held back by the system, and CFD takes longer. A weak
-    charger is not seen here (Windows calls it "plugged in"): the pace of the first minutes shows that."""
+    charger is not seen here (Windows calls it "plugged in"): the clock of the processors at work and the pace of the
+    first minutes show that."""
     out = {"battery": None, "saver": None}
     try:
         if kernel32 is None and os.name == "nt":
@@ -805,10 +807,28 @@ def power_state(kernel32=None, supplies: Path | None = None) -> dict:
     return out
 
 
-def held_back(state: dict | None = None) -> str:
-    """Why the system holds this computer back, in words for the log; "" when it does not say that it does."""
+def held_by(state: dict | None = None) -> str:
+    """What holds this computer back: "battery", "saver", "clock", or "" when nothing says that it is held back. state: what power_state
+    gives, and "clock_pct" once solvers are at work (computer.Meter.clock): with nothing to do the processors are slowed down in any
+    case, so their clock says nothing before."""
     st = power_state() if state is None else state
-    return "it runs on its battery" if st.get("battery") else "its battery saver is on" if st.get("saver") else ""
+    clock = st.get("clock_pct")
+    return "battery" if st.get("battery") else "saver" if st.get("saver") else "clock" if clock is not None and clock < RATED_PCT else ""
+
+
+def held_back(state: dict | None = None) -> str:
+    """The same in words for the log."""
+    st = power_state() if state is None else state
+    return {"battery": "it runs on its battery", "saver": "its battery saver is on", "": "",
+            "clock": f"its processors work at {st.get('clock_pct') or 0:.0f} % of their rated clock" + (", although it is on mains power" if st.get("battery") is False else "")}[held_by(st)]
+
+
+def what_to_check(state: dict) -> str:
+    """What the user can look at when the processors work below their rated clock and no battery explains it."""
+    if held_by(state) != "clock":
+        return ""
+    mode = 'the power mode of Windows (Settings, System, Power & battery: "Best performance" while it is plugged in)' if os.name == "nt" else "the power mode of the system"
+    return f"What you can check: {mode}, the performance or cooling setting of the computer's maker, and heat (a blocked fan or air inlet, a warm place)."
 
 
 def careful(processors: int) -> int:
@@ -989,6 +1009,7 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
     at_work = set()
     room = threading.Condition()
     limit = {"n": est["workers"], "said": False}
+    told = {held_by(): est["held_back"]}               # what holds the computer back, as far as the log has said it: the start names a battery
 
     def seen(i: int, n: int) -> None:
         reached[i] = (time.time(), n)
@@ -1024,7 +1045,9 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
     def report(meter):
         """Two minutes in: this computer's own pace, and fewer at a time when the solvers are held back. Then every
         few minutes: where the sectors are, and the time left at the pace so far. Each time with the free memory and
-        what goes to the disk, so that a run on a computer it is too much for leaves its trace in the log."""
+        what goes to the disk, so that a run on a computer it is too much for leaves its trace in the log. A clock below the
+        rated one is said once, with what the user can check, whenever it shows: heat comes late. The number at a time stays then:
+        the computer can be worked on with it, and fewer would only make the run longer."""
         tick = threading.Event()
         last = time.time()
         while not tick.wait(PACE_LOOK_S):
@@ -1033,14 +1056,17 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
             us = pace()
             started = min((a[0] for a in first.values()), default=None)
             computer = f" The computer: {meter.words()}." if meter.words() else ""
+            state = {**power_state(), "clock_pct": meter.clock()}
+            by, why, check = held_by(state), held_back(state), what_to_check(state)
             if not limit["said"] and us and started and time.time() - started >= PACE_AFTER_S:
                 limit["said"] = True
                 slow = us / est["us"]
                 if slow > SLOW_FACTOR:
                     fewer = max(1, limit["n"] // 2)
-                    why = held_back() or "it may be on a weak charger, short of free memory, or busy with other work"
+                    told[by] = why
                     log(f"CFD: the solvers run {slow:.1f} times slower than estimated ({us:.1f} against {est['us']:.1f} microseconds a cell "
-                        f"and iteration). This computer is held back: {why}. " +
+                        f"and iteration). This computer is held back: {why or 'it may be on a weak charger, short of free memory, or busy with other work'}. " +
+                        (f"{check} " if check else "") +
                         (f"From here on {fewer} wind direction{'s run' if fewer != 1 else ' runs'} at a time instead of {limit['n']}, so that the "
                          "computer stays usable; the ones at work now finish first. " if fewer < limit["n"] and not est["chosen"] else "") +
                         f"At this pace the run takes at most about {hours_words(left_hours(us))} more. \"Stop\" ends it and keeps nothing of it.{computer}")
@@ -1051,7 +1077,9 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
                     log(f"CFD: at this computer's own pace ({us:.1f} microseconds a cell and iteration) the run takes at most about "
                         f"{hours_words(left_hours(us))} more; a direction ends sooner once its wind has settled.{computer}")
                 last = time.time()
-                continue
+            if limit["said"] and by and by not in told:
+                told[by] = why
+                log(f"CFD: this computer is held back: {why}. " + (check or "The run takes longer than on mains power."))
             if time.time() - last < PROGRESS_EVERY_S:
                 continue
             last = time.time()
@@ -1101,6 +1129,7 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
             meter.close()
         meta = {"version": VERSION, "centres": centres, "heights": list(heights), "core_half_m": core_half,
                 "settings": s.as_dict(), "sectors": infos, "openfoam": of["label"], "seconds": round(time.time() - t0, 1),
+                "held_back": "; ".join(w for w in told.values() if w),
                 "grid": {"lat0": grid.lat0, "lon0": grid.lon0, "res": cg.res, "shape": list(cg.shape)}}
         if keep_cases:
             meta["cases"] = str(work)
