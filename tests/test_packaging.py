@@ -226,3 +226,11 @@ def test_a_trial_setup_says_so_in_its_name_its_foot_line_and_its_records(tmp_pat
     assert '#define FileMark AppVersion + "-trial-" + Trial' in iss and "OutputBaseFilename=BohemianWind-{#FileMark}-Setup" in iss and "UninstallDisplayName={#AppName} {#Shown}" in iss
     workflow = (REPO / ".github" / "workflows" / "installer.yml").read_text(encoding="utf-8")
     assert "inputs.publish && !inputs.trial" in workflow and workflow.count("if: ${{ !inputs.trial }}") == 4      # no release and no Store package is made from a trial
+
+
+def test_a_slow_build_machine_does_not_stop_a_setup():
+    """24 December 2026: the tests of one setup took 37 minutes on the build machine of the morning and 77 on the one of the
+    evening, and the whole build 84 of the 90 minutes it was allowed. The limit leaves room for a machine twice as slow."""
+    workflow = (REPO / ".github" / "workflows" / "installer.yml").read_text(encoding="utf-8")
+    job = workflow[workflow.index("\n  installer:\n"):]
+    assert int(re.search(r"^    timeout-minutes: (\d+)$", job, re.M).group(1)) >= 150

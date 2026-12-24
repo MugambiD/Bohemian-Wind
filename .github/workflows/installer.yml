@@ -24,7 +24,8 @@ permissions:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 90
+    # the tests alone took 37 to 77 minutes on the build machines of one day (24 December 2026): a slow machine must not stop a release
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
