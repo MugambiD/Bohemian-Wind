@@ -32,9 +32,10 @@ def together(*works):
 def fresh(code: str, folder: Path) -> dict:
     """What a fresh process prints as its last line."""
     f = folder / "try_it.py"
-    f.write_text(HEAD + code + "\nprint(json.dumps({'wrong': wrong, **globals().get('out', {})}))\n", encoding="utf-8")
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(REPO), str(folder)])}
-    env.pop("MPLBACKEND", None)
+    # said in the file itself: the Python that comes with the Windows setup reads no PYTHONPATH and does not look beside a script
+    where = [str(folder)] + ([] if os.environ.get("BW_TEST_INSTALLED") else [str(REPO)])
+    f.write_text(f"import sys\nsys.path[:0] = {where!r}\n" + HEAD + code + "\nprint(json.dumps({'wrong': wrong, **globals().get('out', {})}))\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "MPLBACKEND"}
     r = subprocess.run([sys.executable, str(f)], cwd=folder, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr[-2000:]
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -173,6 +174,7 @@ out["same"] = out["version"] == str(py_wake.__version__)
 
 def test_the_program_takes_turns_from_its_start_on():
     """Where the server is started, and once only."""
-    text = (REPO / "bohemian_wind" / "app" / "server.py").read_text(encoding="utf-8")
+    from bohemian_wind.app import server
+    text = Path(server.__file__).read_text(encoding="utf-8")
     body = text[text.index("\ndef serve("):]
     assert body.index("loading.take_turns()") < body.index("App()") < body.index("threading.Thread(")
