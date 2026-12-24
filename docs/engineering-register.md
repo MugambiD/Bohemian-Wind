@@ -300,7 +300,7 @@ One map stands on every page that has a place on it: the same layers, the same l
 | A map source of your own | the address you type | Yours to keep: the program does not know them | Asks for the pictures on the screen, keeps them only as that server's headers allow, and shows the credit line you typed. The address stays in the settings of the computer |
 | Buildings and site features, for "Get buildings" and the site check | OpenStreetMap, through public Overpass servers | Open Database Licence; the servers ask for light use | Asks once for an area at your request and keeps the answer in the project |
 | The features of a desk baseline: twenty-one kinds, named in its [method page](methods/baseline-assessment.md) | OpenStreetMap, through the same servers | The same | Asks twice, at your request: for the kinds in a box round the project area, and for the protected and military areas that hold its middle. Keeps the answer in the project, gives every feature its source and date, and puts the credit on the map, the record and the files |
-| Building outlines | Microsoft Global ML Building Footprints | Open Database Licence | The same |
+| Building outlines | Microsoft Global ML Building Footprints | Community Data License Agreement, Permissive 2.0 | The same |
 | Heights of the ground | SRTM 1 arc-second, as Terrain Tiles on Amazon S3 | Public domain (U.S. Geological Survey, NASA) | Fetches the 1° tiles of the site once and keeps them |
 | Long-term wind | NASA POWER | Free to use, with credit | Fetches the years asked for and keeps them in the project |
 

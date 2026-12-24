@@ -204,7 +204,7 @@ def test_categories_are_read_from_what_people_write():
                        ("Project area 2km buffer", "study_area"), ("Exclusion", "exclusion"), ("GPS tracks", "survey"),
                        ("Contours", None)):
         assert bl.role_of(name) == role, name
-    assert {c.key for c in bl.CATEGORIES} == set(bl.BY_KEY) and len(bl.CATEGORIES) == 53
+    assert {c.key for c in bl.CATEGORIES} == set(bl.BY_KEY) and len(bl.CATEGORIES) == 54
     guide = (Path(__file__).resolve().parents[1] / "docs" / "site-baseline.md").read_text(encoding="utf-8")
     for c in bl.CATEGORIES:                          # the guide's list is the code's list
         assert f"**{c.label}**" in guide and bl.buffer_rule_text(c.buffer) in guide, c.label

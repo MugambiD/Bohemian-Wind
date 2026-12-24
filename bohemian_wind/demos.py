@@ -8,7 +8,7 @@ kept as published, and only the turbulence-intensity columns (a standard deviati
 Beside the mast file, each demonstration carries what the program needs to run every step without the internet:
 - the NASA POWER reference for the site (MERRA-2 wind at 50 m; public domain), for the long-term step;
 - the terrain round the site (SRTM, courtesy of the U.S. Geological Survey), as the program's own grid;
-- the buildings round the site (Microsoft's Global ML Building Footprints and OpenStreetMap; both ODbL);
+- the buildings round the site (OpenStreetMap, ODbL, and Microsoft's Global ML Building Footprints, CDLA Permissive 2.0);
 - where it was run, a CFD wind map (OpenFOAM, run as a separate program, quick 200 m cells).
 
 [COMPLIANCE] Developer screening estimates on public data, for learning the program. They are not assessments of
@@ -27,8 +27,8 @@ DATA = Path(__file__).resolve().parent / "demo_sites"
 CREDIT = ("Mast data: World Bank via ENERGYDATA.info, under a project funded by the Energy Sector Management "
           "Assistance Program (ESMAP), CC BY 4.0; cut to twelve months, turbulence-intensity columns left out. "
           "Long-term reference: NASA Langley Research Center POWER Project (MERRA-2). Terrain: SRTM, courtesy of the "
-          "U.S. Geological Survey. Buildings: Microsoft Global ML Building Footprints and OpenStreetMap contributors, "
-          "ODbL.")
+          "U.S. Geological Survey. Buildings: OpenStreetMap contributors, ODbL, and Microsoft Global ML Building "
+          "Footprints, CDLA Permissive 2.0.")
 
 # the order is the order on the screen: one site for each kind of ground
 SITES = (

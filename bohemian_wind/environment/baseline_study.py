@@ -460,7 +460,7 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     used = {r["key"]: r for r in bl.categories_used(b, overrides, tip_m, rotor_m)}
     rows, empty = [], []
     for c in bl.CATEGORIES:
-        if c.key == "other" and c.key not in used:
+        if c.key in ("other", "own_zone") and c.key not in used:
             continue
         line = evidence_line(b, c, said.get(c.key))
         state = {"state": line["state"], "confidence": line["confidence"], "note": line["note"], "from": line["source"]}
@@ -498,11 +498,11 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     out["beyond"] = beyond_study(b, overrides, tip_m, rotor_m)
     out["areas"] = area_rows(b, areas)
     out["dates"] = ages(b, today)
-    out["counts_differ"] = _counts(out["receptors"], other_counts or [])
+    out["counts_differ"], out["by_source"] = _counts(out["receptors"], other_counts or []), _by_source(b)
     now = next((x for x in layouts if x.get("now") and x.get("turbines")), None)
     out["turbines_out"] = check_turbines(b, now["turbines"], grid.to_xy, tip_m, rotor_m, overrides) if now else []
     out["stage"] = "field" if nm.get("n") == 2 or any(i.status in GROUND for i in b.items) else "desk"
-    out["about"] = {k: v for k, v in b.about.items() if k != "gone"}
+    out["about"], out["joined"] = {k: v for k, v in b.about.items() if k != "gone"}, joined_text(_joined_now(b))
     out["gone"] = list(b.about.get("gone") or [])
     out["not_found"] = [{"id": i.id, "name": i.name, "label": bl.BY_KEY[i.category].label} for i in b.items if i.status == "Not found"]
     out["findings"], out["open"] = findings(b, out), open_points(b, out)
@@ -580,7 +580,37 @@ def ages(b: bl.Baseline, today: _dt.date) -> dict:
 def _counts(rec: dict, others: list) -> list:
     """Where another source counts the buildings of the study area differently by more than a tenth (and by more than three)."""
     n = rec["homes"] + rec["possible_homes"] + rec["others"]
-    return [{"what": o["what"], "n": int(o["n"]), "here": n} for o in others if abs(int(o["n"]) - n) > max(3, 0.1 * max(int(o["n"]), n))]
+    return [{**o, "n": int(o["n"]), "here": n} for o in others if abs(int(o["n"]) - n) > max(3, 0.1 * max(int(o["n"]), n))]
+
+
+def _by_source(b: bl.Baseline) -> dict | None:
+    """Where the open map that was asked holds far fewer buildings than the pictures from above do: {"map", "machine"}. The baseline
+    counts both."""
+    from .desk_baseline import MS_NAME, OSM_NAME  # noqa: PLC0415
+    if not (b.about or {}).get("asked_at"):
+        return None
+    built = [i.given for i in b.items if i.category in ("building_unknown", "house", "building", "workplace", "farm_structure", "ruin")]
+    n, m = built.count(OSM_NAME), built.count(MS_NAME)
+    return {"map": n, "machine": m} if m > max(3, 0.1 * (n + m)) else None
+
+
+def _joined_now(b: bl.Baseline) -> dict:
+    """How many features of the baseline came from the project's own files."""
+    from .desk_baseline import MS_NAME, OSM_NAME, OWN_NAME, ZONES_NAME  # noqa: PLC0415
+    if "joined" not in (b.about or {}):
+        return {}
+    given = [i.given for i in b.items]
+    return {"yours": given.count(OWN_NAME), "zones": given.count(ZONES_NAME), "microsoft": given.count(MS_NAME),
+            "osm": sum(1 for i in b.items if i.given == OSM_NAME and (not b.about.get("asked_at") or "when the buildings were fetched" in i.notes))}
+
+
+def joined_text(n: dict) -> str:
+    """What joined the baseline from the project's own files, in words."""
+    parts = [f"{_plural(n['yours'], 'home')} of your own file" if n.get("yours") else "", f"{_plural(n['zones'], 'zone or line', 'zones and lines')} of your own file" if n.get("zones") else "",
+             f"{_plural(n['microsoft'], 'building')} from Microsoft's footprints" if n.get("microsoft") else "",
+             f"{_plural(n['osm'], 'building')} from OpenStreetMap" if n.get("osm") else ""]
+    parts = [p for p in parts if p]
+    return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else ""
 
 
 def findings(b: bl.Baseline, a: dict) -> list:
@@ -608,7 +638,11 @@ def findings(b: bl.Baseline, a: dict) -> list:
         out.append({"level": "look", "key": "replaced", "text": bl.replaced_text(a["replaced"])})
     if a["counts_differ"]:
         c = a["counts_differ"][0]
-        out.append({"level": "look", "key": "counts", "text": f"Two sources differ in their count of buildings: {c['here']:,} here, {c['n']:,} in {c['what']}. Find out which is right before relying on either."})
+        out.append({"level": "look", "key": "counts", "text": f"Two sources differ in their count of buildings: {c['here']:,} here, {c['n']:,} in {c['what']}. Find out which is right before relying on either.{c.get('then') or ''}"})
+    elif a["by_source"]:
+        c = a["by_source"]
+        out.append({"level": "look", "key": "counts", "text": f"Two sources differ in their count of buildings: OpenStreetMap holds {c['map']:,} here, and a machine found {c['machine']:,} more in pictures from above "
+                    "(Microsoft's footprints, from the buildings this project had fetched). All of them are counted here. Find out which is right before relying on either."})
     if a["not_found"]:
         out.append({"level": "look", "key": "not_found", "text": f"{_plural(len(a['not_found']), 'feature')} marked as not found still take{'s' if len(a['not_found']) == 1 else ''} land here: "
                     f"{_names(a['not_found'])}. Take {'it' if len(a['not_found']) == 1 else 'them'} out in the next revision."})

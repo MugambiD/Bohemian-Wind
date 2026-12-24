@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..environment import baseline as bl
+from ..environment import buildings
 from ..environment import desk_baseline as dk
 from .kit import NOTICE, Report
 
@@ -213,6 +214,8 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
     if dk.from_osm(b):
         doc.p(f"{dk.OSM_NAME}" + (f", asked on {about['asked_at']}" if about.get("asked_at") else "") + (f"; the server's data as of {about['data_as_of'][:10]}" if about.get("data_as_of") else "") + ". "
               + dk.CREDIT + ". The files made from it are under the same licence when they are passed on.")
+    if any(i.given == dk.MS_NAME for i in b.items):
+        doc.p(buildings.ATTRIBUTION["microsoft"] + " Found by a machine in pictures from above: some may not be buildings, and the date of a picture is not given.")
     if given:
         doc.p("As the baseline names them: " + "; ".join(given[:20]) + ".")
     if history:
@@ -233,12 +236,11 @@ def site_baseline(project, path, date: datetime | None = None) -> Path:
     date, name = date or datetime.now(), project.s["name"] or "Project"
     lay = project.result("layout") or {}
     turbines = [{"id": q["id"], "lat": q["lat"], "lon": q["lon"]} for q in lay.get("positions") or []]
-    osm = dk.from_osm(b)
     nm = a.get("name") or {}
     with tempfile.TemporaryDirectory(prefix="bw_record_") as tmp:
         pic = Path(tmp) / "baseline.png"
         baseline_picture.draw(pic, b, land, a, f"Baseline assessment: {name}", f"{'Field' if a['stage'] == 'field' else 'Desk'} baseline, revision {nm.get('rev', '?')}, {_day(nm)}", turbines, project.stated_distances(b),
-                              "© OpenStreetMap contributors, ODbL." if osm else "")
+                              dk.credit_line(b))
         return write(path, {**a, "layout_turbines": len(turbines)}, b, pic, name=name, doc_id=f"BAS-{_slug(name)}-{date:%Y%m%d}", date=date, by=issuer.details(project), photos=project.folder / "constraints" / "photos",
                      visit=a.get("visit"), views=a.get("views"), history=a.get("history"),
                      layout=(f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW, of {lay.get('at', '')}" + (", out of date" if project.stale_reason("layout") else "")) if turbines else "")

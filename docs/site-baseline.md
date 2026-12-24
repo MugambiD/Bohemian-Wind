@@ -160,7 +160,7 @@ Use the most recent high-resolution imagery available for the area, and note its
 | Source | Good for | Licence and use |
 |---|---|---|
 | OpenStreetMap | Roads, tracks, rivers, buildings, place names | Open Database Licence: credit "© OpenStreetMap contributors", and share alike if the derived database is published |
-| Microsoft building footprints | Buildings OpenStreetMap lacks (machine-detected) | Open Database Licence: credit the source |
+| Microsoft building footprints | Buildings OpenStreetMap lacks (machine-detected) | Community Data License Agreement, Permissive 2.0: pass the agreement on with the data |
 | National topographic maps and gazetteers | Rivers, trig points, place names, older roads | Government copyright: check terms; mind the map's datum (§6.1) |
 | Protected-area registers and gazette notices | Protected areas, forest reserves, game management areas | Use the gazetted boundary from the authority where you can get it; international compilations have terms that restrict commercial use |
 | Utility network maps | Power lines and substations with their voltages | Ask the utility; record the date of the map |
@@ -252,6 +252,7 @@ A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in 
 | Nature and land | **Viewpoint or lookout** | point | none |  |  | Recorded for what is seen from it: no distance is kept. |
 | Nature and land | **Public facility** | point, area | 1 × tip height |  |  |  |
 | Nature and land | **Land not available** | area | none | yes |  | Land the project cannot use, for any reason: no buffer beyond it. |
+| Other | **Zone or line of your own** | line, area | none |  |  | From the zones file of a project, when a baseline is begun in it: each keeps the distance the project kept from it (Buffer_m). |
 | Other | **Other** | point, line, area | none |  |  | Anything else: give its buffer in Buffer_m and say what it is in Notes. |
 
 *Table 4. The categories and their default buffers. "Tip height" is hub height plus half the rotor diameter; "rotor radius" is half the rotor diameter. Bohemian Wind also reads many other words for each category ("borehole", "dambo", "kraal", "33 kV line"): `bohemian-wind baseline categories` lists them.*

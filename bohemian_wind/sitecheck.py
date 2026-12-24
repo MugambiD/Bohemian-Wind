@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import threading
+import time
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -79,28 +80,35 @@ def _patiently(do, check):
     return out["got"]
 
 
-def ask(query: str, timeout: float = 90.0, log=print, check=None) -> dict:
+def ask(query: str, timeout: float = 90.0, log=print, check=None, again: tuple = ()) -> dict:
     """The answer to a question in Overpass's language, from the first public server that gives one. Needs internet.
-    check: raises when the user has stopped the run (project.check_cancelled)."""
+    check: raises when the user has stopped the run (project.check_cancelled). again: when a server said that it has no room
+    now, the seconds to wait before each further round, as the servers ask."""
     from .environment import buildings  # noqa: PLC0415
     data = urllib.parse.urlencode({"data": query}).encode()
-    failure = None
-    for url in buildings.OVERPASS_URLS:
-        host = urllib.parse.urlsplit(url).netloc
+    failure, waits = None, list(again)
+    while True:
+        busy = False
+        for url in buildings.OVERPASS_URLS:
+            host = urllib.parse.urlsplit(url).netloc
 
-        def one(url=url) -> dict:
-            with buildings._open(url, data=data, timeout=timeout) as r:      # noqa: SLF001
-                return json.loads(r.read())
-        try:
-            obj = _patiently(one, check)
-            if isinstance(obj, dict) and "elements" in obj and "error" not in str(obj.get("remark") or "").lower():
-                obj["_server"] = host
-                return obj
-            failure = ValueError(str(obj.get("remark") or "no list in the answer") if isinstance(obj, dict) else "not an answer")
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            failure = e
-        log(f"  no usable answer from {host}")
-    raise SiteCheckError(f"OpenStreetMap could not be reached ({failure}).")
+            def one(url=url) -> dict:
+                with buildings._open(url, data=data, timeout=timeout) as r:      # noqa: SLF001
+                    return json.loads(r.read())
+            try:
+                obj = _patiently(one, check)
+                if isinstance(obj, dict) and "elements" in obj and "error" not in str(obj.get("remark") or "").lower():
+                    obj["_server"] = host
+                    return obj
+                failure = ValueError(str(obj.get("remark") or "no list in the answer") if isinstance(obj, dict) else "not an answer")
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                failure, busy = e, busy or getattr(e, "code", 0) in buildings.OSM_BUSY
+            log(f"  no usable answer from {host}")
+        if not busy or not waits:
+            raise SiteCheckError(f"OpenStreetMap could not be reached ({failure}).")
+        wait = waits.pop(0)
+        log(f"  the map servers are busy: asking once more in {wait:g} s")
+        _patiently(lambda s=wait: time.sleep(s), check)
 
 
 def _ring(geom) -> list:

@@ -16,6 +16,8 @@ How the baseline file itself is made, layer by layer, is in the [site baseline g
 
 Every change made in the program is the next revision, a file of its own beside the earlier ones. Asking the open map again renews its features and keeps what you added and what somebody has seen.
 
+The project area comes first: the project's boundary, or an outline drawn on the map or typed.
+
 **What the map is asked for:** buildings, settlements, schools, clinics, places of worship, lodges and camps, roads by class, tracks, railways, power lines by voltage, substations, towers, pipelines, rivers, streams, drainage lines and canals, lakes and dams, wetlands, protected areas, heritage sites, cemeteries, airfields, military areas and quarries. Nothing else is asked for, and every other category stays "unknown".
 
 **The study area** is the project area and 2 km round it, adjustable from 0.2 to 20 km. A feature beyond it is kept when its distance still reaches the project area, and it is named. Airfields are looked for within 15 km. Those whose distance does not reach are named among the open points.
@@ -27,6 +29,17 @@ How the map's words become categories, where they leave room:
 - A road is paved or unpaved by its surface, and by its class where the surface is not mapped.
 - A place mapped as a point where the category is an area is drawn 50 m round the point. An outline that crosses itself is replaced by the outline round it. The note of the feature says so.
 - One receptor a home. A village whose buildings are mapped is not counted beside them, and a building inside the grounds of a school, a clinic, a place of worship or a lodge is counted with the grounds.
+
+## What the project knew before
+
+A baseline file that somebody brings takes the place of the project's zones, homes and boundary files, as it always has. A baseline that is begun in the program takes in what they held, so that no land comes free by it and no home is lost:
+
+- The homes of the project's own file stand in it as homes. A building on the map within 30 m of one gives way to it, and a building marked "not a home" is one that nobody lives in.
+- The buildings fetched with *Get buildings* stand in it as buildings whose use is not known, among them those a machine found in pictures from above (Microsoft's footprints) where OpenStreetMap has none. The page says how many each source holds. In many rural areas the open map alone shows a site as empty that is not.
+- The project's own zones and lines stand in it, each with the distance the project kept from it.
+- The setback from homes set in the project becomes your value for homes and for buildings that may be homes. Where it is the larger one, it also holds for villages, schools, clinics, places of worship and lodges.
+
+All of it is read again each time the open map is asked. What somebody has seen on the ground stays.
 
 ## The land
 
@@ -97,7 +110,7 @@ One receptor a home goes on to *Noise and shadow flicker*, at its point nearest 
 
 *Save as map files and a table* writes, in the project's `constraints/assessment` folder: the baseline with its categories, distances, sources and dates and the no-build and no-turbine areas (shapefiles and KMZ), the areas of the stated distances, the table by category (CSV), and everything the assessment found (JSON). *Site baseline record* under Reports is the same in Word: the map, the tables, the open points and the photos.
 
-Where features come from OpenStreetMap, the files carry the credit "© OpenStreetMap contributors" and are under its Open Database Licence when you pass them on.
+Where features come from OpenStreetMap, the files carry the credit "© OpenStreetMap contributors" and are under its Open Database Licence when you pass them on. Buildings from Microsoft's footprints carry the notice of their own licence, the Community Data License Agreement, Permissive 2.0.
 
 ## Open data it does not use
 
@@ -107,6 +120,7 @@ The World Database on Protected Areas and the World Database of Key Biodiversity
 
 - A desk baseline made twice from the same answer of the map gives the same files, byte for byte, and the same areas to the last digit.
 - The land left when one category is taken out equals the land of a baseline that never held it.
+- In a project with zones, homes, fetched buildings and a setback of its own, a baseline begun in the program frees no cell that was ruled out before, and every home the project knew is still screened.
 - After a layout is placed on the baseline, no turbine stands nearer to any feature than its distance, measured from every turbine to every feature without cells.
 - An invented site with a stated distance of 5 km and a turbine at 3.8 km: the first finding names the turbines.
 - A road, a railway and a power line, each about 300 km long with 700 corners: the no-turbine area drawn round the site agrees with the counted cells at more than 99 of 100 places drawn at random.

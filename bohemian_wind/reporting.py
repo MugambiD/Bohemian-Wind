@@ -103,9 +103,10 @@ def open_points(project, stages: tuple, stg: list | None = None) -> list:
 
 
 def baseline_points(project) -> list:
-    """The open points of the baseline assessment itself: what the Site baseline record lists."""
+    """The open points of the baseline assessment itself: what the Site baseline record lists. Without a baseline that is one:
+    nothing recorded is not nothing open."""
     if not project.s["layout"].get("baseline_file"):
-        return []
+        return [("Baseline", "No baseline assessment yet: what stands on and round the site, and what it rules out, is not known.")]
     from . import baselines  # noqa: PLC0415
     from .project import ProjectError  # noqa: PLC0415
     try:

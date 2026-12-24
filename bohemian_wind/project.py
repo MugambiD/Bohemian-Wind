@@ -1031,10 +1031,14 @@ class Project:
 
         With a site baseline, its receptors take the place of the homes file, one row a receptor at its point nearest
         the turbines given (lat, lon); inside the baseline's study area only the baseline counts, and fetched
-        buildings are kept beyond it."""
+        buildings are kept beyond it. A baseline begun in the program has taken in the homes of the user's file that lie
+        in its study area; those beyond it are kept too."""
         from .environment import buildings  # noqa: PLC0415
         bl = self.baseline()
-        own = [] if bl is not None else self.features("receptors")
+        own = self.features("receptors") if bl is None or "joined" in (bl.about or {}) else []
+        if bl is not None and own:
+            own = [f for f in own if buildings.NOT_A_HOME.match(f.name or "")
+                   or (f.kind == "point" and not bool(bl.in_study_area(np.array([f.coords[0][0]]), np.array([f.coords[0][1]]))[0]))]
         rel = self.s["layout"].get("buildings_file")
         fetched = []
         if rel:

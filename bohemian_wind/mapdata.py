@@ -36,7 +36,7 @@ SIGNS = {"settlement": "V", "school": "S", "health": "+", "worship": "W", "lodge
          "biodiversity": "N", "viewpoint": "v", "quarry": "Q", "airfield": "A", "radar": "O", "public_facility": "I", "other": "?"}
 GROUPS = ("Ground", "Wind", "Design", "People", "Screening", "Land", "Site baseline", "Result")
 OSM = "© OpenStreetMap contributors"
-MICROSOFT = "Microsoft building footprints (ODbL)"
+MICROSOFT = "Microsoft building footprints (CDLA Permissive 2.0)"
 
 # the layers each module's map starts with; what a project does not hold is simply not in its list
 MODULE_LAYERS = {
@@ -210,12 +210,17 @@ def layer(key: str, group: str, name: str, kind: str, features: list | None = No
     return out
 
 
+def _credits(sources) -> str:
+    """The credit of the open data among some sources, as a baseline or a buildings file names them."""
+    said = {str(s or "").lower() for s in sources}
+    return "; ".join([*([OSM] if any(s == "osm" or "openstreetmap" in s for s in said) else []), *([MICROSOFT] if any("microsoft" in s for s in said) else [])])
+
+
 def _home_layers(rows: list, noise: dict | None, flicker: dict | None, limits: dict) -> list:
     """The homes as points [lat, lon, name], and, once they are screened, those listed with their noise and flicker."""
-    seen = {str(r.get("source") or "") for r in rows}
     unsaid = [str(r.get("source") or "") in ("osm", "microsoft") or r.get("use_known") is False for r in rows]      # nobody has said that it is a home
     word = "Mapped building" if 2 * sum(unsaid) > len(rows) else "Home"
-    credit = "; ".join(c for c in (OSM if "osm" in seen or any("openstreetmap" in str(r.get("given") or "").lower() for r in rows) else "", MICROSOFT if "microsoft" in seen else "") if c)
+    credit = _credits([*(r.get("source") for r in rows), *(r.get("given") for r in rows)])
     out, n = [], len(rows)
     mapped = bool(rows) and any(unsaid)
     if rows:
@@ -357,7 +362,7 @@ def _baseline_layers(project) -> list:
         if its:
             feats = [{"type": "Feature", "properties": {"name": i.name or i.id, "id": i.id, "category": c.label, "status": i.status}, "geometry": _geometry(i)} for i in its[:MOST_POINTS]]
             out.append(layer(f"baseline:{c.key}", "Site baseline", f"{c.label} ({len(its):,})", "baseline", feats, family=c.group, code=SIGNS.get(c.key, ""),
-                             credit=OSM if any("openstreetmap" in (i.given or i.source or "").lower() for i in its) else ""))
+                             credit=_credits(i.given or i.source for i in its)))
     return out + _baseline_areas(project, b)
 
 
@@ -837,6 +842,17 @@ def scratch(*what) -> Path:
     return d
 
 
+def around(place: dict, half_km) -> list:
+    """The square a wind map covers round a place: the first look where there is nothing yet but the mast."""
+    try:
+        half = min(max(float(half_km), 2.0), 30.0)
+    except (TypeError, ValueError):
+        half = 4.0
+    dy = half / 111.2
+    dx = dy / max(math.cos(math.radians(place["lat"])), 0.05)
+    return [[place["lat"] - dy, place["lon"] - dx], [place["lat"] + dy, place["lon"] + dx]]
+
+
 def extent(layers: list, turbines: list = ()) -> list | None:
     """[[south, west], [north, east]] of everything the layers hold, pictures of the ground left out."""
     lat, lon = [t["lat"] for t in turbines], [t["lon"] for t in turbines]
@@ -978,5 +994,8 @@ def project_map(project) -> dict:
         order = {g: i for i, g in enumerate(GROUPS)}
         out["layers"].sort(key=lambda x: order.get(x["group"], 99))
     about = [x for x in out["layers"] if x["key"] in ("boundary", "candidates")]
-    out["view"] = extent(about, out["turbines"] + ([out["point"]] if out["point"] else []))
+    if out["point"] and not out["turbines"] and not about:
+        out["view"] = around(out["point"], project.s["map"].get("half_km"))
+    else:
+        out["view"] = extent(about, out["turbines"] + ([out["point"]] if out["point"] else []))
     return out

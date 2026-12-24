@@ -26,6 +26,7 @@ and it does not say that anything the law asks for has been done.
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import math
 import re
@@ -38,6 +39,9 @@ from . import baseline as bl
 OSM_NAME = "OpenStreetMap"
 NOT_KNOWN = "; whether anybody lives in it is not known"
 INVENTED = "an invented map, for the demonstration"             # the answer that comes with Demo Ridge: nothing in it is real
+MS_NAME = "Microsoft building footprints"                         # buildings the project fetched before (environment.buildings), where OpenStreetMap has none
+OWN_NAME = "the homes file of the project"
+ZONES_NAME = "the zones file of the project"
 CREDIT = "Map data (c) OpenStreetMap contributors, Open Database Licence (ODbL) 1.0, https://www.openstreetmap.org/copyright"
 FORMAT = "bohemian-wind-desk-baseline/1"
 AIRFIELD_KM = 15.0           # looked for this far out: an airfield's distance is counted in kilometres
@@ -104,7 +108,15 @@ def question(b: bl.Baseline, study_km: float = bl.STUDY_KM, overrides: dict | No
         return "".join(f"{f}({','.join(f'{v:.6f}' for v in box_of(b, km))});" for f in filters)
     homes = boxed(KINDS[0][1], margin_km("buildings", KINDS[0][2], study_km, overrides, tip_m, rotor_m))
     rest = "".join(boxed(f, margin_km(k, c, study_km, overrides, tip_m, rotor_m)) for k, f, c in KINDS[1:])
-    return f"[out:json][timeout:180];({homes});out meta center qt;({rest});out meta geom qt;"
+    return f"[out:json][timeout:{seconds(b, study_km)}];({homes});out meta center qt;({rest});out meta geom qt;"
+
+
+def seconds(b: bl.Baseline, study_km: float) -> int:
+    """How long a server may work on the question. A small site needs a few seconds, and a server with little room takes a
+    question that asks for less time sooner."""
+    s, w, n, e = box_of(b, study_km)
+    x, y = b.xy(np.array([s, n]), np.array([w, e]))
+    return 60 if max(x[1] - x[0], y[1] - y[0]) < 30_000.0 else 180
 
 
 def question_round(b: bl.Baseline) -> str:
@@ -118,9 +130,9 @@ def fetch(b: bl.Baseline, study_km: float = bl.STUDY_KM, overrides: dict | None 
     """The answer of the first public server that gives one, to both questions. Needs the internet. check: raises when the user has stopped it."""
     from ..sitecheck import SiteCheckError, ask  # noqa: PLC0415
     try:
-        obj = ask(question(b, study_km, overrides, tip_m, rotor_m), timeout=180.0, log=log, check=check)
+        obj = ask(question(b, study_km, overrides, tip_m, rotor_m), timeout=seconds(b, study_km) + 15.0, log=log, check=check, again=(10.0,))
     except SiteCheckError as e:
-        raise DeskError(str(e)) from e
+        raise DeskError(f"{e} Its public servers are busy at times: ask again in a few minutes. Nothing in the project has changed.") from e
     try:
         more = ask(question_round(b), timeout=60.0, log=log, check=check)
         obj["elements"] = list(obj.get("elements") or []) + list(more.get("elements") or [])
@@ -521,6 +533,103 @@ def make(area: bl.Baseline, answer: dict, study_km: float = bl.STUDY_KM, overrid
     return b
 
 
+def join_homes(b: bl.Baseline, rows: list, marks: list = ()) -> dict:
+    """Takes into a baseline that is begun in the program what the project knew of homes before: the homes of its own file, and
+    the buildings it fetched from open data. Inside the study area the baseline stands for all of them from then on, so none may
+    be lost on the way. rows and marks: as environment.buildings.combine gives and takes them; a home of the file is a home, and
+    the map's building within 30 m of it gives way to it; a building marked "not a home" is one that nobody lives in. A fetched
+    building that today's answer of the map does not hold stays until somebody has looked. Returns how many joined."""
+    from .baseline_study import GROUND  # noqa: PLC0415
+    from .buildings import MERGE_M, _near  # noqa: PLC0415
+
+    def xy(pts: list) -> np.ndarray:
+        return np.column_stack(b.xy(np.array([p[0] for p in pts], dtype=float), np.array([p[1] for p in pts], dtype=float))) if pts else np.zeros((0, 2))
+
+    def add(row: dict, key: str, fid: str, given: str, source: str, note: str) -> None:
+        c = bl.BY_KEY[key]
+        while fid in used:
+            fid += "a"
+        used.add(fid)
+        b.items.append(bl.Item(role="point", layer="", kind="point", coords=[(float(row["lat"]), float(row["lon"]))], category=key, id=fid, source=source, given=given,
+                               nobuild=c.nobuild, receptor=c.receptor, name=str(row["name"])[:80] if given == OWN_NAME else "", notes=note, status="Not visited"))
+    rows = [r for r, k in zip(rows, b.in_study_area(np.array([r["lat"] for r in rows]), np.array([r["lon"] for r in rows])).tolist()) if k] if rows else []
+    used = {i.id for i in b.items} | {str(g.get("id")) for g in b.about.get("gone") or []}
+    mapped = [i for i in b.items if i.kind == "point" and i.category in ("building_unknown", "house") and of_the_map(i) and i.status not in GROUND]
+    # what the user's file says of a building on the map
+    for m in marks:
+        if not mapped or not m.coords:
+            continue
+        P = xy([i.coords[0] for i in mapped])
+        hit = _near(P, xy([m.coords[0]]), MERGE_M) if m.kind == "point" else bl._in_poly(P[:, 0], P[:, 1], [xy(list(r)) for r in m.coords])      # noqa: SLF001
+        c = bl.BY_KEY["building"]
+        for i, h in zip(mapped, hit.tolist()):
+            if h:
+                i.category, i.nobuild, i.receptor, i.notes = "building", c.nobuild, c.receptor, (i.notes + "; not a home, by the homes file of the project").strip("; ")[:200]
+        mapped = [i for i, h in zip(mapped, hit.tolist()) if not h]
+    own = [r for r in rows if r["source"] == "yours"]
+    here = {i.id for i in b.items if i.given == OWN_NAME}
+    there = xy([i.coords[0] for i in b.items if i.category == "house" and i.kind == "point" and not of_the_map(i)])      # homes the baseline has already
+    own = [r for r, k in zip(own, _near(xy([(r["lat"], r["lon"]) for r in own]), there, 1.0).tolist()) if not k]
+    if own and mapped:
+        gone = {id(i) for i, k in zip(mapped, _near(xy([i.coords[0] for i in mapped]), xy([(r["lat"], r["lon"]) for r in own]), MERGE_M).tolist()) if k}
+        b.items = [i for i in b.items if id(i) not in gone]
+        used = {i.id for i in b.items} | {str(g.get("id")) for g in b.about.get("gone") or []}
+    n = {"yours": 0, "microsoft": 0, "osm": 0}
+    for r in own:
+        fid = "h" + _place_id(r["lat"], r["lon"])
+        if fid not in used and fid not in here:
+            add(r, "house", fid, OWN_NAME, "Other", "from the homes file of the project")
+            n["yours"] += 1
+    built = xy([i.coords[0] for i in b.items if i.kind == "point" and i.category in ("building_unknown", "house", "building", "farm_structure", "ruin", "workplace")])
+    more = [r for r in rows if r["source"] in ("microsoft", "osm")]
+    old = "on the map when the buildings were fetched, and not in its answer now" if b.about.get("asked_at") else "a building on the map"
+    for r, near in zip(more, _near(xy([(r["lat"], r["lon"]) for r in more]), built, MERGE_M).tolist()):
+        fid = r["name"].split()[-1] if r["source"] == "osm" else "m" + _place_id(r["lat"], r["lon"])
+        if not near and fid not in used:
+            add(r, "building_unknown", fid, OSM_NAME if r["source"] == "osm" else MS_NAME, "Public data", "found by a machine in a picture from above" if r["source"] == "microsoft" else old)
+            n[r["source"]] += 1
+    _one_receptor_each(b)
+    b.about = {**b.about, "joined": {**(b.about.get("joined") or {}), **n}}
+    return n
+
+
+def join_zones(b: bl.Baseline, zones: list, zone_m: float, line_m: float) -> int:
+    """Takes the project's own zones and lines (environment.constraints.read_features) into a baseline that is begun in the
+    program, each with the distance the project kept from it: the baseline takes the place of the zones file in the layout, and
+    no land may come free by that. Nothing is built on a zone. Those that reach nowhere near the project area are left out."""
+    polys, used, n = areas_xy(b.project_area, b.xy), {i.id for i in b.items} | {str(g.get("id")) for g in b.about.get("gone") or []}, 0
+    for k, f in enumerate((f for f in zones if f.kind in ("polygon", "line")), 1):
+        if f.kind == "polygon":
+            rings = [[(float(p[0]), float(p[1])) for p in r] for r in f.coords if len(r) >= 3]
+            coords = [r if r[0] == r[-1] else [*r, r[0]] for r in rings]
+        else:
+            coords = [(float(p[0]), float(p[1])) for p in f.coords]
+        if not coords:
+            continue
+        m = float(zone_m if f.kind == "polygon" else line_m)
+        kind, coords, drawn = _fit(b, "own_zone", f.kind, coords)
+        if kind is None:
+            continue
+        first = coords[0][0] if kind == "polygon" else coords[0]
+        fid = "z" + _place_id(*first)
+        while fid in used:
+            fid += "a"
+        it = bl.Item(role=kind, layer="", kind=kind, coords=coords, category="own_zone", id=fid, source="Other", given=ZONES_NAME, buffer_file=m, nobuild=kind == "polygon", receptor=False,
+                     name=str(f.name or f"{'Zone' if kind == 'polygon' else 'Line'} {k}")[:80], notes="; ".join(x for x in ("from the zones file of the project", drawn) if x)[:200], status="Not visited")
+        if gap_m(it, polys, b.xy) > max(m, 1.0):
+            continue
+        used.add(fid)
+        b.items.append(it)
+        n += 1
+    b.about = {**b.about, "joined": {**(b.about.get("joined") or {}), "zones": n}}
+    return n
+
+
+def _place_id(lat: float, lon: float) -> str:
+    """The same place, the same name: eight letters and figures from its coordinates."""
+    return hashlib.sha1(f"{lat:.6f},{lon:.6f}".encode()).hexdigest()[:8]
+
+
 def _one_receptor_each(b: bl.Baseline) -> None:
     """One receptor a building. The outline of a village whose buildings are mapped is not counted beside them, and a building
     inside the grounds of a school, clinic, place of worship or lodge is counted with those grounds."""
@@ -541,9 +650,10 @@ def _one_receptor_each(b: bl.Baseline) -> None:
             continue
         if it.category == "settlement":
             it.receptor = False
-            it.notes = (it.notes + "; its buildings are counted one by one")[:200]
+            if "counted one by one" not in it.notes:
+                it.notes = (it.notes + "; its buildings are counted one by one")[:200]
         else:
-            for k in np.flatnonzero(inside):
+            for k in np.flatnonzero(inside & np.array([i.receptor for i in points])):
                 points[k].receptor = False
                 points[k].notes = (points[k].notes + f"; inside {it.name or 'the grounds of a ' + bl.BY_KEY[it.category].label.lower()}, which stands for it")[:200]
 
@@ -553,21 +663,42 @@ def of_the_map(it: bl.Item) -> bool:
     return it.given in (OSM_NAME, INVENTED)
 
 
+def renewed(it: bl.Item) -> bool:
+    """Whether a feature is made anew each time the map is asked: from the map, the fetched buildings, or the project's own files."""
+    return of_the_map(it) or it.given in (MS_NAME, OWN_NAME, ZONES_NAME)
+
+
 def from_osm(b: bl.Baseline) -> bool:
     return any(i.given == OSM_NAME for i in b.items)
 
 
+def open_data(b: bl.Baseline) -> bool:
+    """Whether the baseline holds anything a credit is owed for (or the invented map, whose file says that it is invented)."""
+    return any(of_the_map(i) or i.given == MS_NAME for i in b.items)
+
+
+def credit_line(b: bl.Baseline) -> str:
+    """The credit under a printed map of the baseline."""
+    return " ".join([*(["© OpenStreetMap contributors, ODbL."] if from_osm(b) else []), *(["Buildings: Microsoft, CDLA Permissive 2.0."] if any(i.given == MS_NAME for i in b.items) else [])])
+
+
 def sources_text(b: bl.Baseline) -> str:
     """The text beside the layers: where the data are from, and under which licence."""
+    from .buildings import ATTRIBUTION  # noqa: PLC0415
     a = b.about
-    if not from_osm(b):
+    if any(i.given == INVENTED for i in b.items):
         return "Site baseline, made with Bohemian Wind from an invented map, for the demonstration. Nothing in it is real.\n"
+    machine = [ATTRIBUTION["microsoft"], "These buildings were found by a machine in pictures from above. Some may not be buildings, and the date of a picture is not given.", ""] if any(
+        i.given == MS_NAME for i in b.items) else []
+    if not from_osm(b):
+        return "\n".join(["Site baseline, made with Bohemian Wind.", "", *machine]) + "\n" if machine else ""
     return "\n".join([
         "Site baseline, made at a desk from open data with Bohemian Wind.", "",
         f"Source: {OSM_NAME}, asked {a.get('asked_at') or 'at a time not recorded'}" + (f" on {a['server']}" if a.get("server") else "")
         + (f"; the server's data as of {a['data_as_of']}" if a.get("data_as_of") else "") + ".",
         CREDIT + ".", "This file is made from that database and is under the same licence when it is passed on.", "",
-        "Asked for: " + ", ".join(a.get("kinds") or []) + ".",
+        *machine,
+        *(["Asked for: " + ", ".join(a.get("kinds") or []) + "."] if a.get("kinds") else []),
         "Not asked for: everything else. A kind that is not in the answer is not mapped; that does not mean that there is none.",
         "Nobody has checked any of it on the ground. A building is not a home until somebody has said so.", "",
         "[COMPLIANCE] A screening record. Not an environmental impact assessment, and no statement that anything the law asks for has been done."]) + "\n"

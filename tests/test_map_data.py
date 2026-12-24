@@ -109,6 +109,8 @@ def test_a_project_without_terrain_still_has_a_map(tmp_path):
     p = Project.create(tmp_path / "p", "Hill", 1.0, 36.0, 1000)
     d = mapdata.project_map(p)
     assert d["notes"] == [mapdata.NO_GROUND] and d["centre"] == [1.0, 36.0] and [x["key"] for x in d["layers"]] == ["mast"]
+    (south, west), (north, east) = d["view"]                                                   # a mast alone opens on the area its wind map covers
+    assert (north - south) * 111.2 == pytest.approx(2 * p.s["map"]["half_km"], rel=0.01) == pytest.approx((east - west) * 111.2, rel=0.01)
     empty = Project.create(tmp_path / "q", "Nowhere")
     d = mapdata.project_map(empty)
     assert d["centre"] is None and d["layers"] == [] and d["notes"]

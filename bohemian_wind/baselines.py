@@ -85,6 +85,38 @@ def _area(project) -> bl.Baseline:
         raise ProjectError(str(e)) from e
 
 
+def _join(project, b: bl.Baseline) -> dict:
+    """What the project knew before joins a baseline begun here: its own zones and lines, its homes, and the buildings it fetched.
+    From then on the baseline stands for them, in the layout as in the noise and flicker screening, so no land may come free and no
+    home may be lost on the way."""
+    from .environment import buildings  # noqa: PLC0415
+    rel = project.s["layout"].get("buildings_file")
+    f = project.folder / rel if rel else None
+    try:
+        fetched = buildings.load(f) if f is not None and f.is_file() else []
+    except buildings.BuildingsError as e:
+        raise ProjectError(str(e)) from e
+    own, R = project.features("receptors"), project.s["layout"].get("rules") or {}
+    rows, _ = buildings.combine(fetched, own, b.xy)
+    zones = dk.join_zones(b, project.features("exclusions"), float(R.get("exclusion_buffer_m") or 0.0), float(R.get("line_buffer_m") or 0.0))
+    return {**dk.join_homes(b, rows, [m for m in own if buildings.NOT_A_HOME.match(m.name or "")]), "zones": zones}
+
+
+def _keep_setback(project) -> None:
+    """The project's own setback from homes goes on as its value for homes and for buildings that may be homes, and, where it is the
+    larger one, for schools, clinics, places of worship, lodges and villages: they counted as homes too. A baseline begun here
+    takes no rule of the user's back to a starting value."""
+    L, (tip, rotor) = project.s["layout"], project._tip_rotor()           # noqa: SLF001
+    try:
+        mine = float((L.get("rules") or {}).get("receptor_setback_m"))
+    except (TypeError, ValueError):
+        return
+    for key in ("house", "building_unknown", "settlement", "school", "health", "worship", "lodge"):
+        start = bl.buffer_of(bl.Item("point", "", "point", [], key, ""), {}, tip, rotor)[0]
+        if key not in (L.get("baseline_buffers") or {}) and (mine > start + 0.5 or (key in ("house", "building_unknown") and mine < start - 0.5)):
+            set_distance(project, key, mine, source="the project's setback from homes")
+
+
 # ---------- revisions ----------
 
 def history(project) -> list:
@@ -125,17 +157,20 @@ def revise(project, change, n: int | None = None, start: bl.Baseline | None = No
     """The next revision: the present baseline (or start) with change(b) made to it, written as a new file and put in use. When the
     new file does not pass the check nothing is kept, and the reason is given."""
     b = start if start is not None else project.baseline()
-    if b is None:
-        b = _area(project)
-    b = copy.deepcopy(b)
+    first = b is None
+    b = copy.deepcopy(_area(project) if first else b)
+    if first:
+        _join(project, b)
     change(b)
     path = _free(project, bl.next_name(b, n=n, code=_code(project)))
-    bl.write(b, path, dk.sources_text(b) if any(dk.of_the_map(i) for i in b.items) else "")
+    bl.write(b, path, dk.sources_text(b) if dk.open_data(b) else "")
     got = bl.read(path)
     if not got.ok:
         why = bl.first_errors(got, 3)
         path.unlink(missing_ok=True)
         raise ProjectError(f"The change was not taken: {why}")
+    if first:
+        _keep_setback(project)
     return _use(project, path)
 
 
@@ -163,17 +198,19 @@ def start_desk(project, answer: dict | None = None, study_km: float | None = Non
     kept = 0
     if now is not None:
         out_ = {g.get("id") for g in now.about.get("gone") or []}
-        mine = [i for i in now.items if not dk.of_the_map(i) or i.status in bs.GROUND or i.category == "house"]
+        mine = [i for i in now.items if not dk.renewed(i) or i.status in bs.GROUND or (i.category == "house" and i.given != dk.OWN_NAME)]
         ids = {i.id for i in mine}
         made.items = mine + [i for i in made.items if i.id not in ids and i.id not in out_]
         made.about = {**{k: v for k, v in now.about.items() if k == "gone"}, **made.about}
         made.given_exclusion, made.given_buffer, made.survey = now.given_exclusion, now.given_buffer, now.survey
         made.areas, made.name, made.path = now.areas, now.name, now.path
         kept = len(mine)
+    joined = _join(project, made)
 
     def nothing(_b) -> None:
         return None
     if now is None:
+        _keep_setback(project)
         path = _free(project, made.path.name)
         bl.write(made, path, dk.sources_text(made))
         b = _use(project, path)
@@ -181,6 +218,8 @@ def start_desk(project, answer: dict | None = None, study_km: float | None = Non
         b = revise(project, nothing, start=made)
     _put(project, study_km=None if km == bl.STUDY_KM else km)
     log(f"{b.path.name}: {len(b.items):,} features" + (f", {kept:,} of them from before" if kept else "") + ". Nobody has checked them on the ground.")
+    if any(joined.values()):
+        log("With them " + bs.joined_text(joined) + " that the project held already.")
     return {"file": project.rel(b.path), "features": len(b.items), "kept": kept, "server": made.about.get("server", "")}
 
 
@@ -272,8 +311,9 @@ def draw_area(project, ring: list) -> dict:
     if project.baseline() is None:
         from . import sitemap  # noqa: PLC0415
         try:
+            dk.from_boundary([coords])                                       # an outline that no baseline could use is refused here, while its corners are still on the map
             return sitemap.save_boundary(project, [list(p) for p in coords[0][:-1]])
-        except sitemap.SiteMapError as e:
+        except (bl.BaselineError, sitemap.SiteMapError) as e:
             raise ProjectError(str(e)) from e
 
     def change(b: bl.Baseline) -> None:
@@ -573,7 +613,7 @@ def _fetched_inside(project, b: bl.Baseline) -> list:
     except buildings.BuildingsError:
         return []
     n = int(b.in_study_area(np.array([r["lat"] for r in rows]), np.array([r["lon"] for r in rows])).sum()) if rows else 0
-    return [{"what": "the buildings fetched from OpenStreetMap and Microsoft", "n": n}]
+    return [{"what": "the buildings fetched from OpenStreetMap and Microsoft", "n": n, "then": " Ask the open map again, and they join this baseline."}]
 
 
 def _mark(project) -> str:
@@ -614,6 +654,9 @@ def assessment(project) -> tuple:
                        "stale": bool(lay) and bool(project.stale_reason("layout"))}
         a["views"] = _views(project, b, lay)
         a["history"] = [{k: v for k, v in h.items() if k != "written"} for h in history(project)]
+        if a["stage"] == "desk" and b.about.get("asked_at") and not project.s["layout"].get("buildings_file") and not project.s.get("demo"):
+            a["open"].append({"key": "one_source", "text": "Only OpenStreetMap was asked for buildings, and it misses many homes away from towns. “Get buildings” under Land and constraints also reads what a machine "
+                              "found in pictures from above (Microsoft's footprints); they join this baseline when you ask the open map again."})
         a["visit"] = visit(project)
         a["study_km"] = S["study_km"] or b.about.get("study_km") or bl.STUDY_KM
         _CACHE.clear()                                                      # one project at a time: the land of a large site is tens of megabytes
@@ -805,7 +848,7 @@ def write(project) -> dict:
     made.append({"file": "assessment.csv", "what": "The table by category"})
     (folder / "assessment.json").write_text(jsonout.dumps(a, indent=1, default=str), encoding="utf-8")
     made.append({"file": "assessment.json", "what": "Everything the assessment found, for another program"})
-    if any(dk.of_the_map(i) for i in b.items):
+    if dk.open_data(b):
         (folder / "SOURCES.txt").write_text(dk.sources_text(b), encoding="utf-8")
         made.append({"file": "SOURCES.txt", "what": "The credit and the licence of the open data"})
     return {"folder": project.rel(folder), "files": made}

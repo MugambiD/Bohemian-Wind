@@ -118,7 +118,7 @@ def run(a: dict, out: Path, log) -> dict:
     except bl.BaselineError as e:
         raise ToolError(str(e)) from e
     osm = dk.from_osm(b)
-    credit = "© OpenStreetMap contributors, ODbL." if osm else ""
+    credit = dk.credit_line(b)
     held = bs.stated_now(stated, b)
     baseline_picture.draw(out / "baseline_map.png", b, land, r, f"Baseline assessment: {name}", f"{b.path.name}; tip height {tip:g} m, rotor {rotor:g} m", turbines, held, credit)
     stem = f"{b.path.stem}_assessment"

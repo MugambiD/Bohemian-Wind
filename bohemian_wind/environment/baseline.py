@@ -237,6 +237,8 @@ CATEGORIES = [
        ("excluded land", "no go area", "no-go area", "red zone", "landowner exclusion", "not available",
         "land not available"),
        "Land the project cannot use, for any reason: no buffer beyond it."),
+    _c("own_zone", "Zone or line of your own", "Other", "LA", "", False, False, (),
+       "From the zones file of a project, when a baseline is begun in it: each keeps the distance the project kept from it (Buffer_m)."),
     _c("other", "Other", "Other", "PLA", "", False, False, (),
        "Anything else: give its buffer in Buffer_m and say what it is in Notes."),
 ]
@@ -899,8 +901,8 @@ def _read_items(b: Baseline, lay, role: str) -> None:
                 except ValueError:
                     b.add("error", "E17", f"Buffer_m is '{v}': it takes a distance in metres from 0 to 20000.", lay.name, fid)
                     continue
-        if cat == "other" and buf is None:
-            b.add("error", "E16", "A feature of category Other needs its buffer in Buffer_m.", lay.name, fid)
+        if cat in ("other", "own_zone") and buf is None:
+            b.add("error", "E16", f"A feature of category {c.label} needs its buffer in Buffer_m.", lay.name, fid)
             continue
         nb = yes_no(props.get(fm["nobuild"])) if fm.get("nobuild") else None
         nb_m = None

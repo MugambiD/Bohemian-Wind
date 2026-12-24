@@ -147,7 +147,7 @@ def test_the_question_names_the_kinds_of_the_program_and_nothing_of_the_project(
     assert "RIDGE" not in q and "Demo" not in q
     asked = []
 
-    def stand_in(query, timeout=0, log=None, check=None):
+    def stand_in(query, timeout=0, log=None, check=None, again=()):
         asked.append(query)
         return json.loads(ANSWER.read_text(encoding="utf-8"))
     monkeypatch.setattr(sitecheck, "ask", stand_in)
@@ -171,6 +171,59 @@ def test_a_question_that_gets_no_answer_can_be_stopped(project, monkeypatch):
             project.run("desk", log=quiet)
         assert time.time() - t0 < 5
     assert not project.s["layout"].get("baseline_file") and "desk" not in project.s["results"]
+
+
+# ---------- what the project knew before ----------
+
+def ruled_out(p: Project) -> tuple:
+    """(cells where no turbine may stand by the layout's rules, the homes the noise and flicker screening gets, the grid)."""
+    t = p.turbine()
+    wf = p.wind_field(t.hub_m, quiet)
+    got = p.land_rules(wf, t, quiet)
+    return ~got["mask"], [*got["receptors"], *got["outside"]], wf.grid
+
+
+@pytest.mark.parametrize("begun", ["from the map", "by hand"])
+def test_a_baseline_begun_here_frees_no_land_and_loses_no_home(project, answer, begun):
+    """The baseline takes the place of the zones, homes and boundary files. One begun in the program has to hold what they held."""
+    p = project
+    p.s["layout"]["rules"].update(receptor_setback_m=900.0, exclusion_buffer_m=350.0, line_buffer_m=400.0)
+    rows = [("OSM w900001", *at(1500, 2600), "osm", ""), ("MS 1", *at(-1700, 3100), "microsoft", "44.0"), ("MS 2", *at(-1500, -4100), "microsoft", "61.5"), ("MS 3", *at(9500, 9500), "microsoft", "30.0")]
+    f = p.path("constraints", "buildings.csv")
+    f.write_text("name,latitude,longitude,source,area_m2\n" + "".join(",".join(str(v) for v in r) + "\n" for r in rows), encoding="utf-8")
+    p.s["layout"]["buildings_file"] = p.rel(f)
+    p.save()
+    before, homes, grid = ruled_out(p)
+    assert before.any() and not before.all() and len(homes) >= 40
+    if begun == "from the map":
+        baselines.start_desk(p, json.loads(json.dumps(answer)), log=quiet)
+    else:
+        baselines.add_feature(p, {"kind": "point", "coords": [at(2200, 1200)], "category": "viewpoint", "name": "Look-out (invented)", "source": "Field visit"})
+    after, now, _ = ruled_out(p)
+    assert not (before & ~after).any(), f"{int((before & ~after).sum())} cells came free"
+    b = p.baseline()
+    given = [i.given for i in b.items]
+    assert given.count(dk.ZONES_NAME) == 5 and given.count(dk.MS_NAME) == 2 and given.count(dk.OWN_NAME) >= 30 and "w900001" in {i.id for i in b.items}
+    P, Q = (np.array([[r["x"], r["y"]] for r in rs]) for rs in (homes, now))
+    gap = np.sqrt(((P[:, None, :] - Q[None, :, :]) ** 2).sum(axis=2)).min(axis=1)
+    assert gap.max() <= 30.0, "a home the project knew is screened no longer"                       # the same building to 30 m, or itself
+    a = baselines.assessment(p)[0]
+    assert cat(a, "house")["distances_m"] == [900.0] and cat(a, "house")["distance_from"] == "yours" and "setback from homes" in json.dumps(cat(a, "house"))
+    assert cat(a, "own_zone")["n"] == 5 and "of your own file" in a["joined"] and "2 buildings from Microsoft's footprints" in a["joined"]
+    assert "Community Data License Agreement" in dk.sources_text(b) and "Microsoft" in dk.credit_line(b) and ("OpenStreetMap" in dk.credit_line(b)) is dk.from_osm(b)
+    # asked (again), nothing doubles
+    baselines.start_desk(p, json.loads(json.dumps(answer)), log=quiet)
+    again = [i.given for i in p.baseline().items]
+    assert [again.count(k) for k in (dk.ZONES_NAME, dk.MS_NAME, dk.OWN_NAME)] == [given.count(k) for k in (dk.ZONES_NAME, dk.MS_NAME, dk.OWN_NAME)]
+    assert not (before & ~ruled_out(p)[0]).any() and len({i.id for i in p.baseline().items}) == len(p.baseline().items)
+
+
+def test_a_baseline_file_brought_by_the_user_stands_alone_as_before(project, tmp_path):
+    """What somebody surveyed is not mixed with what the project had fetched: only a baseline begun here takes that in."""
+    bl.write(dk.make(baselines._area(project), json.loads(ANSWER.read_text(encoding="utf-8")), 2.0, None, TIP, ROTOR, "OWN", TODAY), tmp_path / "20261224_OWN_Baseline1_Rev01.zip")      # noqa: SLF001
+    project.attach("baseline", tmp_path / "20261224_OWN_Baseline1_Rev01.zip")
+    assert "joined" not in (project.baseline().about or {}) and dk.OWN_NAME not in [i.given for i in project.baseline().items]
+    assert not project.s["layout"].get("baseline_buffers")
 
 
 # ---------- distances ----------
@@ -433,15 +486,17 @@ def test_desk_then_field_shows_what_the_visit_changed(based, tmp_path):
     exif[0x8825] = {1: "S", 2: (5.0, 3.0, 0.0), 3: "E", 4: (35.0, 1.0, 0.0)}
     Image.new("RGB", (900, 600), "#88aacc").save(pic, exif=exif)
     a = baselines.assessment(based)[0]
-    assert a["stage"] == "desk" and a["receptors"]["homes"] == 0 and a["receptors"]["possible_homes"] > 30 and a["visit"] is None
+    own = [i.given for i in based.baseline().items].count(dk.OWN_NAME)                                    # the homes of the project's own file: somebody said that they are
+    assert a["stage"] == "desk" and a["receptors"]["homes"] == own >= 30 and a["receptors"]["possible_homes"] > 30 and a["visit"] is None
     desk_file = based.s["layout"]["baseline_file"]
-    got = baselines.mark(based, [{"id": "w101", "is": "home", "photo": str(pic), "note": "a family"}, {"id": "w102", "is": "gone", "note": "a ruin fell"}, {"id": "w103", "is": "not a home"},
+    shed = next(i.id for i in based.baseline().items if i.category == "building_unknown" and i.id not in ("w101", "w102"))
+    got = baselines.mark(based, [{"id": "w101", "is": "home", "photo": str(pic), "note": "a family"}, {"id": "w102", "is": "gone", "note": "a ruin fell"}, {"id": shed, "is": "not a home"},
                                  {"id": "n315", "is": "confirmed"}, {"id": "w402", "is": "changed", "name": "Track, now graded"}], "A. Surveyor", "2026-12-20")
     assert "_Baseline2_Rev01" in got["file"] and (based.folder / desk_file).is_file()
     a, _, b = baselines.assessment(based)
     v = a["visit"]
-    assert a["stage"] == "field" and a["receptors"]["homes"] == 1 and (v["confirmed"], v["changed"], v["gone"], v["new"]) == (3, 1, 1, 0)
-    assert v["receptors_field"]["homes"] == 1 and v["receptors_desk"]["homes"] == 0 and v["left_field_km2"] > v["left_desk_km2"] and v["left_field_km2"] == a["left_km2"]
+    assert a["stage"] == "field" and a["receptors"]["homes"] == own + 1 and (v["confirmed"], v["changed"], v["gone"], v["new"]) == (3, 1, 1, 0)
+    assert v["receptors_field"]["homes"] == own + 1 and v["receptors_desk"]["homes"] == own and v["left_field_km2"] > v["left_desk_km2"] and v["left_field_km2"] == a["left_km2"]
     assert all("_" not in r["change"] for r in v["rows"]) and "building, use not known to home, lived in" in json.dumps(v["rows"])
     assert not any(i.id == "w102" for i in b.items) and b.about["gone"][0]["id"] == "w102"                  # it takes no land, and stays in the record
     it = next(i for i in b.items if i.id == "w101")
@@ -461,12 +516,13 @@ def test_desk_then_field_shows_what_the_visit_changed(based, tmp_path):
 def test_asking_the_map_again_keeps_what_was_added_and_what_was_seen(based, answer):
     baselines.add_feature(based, {"kind": "point", "coords": [at(100, 100)], "category": "water_point", "name": "Borehole (invented)", "source": "Field visit"})
     baselines.mark(based, [{"id": "w101", "is": "home"}, {"id": "w102", "is": "gone"}])
+    other = next(i.id for i in based.baseline().items if i.category == "building_unknown" and i.id not in ("w104", "w102"))
     newer = json.loads(json.dumps(answer))
     newer["elements"] = [e for e in newer["elements"] if e["id"] != 104]
     baselines.start_desk(based, newer, log=quiet)
     b = based.baseline()
     ids = {i.id: i for i in b.items}
-    assert "A01" in ids and ids["w101"].category == "house" and "w102" not in ids and "w104" not in ids and "w105" in ids and bl.parse_name(b.path.name)["n"] == 2
+    assert "A01" in ids and ids["w101"].category == "house" and "w102" not in ids and "w104" not in ids and other in ids and bl.parse_name(b.path.name)["n"] == 2
 
 
 # ---------- what our own projects taught us ----------
@@ -483,7 +539,7 @@ def test_the_lessons_are_built_in(based, answer):
     assert a["areas"][0]["tenure"] == "customary" and not any(o["key"] == "tenure" for o in a["open"]) and cat(a, "airfield")["asked"] == "agreed in writing"
     v = {r["name"]: r for r in a["views"]}["Ridge View Camp (invented)"]
     assert 0 <= v["seen"] <= v["of"] == len(based.result("layout")["positions"]) and v["nearest_km"] > 1
-    n = len([i for i in based.baseline().items if i.category in bs.POSSIBLE_HOMES])                      # two sources that differ in their count
+    n = a["receptors"]["n"]                                                                              # two sources that differ in their count
     for other, said in ((n + 2, False), (2 * n, True)):
         a, _ = bs.assess(based.baseline(), TIP, ROTOR, other_counts=[{"what": "another map", "n": other}], today=TODAY)
         assert any(f["key"] == "counts" and "Two sources differ" in f["text"] for f in a["findings"]) is said
