@@ -549,7 +549,7 @@ def standard_user(out: Path) -> None:
         raise CheckError("this check makes and removes a Windows user: it is for the build server. Set "
                          "BW_ALLOW_STANDARD_USER_CHECK=1 to run it on a test machine of your own.")
     exe = exes[0]
-    version = exe.name[len("BohemianWind-"):-len("-Setup.exe")]
+    version = re.sub(r"-trial-[0-9a-f]{7}$", "", exe.name[len("BohemianWind-"):-len("-Setup.exe")])       # a trial carries its commit in the name
     work = STANDARD_DIR
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)

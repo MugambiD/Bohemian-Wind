@@ -12,6 +12,14 @@
   #define NumericVersion "0.0.0.0"
 #endif
 #define AppName "Bohemian Wind"
+; A trial (build.py bundle --trial) names its commit wherever Windows shows the name: it is not the released version
+#ifdef Trial
+  #define Shown AppVersion + " (trial " + Trial + ", not a release)"
+  #define FileMark AppVersion + "-trial-" + Trial
+#else
+  #define Shown AppVersion
+  #define FileMark AppVersion
+#endif
 #define AppPublisher "Bohemian Renewables Kenya"
 #define AppCopyright "Copyright (C) 2026 Bohemian Renewables Kenya. MIT licence."
 #define AppURL "https://github.com/MugambiD/bohemian-wind"
@@ -21,7 +29,7 @@
 AppId={{6C0E7B5B-9B7E-4C55-A1B7-4E0F5C6F2D31}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#AppName} {#Shown}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
@@ -43,10 +51,10 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutDir}
-OutputBaseFilename=BohemianWind-{#AppVersion}-Setup
+OutputBaseFilename=BohemianWind-{#FileMark}-Setup
 SetupIconFile={#Repo}\icon.ico
 UninstallDisplayIcon={app}\icon.ico
-UninstallDisplayName={#AppName} {#AppVersion}
+UninstallDisplayName={#AppName} {#Shown}
 WizardStyle=modern
 ; The logo in the corner of every page, and the panel of the last page (make_images.py); Setup takes the size
 ; nearest the screen's scaling.

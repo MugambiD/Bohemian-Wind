@@ -471,7 +471,27 @@ Source and help: https://github.com/MugambiD/bohemian-wind
 """, encoding="utf-8", newline="\r\n")
 
 
-def build_bundle(work: Path, commit: str) -> None:
+def mark_trial(site: Path, commit: str) -> str:
+    """Marks a bundle as a trial: a file in the package with the short number of its commit (bohemian_wind/trial.py reads it)."""
+    short = commit.strip().lower()[:7]
+    if not re.fullmatch(r"[0-9a-f]{7}", short):
+        raise BuildError("a trial names its commit: --trial needs --commit with the full number.")
+    (site / "bohemian_wind" / "TRIAL.txt").write_text(short + "\n", encoding="ascii")
+    return short
+
+
+def trial_of(bundle: Path) -> str:
+    """The commit a bundle is a trial of, or "" for a bundle that may be released."""
+    f = bundle / "python" / "Lib" / "site-packages" / "bohemian_wind" / "TRIAL.txt"
+    return f.read_text(encoding="ascii").strip() if f.is_file() else ""
+
+
+def setup_name(version: str, trial: str = "") -> str:
+    """The name of the setup program. A trial carries the word and its commit, so that nobody takes it for the release."""
+    return f"BohemianWind-{version}-trial-{trial}-Setup.exe" if trial else f"BohemianWind-{version}-Setup.exe"
+
+
+def build_bundle(work: Path, commit: str, trial: bool = False) -> None:
     if sys.platform != "win32" or sys.maxsize < 2 ** 32:
         raise BuildError("the bundle is built on 64-bit Windows only.")
     version = app_version()
@@ -486,6 +506,8 @@ def build_bundle(work: Path, commit: str) -> None:
     say("2. Packages")
     site = python_dir / "Lib" / "site-packages"
     install_packages(site, work)
+    if trial:
+        say(f"   a trial of commit {mark_trial(site, commit)}: not a release")
     say("2b. OpenFOAM for the CFD wind map")
     of_files = add_openfoam(bundle, work)
     say(f"   {len(of_files)} files: " + ", ".join(of_files))
@@ -505,7 +527,7 @@ def build_bundle(work: Path, commit: str) -> None:
     write_readme(bundle, version)
     files = [f for f in bundle.rglob("*") if f.is_file()]
     (bundle / "BUILD.txt").write_text("\n".join([
-        f"Bohemian Wind {version}", f"commit: {commit or 'not given'}",
+        f"Bohemian Wind {version}", *([f"TRIAL build of commit {commit[:7]}: not a release"] if trial else []), f"commit: {commit or 'not given'}",
         f"built:  {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC",
         f"Python: {sys.version.split()[0]} (python.org build; python.exe, pythonw.exe and the Python library signed by the "
         "Python Software Foundation, checked at build time)",
@@ -531,9 +553,10 @@ def build_installer(work: Path, out: Path) -> Path:
         raise BuildError(f"no bundle in {bundle}: run 'build.py bundle' first.")
     version = app_version()
     out.mkdir(parents=True, exist_ok=True)
-    run([find_iscc(), "/Qp", f"/DAppVersion={version}", f"/DNumericVersion={numeric_version(version)}",
+    trial = trial_of(bundle)
+    run([find_iscc(), "/Qp", f"/DAppVersion={version}", f"/DNumericVersion={numeric_version(version)}", *([f"/DTrial={trial}"] if trial else []),
          f"/DBundle={bundle.resolve()}", f"/DOutDir={out.resolve()}", f"/DRepo={REPO}", HERE / "installer.iss"])
-    exe = out / f"BohemianWind-{version}-Setup.exe"
+    exe = out / setup_name(version, trial)
     if not exe.is_file():
         raise BuildError(f"Inno Setup finished without writing {exe}.")
     digest = hashlib.sha256(exe.read_bytes()).hexdigest()
@@ -686,12 +709,13 @@ def main(argv=None) -> int:
     ap.add_argument("--work", default=str(REPO / "build" / "windows"))
     ap.add_argument("--out", default=str(REPO / "dist"))
     ap.add_argument("--commit", default="")
+    ap.add_argument("--trial", action="store_true", help="bundle: a trial of this commit, not a release: its setup, its foot line and its records say so")
     ap.add_argument("--name", default="", help="msix: Package/Identity/Name from Partner Center")
     ap.add_argument("--publisher", default="", help="msix: Package/Identity/Publisher (CN=...)")
     ap.add_argument("--publisher-name", default="", help="msix: Package/Identity/PublisherDisplayName")
     a = ap.parse_args(argv)
     if a.stage == "bundle":
-        build_bundle(Path(a.work), a.commit)
+        build_bundle(Path(a.work), a.commit, a.trial)
     elif a.stage == "openfoam":                       # for the build server's own tests: BW_OPENFOAM_DIR names the folder
         shutil.rmtree(Path(a.out) / "openfoam", ignore_errors=True)
         say(f"OpenFOAM {OPENFOAM['version']}: {len(add_openfoam(Path(a.out), Path(a.work), for_tests=True))} program and library files in {Path(a.out) / 'openfoam'}")

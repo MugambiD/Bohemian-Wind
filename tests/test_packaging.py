@@ -206,3 +206,23 @@ def test_the_store_package_manifest_its_logos_and_its_identity():
     order = [workflow.index(x) for x in ("check.py installer", "name: BohemianWind-Setup", "build.py msix", "check.py msix",
                                          "name: BohemianWind-MSIX")]
     assert order == sorted(order), "the Store package is made after the setup program is kept, and kept only once checked"
+
+
+def test_a_trial_setup_says_so_in_its_name_its_foot_line_and_its_records(tmp_path, monkeypatch):
+    """A setup made to be tried carries the word and its commit: on 23 December 2026 two setups of one name lay side by side."""
+    from bohemian_wind import project, trial
+    assert not (REPO / "bohemian_wind" / "TRIAL.txt").exists() and project.describe()["trial"] == trial.commit()          # the repository is no trial
+    assert build.setup_name("0.6.0-dev") == "BohemianWind-0.6.0-dev-Setup.exe"
+    assert build.setup_name("0.6.0-dev", "1a2b3c4") == "BohemianWind-0.6.0-dev-trial-1a2b3c4-Setup.exe"
+    site = tmp_path / "python" / "Lib" / "site-packages"
+    (site / "bohemian_wind").mkdir(parents=True)
+    assert build.trial_of(tmp_path) == ""
+    assert build.mark_trial(site, "1A2B3C4D5E6F") == "1a2b3c4" == build.trial_of(tmp_path)
+    with pytest.raises(SystemExit):
+        build.mark_trial(site, "")
+    monkeypatch.setattr(trial, "FILE", site / "bohemian_wind" / "TRIAL.txt")
+    assert trial.commit() == "1a2b3c4" == project.describe()["trial"]
+    iss = (WIN / "installer.iss").read_text(encoding="utf-8")
+    assert '#define FileMark AppVersion + "-trial-" + Trial' in iss and "OutputBaseFilename=BohemianWind-{#FileMark}-Setup" in iss and "UninstallDisplayName={#AppName} {#Shown}" in iss
+    workflow = (REPO / ".github" / "workflows" / "installer.yml").read_text(encoding="utf-8")
+    assert "inputs.publish && !inputs.trial" in workflow and workflow.count("if: ${{ !inputs.trial }}") == 4      # no release and no Store package is made from a trial

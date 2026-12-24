@@ -15,6 +15,10 @@ on:
         description: Publish this build as the release of the version in bohemian_wind/__init__.py
         type: boolean
         default: false
+      trial:
+        description: A setup to be tried, not a release. Its file name and its foot line say "trial" and the commit
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -56,7 +60,7 @@ jobs:
           Write-Host "Inno Setup: $iscc"
       - name: The bundle (Python, packages, the application, every licence)
         working-directory: 'D:\src'
-        run: python packaging/windows/build.py bundle --work 'D:\bw-build' --commit "${{ github.sha }}"
+        run: python packaging/windows/build.py bundle --work 'D:\bw-build' --commit "${{ github.sha }}" ${{ inputs.trial && '--trial' || '' }}
       # The same file, from the same place and checked the same way, as in tests.yml.
       - name: Mast data for the synthetic-mast tests
         working-directory: 'D:\'
@@ -88,6 +92,7 @@ jobs:
           cat bw-dist/BUILD.txt || true
           tail -n 40 bw-dist/install.log || true
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.trial }}
         with:
           name: BohemianWind-Setup
           path: |
@@ -98,17 +103,33 @@ jobs:
             D:\bw-dist\LIBRARIES.txt
           if-no-files-found: error
           retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.trial }}
+        with:
+          name: BohemianWind-Trial-${{ github.sha }}
+          path: |
+            D:\bw-dist\BohemianWind-*-trial-*-Setup.exe
+            D:\bw-dist\BohemianWind-*-trial-*-Setup.exe.sha256
+            D:\bw-dist\BUILD.txt
+            D:\bw-dist\PACKAGES.txt
+            D:\bw-dist\LIBRARIES.txt
+          if-no-files-found: error
+          retention-days: 90
       # The Microsoft Store package: the same bundle, packed by MakeAppx, then installed, started from its Start-menu
       # entry and removed by Windows itself. It carries the identity Partner Center reserved for the app
       # (packaging/windows/msix/identity.json). Not signed: the Store signs what it publishes; the check signs a copy
       # with a certificate of its own.
+      # No Store package is made from a trial.
       - name: The Store package (MSIX)
+        if: ${{ !inputs.trial }}
         working-directory: 'D:\src'
         run: python packaging/windows/build.py msix --work 'D:\bw-build' --out 'D:\bw-msix'
       - name: Install the package, start it from its Start-menu entry, run the demo in it, remove it
+        if: ${{ !inputs.trial }}
         working-directory: 'D:\src'
         run: python packaging/windows/check.py msix 'D:\bw-msix'
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.trial }}
         with:
           name: BohemianWind-MSIX
           path: |
@@ -122,7 +143,7 @@ jobs:
   # version ends in -dev), with its checksum and the notes for that version.
   release:
     needs: installer
-    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish && !inputs.trial)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
