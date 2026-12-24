@@ -52,7 +52,9 @@ def test_a_report_on_the_wind_alone_names_them_too(tmp_path):
     assert len(reporting.open_points(p, ("measure", "design"), stg)) == 1                                    # and not twice where Design is covered
 
 
-def test_the_cfd_time_no_longer_punishes_a_small_computer():
+def test_the_cfd_time_no_longer_punishes_a_small_computer(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfd, "home", lambda: tmp_path / "nothing shown yet")       # a computer that was not measured and has made no CFD run
+    monkeypatch.setattr(cfd, "power_state", lambda *a, **k: {"battery": False, "saver": False})
     s = lambda w: cfd.Settings(cell_m=200.0, workers=w)  # noqa: E731
     one, two, many = (cfd.estimate(8000.0, s(w), 12) for w in (1, 2, 15))
     assert one["cells_per_sector"] == 288120                                    # the size of both measured runs

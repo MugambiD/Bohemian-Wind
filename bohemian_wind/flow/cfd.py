@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -759,6 +760,7 @@ PACE_OVER_S = 20.0                 # a solver counts in the pace once it has bee
 PACE_LOOK_S = 2.0                  # how often the run looks at its own pace
 MEASURED = "cfd-solvers.json"      # in the user's own folder: what "measure" found for this computer
 CHOSEN = "cfd-choice.json"         # there too: the count the user chose for this computer, when they did
+RAN = "cfd-pace.json"              # there too: the pace this computer showed in its own CFD runs, by how many solvers were at work
 RUNNING, STOP = "cfd-running-", "cfd-stop-"      # there too, with the number of the program: the CFD work going on, and a stop asked for from outside the page
 OWNER = "bohemian-wind.json"       # in a case folder: the program it belongs to
 
@@ -849,6 +851,33 @@ def measured(processors: int | None = None) -> dict | None:
     return None
 
 
+def ran(processors: int | None = None) -> list:
+    """What this computer's own CFD runs have shown, when it still is this computer: rows {"solvers", "us_machine", "at",
+    "battery" (on its battery or with the saver on), "clock_pct", "cells"}, one for each count of solvers and state of power."""
+    try:
+        d = json.loads((home() / RAN).read_text(encoding="utf-8"))
+        if d.get("processors") == (processors or os.cpu_count()) and d.get("system") == sys.platform:
+            return [r for r in d.get("rows") or [] if isinstance(r, dict) and int(r.get("solvers") or 0) >= 1 and float(r.get("us_machine") or 0) > 0]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return []
+
+
+def remember_pace(us: float, solvers: int, cells: int, state: dict | None = None) -> None:
+    """A run writes down the pace it has shown so far, so that the next estimate on this computer starts from it and not from
+    other computers. The row for the same count of solvers and the same state of power is replaced: the last run counts."""
+    try:
+        st = power_state() if state is None else state
+        battery = held_by(st) in ("battery", "saver")
+        rows = [r for r in ran() if not (int(r["solvers"]) == int(solvers) and bool(r.get("battery")) == battery)]
+        rows.append({"solvers": int(solvers), "us_machine": round(float(us), 3), "at": time.strftime("%Y-%m-%d %H:%M"), "battery": battery,
+                     "clock_pct": None if st.get("clock_pct") is None else round(float(st["clock_pct"])), "cells": int(cells)})
+        home().mkdir(parents=True, exist_ok=True)
+        procs.write(home() / RAN, {"processors": os.cpu_count(), "system": sys.platform, "rows": sorted(rows, key=lambda r: (r["solvers"], r["battery"]))})
+    except Exception:  # noqa: BLE001  (a note for the next run: it must never stop this one)
+        pass
+
+
 def chosen() -> int | None:
     """The count the user chose for this computer (the tool "CFD: solvers on this computer"), when they chose one."""
     try:
@@ -905,7 +934,9 @@ ONE_SECTOR_US = 5.0               # the same for one sector running alone (measu
 def estimate(core_half: float, s: Settings, sectors: int) -> dict:
     """Cells per sector, how many run at a time, and the run time: likely (most sectors settle after about 60 % of the
     iteration limit) and at most. The pace is this computer's own when it was measured (see solvers.measure), else
-    that of two other computers; "basis" says which. While the sectors run, the time left comes from their own pace."""
+    that of two other computers; "basis" says which, and a run is judged against it ("us"). The time comes from the pace
+    this computer showed in a CFD run of its own, when it has made one with as many solvers at a time or nearly
+    ("time_basis": "last run", "us_time", "time_seen"). While the sectors run, the time left comes from their own pace."""
     buffer = s.buffer_m if s.buffer_m is not None else max(3000.0, 0.4 * core_half)
     n = len(axis_nodes(core_half, s.cell_m, core_half + buffer, s.growth, s.max_cell_m)) - 1
     cells = n * n * s.layers
@@ -920,9 +951,19 @@ def estimate(core_half: float, s: Settings, sectors: int) -> dict:
             us, basis = float(rows[0][1]), "this computer"
     if slow:
         us *= SLOW_FACTOR                             # a provisional figure: a computer on its battery was not measured
-    full = cells * sectors * s.iterations * us * 1e-6 / 3600.0
+    us_time, time_basis, seen = us, basis, None
+    battery = held_by() in ("battery", "saver")
+    runs = [r for r in ran() if bool(r.get("battery")) == battery]      # a run on its battery says nothing of one on mains power, nor the other way round
+    if runs:
+        gap = min(abs(int(r["solvers"]) - workers) for r in runs)       # the run with the nearest count of solvers; of two, the later
+        row = max((r for r in runs if abs(int(r["solvers"]) - workers) == gap), key=lambda r: str(r.get("at") or ""))
+        m_gap = min((abs(r["solvers"] - workers) for r in m.get("rows", []) if r.get("us_machine")), default=None) if m else None
+        # a whole run counts for more than the short measurement, unless the measurement tried a nearer count or was made after the run
+        if m_gap is None or battery or gap < m_gap or (gap == m_gap and str(row.get("at") or "") >= str(m.get("at") or "")):
+            us_time, time_basis, seen = float(row["us_machine"]), "last run", row.get("at")
+    full = cells * sectors * s.iterations * us_time * 1e-6 / 3600.0
     return {"cells_per_sector": cells, "workers": workers, "hours": round(0.6 * full, 1), "hours_at_most": round(full, 1),
-            "us": us, "basis": basis, "held_back": slow, "chosen": bool(own)}
+            "us": us, "basis": basis, "held_back": slow, "chosen": bool(own), "us_time": us_time, "time_basis": time_basis, "time_seen": seen}
 
 
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
@@ -959,13 +1000,23 @@ def directions(n: int) -> str:
     return f"{n} wind direction{'s' if n != 1 else ''}"
 
 
+def _on(at) -> str:
+    """", on 24 December 2026" for a time as the records keep it; "" when it cannot be read."""
+    try:
+        d = datetime.strptime(str(at)[:10], "%Y-%m-%d")
+        return f", on {d.day} {d:%B %Y}"
+    except ValueError:
+        return ""
+
+
 def start_line(est: dict, sectors: int) -> str:
     """What a run says before its first solver starts: how many at a time and why, and what the time rests on."""
     n = est["workers"]
     why = ("as you chose" if est["chosen"] else "as measured on this computer" if est["basis"] == "this computer" and not est["held_back"]
            else "few, so that the computer can still be worked on")
     time_ = (f"likely about {hours_words(est['hours'])}, at most {hours_words(est['hours_at_most'])}" +
-             (" at the pace measured on this computer" if est["basis"] == "this computer" else
+             (f" at the pace of this computer's last CFD run ({est['us_time']:.1f} microseconds a cell and iteration{_on(est.get('time_seen'))})" if est.get("time_basis") == "last run" else
+              " at the pace measured on this computer" if est["basis"] == "this computer" else
               ", going by other computers: this one has not been measured, and after two minutes the run says what its own pace gives"))
     held = (f" This computer is held back: {est['held_back']}. The run takes longer than on mains power" +
             ("" if est["chosen"] or sectors == 1 else ", and fewer wind directions run at a time") + ".") if est["held_back"] else ""
@@ -1061,10 +1112,12 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
             if not limit["said"] and us and started and time.time() - started >= PACE_AFTER_S:
                 limit["said"] = True
                 slow = us / est["us"]
+                remember_pace(us, len(at_work), est["cells_per_sector"], state)
                 if slow > SLOW_FACTOR:
                     fewer = max(1, limit["n"] // 2)
                     told[by] = why
-                    log(f"CFD: the solvers run {slow:.1f} times slower than estimated ({us:.1f} against {est['us']:.1f} microseconds a cell "
+                    than = "estimated" if est.get("time_basis") != "last run" else "measured on this computer" if est["basis"] == "this computer" else "on other computers of its size"
+                    log(f"CFD: the solvers run {slow:.1f} times slower than {than} ({us:.1f} against {est['us']:.1f} microseconds a cell "
                         f"and iteration). This computer is held back: {why or 'it may be on a weak charger, short of free memory, or busy with other work'}. " +
                         (f"{check} " if check else "") +
                         (f"From here on {fewer} wind direction{'s run' if fewer != 1 else ' runs'} at a time instead of {limit['n']}, so that the "
@@ -1086,6 +1139,8 @@ def run(grid: Grid, centres, out_dir, core_half: float, s: Settings | None = Non
             running = {i: reached[i][1] for i in at_work if i in reached}
             if not running:
                 continue
+            if us:                                     # the pace so far is what the next estimate on this computer starts from
+                remember_pace(us, len(running), est["cells_per_sector"], state)
             done_its = sum(min(n, s.iterations) for n in running.values()) + s.iterations * len(finished)
             total_its = s.iterations * len(centres)
             spent = time.time() - t0
