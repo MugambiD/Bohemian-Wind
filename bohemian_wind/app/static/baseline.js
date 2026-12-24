@@ -52,7 +52,7 @@ window.BWBaseline = (kit => {
   function standing(A) {
     const nm = A.name || {}, when = nm.date ? day(`${nm.date.slice(0, 4)}-${nm.date.slice(4, 6)}-${nm.date.slice(6, 8)}`) : '', v = A.visit;
     const rev = `revision ${nm.rev ?? '?'}${when ? ', ' + when : ''}`;
-    if (A.stage === 'desk') return `<p class="basestate">${ICON.warn}<span><b>Desk baseline, ${esc(rev)}: nobody has checked it on the ground.</b> ${A.about && A.about.source ? `Made from ${esc(A.about.source)}${A.about.asked_at && A.about.credit ? ', asked ' + esc(day(A.about.asked_at)) : ''}.` : ''}</span></p>`;
+    if (A.stage === 'desk') return `<p class="basestate">${ICON.warn}<span><b>Desk baseline, ${esc(rev)}: nobody has checked it on the ground.</b> ${A.about && A.about.source ? `Made from ${esc(A.about.source)}${A.about.asked_at && A.about.credit ? ', asked ' + esc(day(A.about.asked_at)) : ''}.` : ''}${A.joined ? ` ${A.about && A.about.source ? 'With' : 'It holds'} ${esc(A.joined)} that the project held already.` : ''}</span></p>`;
     return `<p class="basestate">${ICON.check}<span><b>Field baseline, ${esc(rev)}.</b> ${v ? `${n_(v.confirmed + v.changed + v.new, 'feature')} seen on the ground, ${num(v.not_visited, 0)} not visited, ${num(v.gone, 0)} gone.` : ''}</span></p>`;
   }
 
@@ -96,15 +96,18 @@ window.BWBaseline = (kit => {
 
   // ---------- three ways in ----------
   function ways(D, A) {
-    const off = busy() ? ' disabled' : '', has = !!A || D.boundary, demo = S().project.demo, km = (D.kept && D.kept.study_km) || (A && A.study_km) || 2;
-    const desk = `<div class="way"><h3>${A ? 'Ask the open map again' : 'Start a desk baseline from open data'}</h3>
-      <p class="note">${A ? 'The features from the map are renewed. What you added and what somebody has seen on the ground stays.' : 'Everything OpenStreetMap holds round the project area: buildings, roads, lines, water, protected places and more. Each feature keeps its source and date.'}</p>
+    const off = busy() ? ' disabled' : '', has = !!A || D.boundary, demo = S().project.demo, km = (D.kept && D.kept.study_km) || (A && A.study_km) || 2, asked = A && A.about && A.about.asked_at;
+    const desk = `<div class="way"><h3>${asked ? 'Ask the open map again' : A ? 'Ask the open map as well' : 'Start a desk baseline from open data'}</h3>
+      <p class="note">${asked ? 'The features from the map are renewed. What you added and what somebody has seen on the ground stays.' : A ? 'What OpenStreetMap holds round the project area joins what is here already. What you added and what somebody has seen on the ground stays.' : 'Everything OpenStreetMap holds round the project area: buildings, roads, lines, water, protected places and more. Each feature keeps its source and date.'}</p>
       ${field('bs-km', 'Study area, km round the project area', `<div class="with-btn">${input('bs-km', { type: 'number', min: 0.2, max: 20, value: km })}<button class="btn${A ? '' : ' primary'}" type="button" data-base="desk"${has ? off : ' disabled'}>${demo ? 'Ask the invented map' : 'Ask OpenStreetMap'}</button></div>`)}
       <p class="hint">${demo ? 'This is the invented demonstration: an invented map answers, and nothing is sent. In a project of your own the corners of the study area go to a public server of OpenStreetMap.' : has ? 'The corners of the study area are sent to a public server of OpenStreetMap, and nothing else. © OpenStreetMap contributors, ODbL.' : 'First the project area: draw it on the map, or give a boundary file.'}</p></div>`;
     const file = `<div class="way"><h3>Bring a baseline file</h3><p class="note">A zip of shapefiles, a GeoPackage or a KMZ, named like 20260610_CODE_Baseline1_Rev01.zip. It is checked, copied into the project, and never written to.</p>
       <div class="field"><div class="with-btn"><input id="at-baseline" type="text" spellcheck="false" placeholder="Zip of shapefiles, GeoPackage or KMZ" aria-label="Baseline file"><button class="btn" type="button" data-pick="file" data-for="at-baseline" data-attach="baseline" data-title="Site baseline"${off}>Browse</button></div></div></div>`;
+    const g = B.geo && B.geo.for === 'area' ? B.geo : null, d = B.draw && B.draw.for === 'area' ? B.draw : null;
     const area = has && !A ? '' : `<div class="way"><h3>${A ? 'Add an outline to the project area' : 'The project area'}</h3><p class="note">${A ? 'Land that joins the project. It makes the next revision.' : 'The land the project can use. Everything else is measured from it.'}</p>
-      <div class="links"><button class="btn small" type="button" data-base="draw" data-kind="area"${off}>Draw it on the map</button></div>
+      ${g ? `${field('ba-ring', 'Its corners', `<input id="ba-ring" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude; the next corner after a semicolon.')}
+      <div class="links"><button class="btn primary small" type="button" data-base="area-save"${off}>Save the project area</button><button class="btn quiet small" type="button" data-base="draw-cancel">Cancel</button></div>`
+      : `<div class="links"><button class="btn small${d ? ' on' : ''}" type="button" data-base="draw" data-kind="area"${off}>Draw it on the map</button></div>${d ? drawing(d) : ''}`}
       ${A ? '' : `${field('at-boundary', 'Or a boundary file', `<div class="with-btn"><input id="at-boundary" type="text" spellcheck="false" placeholder="GeoJSON, KML, KMZ or shapefile"><button class="btn" type="button" data-pick="file" data-for="at-boundary" data-attach="boundary" data-title="Site boundary"${off}>Browse</button></div>`)}`}</div>`;
     const refused = S().project.baseline_refused, bad = refused && !A ? `<div class="note warnbox" role="alert"><p><b>${esc(refused.file)} was not taken: ${n_(refused.errors, 'error')}.</b></p><ul class="plain">${refused.first.slice(0, 4).map(e => `<li>${esc(e.code)}${e.id ? ' · ' + esc(e.id) : ''}: ${esc(e.text)}</li>`).join('')}</ul></div>` : '';
     if (!A) return `<section class="card baseways"><h2>${has ? 'Three ways to begin' : 'First the project area'}</h2>${bad}${has ? '' : area}${desk}${file}${has ? addForm(D, A) : ''}</section>`;
@@ -120,7 +123,7 @@ window.BWBaseline = (kit => {
     const groups = [...new Set(cats.map(c => c.group))];
     return `<div class="way baseadd"><h3>Add on the map</h3>${pick}
       <p class="note">${SHAPE[g.kind]} of ${n_(g.pts.length, 'point')} drawn. <button class="btn quiet small" type="button" data-base="draw-again">Draw it again</button></p>
-      ${field('ba-coords', 'Where', `<input id="ba-coords" type="text" spellcheck="false" autocomplete="off" value="${esc(g.pts.map(p => `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`).join('; '))}">`, 'Latitude, longitude; the next point after a semicolon.')}
+      ${field('ba-coords', 'Where', `<input id="ba-coords" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude; the next point after a semicolon.')}
       ${field('ba-cat', 'What it is', `<select id="ba-cat" data-basec="add-category">${opt('', 'Choose ...', cur)}${groups.map(q => `<optgroup label="${esc(q)}">${cats.filter(c => c.group === q).map(c => opt(c.key, c.label, cur)).join('')}</optgroup>`).join('')}</select>`, C ? `${esc(C.note || '')}${C.note ? ' ' : ''}Distance kept if you give none: ${esc(C.default)}.` : '')}
       <div class="row2">${field('ba-name', 'Name', input('ba-name', { placeholder: 'as people call it' }))}${field('ba-dist', 'Distance kept, m', input('ba-dist', { type: 'number', min: 0, max: 20000, placeholder: C ? C.default : '' }))}</div>
       ${nest ? `<div class="row2">${field('ba-species', 'Species', input('ba-species', { placeholder: 'for a nest, roost or colony' }))}${field('ba-expert', 'Expert who gave the distance', input('ba-expert', { placeholder: 'name' }))}</div><p class="hint">A distance given by a named expert is also kept as a stated distance, and always holds.</p>` : ''}
@@ -132,7 +135,8 @@ window.BWBaseline = (kit => {
       <div class="links" style="margin-top:10px"><button class="btn primary small" type="button" data-base="add"${off}>Add it: next revision</button><button class="btn quiet small" type="button" data-base="draw-cancel">Cancel</button></div></div>`;
   }
   const NEED = { point: 1, line: 2, polygon: 3 };
-  const drawing = d => `<div class="note basedraw" role="status"><p>${d.kind === 'point' ? 'Click on the map where it is.' : `Click the ${d.kind === 'line' ? 'points of the line' : 'corners of the area'} on the map, then finish. ${n_(d.pts.length, 'point')} so far.`}</p>
+  const places = pts => pts.map(p => `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`).join('; ');
+  const drawing = d => `<div class="note basedraw" role="status"><p>${d.kind === 'point' ? 'Click on the map where it is.' : `Click the ${d.kind === 'line' ? 'points of the line' : 'corners of the area'} on the map, then finish. A double click ends it too. ${n_(d.pts.length, 'point')} so far.`}</p>
     <div class="links">${d.kind === 'point' ? '' : `<button class="btn small" type="button" data-base="draw-finish"${d.pts.length >= NEED[d.kind] ? '' : ' disabled'}>Finish</button>${d.pts.length ? '<button class="btn quiet small" type="button" data-base="draw-back">Take the last point back</button>' : ''}`}<button class="btn quiet small" type="button" data-base="draw-cancel">Cancel</button>
     <button class="btn quiet small" type="button" data-base="draw-type">Type the coordinates</button></div></div>`;
 
@@ -176,7 +180,8 @@ window.BWBaseline = (kit => {
     const g = B.geo && B.geo.for === 'stated' ? B.geo : null, d = B.draw && B.draw.for === 'stated' ? B.draw : null, off = busy() ? ' disabled' : '';
     const named = (D.places || []);
     const form = `<details class="more" ${fold('base-stated', g || d)}><summary>Add a stated distance</summary>
-      ${field('bt-feature', 'The place it was stated for', input('bt-feature', { list: 'bt-list', placeholder: g ? 'a point on the map' : 'a feature of the baseline: type its name or ID' }), `Or <button class="btn quiet small" type="button" data-base="draw" data-kind="point" data-for="stated"${off}>choose a point on the map</button>${g ? ` ${g.pts[0].map(v => v.toFixed(5)).join(', ')}` : ''}`)}
+      ${field('bt-feature', 'The place it was stated for', input('bt-feature', { list: 'bt-list', placeholder: g ? 'a point on the map' : 'a feature of the baseline: type its name or ID' }), `Or <button class="btn quiet small" type="button" data-base="draw" data-kind="point" data-for="stated"${off}>choose a point on the map</button>`)}
+      ${g ? field('bt-at', 'Where', `<input id="bt-at" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude.') : ''}
       <datalist id="bt-list">${named.map(f => `<option value="${esc(f.id)}">${esc(f.name || f.label)}</option>`).join('')}</datalist>${d ? drawing(d) : ''}
       <div class="row3">${field('bt-place', 'Its name', input('bt-place', { placeholder: 'empty: the name in the baseline' }))}${field('bt-m', 'Distance, m', input('bt-m', { type: 'number', min: 1, max: 50000 }))}${field('bt-role', 'Stated by', `<select id="bt-role">${Object.entries(D.roles).map(([k, v]) => opt(k, v, '')).join('')}</select>`)}</div>
       <div class="row3">${field('bt-who', 'Who', input('bt-who', { placeholder: 'the office, the expert, the neighbour' }))}${field('bt-date', 'When', input('bt-date', { placeholder: '2026-12-24' }))}${field('bt-doc', 'In which document', input('bt-doc', { placeholder: 'letter, minutes, page' }))}</div>
@@ -275,23 +280,33 @@ window.BWBaseline = (kit => {
     if (!m || !B.out || !(B.out.shape || []).length) return;
     B.freed = L.layerGroup(B.out.shape.map(r => L.polygon(r, { color: '#146c2e', weight: 1.6, fillColor: '#4cc26b', fillOpacity: 0.6, interactive: false }))).addTo(m);
   }
-  function mapDrawn() { B.layer = null; B.freed = null; const m = map(); if (m) m.getContainer().classList.toggle('drawing', !!B.draw); sketch(); free(); }
+  function pen(on) {
+    const m = map();
+    if (!m) return;
+    m.getContainer().classList.toggle('drawing', on);
+    if (on) m.doubleClickZoom.disable();                         // while drawing, a double click ends the outline; the map's own zoom comes back once that click is over
+    else setTimeout(() => { if (!B.draw && m.getContainer().isConnected) m.doubleClickZoom.enable(); }, 400);
+  }
+  function mapDrawn() { B.layer = null; B.freed = null; pen(!!B.draw); sketch(); free(); }
   function press(q) {
     if (!B.draw) return false;
-    B.draw.pts.push([q.lat, q.lng]);
+    const pts = B.draw.pts, last = pts[pts.length - 1], m = map(), now = performance.now(), quick = now - (B.at || 0) < 500;
+    B.at = now;
+    if (last && quick && m && m.latLngToContainerPoint(last).distanceTo(m.latLngToContainerPoint(q)) < 6) { if (pts.length >= NEED[B.draw.kind]) finish(); return true; }
+    pts.push([q.lat, q.lng]);
     if (B.draw.kind === 'point') finish(); else { sketch(); kit.render(true); }
     return true;
   }
   function finish() {
     const d = B.draw;
-    B.draw = null; const m = map(); if (m) m.getContainer().classList.remove('drawing');
-    if (d.for === 'area') { send('area', { ring: d.pts }, 'The project area is saved.'); return; }
+    B.draw = null; pen(false);
+    if (d.for === 'area') { send('area', { ring: d.pts }, 'The project area is saved.').then(done => { if (!done) { B.geo = { for: 'area', kind: 'polygon', pts: d.pts }; sketch(); kit.render(true); } }); return; }       // refused: the corners stay, to be mended
     B.geo = { for: d.for, kind: d.kind, pts: d.pts };
     sketch(); kit.render(true);
   }
   function start(kind, for_) {
     B.geo = null; B.draw = { for: kind === 'area' ? 'area' : for_ || 'add', kind: kind === 'area' ? 'polygon' : kind, pts: [] };
-    const m = map(); if (m) m.getContainer().classList.add('drawing');
+    B.at = 0; pen(true); ['ba-coords', 'ba-ring', 'bt-at'].forEach(k => kit.forget(k));         // a new drawing, not the numbers typed for the last one
     sketch(); kit.render(true);
     toast(kind === 'point' ? 'Click on the map where it is.' : `Click the ${kind === 'line' ? 'points of the line' : 'corners'} on the map, then finish.`);
   }
@@ -317,10 +332,11 @@ window.BWBaseline = (kit => {
     }
     if (what === 'draw') { start(el.dataset.kind, el.dataset.for); return; }
     if (what === 'draw-again') { start(B.geo.kind, B.geo.for); return; }
-    if (what === 'draw-cancel') { clean(); const m = map(); if (m) m.getContainer().classList.remove('drawing'); sketch(); kit.render(true); return; }
+    if (what === 'draw-cancel') { clean(); pen(false); sketch(); kit.render(true); return; }
     if (what === 'draw-back') { B.draw.pts.pop(); sketch(); kit.render(true); return; }
     if (what === 'draw-finish') { finish(); return; }
-    if (what === 'draw-type') { const d = B.draw; B.draw = null; B.geo = { for: d.for === 'area' ? 'add' : d.for, kind: d.kind, pts: d.pts }; kit.render(true); const x = document.getElementById('ba-coords'); if (x) x.focus(); return; }
+    if (what === 'draw-type') { const d = B.draw; B.draw = null; pen(false); B.geo = { for: d.for, kind: d.kind, pts: d.pts }; kit.render(true); const x = document.getElementById({ area: 'ba-ring', stated: 'bt-at' }[d.for] || 'ba-coords'); if (x) x.focus(); return; }
+    if (what === 'area-save') { send('area', { ring: typed(val('ba-ring')) }, 'The project area is saved.', clean); return; }
     if (what === 'add') {
       const pts = typed(val('ba-coords'));
       const v = { kind: B.geo.kind, coords: pts.length ? pts : B.geo.pts, category: val('ba-cat'), name: val('ba-name'), distance_m: val('ba-dist'), source: val('ba-source'), date: val('ba-date'), notes: val('ba-notes'), visit: val('ba-visit'),
@@ -338,7 +354,7 @@ window.BWBaseline = (kit => {
     if (what === 'energy') { energy(); return; }
     if (what === 'stated') {
       const g = B.geo && B.geo.for === 'stated' ? B.geo : null, v = { feature: g ? '' : val('bt-feature'), place: val('bt-place'), distance_m: val('bt-m'), role: val('bt-role'), who: val('bt-who'), date: val('bt-date'), document: val('bt-doc'), species: val('bt-species') };
-      if (g) Object.assign(v, { kind: 'point', coords: g.pts });
+      if (g) { const at = typed(val('bt-at')); Object.assign(v, { kind: 'point', coords: at.length ? at : g.pts }); }
       send('stated', v, d => `Kept: ${far(d.distance_m)} from ${d.place}. Every layout is checked against it.`, clean);
       return;
     }

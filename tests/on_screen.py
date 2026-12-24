@@ -62,6 +62,7 @@ def page_of(b, url: str, width: int = 1366, height: int = 860, theme: str = "lig
     page.on("pageerror", lambda e: page.faults.append(str(e)))
     page.goto(url)
     page.wait_for_function("document.querySelector('#main .page, #main .home') !== null", timeout=120_000)
+    page.evaluate("""() => { window.__said = []; new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(n => window.__said.push(n.textContent)))).observe(document.querySelector('#toast'), { childList: true }); }""")
     return page
 
 
@@ -159,6 +160,17 @@ def all_gone(solvers: list, seconds: float) -> float:
             return time.time() - t0
         assert time.time() - t0 < seconds, f"{len(left)} of {len(solvers)} solvers are still at work after {seconds:.0f} s"
         time.sleep(0.05)
+
+
+def appears(page, app, test: str, seconds: float, where: str = "#main", arg=None) -> None:
+    """Waits until test (a function of the page) holds. When it does not, the failure tells what the page showed instead, every
+    message it gave, and the last lines of the program."""
+    try:
+        page.wait_for_function(test, arg=arg, timeout=1000 * seconds)
+    except Exception as e:
+        shown = page.evaluate("w => (document.querySelector(w) || document.querySelector('#main') || {}).innerText || ''", where)
+        raise AssertionError(f"not seen after {seconds:.0f} s: {test[:160]}\n--- {where} shows:\n{shown[:1500]}\n--- messages: {page.evaluate('() => window.__said || []')}\n--- faults: {page.faults}\n"
+                             f"--- the program:\n{app.said()[-1500:]}") from e
 
 
 def until(what, seconds: float, why: str):

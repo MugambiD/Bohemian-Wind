@@ -320,6 +320,7 @@
     function background() {
       if (behind) { behind.remove(); behind = null; }
       M.said('');
+      el.classList.toggle('over-streets', o.bg.choice !== 'terrain');       // the wind and the land let what is behind them through
       if (o.bg.choice !== 'terrain') {
         behind = L.tileLayer(`${o.tiles}${o.bg.choice}/{z}/{x}/{y}?v=${++asked}`, { maxZoom: 19, maxNativeZoom: Math.min(19, o.bg.zoom || 19), updateWhenZooming: false, keepBuffer: 1, className: 'bm-tile' });
         let look = 0;

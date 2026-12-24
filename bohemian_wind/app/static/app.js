@@ -807,7 +807,7 @@
         <h3>${esc(d.name)}</h3><p>${esc(d.about)}</p><p><b>Shows:</b> ${esc(d.shows)}</p>
         <p class="demo-meta">${d.window ? `12 months, ${esc(monthName(d.window[0]))} to ${esc(monthName(d.window[1]))}` : ''}${d.top_height_m ? ` · ${num(d.top_height_m, 0)} m mast` : ''}</p>
         <button class="btn" type="button" data-act="demo" data-site="${esc(d.key)}">Open ${esc(d.name.split(',')[0])}</button></article>`).join('')}</div>
-      <p class="hint">Sources: World Bank via ENERGYDATA.info, under a project funded by ESMAP (CC BY 4.0); NASA POWER; SRTM terrain (USGS); Microsoft building footprints and OpenStreetMap contributors (ODbL).</p>
+      <p class="hint">Sources: World Bank via ENERGYDATA.info, under a project funded by ESMAP (CC BY 4.0); NASA POWER; SRTM terrain (USGS); OpenStreetMap contributors (ODbL); Microsoft building footprints (CDLA Permissive 2.0).</p>
       <p class="hint">The invented site of earlier versions, which the worked example follows: <button class="btn quiet" type="button" data-act="demo" data-site="">Demo Ridge</button></p></section>`;
   }
   function viewStart() {
@@ -1900,7 +1900,23 @@
   }
   const wsOf = v => v.startsWith('ws:') ? v.slice(3) : (inModule(v) || {}).workspace || ws;
   let sentView = '';
+  // An answer that arrives between the press and the release of a button would draw the page again and take the button away under
+  // the finger: the browser then gives no click. So a page waits with that until the button is up again, a second and a half at most.
+  let pressed = 0, waiting = null;
+  const released = () => {
+    pressed = 0;
+    if (waiting) setTimeout(() => { const w = waiting; waiting = null; if (w) render(w.keep); }, 0);      // after the click itself
+  };
+  document.addEventListener('pointerdown', () => { pressed = Date.now(); }, true);
+  ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => { if (pressed) released(); }, true));
+  window.addEventListener('blur', e => { if (pressed && e.target === window) released(); });                 // the window itself, not a field in it
+  document.addEventListener('pointermove', e => { if (pressed && !e.buttons) released(); }, true);           // let go outside the window
   function render(keepScroll) {
+    if (pressed && Date.now() - pressed < 1500) {
+      if (!waiting) setTimeout(() => { if (waiting && pressed) released(); }, 1500);
+      waiting = { keep: waiting ? waiting.keep && keepScroll : keepScroll };
+      return;
+    }
     if (!S.project && !isToolView() && !view.startsWith('ws:') && !view.startsWith('mod:')) view = 'home';
     ws = wsOf(view);
     applyUI(); renderTop(); renderRail(); renderFoot(); renderMain(keepScroll); renderInspector(); renderMenu();
@@ -1933,13 +1949,17 @@
     return SM.m;
   }
   const smStamp = () => S.project ? S.project.folder + '|' + S.project.map_mark : '';
-  // the open project's map data: asked for once, for all pages, until the project changes
+  // the open project's map data: asked for once, for all pages, until the project changes. null: the project has moved on while
+  // the answer was on its way, so that it is no longer the map of what the page shows
   async function mapData() {
     const stamp = smStamp();
     if (SM.cacheFor !== stamp || !SM.cache) {              // two drawings that ask at the same moment wait for one answer
       if (!SM.asking || SM.asking.stamp !== stamp) SM.asking = { stamp, answer: api('/api/sitemap') };
       const mine = SM.asking;
-      try { SM.cache = await mine.answer; SM.cacheFor = stamp; } finally { if (SM.asking === mine) SM.asking = null; }
+      let got;
+      try { got = await mine.answer; } finally { if (SM.asking === mine) SM.asking = null; }
+      if (smStamp() !== stamp) return null;
+      SM.cache = got; SM.cacheFor = stamp;
     }
     if (!BG.read) await readBackground();
     SM.stamp = stamp;
@@ -2048,6 +2068,7 @@
     }
     const el = document.getElementById('sitemap');
     if (!el || !window.L || view !== forView) return;
+    if (!d) { loadSiteMap(); return; }                                     // ask for the map of now, or wait with the one who has
     if (SM.m && SM.m.el === el && SM.sig === mapSig() && view !== 'sitemap') { applySelection('render'); return; }      // drawn already, by an earlier call for the same page
     SM.moved = false;
     const of = (el.closest('[data-map-of]') || {}).dataset, module = of ? of.mapOf : MAP_OF[view] || 'overview';
