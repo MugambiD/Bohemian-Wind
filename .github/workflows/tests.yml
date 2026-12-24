@@ -79,8 +79,9 @@ jobs:
         timeout-minutes: 60
         run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15 -m "not screen" -o faulthandler_timeout=900
       # The program itself in the browser of this machine, with the real solver. They are timed, so they run alone, and
-      # nothing is skipped: a missing browser or solver fails the step.
+      # nothing is skipped: a missing browser or solver fails the step. They also run when a test above has failed: both answers are wanted.
       - name: The program in a browser, with the real solver
+        if: ${{ !cancelled() }}
         working-directory: ${{ matrix.src }}
         env:
           BW_TEST_NEEDS: browser,openfoam
