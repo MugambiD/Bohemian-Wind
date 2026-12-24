@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, stopping
 from ..project import STEPS, Project, ProjectError, describe
+from . import loading
 from .early import Server, bind
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -1213,6 +1214,7 @@ def serve(port: int = 8765, open_browser: bool = True, project=None, quiet: bool
     and the next request is answered by the application. Without one, the first free port from `port` on is taken.
     `asks`: the start watches for the closing of the last window and asks what is to become of a run (desktop.py).
     """
+    loading.take_turns()                          # the page asks several things at once: no thread meets what another has half loaded
     app = App()
     app.asks = asks
     app.tidied.clear()

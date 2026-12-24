@@ -30,8 +30,8 @@ def _state() -> tuple:
 
 
 def _version() -> str:
-    import floris  # noqa: PLC0415
-    return str(floris.__version__)
+    from importlib import metadata  # noqa: PLC0415  (loading FLORIS takes a second or more)
+    return metadata.version("floris")
 
 
 def curve(wt) -> dict:

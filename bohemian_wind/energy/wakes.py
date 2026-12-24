@@ -53,8 +53,13 @@ def wake_model(name: str, site, wt):
 
 
 def _pywake_version() -> str:
-    import py_wake  # noqa: PLC0415
-    return str(py_wake.__version__)
+    """As the installed package names it: loading PyWake takes seconds, and the list of models only says its version."""
+    from importlib import metadata  # noqa: PLC0415
+    try:
+        return metadata.version("py_wake")
+    except metadata.PackageNotFoundError:
+        import py_wake  # noqa: PLC0415
+        return str(py_wake.__version__)
 
 
 def _pywake_state() -> tuple:

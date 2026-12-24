@@ -20,8 +20,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Changed
 - **The decision page reads the site baseline.** Homes, protected areas, heritage sites, airfields and towers say what the baseline holds and whether anybody has seen it. A person's "none" against a mapped feature shows as conflicting.
 - **The screens use their space.** Cards are as tall as what they hold and fill their row, long lists fold ("Show all 18"), and a module's page lists its tools with what each needs and gives, with the site's map beside them. In a project it also says what you still have to add.
-- **The twelve modules are there at once.** They used to wait until every tool was loaded, a quarter of a minute the first time. The latest runs and the list of models fill in afterwards.
-- **Nothing is cut at the window's edge,** from a small laptop to a large screen: the top bar and the foot line give up words before they lose a button, and table headings wrap.
+- **The twelve modules are there at once.** They used to wait until every tool was loaded, a quarter of a minute the first time. The latest runs and the list of models fill in afterwards. The list of models names the wake library without loading it, so the first map comes sooner.
+- **Nothing is cut at the window's edge,** from a small laptop to a large screen: the top bar and the foot line give up words before they lose a button, and table headings wrap. The notice, its button and "Stop" always stand whole in the foot line, also while something with a long name works.
 - **A run calculates and writes no report.** The three Word reports and their PDFs used to be written after every run, which added a minute or more. *Reports* writes the one you ask for, and says when a report there is older than the last run. A run from the command line still leaves them beside the results.
 - **The work of a run is shown at the top of the page,** for the calculations and for the tools. "More settings" stays folded unless a value in it was changed.
 
@@ -29,6 +29,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The outline of the study area drawn round a project area** lay inside it instead of outside, on the map and in the exported files. The calculation always used the right one.
 - **A baseline status written as "unverified" is read as not visited.** It was read as verified.
 - **Microsoft's building footprints are named with the licence they have,** the Community Data License Agreement, Permissive 2.0. The demonstrations and the baseline guide still named an older one.
+- **What you ask for in the first seconds after the start no longer ends with an error** such as "partially initialized module". Two answers that loaded the same library at the same moment could meet one that was only half there. The parts of the program are now loaded one after the other.
 - **A map never stays behind the project.** An answer that came late could leave the map of an earlier state on the page.
 - **A click is no longer lost** when an answer arrives and the page is drawn again between the press and the release of a button, or when a short message lies over the place that is clicked.
 - **The table of two baselines and the check of a baseline with thousands of buildings** need far less memory.
@@ -49,7 +50,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **"Choose file" opens a window that shows files,** and one logger file is accepted wherever a folder of them is.
 - **One record that a campaign marked for many sensors is one finding,** and it says what is missing, not eleven findings that say nothing is wrong.
 - **A demonstration and an empty site baseline can be made in a deep folder** on Windows, where they stopped with an error.
-- **Small things:** the Enter key creates a project, "Switch project" stands beside the project's name, a result says which version made it, a header without a time zone says so, the foot line says "Street map off" and not "Offline", and what is out of date is named as on the screen.
+- **Small things:** the Enter key creates a project, "Switch project" stands beside the project's name, a result says which version made it, a header without a time zone says so, the foot line says "Map background: terrain only" and not "Offline", and what is out of date is named as on the screen.
 - **Noise and shadow flicker without homes offers "Get buildings",** and not the same run again. What stopped a run now stands at the top of the page.
 
 ## [0.6.0-dev] - 2026-12-23
