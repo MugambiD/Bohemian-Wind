@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bohemian_wind import demo, sitemap  # noqa: E402
+from bohemian_wind import demo, mapdata, sitemap  # noqa: E402
 from bohemian_wind.app import server  # noqa: E402
 from bohemian_wind.terrain import metres_per_degree  # noqa: E402
 
@@ -30,7 +30,7 @@ def test_map_works_offline_and_a_dragged_turbine_is_saved_and_the_layout_rerun(t
     for step in ("data", "longterm", "map", "layout"):
         p.run(step, log=lambda m: None)
     d = sitemap.data(p)
-    assert {"relief", "wind", "turbines", "land_left"} <= set(layers(d)) and all((p.folder / layers(d)[k]["file"]).stat().st_size > 2000 for k in ("relief", "wind"))
+    assert {"relief", "wind", "turbines", "land_left"} <= set(layers(d)) and all((mapdata.scratch_home() / layers(d)[k]["file"]).stat().st_size > 2000 for k in ("relief", "wind"))
     assert d["point"]["label"] == "Met mast" and len(d["turbines"]) == 10
     before = p.result("layout")
     moved = [dict(t) for t in d["turbines"]]

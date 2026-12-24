@@ -82,7 +82,8 @@ class Program:
         self.temp = self.home / "temp"
         self.temp.mkdir(parents=True, exist_ok=True)
         t = str(self.temp)
-        self.env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home), "LOCALAPPDATA": t, "TEMP": t, "TMP": t, "TMPDIR": t, "BW_NO_PDF": "1", **env}
+        self.env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home), "LOCALAPPDATA": t, "TEMP": t, "TMP": t, "TMPDIR": t, "BW_NO_PDF": "1",
+                    "BOHEMIAN_WIND_CACHE": str(self.home / ".bohemian-wind" / "cache"), **env}
         self.log = self.home / f"program-{self.port}.log"
         self._out = open(self.log, "w", encoding="utf-8")                                  # noqa: SIM115
         args = ["--no-browser"] if command == "app" else ["--no-window"]
@@ -111,6 +112,12 @@ class Program:
                                      headers={"X-BW-Token": self.token, "Content-Type": "application/json", **({"X-BW-Project": me} if path != "state" else {})})
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=60) as r:
             return json.loads(r.read())
+
+    def fetch(self, path: str) -> bytes:
+        """A picture or a file, as a page loads it."""
+        import urllib.request
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(self.url.rstrip("/") + urllib.request.quote(path), timeout=60) as r:
+            return r.read()
 
     def command(self, *args, timeout: float = 120) -> subprocess.CompletedProcess:
         """Another copy of the program, as the Start menu or a terminal runs it."""

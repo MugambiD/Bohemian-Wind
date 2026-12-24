@@ -1952,7 +1952,7 @@
   // which map belongs on this page: the page, and the state of the project or the run it shows
   const mapSig = () => view.startsWith('tool:') ? view + '|' + toolMark(view.slice(5)) : view + '|' + smStamp();
   const turbineTip = t => `${esc(t.id)}${ok(t.p50_mwh) ? `: ${num(t.p50_mwh, 0)} MWh a year, wake ${num(t.wake_loss_pct, 1)} %` : ''}`;
-  const mapFile = x => x.where === 'scratch' ? `/mapfiles/${TOKEN}/${x.file}` : fileUrl(x.file, SM.stamp);
+  const mapFile = x => x.where === 'scratch' ? `/mapfiles/${TOKEN}/${x.file}${x.v ? '?v=' + x.v : ''}` : fileUrl(x.file, SM.stamp);
   function drawMap(el, d, page, more) {
     dropMap();
     const p = S.project;

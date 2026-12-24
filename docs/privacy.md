@@ -9,7 +9,7 @@ with; earlier versions do less of what is listed here, and nothing more.
 - Your projects, the measurement data you open, the turbine layouts, homes and other files you give it, and every
   result it makes. Projects are kept where you choose (by default `Documents\Bohemian Wind`).
 - Its settings and its log, in the folder `.bohemian-wind` of your user folder, with the terrain, the pictures of a street
-  map and the other downloads it uses again. The address of a map source of your own is kept there and nowhere else: not
+  map and the other downloads it uses again, and the pictures it draws for the maps of your latest projects. The address of a map source of your own is kept there and nowhere else: not
   in a project, a run record or a report. Your report details (name, organisation,
   logo, foot line) are kept there and in the project, and go only into the reports you create.
 
@@ -51,7 +51,7 @@ governed by that assistant, not by Bohemian Wind.
 ## Removing it
 
 Removing the program (Settings, Apps) leaves your projects where they are. Delete the folder `.bohemian-wind` in your
-user folder to remove its settings and log as well.
+user folder to remove its settings, its log and what it keeps to draw its maps as well.
 
 ## Questions
 

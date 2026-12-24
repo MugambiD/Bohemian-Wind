@@ -237,6 +237,7 @@ class App:
 
     VIEWS = ("home", "overview", "scenarios", "compare", "sitemap", "data", "longterm", "map", "layout", "environment", "pack", "reports",
              *(f"mod:{k}" for k in modules.KEYS))
+    FORMER_VIEWS = {"pack": "reports", "overview": "home"}      # pages of earlier versions, and where a project last left there opens
 
     def _stored(self) -> list:
         try:
@@ -273,7 +274,7 @@ class App:
             except (OSError, json.JSONDecodeError):
                 res = {}
             out.append({"folder": r["folder"], "name": r.get("name") or Path(r["folder"]).name, "index": i,
-                        "last_view": "reports" if r.get("last_view") == "pack" else r.get("last_view") if r.get("last_view") in self.VIEWS else "home",
+                        "last_view": self.FORMER_VIEWS.get(r.get("last_view"), r.get("last_view") if r.get("last_view") in self.VIEWS else "home"),
                         "opened": r.get("opened"), "steps_done": sum(1 for s in STEPS if res.get(s)),
                         "calcs_run": sum(1 for s in STEPS if s != "pack" and res.get(s)),
                         "preview": self._preview(r["folder"]) is not None})

@@ -6,14 +6,15 @@ MODULE_LAYERS says which of them each module starts with; the user switches any 
 
 The map works with no connection. The ground is the relief and the contour lines of the terrain the project already
 holds, or, for a tool on its own files, of terrain tiles that are already on this computer. Nothing is downloaded here.
-Pictures and lines that take a moment are made once and kept in the project's map_layers folder (or beside a tool's run);
-the folder can be deleted at any time.
+Pictures and lines that take a moment are made once and kept in the program's cache on this computer, never in the project:
+a project that is only looked at stays as it was. The cache can be deleted at any time.
 
 [COMPLIANCE] The map shows screening results and what people have entered. A layer that is empty or missing is never
 evidence that nothing is there.
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import json
@@ -27,7 +28,6 @@ from pathlib import Path
 import numpy as np
 
 MOST_POINTS = 30000                # homes drawn on a map: more are counted, not drawn
-KEEP = ("map_layers",)             # the project's folder for the pictures and lines made here; no calculation reads it
 _LOCK = threading.RLock()          # one picture at a time: two windows may ask for the same one
 
 # the letter a point of the site baseline carries on the map, so that two kinds of one colour can be told apart
@@ -67,10 +67,6 @@ def _put(path: Path, write) -> Path:
     write(part)
     os.replace(part, path)
     return path
-
-
-def _fresh(path: Path, *sources) -> bool:
-    return path.is_file() and all(not Path(s).is_file() or path.stat().st_mtime >= Path(s).stat().st_mtime for s in sources)
 
 
 def _seen(path) -> list:
@@ -186,9 +182,9 @@ def contour_lines(grid, path: Path) -> dict:
     return {"step_m": step, "n": len(out)}
 
 
-def _ground(grid, folder: Path, source: Path | None, rel, seen: list | None = None) -> tuple:
-    """(relief overlay, contour layer) of a grid, made once and kept in folder. seen: the state of the file source when the grid was
-    read from it. When a run has replaced it since, nothing is made of the old one: the page asks again."""
+def _ground(grid, folder: Path, source: Path | None, seen: list | None = None) -> tuple:
+    """(relief overlay, contour layer) of a grid, made once and kept in folder, one of scratch(). seen: the state of the file source when
+    the grid was read from it. When a run has replaced it since, nothing is made of the old one: the page asks again."""
     pic, lines, about = folder / "ground.png", folder / "contours.json", folder / "ground.json"
     seen = seen or (_seen(source) if source else [])
     mark = _mark("ground", *seen)
@@ -200,9 +196,9 @@ def _ground(grid, folder: Path, source: Path | None, rel, seen: list | None = No
             info = {"mark": mark, **relief_picture(grid, pic), **contour_lines(grid, lines)}
             _put(about, lambda f: f.write_text(json.dumps(info), encoding="utf-8"))
     b, credit = bounds_of(grid), f"Terrain: {grid.source}" if grid.source else ""
-    relief = {"key": "relief", "group": "Ground", "name": "Relief", "kind": "picture", "file": rel(pic), "bounds": b, "credit": credit,
+    relief = {"key": "relief", "group": "Ground", "name": "Relief", "kind": "picture", **_at(pic, mark), "bounds": b, "credit": credit,
               "note": f"{info['low_m']:,} to {info['high_m']:,} m above sea level"}
-    contours = {"key": "contours", "group": "Ground", "name": f"Contour lines, every {info['step_m']:g} m", "kind": "lines", "file": rel(lines), "n": info["n"], "step": info["step_m"], "credit": credit}
+    contours = {"key": "contours", "group": "Ground", "name": f"Contour lines, every {info['step_m']:g} m", "kind": "lines", **_at(lines, mark), "n": info["n"], "step": info["step_m"], "credit": credit}
     return relief, contours
 
 
@@ -398,8 +394,7 @@ def _study_layers(project) -> list:
 
     from . import baselines  # noqa: PLC0415
     a, land, b = baselines.assessment(project)
-    pic = project.path(*KEEP, "study_left.png")
-    mark_ = project.path(*KEEP, "study_left.json")
+    pic, mark_ = kept(project) / "study_left.png", kept(project) / "study_left.json"
     left, grid = land.left, land.grid
     now = _mark(left.shape, hashlib.sha1(np.packbits(left).tobytes()).hexdigest(), grid.res, grid.lat0, grid.lon0, float(grid.x[0]), float(grid.y[0]))
     with _LOCK:
@@ -412,7 +407,7 @@ def _study_layers(project) -> list:
             rgba[left] = (0, 122, 116, 105)
             _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").save(p))
             _put(mark_, lambda p: p.write_text(json.dumps(now), encoding="utf-8"))
-    out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²)", "picture", file=project.rel(pic), bounds=bounds_of(grid), swatch="land_left",
+    out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²)", "picture", **_at(pic, now), bounds=bounds_of(grid), swatch="land_left",
                  note="After the distances of the baseline and the stated ones. Slope, wind and the search radius come on top in Micrositing and energy.")]
     return out + _stated(project, project.stated_distances(b), {s["id"]: next((x for x in s["layouts"] if x["now"]), None) for s in a["stated"]})
 
@@ -445,7 +440,7 @@ def _baseline_areas(project, b) -> list:
     L = project.s["layout"]
     t = project.turbine()
     tip, rotor, over = t.hub_m + t.rotor_m / 2.0, t.rotor_m, L.get("baseline_buffers") or {}
-    f = project.path(*KEEP, "baseline_areas.json")
+    f = kept(project) / "baseline_areas.json"
     mark = _mark(L.get("baseline_file"), Path(b.path).stat().st_mtime_ns if Path(b.path).is_file() else "", json.dumps(over, sort_keys=True), tip, rotor)
     with _LOCK:
         try:
@@ -472,7 +467,7 @@ def _land_left(project, grid) -> list:
     g = grid.crop(half)
     if g.shape != mask.shape:                                    # the wind map has another size by now
         return []
-    pic, about, mark = project.path(*KEEP, "land_left.png"), project.path(*KEEP, "land_left.json"), _mark("land", *seen)
+    pic, about, mark = kept(project) / "land_left.png", kept(project) / "land_left.json", _mark("land", *seen)
     with _LOCK:
         if _seen(f) != seen:                                     # a run has placed the turbines anew since: the page asks again
             return []
@@ -482,7 +477,7 @@ def _land_left(project, grid) -> list:
             _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").resize((mask.shape[1] * 3, mask.shape[0] * 3), Image.NEAREST).save(p))
             _put(about, lambda p: p.write_text(json.dumps({"mark": mark}), encoding="utf-8"))
     km2 = (lay.get("constraints") or {}).get("buildable_km2")
-    return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km²)" if km2 is not None else ""), "picture", file=project.rel(pic), bounds=bounds_of(g),
+    return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km²)" if km2 is not None else ""), "picture", **_at(pic, mark), bounds=bounds_of(g),
                   swatch="land_left", note="What the siting rules of the last layout left.")]
 
 
@@ -516,7 +511,7 @@ def _wind(project, grid) -> list:
         return []
     seen = _seen(store)
     wf = WindField.load(store)
-    pic, about, mark = project.path(*KEEP, f"wind_{h:g}m.png"), project.path(*KEEP, f"wind_{h:g}m.json"), _mark("wind", *seen)
+    pic, about, mark = kept(project) / f"wind_{h:g}m.png", kept(project) / f"wind_{h:g}m.json", _mark("wind", *seen)
     with _LOCK:
         if _seen(store) != seen:                                 # a run has mapped the wind anew since: the page asks again
             return []
@@ -524,7 +519,7 @@ def _wind(project, grid) -> list:
         if d.get("mark") != mark or not pic.is_file():
             d = {"mark": mark, **wind_picture(wf, pic)}
             _put(about, lambda f: f.write_text(json.dumps(d), encoding="utf-8"))
-    return [layer("wind", "Wind", f"Mean wind speed at {h:g} m", "picture", file=project.rel(pic), bounds=bounds_of(wf.grid), classes=d["classes"], low=d["low"], high=d["high"], unit="m/s")]
+    return [layer("wind", "Wind", f"Mean wind speed at {h:g} m", "picture", **_at(pic, mark), bounds=bounds_of(wf.grid), classes=d["classes"], low=d["low"], high=d["high"], unit="m/s")]
 
 
 def _noise_lines(project, grid) -> list:
@@ -538,7 +533,7 @@ def _noise_lines(project, grid) -> list:
         lw, limit = float(E["sound_power_dba"]), float(env["noise"]["limit_dba"])
     except (KeyError, TypeError, ValueError):
         return []
-    f = project.path(*KEEP, "noise_lines.json")
+    f = kept(project) / "noise_lines.json"
     mark = _mark(env.get("at"), lay.get("at"), lw, limit, bool(E.get("terrain_corrections")))
     with _LOCK:
         try:
@@ -604,17 +599,17 @@ def _visibility(project) -> list:
     f = next((folder / f"tips_in_view{e}" for e in (".tif", ".asc") if (folder / f"tips_in_view{e}").is_file()), None)
     if f is None:
         return []
-    pic, about = project.path(*KEEP, "visibility.png"), project.path(*KEEP, "visibility.json")
+    pic, about, mark = kept(project) / "visibility.png", kept(project) / "visibility.json", _mark("visibility", f, *_seen(f))
     with _LOCK:
         try:
-            d = json.loads(about.read_text(encoding="utf-8")) if _fresh(pic, f) and _fresh(about, f) else None
-            if d is None:
-                d = raster_picture(f, pic)
+            d = _held(about)
+            if d.get("mark") != mark or (d.get("bounds") and not pic.is_file()):
+                d = {"mark": mark, **(raster_picture(f, pic) or {})}
                 _put(about, lambda p: p.write_text(json.dumps(d), encoding="utf-8"))
         except Exception:  # noqa: BLE001  (a raster nobody can read leaves the layer out)
             return []
-    return [layer("visibility", "Screening", "Blade tips in view", "picture", file=project.rel(pic), bounds=d["bounds"], swatch="visibility", low=round(d["low"]), high=round(d["high"]),
-                  unit="tips", note=f"Run of {rec.get('at')}")] if d else []
+    return [layer("visibility", "Screening", "Blade tips in view", "picture", **_at(pic, mark), bounds=d["bounds"], swatch="visibility", low=round(d["low"]), high=round(d["high"]),
+                  unit="tips", note=f"Run of {rec.get('at')}")] if d.get("bounds") else []
 
 
 def project_layers(project, grid, notes: list, seen: list | None = None) -> list:
@@ -628,7 +623,7 @@ def project_layers(project, grid, notes: list, seen: list | None = None) -> list
             notes.append(f"{what} could not be drawn on the map: {e}")
     lay, env = project.result("layout"), project.result("environment")
     if grid is not None:
-        add("The relief", lambda: _ground(grid, project.path(*KEEP, "x").parent, project.folder / "terrain" / "grid.npz", project.rel, seen))
+        add("The relief", lambda: _ground(grid, kept(project), project.folder / "terrain" / "grid.npz", seen))
         add("The wind map", lambda: _wind(project, grid))
     if lay:
         out.append({"key": "turbines", "group": "Design", "name": f"Turbines ({len(lay['positions'])})", "kind": "turbines", "n": len(lay["positions"])})
@@ -849,27 +844,41 @@ def result_layers(rec: dict, folder: Path) -> list:
         except Exception:  # noqa: BLE001
             d = None
         if d:
-            out.append(layer("visibility", "Result", "Blade tips in view", "picture", file=f"{home.name}/tips_in_view.png", where="scratch", bounds=d["bounds"], swatch="visibility",
+            out.append(layer("visibility", "Result", "Blade tips in view", "picture", **_at(home / "tips_in_view.png"), bounds=d["bounds"], swatch="visibility",
                              low=round(d["low"]), high=round(d["high"]), unit="tips"))
     return out
 
 
 def scratch_home() -> Path:
-    """Pictures of the ground under a tool's places, kept on this computer beside the program's other downloads."""
+    """The pictures and lines of the maps, kept on this computer beside the program's other downloads."""
     root = os.environ.get("BOHEMIAN_WIND_CACHE")
     return (Path(root) if root else Path.home() / ".bohemian-wind" / "cache") / "map layers"
 
 
 def scratch(*what) -> Path:
-    """The folder for the pictures of one place, by what they are made from. Only the latest forty are kept."""
+    """The folder for the pictures of one place or one project, by what they are made from. Only the forty used last are kept."""
     home = scratch_home()
     d = home / _mark(*what)
-    if not d.is_dir():
-        d.mkdir(parents=True, exist_ok=True)
-        old = sorted((x for x in home.iterdir() if x.is_dir()), key=lambda x: x.stat().st_mtime, reverse=True)[40:]
-        for x in old:
-            shutil.rmtree(x, ignore_errors=True)
+    if d.is_dir():
+        with contextlib.suppress(OSError):
+            os.utime(d)                                          # in use: the last to be taken away
+        return d
+    d.mkdir(parents=True, exist_ok=True)
+    old = sorted((x for x in home.iterdir() if x.is_dir()), key=lambda x: x.stat().st_mtime, reverse=True)[40:]
+    for x in old:
+        shutil.rmtree(x, ignore_errors=True)
     return d
+
+
+def kept(project) -> Path:
+    """The folder for the pictures of a project's own map: on this computer and not in the project, which stays as it was when somebody
+    only looks at it. Each picture carries the mark of what it was made from, so one of an earlier state is never shown."""
+    return scratch("project", os.path.normcase(str(project.folder.resolve())))
+
+
+def _at(path: Path, mark: str = "") -> dict:
+    """Where the page finds a picture of the cache, and in which state it is: another state is another address."""
+    return {"file": f"{path.parent.name}/{path.name}", "where": "scratch", **({"v": mark} if mark else {})}
 
 
 def around(place: dict, half_km) -> list:
@@ -915,7 +924,7 @@ def ground_near(box: list, project=None) -> list:
         grid = Grid.load(gfile)
         (a, b), (c, d) = bounds_of(grid)
         if s >= a and w >= b and n <= c and e <= d:
-            return list(_ground(grid, project.path(*KEEP, "x").parent, gfile, project.rel, seen))
+            return list(_ground(grid, kept(project), gfile, seen))
     lat0, lon0 = round((s + n) / 2, 3), round((w + e) / 2, 3)
     half = max((n - s) * 110.6 / 2, (e - w) * 111.3 * math.cos(math.radians(lat0)) / 2) * 1.3 + 1.5
     half = next((h for h in (3, 5, 8, 12, 18, 27, 40, 60) if h >= half), None)
@@ -925,10 +934,9 @@ def ground_near(box: list, project=None) -> list:
     home = scratch("ground", lat0, lon0, half)
     if not (home / "ground.json").is_file():
         grid = from_srtm(tiles, lat0, lon0, half, max(30.0, half * 2000.0 / 400))
-        out = _ground(grid, home, None, lambda p: f"{home.name}/{Path(p).name}")
+        out = _ground(grid, home, None)
         _put(home / "layers.json", lambda p: p.write_text(json.dumps(out), encoding="utf-8"))
-    out = json.loads((home / "layers.json").read_text(encoding="utf-8"))
-    return [{**x, "where": "scratch"} for x in out]
+    return json.loads((home / "layers.json").read_text(encoding="utf-8"))
 
 
 def tool_map(key: str, values: dict, rec: dict | None = None, project=None) -> dict:

@@ -22,7 +22,7 @@ One map stands on every page that has a place on it: the site map, the module pa
 
 Where a project has no terrain yet, the layers stand on a plain ground with a scale. A tool on files of your own takes the terrain that is on the computer already, and asks for none.
 
-Pictures and lines that take a moment are kept in the project's `map_layers` folder. No calculation reads them, and the folder can be deleted.
+Pictures and lines that take a moment are kept in the program's own cache, the folder `.bohemian-wind/cache/map layers` of your user folder, for the forty projects and places looked at last. Nothing of the map is written into a project: one that is only opened and looked at stays as it was, to the last byte. No calculation reads these pictures, and the folder can be deleted at any time.
 
 ## Positions and distances
 

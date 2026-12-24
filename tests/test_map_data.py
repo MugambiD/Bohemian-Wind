@@ -44,7 +44,7 @@ def test_a_finished_project_shows_everything_it_holds(ridge):
     assert set(L) == {"relief", "contours", "wind", "turbines", "mast", "homes", "homes_noise", "homes_flicker", "noise_lines", "flicker_reach", "boundary", "zones", "land_left"}
     assert d["notes"] == [] and len(d["turbines"]) == 10 and d["rotor_m"] > 50 and d["point"]["label"] == "Met mast"
     for k in ("relief", "contours", "wind", "land_left"):
-        assert (ridge.folder / L[k]["file"]).stat().st_size > 500 and L[k]["file"].startswith("map_layers/")
+        assert L[k]["where"] == "scratch" and (mapdata.scratch_home() / L[k]["file"]).stat().st_size > 500 and L[k]["v"]      # on this computer, not in the project
     assert L["contours"]["credit"].startswith("Terrain: invented") and L["wind"]["classes"] and all(c[1].startswith("#") for c in L["wind"]["classes"])
     assert f"{ridge.result('layout')['constraints']['buildable_km2']:.1f} km²" in L["land_left"]["name"]
     env = ridge.result("environment")
@@ -67,7 +67,7 @@ def test_looking_changes_nothing_in_the_project_file(ridge):
 
 def test_two_windows_may_ask_at_the_same_moment_and_no_plotting_library_is_needed(ridge, tmp_path):
     import shutil
-    shutil.rmtree(ridge.folder / "map_layers", ignore_errors=True)
+    shutil.rmtree(mapdata.scratch_home(), ignore_errors=True)
     got, wrong = [], []
 
     def ask():
@@ -78,8 +78,8 @@ def test_two_windows_may_ask_at_the_same_moment_and_no_plotting_library_is_neede
     ts = [threading.Thread(target=ask) for _ in range(6)]
     [t.start() for t in ts]
     [t.join() for t in ts]
-    assert not wrong and len(set(got)) == 1 and not list((ridge.folder / "map_layers").glob("*.part*"))
-    shutil.rmtree(ridge.folder / "map_layers")
+    assert not wrong and len(set(got)) == 1 and not list(mapdata.scratch_home().rglob("*.part*"))
+    shutil.rmtree(mapdata.scratch_home())
     code = ("import sys\nfrom bohemian_wind.project import Project\nfrom bohemian_wind import mapdata\n"
             f"d = mapdata.project_map(Project.open({str(ridge.folder)!r}))\nassert any(x['key'] == 'wind' for x in d['layers'])\nprint('matplotlib.pyplot' in sys.modules)")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).resolve().parents[1], timeout=120)
@@ -90,7 +90,6 @@ def test_two_windows_may_ask_at_the_same_moment_and_no_plotting_library_is_neede
 def test_a_picture_never_passes_for_one_of_a_file_that_a_run_has_replaced_meanwhile(ridge, tmp_path, monkeypatch, source, makes, layer):
     """The page asks for its map while a run writes new files. The picture is then newer than the file and yet made of the old one."""
     p = Project.open(shutil.copytree(ridge.folder, tmp_path / "copy"))
-    shutil.rmtree(p.folder / "map_layers", ignore_errors=True)
     file = p.folder / source.format(h=float(p.result("map")["height_m"]))
     draw, drawn = getattr(mapdata, makes), []
 

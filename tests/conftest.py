@@ -26,4 +26,5 @@ import os  # noqa: E402
 import tempfile  # noqa: E402
 
 os.environ.setdefault("BOHEMIAN_WIND_TURBINES", os.path.join(tempfile.mkdtemp(prefix="bw-turbines-"), "library"))      # never the tester's own turbines
+os.environ.setdefault("BOHEMIAN_WIND_CACHE", tempfile.mkdtemp(prefix="bw-cache-"))      # nor the tester's own downloads and map pictures
 os.environ.setdefault("BW_NO_PDF", "1")      # the Word reports are written in every run; their PDF copies are tested on their own
