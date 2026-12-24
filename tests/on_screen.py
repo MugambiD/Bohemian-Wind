@@ -143,8 +143,12 @@ class Program:
             d = self.record() or {}
             at_work = [x for x in d.get("solvers") or [] if x["program"].lower().startswith("simplefoam") and procs.same(x["pid"], x["born"])]
             if len(at_work) >= n:
-                mine = {pid for pid, name in children(d["pid"]) if name.lower().startswith(("simplefoam", "blockmesh"))}
-                assert {x["pid"] for x in at_work} <= mine, "a solver at work is not a child of the program"
+                mine = dict(children(d["pid"]))
+                # on Linux a solver starts through "nice", which hands over to it a moment later; and one may just have ended
+                if any(mine.get(x["pid"]) == "nice" or not procs.same(x["pid"], x["born"]) for x in at_work):
+                    time.sleep(0.05)
+                    continue
+                assert all(mine.get(x["pid"], "").lower().startswith("simplefoam") for x in at_work), "a solver at work is not a child of the program"
                 return [(x["pid"], x["born"]) for x in d["solvers"]], Path(d["work"])
             assert self.p.poll() is None, "the program ended:\n" + self.said()
             time.sleep(0.2)
