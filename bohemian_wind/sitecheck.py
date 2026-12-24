@@ -41,7 +41,7 @@ LAYERS = (("homes", "Homes and other buildings"), ("roads", "Main roads"), ("pow
 
 
 class SiteCheckError(ValueError):
-    pass
+    busy = False                    # a map server was there, and had no room or no answer: worth another go in a few minutes
 
 
 def overpass_query(south: float, west: float, north: float, east: float) -> str:
@@ -86,7 +86,7 @@ def ask(query: str, timeout: float = 90.0, log=print, check=None, again: tuple =
     now, the seconds to wait before each further round, as the servers ask."""
     from .environment import buildings  # noqa: PLC0415
     data = urllib.parse.urlencode({"data": query}).encode()
-    failure, waits = None, list(again)
+    failure, waits, there = None, list(again), False
     while True:
         busy = False
         for url in buildings.OVERPASS_URLS:
@@ -103,9 +103,12 @@ def ask(query: str, timeout: float = 90.0, log=print, check=None, again: tuple =
                 failure = ValueError(str(obj.get("remark") or "no list in the answer") if isinstance(obj, dict) else "not an answer")
             except (urllib.error.URLError, OSError, ValueError) as e:
                 failure, busy = e, busy or getattr(e, "code", 0) in buildings.OSM_BUSY
+                there = there or isinstance(e, (urllib.error.HTTPError, ValueError)) or buildings._silent(e)      # noqa: SLF001
             log(f"  no usable answer from {host}")
         if not busy or not waits:
-            raise SiteCheckError(f"OpenStreetMap could not be reached ({failure}).")
+            e = SiteCheckError(f"OpenStreetMap could not be reached ({buildings._short(failure)}).")      # noqa: SLF001
+            e.busy = there
+            raise e
         wait = waits.pop(0)
         log(f"  the map servers are busy: asking once more in {wait:g} s")
         _patiently(lambda s=wait: time.sleep(s), check)

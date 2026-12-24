@@ -119,6 +119,9 @@ def seconds(b: bl.Baseline, study_km: float) -> int:
     return 60 if max(x[1] - x[0], y[1] - y[0]) < 30_000.0 else 180
 
 
+WAITS_S = (10.0, 30.0, 60.0)      # every public server has no room now: the seconds to wait before each further round, longer each time
+
+
 def question_round(b: bl.Baseline) -> str:
     """The second, small question: the protected and military areas in which the middle of the site lies."""
     s, w, n, e = box_of(b, 0.0)
@@ -130,9 +133,10 @@ def fetch(b: bl.Baseline, study_km: float = bl.STUDY_KM, overrides: dict | None 
     """The answer of the first public server that gives one, to both questions. Needs the internet. check: raises when the user has stopped it."""
     from ..sitecheck import SiteCheckError, ask  # noqa: PLC0415
     try:
-        obj = ask(question(b, study_km, overrides, tip_m, rotor_m), timeout=seconds(b, study_km) + 15.0, log=log, check=check, again=(10.0,))
+        obj = ask(question(b, study_km, overrides, tip_m, rotor_m), timeout=seconds(b, study_km) + 15.0, log=log, check=check, again=WAITS_S)
     except SiteCheckError as e:
-        raise DeskError(f"{e} Its public servers are busy at times: ask again in a few minutes. Nothing in the project has changed.") from e
+        what = "Its public servers are busy at times: ask again in a few minutes." if e.busy else "Look at this computer's connection to the internet, and ask again."
+        raise DeskError(f"{e} {what} Nothing in the project has changed.") from e
     try:
         more = ask(question_round(b), timeout=60.0, log=log, check=check)
         obj["elements"] = list(obj.get("elements") or []) + list(more.get("elements") or [])
