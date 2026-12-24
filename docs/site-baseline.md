@@ -473,7 +473,7 @@ A baseline travels as one file, with a name that says what it is and a set of ru
 | Buffer | No | Area | A buffer area drawn by hand; only compared, and checked to hold every no-build feature and receptor |
 | Survey | Baseline 2 | Line or point | GPS tracks of the field work (§7.3) |
 
-*Table 7. The layers of a baseline file. A layer's name only has to contain its role: 20260610_KE012_Baseline2_Receptor_Rev03 is read as the Receptor layer. "Immission" is read as Receptor too.*
+*Table 7. The layers of a baseline file. A layer's name only has to contain its role: 20260610_XX001_Baseline2_Receptor_Rev03 is read as the Receptor layer. "Immission" is read as Receptor too.*
 
 > [!WARNING]
 > **Watch out.** Send the whole shapefile. A .shp without its .shx, .dbf and .prj is a set of shapes with no attributes and no position on Earth. The check refuses it (E04), and so will every GIS team that receives it.
@@ -486,7 +486,7 @@ A baseline travels as one file, with a name that says what it is and a set of ru
 Run the check before every issue:
 
 ```
-bohemian-wind baseline check 20260610_KE012_Baseline2_Rev03.zip
+bohemian-wind baseline check 20260610_XX001_Baseline2_Rev03.zip
 ```
 
 It prints every finding and writes `baseline_check.md` and `baseline_check.csv` beside the file. An **error** stops the file being used; a **warning** does not, but each one needs an answer: put right, or explained in the register (§10.2). A **note** is information.
@@ -552,14 +552,14 @@ It prints every finding and writes `baseline_check.md` and `baseline_check.csv` 
 
 ### 10.1 The name
 
-`YYYYMMDD_CODE_BaselineN_RevNN`, for example `20260610_KE012_Baseline2_Rev03.zip`:
+`YYYYMMDD_CODE_BaselineN_RevNN`, for example `20260610_XX001_Baseline2_Rev03.zip`:
 
 - **YYYYMMDD:** the date of the newest change in the file, not the date it was sent;
 - **CODE:** the project's code, letters, digits and hyphens;
 - **BaselineN:** 1 for the desk study, 2 once checked in the field;
 - **RevNN:** the revision, from Rev00 for the first issue, one up for every change.
 
-Layers inside the file carry the same name plus their role: `20260610_KE012_Baseline2_Rev03_Receptor.shp`.
+Layers inside the file carry the same name plus their role: `20260610_XX001_Baseline2_Rev03_Receptor.shp`.
 
 ### 10.2 Revisions and the register
 

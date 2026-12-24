@@ -668,7 +668,7 @@ def read(path, check_name: bool = True) -> Baseline:
         nm = parse_name(p.name)
         if nm is None:
             b.add("error", "E02", f"The file name {p.name} does not follow the rule YYYYMMDD_CODE_Baseline1_RevNN "
-                                  "(or Baseline2), for example 20260610_ZM011_Baseline2_Rev03.zip: the date of the newest "
+                                  "(or Baseline2), for example 20260610_XX001_Baseline2_Rev03.zip: the date of the newest "
                                   "change, the project code, the baseline and its revision.")
         else:
             try:
@@ -1721,7 +1721,7 @@ def main(argv=None) -> int:
     c.add_argument("--json", action="store_true", help="print the result as JSON")
     c.add_argument("--no-write", action="store_true", help="do not write baseline_check.md and .csv")
     t = sub.add_parser("template", help="make an empty baseline zip with the layers and fields ready")
-    t.add_argument("code", help="the project code, e.g. ZM011")
+    t.add_argument("code", help="the project code, e.g. XX001")
     t.add_argument("--utm", help="a UTM zone such as 35S (default: latitude and longitude)")
     t.add_argument("--baseline", type=int, choices=(1, 2), default=1)
     t.add_argument("--out", default=".")

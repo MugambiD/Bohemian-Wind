@@ -200,7 +200,7 @@ def test_categories_are_read_from_what_people_write():
         assert bl.match_category(text)[0] == key, text
     assert bl.match_category("Spaceport") == (None, "none")
     assert bl.base_id("House_011-3-3") == "House_011" and bl.base_id("H07") == "H07"
-    for name, role in (("20260519_ZM011_Baseline 2_Immission_Rev00", "receptor"), ("Project Area", "project_area"),
+    for name, role in (("20260519_XX001_Baseline 2_Immission_Rev00", "receptor"), ("Project Area", "project_area"),
                        ("Project area 2km buffer", "study_area"), ("Exclusion", "exclusion"), ("GPS tracks", "survey"),
                        ("Contours", None)):
         assert bl.role_of(name) == role, name
@@ -286,12 +286,12 @@ def test_siting_layers_and_the_project_area(tmp_path):
 
 
 def test_template_example_and_check_command(tmp_path, capsys):
-    t = bl.template(tmp_path, "ZM 011!", 2, gis.utm_crs(35, True), date(2026, 6, 10))
-    assert t.name == "20260610_ZM011_Baseline2_Rev00.zip"
+    t = bl.template(tmp_path, "XX 001!", 2, gis.utm_crs(35, True), date(2026, 6, 10))
+    assert t.name == "20260610_XX001_Baseline2_Rev00.zip"
     names = zipfile.ZipFile(t).namelist()
     for layer in ("ProjectArea", "StudyArea", "Point", "Line", "Polygon", "Receptor", "Survey"):
         for ext in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
-            assert f"20260610_ZM011_Baseline2_Rev00_{layer}{ext}" in names
+            assert f"20260610_XX001_Baseline2_Rev00_{layer}{ext}" in names
     assert "categories.csv" in names and "README.txt" in names
     assert bl.main(["check", str(t), "--no-write"]) == 1                 # empty: no project area
     assert "E08" in capsys.readouterr().out
