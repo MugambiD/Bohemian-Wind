@@ -20,6 +20,7 @@ from matplotlib.colors import BoundaryNorm, ListedColormap  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Circle, Patch  # noqa: E402
 
+from . import stopping
 from .notices import FOOT
 from .terrain import Grid
 from .windcolours import WIND_COLOURS, WIND_EDGES, wind_class, wind_class_labels  # noqa: F401  (part of what this module offers)
@@ -163,6 +164,9 @@ def _legend(ax, t: dict, handles: list, loc: str = "upper left") -> None:
 
 def _save(fig, path) -> Path:
     path = Path(path)
+    if stopping.asked():                 # between two maps is a place to stop
+        plt.close(fig)
+        stopping.check()
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=150, facecolor=fig.get_facecolor())
     plt.close(fig)

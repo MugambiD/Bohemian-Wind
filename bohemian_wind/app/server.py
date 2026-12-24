@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, stopping
-from ..project import STEPS, Project, ProjectError, describe
+from ..project import CANCELLED, STEPS, Project, ProjectError, RunCancelled, describe
 from . import loading
 from .early import Server, bind
 
@@ -113,9 +113,9 @@ class Job:
         self.kind = ""                               # the sort of error, where the screen has a way on for it (error_kind)
         self.started = time.time()
         self.finished = None
-        self.halt = threading.Event()                # set by "Stop": a long step (CFD) ends at its next check
+        self.halt = threading.Event()                # set by "Stop": the run ends at the next place it looks
         self.tool, self.result = None, None          # a toolbox run: the tool's key and, when done, its record
-        self.ends_at_once = ("layout", "desk")       # the calculations that a stop ends in the middle; the wind map too, by CFD
+        self.long = ("layout", "desk", "buildings", "compare")      # the calculations that can take minutes; the wind map too, by CFD
 
     def say(self, msg: str) -> None:
         self.log.append(str(msg))
@@ -128,17 +128,13 @@ class Job:
         """What it is at now."""
         return modules.title(self.current or self.steps[0])
 
-    def stop_how(self) -> str:
-        """What "Stop" does now: "now" (solvers, a search or a tool end at once), "after" (the calculation at work
-        finishes first and the rest is not started), or "" when the run ends by itself and nothing follows."""
-        if self.status != "running":
-            return ""
-        if self.tool or (self.current or self.steps[0]) in self.ends_at_once:
-            return "now"
-        return "after" if len(self.done) + 1 < len(self.steps) else ""
+    def may_take_long(self) -> bool:
+        """Whether it is worth a question when the last window is closed in the middle: a calculation that is the last of its run and
+        done in moments is not."""
+        return bool(self.tool) or (self.current or self.steps[0]) in self.long or len(self.done) + 1 < len(self.steps)
 
     def view(self, since: int = 0) -> dict:
-        return {"id": self.id, "steps": self.steps, "titles": self.titles(), "stop": self.stop_how(), "stopping": self.halt.is_set() and self.status == "running",
+        return {"id": self.id, "steps": self.steps, "titles": self.titles(), "stopping": self.halt.is_set() and self.status == "running",
                 "current": self.current, "status": self.status, "error": self.error,
                 "kind": self.kind,
                 "done": self.done, "log": self.log[since:], "log_total": len(self.log),
@@ -406,28 +402,25 @@ class App:
     # ---------- runs ----------
 
     def halt(self) -> dict:
-        """Ask the run that is going on to stop. Solvers and tools end at once; the layout looks all the way through and
-        puts back what it had written, so the last completed result and its files stay as they were. Any other
-        calculation finishes, and what was to follow it is not started."""
+        """Ask the run that is going on to stop. Solvers end at once; a calculation or a tool ends at the next place it looks, within
+        seconds. What it had written is put back or taken away, so the last completed result and its files stay as they were."""
         job = self.running()
         if job is None:
             raise ProjectError("Nothing is running.")
         if not job.halt.is_set():
-            how = job.stop_how()
             job.halt.set()
-            job.say("Stopping ..." if how == "now" else "Stopping: the calculation at work finishes first, and nothing more is started." if how == "after"
-                    else "This calculation is the last of the run and ends by itself.")
+            job.say("Stopping ...")
         return job.view()
 
     def close(self, seconds: float = 10.0) -> None:
-        """The program ends: a run that is going on is stopped first, so that none of its solvers outlives the program. A
-        calculation that nothing can end in the middle is not waited for."""
+        """The program ends: a run that is going on is stopped first, so that none of its solvers outlives the program and what it had
+        written is put back."""
         job = self.running()
         if job is None:
             return
         job.halt.set()
         t = time.time()
-        while job.status == "running" and job.stop_how() == "now" and time.time() - t < seconds:
+        while job.status == "running" and time.time() - t < seconds:
             time.sleep(0.05)
 
     def running(self) -> Job | None:
@@ -511,7 +504,7 @@ class App:
             raise ProjectError("A run is already in progress. Wait for it to finish.")
         job = Job(steps)
         if project.s["map"].get("engine") == "cfd":
-            job.ends_at_once += ("map",)
+            job.long += ("map",)
         self.jobs = {job.id: job}                    # keep only the latest
 
         def work():
@@ -520,7 +513,7 @@ class App:
                 end = {"status": "done"}
                 with project.reports_at_end(job.say):
                     for step in steps:
-                        if job.halt.is_set():        # asked for while an earlier calculation of this run finished
+                        if job.halt.is_set():        # asked for in the moment an earlier calculation of this run finished
                             end = {"status": "error", "kind": "cancelled", "error": f"The run was stopped after {modules.title(job.done[-1])}. What had finished is kept, and nothing more was started."
                                    if job.done else "The run was stopped before it began."}
                             break
@@ -533,7 +526,12 @@ class App:
                                 project.run(step, log=job.say)
                             job.done.append(step)
                         except ProjectError as e:
-                            end = {"status": "error", "error": str(e), "kind": "cancelled" if type(e).__name__ == "RunCancelled" else error_kind(e)}
+                            end = {"status": "error", "error": str(e), "kind": "cancelled" if isinstance(e, RunCancelled) else error_kind(e)}
+                            if isinstance(e, RunCancelled):
+                                if str(e) == CANCELLED:
+                                    end["error"] = f"{modules.title(step)} was stopped" + (". Its last completed result is as it was." if project.result(step) else " before it had a result.")
+                                if job.done:
+                                    end["error"] += f" What this run had finished before it is kept: {', '.join(modules.title(s) for s in job.done)}."
                             break
                         except Exception as e:  # noqa: BLE001  (shown to the user with the details kept in the log)
                             job.say(traceback.format_exc())
@@ -847,7 +845,9 @@ class App:
             try:
                 out["assessment"], _, b = baselines.assessment(p)
                 # what a stated distance can be tied to: everything but the thousands of single buildings that have no name
-                out["places"] = [{"id": i.id, "name": i.name, "label": baseline.BY_KEY[i.category].label} for i in b.items if i.name or i.category not in ("building_unknown", "building", "house")][:600]
+                centre = baseline.middle(b)
+                out["places"] = [{"id": i.id, "name": i.name, "label": baseline.BY_KEY[i.category].label, "where": baseline.whereabouts(b, i, centre)}
+                                 for i in [i for i in b.items if i.name or i.category not in ("building_unknown", "building", "house")][:600]]
             except ProjectError as e:
                 out["why"] = str(e)
         return out

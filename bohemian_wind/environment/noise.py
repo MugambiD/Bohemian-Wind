@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .. import stopping
 from ..terrain import Grid
 
 ALPHA_500HZ = 1.9            # dB/km
@@ -112,6 +113,7 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, lw: 
     ry_all = np.array([rc["y"] for rc in receptors], dtype=float)
     block = max(1, int(400_000 // max(len(tx) * PROFILE_POINTS, 1)))        # about 400,000 profile points at a time
     for i0 in range(0, len(receptors), block):
+        stopping.check()
         rx, ry = rx_all[i0:i0 + block, None], ry_all[i0:i0 + block, None]     # [receptor, turbine]
         zr = grid.sample(rx, ry) + receiver_height
         dp = np.hypot(tx[None, :] - rx, ty[None, :] - ry)
@@ -166,6 +168,7 @@ def _simple_levels(grid: Grid, turbines: list, hub_m: float, lw, X, Y, zr, alpha
     lw = np.broadcast_to(np.asarray(lw, dtype=float), (len(turbines),))
     energy = np.zeros(np.shape(X))
     for t, lw_t in zip(turbines, lw):
+        stopping.check()
         zs = float(grid.sample(t["x"], t["y"])) + hub_m
         dp = np.maximum(np.hypot(X - t["x"], Y - t["y"]), 1.0)
         d = np.sqrt(dp ** 2 + (zs - zr) ** 2)
@@ -222,6 +225,7 @@ def propagation(grid: Grid, turbines: list, receptors: list, hub_m: float, alpha
     out = np.zeros((len(receptors), len(turbines)))
     block = max(1, int(400_000 // max(len(tx) * PROFILE_POINTS, 1)))
     for i0 in range(0, len(receptors), block):
+        stopping.check()
         rx = np.array([rc["x"] for rc in receptors[i0:i0 + block]], dtype=float)[:, None]
         ry = np.array([rc["y"] for rc in receptors[i0:i0 + block]], dtype=float)[:, None]
         zr = grid.sample(rx, ry) + receiver_height

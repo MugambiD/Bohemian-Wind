@@ -85,10 +85,7 @@ class Land:
     stated: dict = field(default_factory=dict)         # {id of a stated distance: cells}
     n_stated: np.ndarray = None
     no_build: np.ndarray = None
-
-    @property
-    def cell_km2(self) -> float:
-        return self.grid.res ** 2 / 1e6
+    cell_km2: float = 0.0                    # what one cell counts for: the cells of the project area add up to its size by its corners
 
     def km2(self, mask: np.ndarray) -> float:
         return float(mask.sum() * self.cell_km2)
@@ -143,7 +140,10 @@ def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: di
             if rotor_m > 0:
                 edge |= near_line(grid, Feature("line", list(ring)), rotor_m / 2.0)
     L = Land(grid, inside, edge & inside, n_cats=np.zeros(shape, np.int16), n_items=np.zeros(shape, np.int32), last=np.full(shape, -1, np.int32),
-             n_stated=np.zeros(shape, np.int16), no_build=np.zeros(shape, bool))
+             n_stated=np.zeros(shape, np.int16), no_build=np.zeros(shape, bool), cell_km2=grid.res ** 2 / 1e6)
+    n, size = int(inside.sum()), bl.project_area_km2(b)
+    if n and size > 0:                       # one figure for the project area on every page, and parts that add up to it
+        L.cell_km2 = size / n
     for k, it in enumerate(b.items):
         got = bl.window_mask(it, grid, bl.buffer_of(it, overrides, tip_m, rotor_m)[0])
         if got is not None:
@@ -216,8 +216,8 @@ def not_kept_text(s: dict, row: dict, where: str) -> str:
     """The finding for one stated distance that a layout does not keep, with the turbines to move or drop."""
     said = ", ".join(x for x in (s.get("who") or ROLES[s["role"]], s.get("document"), s.get("date")) if x)
     near = row["too_near"]
-    ids = ", ".join(f"{t['id']} ({_km(t['m'])})" for t in near[:12]) + (f" and {len(near) - 12} more" if len(near) > 12 else "")
-    return (f"A stated distance is not kept: {_km(s['distance_m'])} from {s['place']}, stated by {said}. In {where} the nearest turbine is {row['nearest']}, at {_km(row['nearest_m'])}. "
+    ids = ", ".join(f"{t['id']} ({_km(t['m'], s['distance_m'])})" for t in near[:12]) + (f" and {len(near) - 12} more" if len(near) > 12 else "")
+    return (f"A stated distance is not kept: {_km(s['distance_m'])} from {s['place']}, stated by {said}. In {where} the nearest turbine is {row['nearest']}, at {_km(row['nearest_m'], s['distance_m'])}. "
             f"To move or drop: {ids}.")
 
 
@@ -234,7 +234,7 @@ def check_turbines(b: bl.Baseline, turbines: list, to_xy, tip_m: float, rotor_m:
         return []
     x, y = to_xy(np.array([t["lat"] for t in turbines], dtype=float), np.array([t["lon"] for t in turbines], dtype=float))
     x, y = np.atleast_1d(x), np.atleast_1d(y)
-    out = []
+    out, centre = [], bl.middle(b)
     for it in b.items:
         buf = bl.buffer_of(it, overrides, tip_m, rotor_m)[0]
         if buf <= 0 and not it.nobuild:
@@ -246,11 +246,60 @@ def check_turbines(b: bl.Baseline, turbines: list, to_xy, tip_m: float, rotor_m:
         if not near.any():
             continue
         d = point_gaps(it, x[near], y[near], to_xy)
-        for k, m in zip(np.flatnonzero(near), d):
-            if m <= reach - 1e-6 or (m == 0 and it.kind == "polygon"):
-                out.append({"turbine": turbines[k]["id"], "feature": it.id, "name": it.name, "category": it.category, "label": bl.BY_KEY[it.category].label,
-                            "m": round(float(m)), "distance_m": round(reach)})
+        hit = [(k, m) for k, m in zip(np.flatnonzero(near), d) if m <= reach - 1e-6 or (m == 0 and it.kind == "polygon")]
+        where = bl.whereabouts(b, it, centre) if hit else ""
+        out += [{"turbine": turbines[k]["id"], "feature": it.id, "name": it.name, "category": it.category, "label": bl.BY_KEY[it.category].label, "where": where, "m": round(float(m)), "distance_m": round(reach)}
+                for k, m in hit]
     return sorted(out, key=lambda r: (r["m"] - r["distance_m"], str(r["turbine"])))
+
+
+def check_edge(b: bl.Baseline, turbines: list, to_xy, rotor_m: float) -> list:
+    """The turbines that stand outside the project area, and those inside it whose rotor would reach over its edge:
+    [{"turbine", "outside", "m"}], m from that edge. A border between two outlines of the area is no edge."""
+    polys = [[np.column_stack(to_xy(*np.array(r, dtype=float).T)) for r in p] for p in b.project_area]
+    if not turbines or not polys:
+        return []
+    x, y = to_xy(np.array([t["lat"] for t in turbines], dtype=float), np.array([t["lon"] for t in turbines], dtype=float))
+    x, y = np.atleast_1d(x), np.atleast_1d(y)
+
+    def within(X, Y):
+        return np.any([bl._in_poly(np.ravel(X), np.ravel(Y), p) for p in polys], axis=0).reshape(np.shape(X))      # noqa: SLF001
+    inside, half, out = within(x, y), rotor_m / 2.0, []
+    m = np.min([bl._dist_to_line(x, y, r) for p in polys for r in p], axis=0)                                      # noqa: SLF001
+    turn, reach = np.radians(np.arange(0.0, 360.0, 5.0)), np.arange(1, 41)[:, None] / 40.0 * half
+    for k, t in enumerate(turbines):
+        if not inside[k]:
+            out.append({"turbine": t["id"], "outside": True, "m": round(float(m[k]))})
+        elif m[k] < half - 0.5:
+            over = ~within(x[k] + reach * np.sin(turn), y[k] + reach * np.cos(turn)).all(axis=1)
+            if len(polys) == 1 or over.any():
+                out.append({"turbine": t["id"], "outside": False, "m": round(float(m[k] if len(polys) == 1 else reach[int(over.argmax()), 0]))})
+    return sorted(out, key=lambda r: (not r["outside"], -r["m"] if r["outside"] else r["m"], str(r["turbine"])))
+
+
+def where_they_stand(on: list, edge: list, stated: list, rotor_m: float) -> list:
+    """One line for each turbine that stands where the baseline does not want it, with every reason, for the page and the record:
+    [{"turbine", "text", "features"}]. on: check_turbines' rows; edge: check_edge's; stated: check_stated's."""
+    rows: dict = {}
+    for r in edge:
+        if r["outside"]:
+            rows.setdefault(r["turbine"], {"text": [], "features": []})["text"].append(f"outside the project area, {_km(r['m'])} from its edge")
+    for s in stated:
+        for t in s["too_near"]:
+            rows.setdefault(t["id"], {"text": [], "features": []})["text"].append(f"{_km(t['m'], s['distance_m'])} from {s['place']} ({_km(s['distance_m'])} is stated)")
+    by: dict = {}
+    for r in on:
+        by.setdefault(r["turbine"], []).append(r)
+    for t, its in by.items():
+        what = [(f"inside {bl.said(r['name'], r['label'], r['where'])}" if r["m"] == 0 else f"{_km(r['m'], r['distance_m'])} from {bl.said(r['name'], r['label'], r['where'])}")
+                + (f" ({_km(r['distance_m'])} is kept)" if r["distance_m"] else "") for r in its[:2]]
+        q = rows.setdefault(t, {"text": [], "features": []})
+        q["text"].append("; ".join(what) + (f"; and {len(its) - 2} more" if len(its) > 2 else ""))
+        q["features"] = [r["feature"] for r in its[:2]]
+    for r in edge:
+        if not r["outside"]:
+            rows.setdefault(r["turbine"], {"text": [], "features": []})["text"].append(f"{_km(r['m'])} from the edge of the project area, inside it: the rotor reaches {_km(rotor_m / 2.0)}")
+    return [{"turbine": t, "text": "; ".join(q["text"]), "features": q["features"]} for t, q in rows.items()]
 
 
 # ---------- what is known ----------
@@ -350,7 +399,7 @@ def read_stated(d: dict, b: bl.Baseline | None = None) -> dict:
             raise StudyError(f"The baseline has no feature called {fid}.")
         if its:
             it = its[0]
-            kind, coords, place = it.kind, it.coords, place or it.name or f"{bl.BY_KEY[it.category].label} {it.id}"
+            kind, coords, place = it.kind, it.coords, (place or it.name or bl.said("", bl.BY_KEY[it.category].label, bl.whereabouts(b, it)))[:120]
     if not coords and d.get("lat") not in (None, "") and d.get("lon") not in (None, ""):
         try:
             coords = [(float(d["lat"]), float(d["lon"]))]
@@ -428,12 +477,19 @@ def _plural(n: int, one: str, many: str | None = None) -> str:
 
 
 def _names(rows: list, most: int = 4) -> str:
-    said = [r if isinstance(r, str) else (r.get("name") or r["id"]) for r in rows[:most]]
-    return ", ".join(said) + (f" and {len(rows) - most} more" if len(rows) > most else "")
+    return ", ".join(rows[:most]) + (f" and {len(rows) - most} more" if len(rows) > most else "")
 
 
-def _km(m: float) -> str:
-    return f"{m / 1000:.1f} km" if m >= 1000 else f"{m:.0f} m"
+def _told(rows: list, most: int = 4) -> str:
+    """Features by what they are and where: rows with "name", "label" and "where"."""
+    return "; ".join(bl.said(r["name"], r["label"], r["where"]) for r in rows[:most]) + (f"; and {len(rows) - most} more" if len(rows) > most else "")
+
+
+def _km(m: float, beside: float | None = None) -> str:
+    """A distance in words; in metres where its kilometres would read the same as those of the distance it is set beside."""
+    if m >= 1000 and (beside is None or m == beside or f"{m / 1000:.1f}" != f"{beside / 1000:.1f}"):
+        return f"{m / 1000:.1f} km"
+    return f"{m:,.0f} m"
 
 
 def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrides: dict | None = None, basis: dict | None = None, stated: list | None = None,
@@ -491,7 +547,8 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     solo = L.last[(L.n_items == 1) & L.inside & ~L.edge & (L.n_stated == 0)]
     counts = np.bincount(solo, minlength=len(b.items)) if len(solo) else np.zeros(len(b.items), int)
     top = [k for k in np.argsort(-counts, kind="stable")[:10] if counts[k] > 0]
-    out["features_alone"] = [{"id": b.items[k].id, "name": b.items[k].name, "category": b.items[k].category, "label": bl.BY_KEY[b.items[k].category].label,
+    centre = bl.middle(b)
+    out["features_alone"] = [{"id": b.items[k].id, "name": b.items[k].name, "category": b.items[k].category, "label": bl.BY_KEY[b.items[k].category].label, "where": bl.whereabouts(b, b.items[k], centre),
                               "distance_m": round(bl.buffer_of(b.items[k], overrides, tip_m, rotor_m)[0], 1), "alone_km2": round(float(counts[k]) * L.cell_km2, 4)} for k in top]
     out["receptors"] = receptors(b)
     out["replaced"] = bl.replaced(b, overrides)
@@ -500,11 +557,14 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     out["dates"] = ages(b, today)
     out["counts_differ"], out["by_source"] = _counts(out["receptors"], other_counts or []), _by_source(b)
     now = next((x for x in layouts if x.get("now") and x.get("turbines")), None)
+    out["layout_turbines"] = len(now["turbines"]) if now else 0
     out["turbines_out"] = check_turbines(b, now["turbines"], grid.to_xy, tip_m, rotor_m, overrides) if now else []
+    out["turbines_edge"] = check_edge(b, now["turbines"], grid.to_xy, rotor_m) if now else []
+    out["turbines_stand"] = where_they_stand(out["turbines_out"], out["turbines_edge"], next((k["rows"] for k in checks if k["now"]), []), rotor_m)
     out["stage"] = "field" if nm.get("n") == 2 or any(i.status in GROUND for i in b.items) else "desk"
     out["about"], out["joined"] = {k: v for k, v in b.about.items() if k != "gone"}, joined_text(_joined_now(b))
     out["gone"] = list(b.about.get("gone") or [])
-    out["not_found"] = [{"id": i.id, "name": i.name, "label": bl.BY_KEY[i.category].label} for i in b.items if i.status == "Not found"]
+    out["not_found"] = [{"id": i.id, "name": i.name, "label": bl.BY_KEY[i.category].label, "where": bl.whereabouts(b, i, centre)} for i in b.items if i.status == "Not found"]
     out["findings"], out["open"] = findings(b, out), open_points(b, out)
     return out, L
 
@@ -550,10 +610,10 @@ def area_rows(b: bl.Baseline, areas: dict) -> list:
     for k, (p, r) in enumerate(zip(b.project_area, given), 1):
         aid = r.get("id") or f"PA{k}"
         mine = areas.get(aid) or {}
-        xy = [np.column_stack(b.xy(*np.array(q, dtype=float).T)) for q in p]
-        km2 = (abs(bl.gis._signed_area(xy[0])) - sum(abs(bl.gis._signed_area(h)) for h in xy[1:])) / 1e6      # noqa: SLF001
         tenure = mine.get("tenure") if mine.get("tenure") is not None else r.get("tenure") or ""
-        out.append({"id": aid, "name": r.get("name") or "", "km2": round(km2, 3), "tenure": tenure, "tenure_text": tenure or "not known",
+        name = r.get("name") or ("" if re.fullmatch(r"[A-Za-z]{0,4}[-_ ]?\d+", aid) else aid)              # a boundary file's own name stands as the ID
+        out.append({"id": aid, "name": name, "called": name or ("The whole project area" if len(given) == 1 else f"Outline {k} of {len(given)}"),
+                    "km2": round(bl.outline_km2(b, p), 4), "tenure": tenure, "tenure_text": tenure or "not known",
                     "agree": mine.get("agree") if mine.get("agree") is not None else r.get("agree") or "", "asked": mine.get("asked") or r.get("asked") or "not asked", "notes": r.get("notes") or ""})
     return out
 
@@ -615,7 +675,7 @@ def joined_text(n: dict) -> str:
 
 def findings(b: bl.Baseline, a: dict) -> list:
     """What the reader has to see first, the most serious at the top. level: "act" (a promise or a rule is not kept), "look" (a
-    figure may mislead), "know" (what the record rests on)."""
+    figure may mislead), "know" (what the record rests on), "fine" (looked at, and nothing is wrong)."""
     out = []
     for s in a["stated"]:                               # the present layout first, then every scenario that does not keep it, in one sentence
         bad = [x for x in s["layouts"] if x["kept"] is False]
@@ -628,12 +688,21 @@ def findings(b: bl.Baseline, a: dict) -> list:
             text += " Not kept either in: " + "; ".join(f"“{x['layout']}” ({_names([str(t['id']) for t in x['too_near']], 8)})" for x in more) + "."
         out.append({"level": "act", "key": f"stated:{s['id']}", "now": bool(now), "text": text})
     out.sort(key=lambda f: not f["now"])
+    away, over = [r for r in a["turbines_edge"] if r["outside"]], [r for r in a["turbines_edge"] if not r["outside"]]
+    if away:
+        out.append({"level": "act", "key": "turbines_outside", "text": f"{_plural(len(away), 'turbine')} of the present layout stand{'s' if len(away) == 1 else ''} outside the project area: "
+                    f"{_names([str(r['turbine']) + ', ' + _km(r['m']) + ' from its edge' if len(away) == 1 else str(r['turbine']) + ' (' + _km(r['m']) + ')' for r in away], 12)}. "
+                    "Place the turbines again, or draw the project area as it is."})
     if a["turbines_out"]:
         ids = list(dict.fromkeys(str(r["turbine"]) for r in a["turbines_out"]))
         first = a["turbines_out"][0]
-        out.append({"level": "act", "key": "turbines_out", "text": f"{_plural(len(ids), 'turbine')} of the present layout stand{'s' if len(ids) == 1 else ''} in the no-turbine area: {_names(ids, 8)}. "
-                    f"The worst: {first['turbine']} at {_km(first['m'])} from {first['name'] or first['feature']} ({bl.low(first['label'])}, {_km(first['distance_m'])} kept). Place the turbines again, "
-                    "or look at the distance."})
+        what = bl.said(first["name"], first["label"], first["where"])
+        out.append({"level": "act", "key": "turbines_out", "text": f"{_plural(len(ids), 'turbine')} of the present layout stand{'s' if len(ids) == 1 else ''} in the no-turbine area: {_names(ids, 12)}. "
+                    + (f"The worst: {first['turbine']}, " if len(ids) > 1 else f"{first['turbine']} is ") + (f"inside {what}" if first["m"] == 0 else f"{_km(first['m'], first['distance_m'])} from {what}")
+                    + (f"; {_km(first['distance_m'])} is kept. " if first["distance_m"] else ". ") + "Place the turbines again, or look at the distance."})
+    if over:
+        out.append({"level": "look", "key": "turbines_edge", "text": f"The rotor{'s' if len(over) > 1 else ''} of {_plural(len(over), 'turbine')} of the present layout would reach over the edge of the project area: "
+                    f"{_names([str(r['turbine']) + ' (' + _km(r['m']) + ' from it)' for r in over], 12)}. Half the rotor, {_km(a['rotor_m'] / 2.0)}, is kept inside."})
     if a["replaced"]:
         out.append({"level": "look", "key": "replaced", "text": bl.replaced_text(a["replaced"])})
     if a["counts_differ"]:
@@ -645,10 +714,13 @@ def findings(b: bl.Baseline, a: dict) -> list:
                     "(Microsoft's footprints, from the buildings this project had fetched). All of them are counted here. Find out which is right before relying on either."})
     if a["not_found"]:
         out.append({"level": "look", "key": "not_found", "text": f"{_plural(len(a['not_found']), 'feature')} marked as not found still take{'s' if len(a['not_found']) == 1 else ''} land here: "
-                    f"{_names(a['not_found'])}. Take {'it' if len(a['not_found']) == 1 else 'them'} out in the next revision."})
+                    f"{_told(a['not_found'])}. Take {'it' if len(a['not_found']) == 1 else 'them'} out in the next revision."})
     if a["beyond"]:
         out.append({"level": "know", "key": "beyond", "text": "Beyond the study area, and kept because the distance still reaches the project area: "
                     + "; ".join(f"{r['name'] or r['label']} at {r['km']:g} km, {_km(r['distance_m'])} kept" for r in a["beyond"][:5]) + (f"; and {len(a['beyond']) - 5} more" if len(a["beyond"]) > 5 else "") + "."})
+    if a["layout_turbines"] and not a["turbines_stand"]:
+        n = a["layout_turbines"]
+        out.append({"level": "fine", "key": "turbines_fine", "text": f"{'The one turbine' if n == 1 else f'All {n:,} turbines'} of the present layout stand{'s' if n == 1 else ''} inside the project area and outside the no-turbine area."})
     return out
 
 
@@ -678,7 +750,7 @@ def open_points(b: bl.Baseline, a: dict) -> list:
     far = (b.about or {}).get("airfields_that_do_not_reach") or []
     if far:
         add("airfield_far", "Airfields that do not reach the site by the distance kept here, and that the civil aviation authority still has to be asked about: "
-            + "; ".join(f"{r['name'] or r['id']}, {r['km']:g} km away" for r in far[:5]) + (f"; and {len(far) - 5} more" if len(far) > 5 else "") + ".")
+            + "; ".join(f"{r['name'] or 'an airfield without a name on the map'}, {r['km']:g} km away" for r in far[:5]) + (f"; and {len(far) - 5} more" if len(far) > 5 else "") + ".")
     if "protected_area" in have and "outer_zone" not in have:
         add("outer_zone", "Protected areas: ask their authority for the outer zones (a buffer zone, a protection zone, a wildlife corridor). They are taken as outlines from the authority and never worked out from the core.")
     if (b.about or {}).get("round_asked") is False:
@@ -687,12 +759,15 @@ def open_points(b: bl.Baseline, a: dict) -> list:
     expert = {s["feature"] for s in a["stated"] if s["role"] == "expert"}
     bare = [i for i in nests if i.id not in expert and i.buffer_file is None]
     if bare:
-        add("species", f"Nests, roosts and colonies without a distance of their own: {_names([i.name or i.id for i in bare])}. The distance goes by species and comes from a named expert.")
+        add("species", "Nests, roosts and colonies without a distance of their own: "
+            f"{_told([{'name': i.name, 'label': bl.BY_KEY[i.category].label, 'where': bl.whereabouts(b, i)} for i in bare])}. The distance goes by species and comes from a named expert.")
     elif not nests and next((e for e in a["empty"] if e["key"] == "biodiversity"), {}).get("state") == ev.UNKNOWN:
         add("species", "Birds and bats are unknown: nobody has surveyed the site. That is not the same as none.")
     unknown = [r for r in a["areas"] if not r["tenure"]]
     if unknown:
-        add("tenure", f"Whose land it is, is not known for {_names([r['name'] or r['id'] for r in unknown])} ({sum(r['km2'] for r in unknown):.1f} km²): private, customary, state or trust, or protected. Who must agree depends on it.")
+        size = a["area_km2"] if len(unknown) == len(a["areas"]) else sum(r["km2"] for r in unknown)          # all of it: the size of the project area, as everywhere
+        which = "" if len(a["areas"]) == 1 and not unknown[0]["name"] else f" for {_names([r['called'] for r in unknown])}"
+        add("tenure", f"Whose land it is, is not known{which} ({bl.km2_text(size)} km²): private, customary, state or trust, or protected. Who must agree depends on it.")
     quiet = [r for r in a["categories"] if r["asked"] == "not asked" and r["ask"]]
     if quiet:
         add("asked", "Nobody has been asked yet about: " + "; ".join(f"{bl.low(r['label'])} ({r['ask']})" for r in quiet[:8]) + (f"; and {len(quiet) - 8} more" if len(quiet) > 8 else "") + ".")
@@ -711,7 +786,7 @@ def visit_effect(b1: bl.Baseline, b2: bl.Baseline, tip_m: float, rotor_m: float,
     """The land left before and after a visit, counted as the assessment counts it (every distance, every stated distance, the edge),
     and what each feature that was added, changed or taken out gives or takes of it on its own."""
     from ..toolbox.baseline_compare import what_changed  # noqa: PLC0415
-    both = bl.Baseline(path=b2.path, project_area=[*b1.project_area, *b2.project_area], origin=b2.origin)
+    both, centre = bl.Baseline(path=b2.path, project_area=[*b1.project_area, *b2.project_area], origin=b2.origin), bl.middle(b2)
     grid = study_grid(both, *(origin or b2.origin))
     held = stated_now(stated or [], b2)
     L1, L2 = land(b1, grid, tip_m, rotor_m, overrides, held), land(b2, grid, tip_m, rotor_m, overrides, held)
@@ -727,7 +802,8 @@ def visit_effect(b1: bl.Baseline, b2: bl.Baseline, tip_m: float, rotor_m: float,
             what = ["new"] if a is None else ["gone"]
         was, now = (L1.km2(L1.freed_by_item(k1[fid])) if a is not None else 0.0), (L2.km2(L2.freed_by_item(k2[fid])) if b is not None else 0.0)
         it = b or a
-        rows.append({"id": fid, "name": it.name, "category": it.category, "label": bl.BY_KEY[it.category].label, "change": "; ".join(what), "land_effect_km2": round(was - now, 4)})
+        rows.append({"id": fid, "name": it.name, "category": it.category, "label": bl.BY_KEY[it.category].label, "where": bl.whereabouts(b2, it, centre), "change": "; ".join(what),
+                     "land_effect_km2": round(was - now, 4)})
     rows.sort(key=lambda r: (r["land_effect_km2"], r["id"]))
     left1, left2 = L1.km2(L1.left), L2.km2(L2.left)
     return {"left_desk_km2": round(left1, 4), "left_field_km2": round(left2, 4), "change_km2": round(left2 - left1, 4), "rows": rows}
@@ -767,7 +843,8 @@ def take_out(a: dict, L: Land, b: bl.Baseline, key: str, density_mw_km2: float |
         for k in ks:
             m |= L.freed_by_item(k)
         it = b.items[ks[0]]
-        label = f"{bl.BY_KEY[it.category].label}: {it.name or it.id}"
+        what, where = bl.BY_KEY[it.category].label, bl.whereabouts(b, it)
+        label = f"{what}: {it.name}" if it.name else f"{what}, {where}" if where else what
     elif kind == "stated" and name:
         s = next((s for s in a["stated"] if s["id"] == name), None)
         if s is None:
@@ -794,16 +871,16 @@ def looked_at(b: bl.Baseline, terrain_grid: Grid, turbines: list, hub_m: float, 
     """For each lodge, viewpoint and heritage site: how many turbines can be seen from it over the bare ground, and how far the
     nearest one in view stands (environment.visibility)."""
     from . import visibility  # noqa: PLC0415
-    pts = []
+    pts, centre = [], bl.middle(b)
     for it in b.items:
         if it.category not in LOOKING or it.status == "Not found":
             continue
         flat = [p for r in (it.coords if it.kind == "polygon" else [it.coords]) for p in r]
         lat, lon = float(np.mean([p[0] for p in flat])), float(np.mean([p[1] for p in flat]))
         x, y = (float(v) for v in terrain_grid.to_xy(lat, lon))
-        pts.append({"name": it.name or it.id, "id": it.id, "category": it.category, "lat": lat, "lon": lon, "x": x, "y": y, "inside": bool(terrain_grid.inside(x, y))})
+        pts.append({"name": it.name, "id": it.id, "category": it.category, "where": bl.whereabouts(b, it, centre), "lat": lat, "lon": lon, "x": x, "y": y, "inside": bool(terrain_grid.inside(x, y))})
     if not pts or not turbines:
-        return [{"id": p["id"], "name": p["name"], "label": bl.BY_KEY[p["category"]].label, "seen": None, "of": len(turbines), "nearest_km": None, "why": "no layout yet"} for p in pts]
+        return [{"id": p["id"], "name": p["name"], "label": bl.BY_KEY[p["category"]].label, "where": p["where"], "seen": None, "of": len(turbines), "nearest_km": None, "why": "no layout yet"} for p in pts]
     T = []
     for t in turbines:
         x, y = (float(v) for v in terrain_grid.to_xy(t["lat"], t["lon"]))
@@ -813,7 +890,7 @@ def looked_at(b: bl.Baseline, terrain_grid: Grid, turbines: list, hub_m: float, 
     seen = {p["id"]: r for p, r in zip(on_map, visibility.from_points(terrain_grid, on_map, T))} if on_map else {}
     for p in pts:
         d = [math.hypot(t["x"] - p["x"], t["y"] - p["y"]) for t in T]
-        row = {"id": p["id"], "name": p["name"], "label": bl.BY_KEY[p["category"]].label, "of": len(T), "nearest_km": round(min(d) / 1000.0, 2), "seen": None, "why": "beyond the terrain of this project"}
+        row = {"id": p["id"], "name": p["name"], "label": bl.BY_KEY[p["category"]].label, "where": p["where"], "of": len(T), "nearest_km": round(min(d) / 1000.0, 2), "seen": None, "why": "beyond the terrain of this project"}
         r = seen.get(p["id"])
         if r is not None:
             row.update(seen=int(r["tips"]), nearest_seen_km=None if r["nearest_m"] is None else round(r["nearest_m"] / 1000.0, 2), why="")

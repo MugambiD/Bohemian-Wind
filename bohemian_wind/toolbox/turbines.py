@@ -18,7 +18,8 @@ LIBRARY = Param("library", "Library folder", "text", advanced=True, help="Leave 
 TURBINE = Param("turbine", "Turbine", "text", required=True, help="A turbine of your library by its name or reference (my-turbine, my-turbine@2), or a public one such as reference:iea-3.4-130. "
                                                                  "The tool 'Turbine library' lists them.")
 METHOD = Param("method", "Scaling to the site's air", "choice", default="iec", choices=tuple(density.METHODS), advanced=True,
-               help="Used where the turbine has no tables on both sides of the site's density. iec: the usual cube root; refined: Svenningsen (2010).")
+               words={"iec": "The usual cube root (IEC 61400-12-1)", "refined": "Refined near rated power (Svenningsen 2010)"},
+               help="Used where the turbine has no tables on both sides of the site's density.")
 PRIVATE = "This result shows figures marked as not to be passed on: keep the run folder to yourself."
 COLOURS = ("#0f5c63", "#c2571a", "#5b4b8a", "#3b7d3a", "#8a6d1c", "#7a2f45", "#33658a", "#555555")
 f1 = lambda v, d=1: "not given" if v is None else f"{v:,.{d}f}"  # noqa: E731

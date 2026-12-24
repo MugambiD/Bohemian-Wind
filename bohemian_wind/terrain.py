@@ -17,6 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import stopping
+
 WGS84_A, WGS84_F = 6378137.0, 1 / 298.257223563
 SRTM_URL = "https://s3.amazonaws.com/elevation-tiles-prod/skadi/{band}/{name}.hgt.gz"
 TERRAIN_CREDIT = "Terrain: SRTM data courtesy of the U.S. Geological Survey, via Terrain Tiles on AWS (Mapzen/Tilezen)."
@@ -187,6 +189,7 @@ def tile_url(name: str) -> str:
     return SRTM_URL.format(band=name[:3], name=name)
 
 
+@stopping.patient
 def fetch_tiles(names, dest_dir, timeout: float = 120.0, log=print) -> list:
     """Downloads missing tiles (about 10-25 MB each) into dest_dir. Needs an internet connection."""
     dest = Path(dest_dir)
@@ -204,6 +207,7 @@ def fetch_tiles(names, dest_dir, timeout: float = 120.0, log=print) -> list:
             except (urllib.error.URLError, OSError) as e:
                 raise TerrainError(f"Could not download terrain tile {name} ({e}). Check the internet connection, or "
                                    f"download {url} in a browser, unzip it and put {name}.hgt in {dest}.") from e
+            stopping.check()
             path.write_bytes(raw)
         got.append(path)
     return got

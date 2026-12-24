@@ -201,15 +201,15 @@ def _example(folder: Path) -> dict:
     return {"turbines": str(t), "terrain": "flat", "connection_lat": lat0, "connection_lon": lon0 + 2500 * k}
 
 
-def own_terrain(project, pts: list):
-    """The terrain a project already holds: nothing is downloaded."""
+def own_terrain(project, pts: list, what: str = "A turbine, the entrance of the roads or the connection point"):
+    """The terrain a project already holds: nothing is downloaded. what: which of the points may lie outside it, for the message."""
     from .. import terrain  # noqa: PLC0415
     f = Path(str(project or "")) / "terrain" / "grid.npz"
     if not project or not f.is_file():
-        raise ToolError("This project holds no terrain yet: run its wind map first, or choose srtm.")
+        raise ToolError("This project holds no terrain yet: run its wind map first, or choose the public heights.")
     grid = terrain.Grid.load(f)
     if not all(bool(grid.inside(*grid.to_xy(q["lat"], q["lon"]))) for q in pts):
-        raise ToolError("A turbine, the entrance of the roads or the connection point lies outside the project's terrain. Choose srtm for the terrain, or draw the wind map wider.")
+        raise ToolError(f"{what} lies outside the project's terrain. Choose the public heights, or draw the wind map wider.")
     return grid
 
 
@@ -335,16 +335,15 @@ register(Tool(
     [Param("turbines", "Turbine positions", "file", required=True, help=f"One point per turbine: {common.POINT_FILES}."),
      Param("connection_lat", "Connection point, latitude", "number", low=-90, high=90),
      Param("connection_lon", "Connection point, longitude", "number", low=-180, high=180),
-     Param("substation", "Substation", "choice", default="none", choices=("none", "central"),
-           help="central: the program finds the spot with the easiest ways to all the turbines, and links each of them to it."),
+     Param("substation", "Substation", "choice", default="none", choices=("none", "central"), words={"none": "None", "central": "A central one"},
+           help="A central one: the program finds the spot with the easiest ways to all the turbines, and links each of them to it."),
      Param("baseline", "Baseline and environmental studies", "file",
            help="Optional: roads and cables keep out of nests, sacred sites, wetlands and the like, and the substation out of every buffer."),
-     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"),
-           help="srtm: routes go round steep ground. project: the same, with the terrain the project already holds; works offline. "
-                "flat: straight lengths only; works offline."),
+     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),
+           help=f"With heights the routes go round steep ground; on flat ground there are straight lengths only. {common.HEIGHTS_KEPT} The other two work offline."),
      Param("max_slope_pct", "Steepest ground a road may cross", "number", default=20.0, unit="%", low=3, high=60, advanced=True),
      Param("cell_m", "Cells the ground is walked on", "number", default=ROUTE_RES_M, unit="m", low=25, high=200, advanced=True),
-     Param("project", "Project folder", "folder", advanced=True, help="Only for terrain: project."),
+     Param("project", "Project folder", "folder", advanced=True, help="Only for the terrain of a project."),
      Param("hub_m", "Hub height", "number", default=100.0, unit="m", low=20, high=250, advanced=True),
      Param("rotor_m", "Rotor diameter", "number", default=140.0, unit="m", low=10, high=300, advanced=True)],
     run, gives="Straight and routed lengths for every stretch, with totals, and the routes as a GIS file.", label="Experimental", example=_example))

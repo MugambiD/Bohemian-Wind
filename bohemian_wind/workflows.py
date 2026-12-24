@@ -219,8 +219,12 @@ def run_one(project, calc: str, log=print) -> None:
     from datetime import datetime  # noqa: PLC0415
 
     from . import toolbox  # noqa: PLC0415
+    from .project import CANCELLED, RunCancelled  # noqa: PLC0415
     out = project.folder / "tools" / f"model_lineup_{datetime.now():%Y%m%d-%H%M%S}"
-    toolbox.run("model_lineup", {"project": str(project.folder)}, out=out, log=log)
+    try:
+        toolbox.run("model_lineup", {"project": str(project.folder)}, out=out, log=log, stop=project.halt)
+    except toolbox.Stopped as e:
+        raise RunCancelled(CANCELLED) from e
 
 
 def progress(project, key: str | None = None) -> dict:
@@ -301,7 +305,10 @@ def prefill(project, tool_key: str) -> dict:
     running the tool."""
     from . import toolbox  # noqa: PLC0415
     keys = {p["key"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
-    return {k: v for k, v in from_project(project).items() if k in keys}
+    out = {k: v for k, v in from_project(project).items() if k in keys}
+    if tool_key == "mast_position" and (project.folder / "terrain" / "grid.npz").is_file():
+        out["terrain"] = "project"                 # the terrain its energy rests on: the uncertainty then is the one the energy step would give
+    return out
 
 
 def from_project(project) -> dict:

@@ -90,7 +90,7 @@ NEEDS = {
     "cash_flow": "Your cost table; a project or an energy figure",
 }
 
-_BLANK = {"default": None, "required": False, "help": "", "choices": [], "unit": "", "low": None, "high": None, "advanced": False, "or_file": False}
+_BLANK = {"default": None, "required": False, "help": "", "choices": [], "words": {}, "unit": "", "low": None, "high": None, "advanced": False, "or_file": False}
 _READ = None
 
 
@@ -108,7 +108,7 @@ def read() -> list:
     if _READ is None:
         rows = json.loads(FILE.read_text(encoding="utf-8"))
         for t in rows:
-            t["params"] = [{**_BLANK, "choices": [], **p} for p in t["params"]]
+            t["params"] = [{**_BLANK, "choices": [], "words": {}, **p} for p in t["params"]]
         _READ = rows
     return _READ
 

@@ -198,13 +198,14 @@ def homes(project, q: str, ids=None) -> dict:
 
 
 def flicker(project, q: str, ids=None) -> dict:
+    from .environment.baseline import home_told  # noqa: PLC0415
     env, run, stale = _run(project, "environment")
     if not env:
         return _none("flicker", "the shadow flicker screening has not been run", "Noise and shadow flicker")
     fl = env["flicker"]
     over = [h for h in fl["receptors"] if h.get("over_limit")]
     figs = [_fig(f"{fl['over_limit']:,} of {fl['n_receptors']:,} homes over {fl['limit_hours_year']:g} hours a year or {fl['limit_min_day']:g} minutes a day", run, stale)]
-    figs += [_fig(f"{h['name']}: {h['hours_per_year']:.0f} hours a year, {h['max_minutes_per_day']:.0f} minutes on the worst day", run, stale) for h in over[:10]]
+    figs += [_fig(f"{home_told(h)}: {h['hours_per_year']:.0f} hours a year, {h['max_minutes_per_day']:.0f} minutes on the worst day", run, stale) for h in over[:10]]
     return _answer("flicker", (f"{fl['over_limit']:,} mapped homes are over a shadow flicker limit" if over else "No mapped home is over a shadow flicker limit")
                    + " in the worst case: the sun always out and the rotor always facing it.", figs)
 

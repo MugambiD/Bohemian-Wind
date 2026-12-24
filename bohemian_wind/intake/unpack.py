@@ -26,7 +26,7 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from .. import paths
+from .. import paths, stopping
 
 KINDS = {".zip": "zip", ".rar": "rar", ".7z": "7z", ".tar": "tar", ".tgz": "tar", ".tar.gz": "tar", ".tbz2": "tar",
          ".tar.bz2": "tar", ".txz": "tar", ".tar.xz": "tar"}
@@ -111,8 +111,7 @@ def _said(cmd: list) -> str:
 def _run(cmd: list) -> tuple:
     """(exit code, what it printed, its messages) of one of the computer's programs."""
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=TOOL_SECONDS, creationflags=_NO_WINDOW,  # noqa: S603
-                           stdin=subprocess.DEVNULL)
+        r = stopping.run(cmd, timeout=TOOL_SECONDS, creationflags=_NO_WINDOW, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         raise UnpackError(f"opening it took more than {TOOL_SECONDS // 60} minutes") from None
     except OSError as e:
@@ -420,6 +419,7 @@ def unpack(archives: list, base, dest, log=print, keep=None) -> dict:
            "dest": dest}
     announced = False
     for a in archives:
+        stopping.check()                      # one that is stopped in the middle has no mark yet, and is unpacked anew the next time
         out = dest / names[a]
         st = a.stat()
         state = {"archive": a.name, "size": st.st_size, "mtime_ns": st.st_mtime_ns}

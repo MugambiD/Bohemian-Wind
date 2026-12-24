@@ -8,8 +8,8 @@ import numpy as np
 
 from . import Param, Tool, ToolError, common, register
 
-TERRAIN = Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat"),
-                help="srtm: heights downloaded once for the area and kept on this computer. flat: no heights; works offline.")
+TERRAIN = Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat"), words=common.heights("srtm", "flat"),
+                help=f"{common.HEIGHTS_KEPT} Flat ground works offline.")
 TURBINES = Param("turbines", "Turbine positions", "file", required=True, help=f"One point per turbine: {common.POINT_FILES}.")
 HOMES = Param("homes", "Homes", "file", required=True, help=f"One point per home: {common.POINT_FILES}.")
 

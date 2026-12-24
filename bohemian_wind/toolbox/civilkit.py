@@ -12,9 +12,9 @@ from . import Param, ToolError, common
 
 COLOURS = {"Road": "ff2a6fd6", "Existing road": "ff888888", "Cable": "ffb07a1f", "Export line": "ff1f1fb0", "Pad": "ff2ca02c", "Crossing": "ffd6a02a", "Point": "ff222222"}
 
-TERRAIN = Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"),
-                help="srtm: public 30 m heights, downloaded once. project: the terrain the project already holds; works offline. flat: no heights; works offline.")
-PROJECT = Param("project", "Project folder", "folder", advanced=True, help="Only for terrain: project.")
+TERRAIN = Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),
+                help=f"{common.HEIGHTS_KEPT} The other two work offline.")
+PROJECT = Param("project", "Project folder", "folder", advanced=True, help="Only for the terrain of a project.")
 TURBINES = Param("turbines", "Turbine positions", "file", required=True, help=f"One point per turbine: {common.POINT_FILES}.")
 
 

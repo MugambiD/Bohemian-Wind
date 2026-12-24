@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from . import paths as paths_
+from . import stopping
 
 SECTIONS = ("Export Parameters", "Site Properties", "Logger History", "iPack History", "Sensor History")
 ENCODINGS = ("utf-8-sig", "cp1252", "latin-1")
@@ -322,6 +323,7 @@ def read_dataset(paths, log=print, progress=None) -> Dataset:
     site, loggers, ipacks, fmt = {}, [], [], ""
     paths = list(paths)
     for i, p in enumerate(paths):
+        stopping.check()
         try:
             ef = read_export(p)
         except Exception as e:  # keep going; report the file

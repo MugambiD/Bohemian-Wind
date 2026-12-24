@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import tables
+from .. import stopping, tables
 from . import SPEED_NAMES, TIME_NAMES, checked_speed, checked_speed_or_component, mcp, one_record_per_time, parsed_times, power_url
 
 ERA5_CREDIT = ("Copernicus Climate Change Service (2025): ERA5 hourly time-series data on single levels from 1940 to present. Climate Data Store. "
@@ -274,6 +274,7 @@ def _power_csv(text: str, file: str) -> Reference:
                        float(where.group(2)), float(z.group(1)) if z else None, "hourly" if hourly else "daily", " in UTC" not in head)
 
 
+@stopping.patient
 def fetch_power(lat: float, lon: float, first_year: int, last_year: int, dest, log=lambda m: None, timeout: float = 120.0, today: date | None = None) -> Reference:
     """NASA POWER hourly (MERRA-2 at 50 m, UTC), a file for every year in dest. Years already there are not asked for again, so a
     download that broke off goes on where it stopped; the current year is asked for each time. Needs the internet; no account."""
@@ -304,6 +305,7 @@ def fetch_power(lat: float, lon: float, first_year: int, last_year: int, dest, l
             except (urllib.error.URLError, OSError, ValueError) as e:
                 raise ValueError(f"NASA POWER did not give {y} ({e}). {len(tables)} years are kept in {dest}: run again and it goes on from there.") from e
             part = path.with_suffix(".part")
+            stopping.check()
             part.write_bytes(body)
             part.replace(path)
         tables.append(got.table)

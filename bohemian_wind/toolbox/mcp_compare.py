@@ -504,7 +504,7 @@ register(Tool(
      Param("mast_utc_offset_h", "Clock of the mast's logger, hours ahead of UTC", "number", default=0.0, low=-12, high=14, help="East Africa 3, Zambia 2, UTC 0. The result says when another clock would fit better."),
      Param("height_m", "Height to work from", "number", unit="m", low=1, high=300, help="Leave empty for the highest."),
      Param("years", "Long-term years", "integer", default=LONG_YEARS, low=5, high=80, help="The last whole years that all references have, up to this number."),
-     Param("method", "Method for the series that is written", "choice", default=AUTO, choices=(AUTO, *(m.key for m in mcp.ordered())), help="The comparison is the same; only the hourly file changes.", advanced=True),
+     Param("method", "Method for the series that is written", "choice", default=AUTO, choices=(AUTO, *(m.key for m in mcp.ordered())), words={AUTO: "The recommended one", **{m.key: m.title for m in mcp.ordered()}}, help="The comparison is the same; only the hourly file changes.", advanced=True),
      Param("learned", "Also test a learned method", "bool", default=False, help="Gradient boosting. Needs the optional package scikit-learn and about a minute.", advanced=True),
      Param("correct_lag", "Move each reference to the hour at which it fits best", "bool", default=False, help="Off: a shift is only reported. In the tests the shift is found on the learned part alone.", advanced=True),
      Param("clock_change", "The moment the logger's clock was changed", "text", help="As the logger wrote it: 2017-02-08 or 2017-02-08 10:30. The records themselves stay as they are.", advanced=True),

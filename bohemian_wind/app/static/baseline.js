@@ -3,7 +3,7 @@
    Nothing is asked of the internet here: "Ask OpenStreetMap" starts a run of the program, at the user's request. */
 window.BWBaseline = (kit => {
   'use strict';
-  const { esc, num, ok, card, tile, state, ICON, day, api, toast, crumb, labelChip } = kit;
+  const { esc, num, km2, ok, card, tile, state, ICON, day, api, toast, crumb, labelChip } = kit;
   const B = { data: null, stamp: '', asking: '', trouble: '', edit: null, say: null, out: null, draw: null, geo: null, layer: null, freed: null, adding: false, feats: null, find: { text: '', status: '', start: 0 }, marks: {}, files: null, record: null, writing: false };
   const PAGE = 10;           // features on one page of the list
   const S = () => kit.S(), L_ = () => S().project.layout, busy = () => { const j = kit.job(); return !!(j && j.status === 'running'); };
@@ -12,7 +12,11 @@ window.BWBaseline = (kit => {
   const low = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
   const val = id => { const x = document.getElementById(id); return x ? (x.type === 'checkbox' ? x.checked : x.value.trim()) : ''; };
   const far = m => m >= 1000 ? `${num(m / 1000, m % 1000 ? 1 : 0)} km` : `${num(m, 0)} m`;
+  const beside = (m, kept) => m !== kept && num(m / 1000, 1) === num(kept / 1000, 1) ? `${num(m, 0)} m` : far(m);       // in metres where the two would read the same
   const n_ = (n, one, many) => `${num(n, 0)} ${n === 1 ? one : many || one + 's'}`;
+  // a feature is called by its name, or else by what it is. Where it is and its ID stand under that in small print
+  const called = f => f.name || f.label, place = f => [called(f), f.where].filter(Boolean).join(', ');
+  const feature = f => `<b>${esc(called(f))}</b><small class="called">${[f.name ? f.label : '', f.where, f.id].filter(Boolean).map(esc).join(' · ')}</small>`;
   const KNOWN = { 'confirmed present': 'ok', 'confirmed absent': 'ok', 'none mapped': 'near', 'conflicting': 'over', 'unknown': 'near' };
   // a tick only for what somebody has seen or ruled out; what a map shows carries a ring
   const known = (s, sure) => s === 'confirmed present' && !sure ? `<span class="state info">${ICON.ring}Confirmed present</span>` : state(KNOWN[s] || 'near', s[0].toUpperCase() + s.slice(1));
@@ -59,8 +63,8 @@ window.BWBaseline = (kit => {
 
   function findings(A) {
     if (!A.findings.length) return '';
-    const W = { act: ['over', ICON.cross], look: ['near', ICON.warn], know: ['info', ICON.ring] };
-    return `<section class="card basefind" aria-labelledby="bf-h"><h2 id="bf-h">First to look at</h2><ol>${A.findings.map(f => `<li class="${f.level}" data-finding="${esc(f.key)}"><span class="state ${W[f.level][0]}">${W[f.level][1]}</span><span>${esc(f.text)}</span></li>`).join('')}</ol></section>`;
+    const W = { act: ['over', ICON.cross], look: ['near', ICON.warn], know: ['info', ICON.ring], fine: ['ok', ICON.check] }, T = A.turbines_stand || [];
+    return `<section class="card basefind" aria-labelledby="bf-h"><h2 id="bf-h">First to look at</h2><ol>${A.findings.map(f => `<li class="${f.level}" data-finding="${esc(f.key)}"><span class="state ${W[f.level][0]}">${W[f.level][1]}</span><span>${esc(f.text)}</span></li>`).join('')}</ol>${T.length ? `<details class="more" ${fold('base-turbines')}><summary>Turbine by turbine</summary>${kit.table(['Turbine', 'Where it stands'], T.map(t => [esc(t.turbine), `${esc(t.text)}${t.features.length ? `<small class="called">${esc(t.features.join(', '))}</small>` : ''}`]))}</details>` : ''}</section>`;
   }
 
   function tiles(A) {
@@ -68,15 +72,15 @@ window.BWBaseline = (kit => {
     return `<div class="tiles basetiles">${tile('Land left', `${num(A.left_km2, 1)} <small>km²</small>`, `${num(A.left_pct, 0)} % of the project area, before slope, wind and the search radius`)}
       ${tile('No-turbine area', `${num(A.no_turbine_km2, 1)} <small>km²</small>`, 'the features and the distance kept from each')}
       ${tile('No-build area', `${num(A.no_build_km2, 1)} <small>km²</small>`, 'nothing may be built here, not even a road')}
-      ${tile('Project area', `${num(A.area_km2, 1)} <small>km²</small>`, `the rotor is kept ${num(A.rotor_m / 2, 0)} m inside its edge`)}
+      ${tile('Project area', `${km2(A.area_km2)} <small>km²</small>`, `the rotor is kept ${num(A.rotor_m / 2, 0)} m inside its edge`)}
       ${tile('Homes', r.possible_homes ? `${num(r.homes, 0)} <small>and ${num(r.possible_homes, 0)} possible</small>` : num(r.homes, 0), r.possible_homes ? 'a building is not a home until somebody has looked' : 'said to be homes; one receptor each')}</div>`;
   }
 
   function costly(A) {
     const c = A.costs_most, f = (A.features_alone || [])[0];
     if (!c) return card('What costs the most', '<p class="note">No constraint takes land that another does not take as well.</p>');
-    return card('What costs the most', `<p class="note"><b>${esc(c.label)}</b> ${c.alone_km2 ? `alone rules out ${num(c.alone_km2, 2)} km²: land that nothing else rules out.` : ''}${f ? ` The single feature that costs the most is ${esc(f.name || f.id)} (${esc(low(f.label))}): ${num(f.alone_km2, 2)} km².` : ''}</p>
-      <div class="links"><button class="btn small" type="button" data-base="out" data-key="${esc(c.key)}">Take ${esc(low(c.label))} out and see</button>${f ? `<button class="btn quiet small" type="button" data-base="out" data-key="feature:${esc(f.id)}">Only ${esc(f.name || f.id)}</button>` : ''}</div>`);
+    return card('What costs the most', `<p class="note"><b>${esc(c.label)}</b> ${c.alone_km2 ? `alone rules out ${num(c.alone_km2, 2)} km²: land that nothing else rules out.` : ''}</p>${f ? `<p class="note" data-costly="${esc(f.id)}">The single feature that costs the most: ${feature(f)}Alone it rules out ${num(f.alone_km2, 2)} km².</p>` : ''}
+      <div class="links"><button class="btn small" type="button" data-base="out" data-key="${esc(c.key)}">Take ${esc(low(c.label))} out and see</button>${f ? `<button class="btn quiet small" type="button" data-base="out" data-key="feature:${esc(f.id)}" aria-label="Take out only ${esc(place(f))}">${f.name ? `Only ${esc(f.name)}` : 'Only that one feature'}</button>` : ''}</div>`);
   }
 
   // one constraint taken out: the land on the map, and the energy when it is asked for
@@ -172,19 +176,24 @@ window.BWBaseline = (kit => {
   }
 
   // ---------- stated distances ----------
+  // what was chosen from the list or typed: the ID at its end, or the one feature of that name
+  function chosen(t) {
+    const L = (B.data || {}).places || [], id = /·\s*([^·]+)$/.exec(t), same = L.filter(f => (f.name || '').toLowerCase() === t.toLowerCase());
+    return id ? id[1].trim() : !L.some(f => f.id === t) && same.length === 1 ? same[0].id : t;
+  }
   function stated(D, A) {
     const rows = A.stated.map(s => {
       const x = s.layouts.find(q => q.now) || s.layouts[0], bad = s.layouts.filter(q => q.kept === false);
       return `<tr data-stated="${esc(s.id)}"><td><b>${esc(s.place)}</b>${s.species ? `<br><small>${esc(s.species)}</small>` : ''}</td><td class="num" data-th="Distance">${far(s.distance_m)}</td><td data-th="Stated by">${esc(s.who || s.role_text)}<br><small>${esc([s.role_text, s.date, s.document].filter(Boolean).join(' · '))}</small></td>
-        <td data-th="Nearest turbine">${x ? `${esc(x.nearest)} at ${far(x.nearest_m)}<br>${bad.length ? state('over', `Not kept${x.kept === false ? '' : ' in a scenario'}`) : state('ok', 'Kept')}<br><small>${bad.map(q => `${q.now ? 'Present layout' : esc(q.layout)}: ${esc(q.too_near.slice(0, 6).map(t => t.id).join(', '))}${q.too_near.length > 6 ? ' ...' : ''}`).join('; ')}</small>` : '<small>no layout yet</small>'}</td>
+        <td data-th="Nearest turbine">${x ? `${esc(x.nearest)} at ${beside(x.nearest_m, s.distance_m)}<br>${bad.length ? state('over', `Not kept${x.kept === false ? '' : ' in a scenario'}`) : state('ok', 'Kept')}<br><small>${bad.map(q => `${q.now ? 'Present layout' : esc(q.layout)}: ${esc(q.too_near.slice(0, 6).map(t => t.id).join(', '))}${q.too_near.length > 6 ? ' ...' : ''}`).join('; ')}</small>` : '<small>no layout yet</small>'}</td>
         <td class="acts"><button class="btn quiet small" type="button" data-base="stated-drop" data-id="${esc(s.id)}">Take out</button></td></tr>`;
     }).join('');
     const g = B.geo && B.geo.for === 'stated' ? B.geo : null, d = B.draw && B.draw.for === 'stated' ? B.draw : null, off = busy() ? ' disabled' : '';
     const named = (D.places || []);
     const form = `<details class="more" ${fold('base-stated', g || d)}><summary>Add a stated distance</summary>
-      ${field('bt-feature', 'The place it was stated for', input('bt-feature', { list: 'bt-list', placeholder: g ? 'a point on the map' : 'a feature of the baseline: type its name or ID' }), `Or <button class="btn quiet small" type="button" data-base="draw" data-kind="point" data-for="stated"${off}>choose a point on the map</button>`)}
+      ${field('bt-feature', 'The place it was stated for', input('bt-feature', { list: 'bt-list', placeholder: g ? 'a point on the map' : 'a feature of the baseline: type its name or what it is' }), `Or <button class="btn quiet small" type="button" data-base="draw" data-kind="point" data-for="stated"${off}>choose a point on the map</button>`)}
       ${g ? field('bt-at', 'Where', `<input id="bt-at" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude.') : ''}
-      <datalist id="bt-list">${named.map(f => `<option value="${esc(f.id)}">${esc(f.name || f.label)}</option>`).join('')}</datalist>${d ? drawing(d) : ''}
+      <datalist id="bt-list">${named.map(f => `<option value="${esc([called(f), f.where, f.id].filter(Boolean).join(' · '))}"></option>`).join('')}</datalist>${d ? drawing(d) : ''}
       <div class="row3">${field('bt-place', 'Its name', input('bt-place', { placeholder: g ? 'as people call it' : 'empty: the name in the baseline' }))}${field('bt-m', 'Distance, m', input('bt-m', { type: 'number', min: 1, max: 50000 }))}${field('bt-role', 'Stated by', `<select id="bt-role">${Object.entries(D.roles).map(([k, v]) => opt(k, v, '')).join('')}</select>`)}</div>
       <div class="row3">${field('bt-who', 'Who', input('bt-who', { placeholder: 'the office, the expert, the neighbour' }))}${field('bt-date', 'When', input('bt-date', { placeholder: '2026-12-24' }))}${field('bt-doc', 'In which document', input('bt-doc', { placeholder: 'letter, minutes, page' }))}</div>
       ${field('bt-species', 'Species, for birds and bats', input('bt-species', {}))}
@@ -206,12 +215,12 @@ window.BWBaseline = (kit => {
     const change = v ? `<div class="tiles">${tile('Land left, desk to field', `${num(v.left_desk_km2, 1)} → ${num(v.left_field_km2, 1)} <small>km²</small>`, `${v.change_km2 >= 0 ? '+' : '−'}${num(Math.abs(v.change_km2), 2)} km² from the visit`)}
         ${tile('Homes, desk to field', `${num(v.receptors_desk.homes, 0)} → ${num(v.receptors_field.homes, 0)}`, `possible homes: ${num(v.receptors_desk.possible_homes, 0)} → ${num(v.receptors_field.possible_homes, 0)}`)}
         ${tile('Seen on the ground', num(v.confirmed + v.changed + v.new, 0), `${num(v.confirmed, 0)} as they were, ${num(v.changed, 0)} changed, ${num(v.new, 0)} new, ${num(v.gone, 0)} gone`)}</div>
-        ${v.rows.length ? `<details class="more" ${fold('base-visit')}><summary>What the visit changed, feature by feature</summary>${kit.table(['Feature', 'What', 'Change', 'Effect on the land, km²'], v.rows.slice(0, 60).map(r => [esc(r.name || r.id), esc(r.label), esc(r.change), num(r.land_effect_km2, 3)]), [3])}${v.rows_all > 60 ? `<p class="hint">${num(v.rows_all - 60, 0)} more.</p>` : ''}</details>` : ''}` : '';
+        ${v.rows.length ? `<details class="more" ${fold('base-visit')}><summary>What the visit changed, feature by feature</summary>${kit.table(['Feature', 'Change', 'Effect on the land, km²'], v.rows.slice(0, 60).map(r => [feature(r), esc(r.change), num(r.land_effect_km2, 3)]), [2])}${v.rows_all > 60 ? `<p class="hint">${num(v.rows_all - 60, 0)} more.</p>` : ''}</details>` : ''}` : '';
     const F = B.feats, f = B.find, marked = Object.values(B.marks).filter(m => m.is).length;
     if (!F || F.stamp !== stamp()) features();
     const rows = F ? F.rows.map(r => { const m = B.marks[r.id] || {};
-      return `<tr data-feature="${esc(r.id)}"><td><b>${esc(r.name || r.id)}</b><br><small>${esc(r.label)}${r.name ? ' · ' + esc(r.id) : ''}</small></td><td data-th="On the ground">${esc(r.status || 'Not visited')}<br><small>${esc([r.source, r.date].filter(Boolean).join(', '))}</small></td>
-        <td data-th="What was seen"><select data-basec="is" data-id="${esc(r.id)}" aria-label="What was seen: ${esc(r.name || r.id)}">${IS.map(([k, t]) => opt(k, t, m.is || '')).join('')}</select>${m.is && m.is !== 'not visited' ? `<input type="text" data-basec="note" data-id="${esc(r.id)}" value="${esc(m.note || '')}" placeholder="note" aria-label="Note on ${esc(r.name || r.id)}" spellcheck="false"><div class="with-btn"><input id="bph-${esc(r.id)}" type="text" data-basec="photo" data-id="${esc(r.id)}" value="${esc(m.photo || '')}" placeholder="photo" aria-label="Photo of ${esc(r.name || r.id)}" spellcheck="false"><button class="btn small" type="button" data-pick="file" data-for="bph-${esc(r.id)}" data-title="Photo">Browse</button></div>` : r.photo ? `<br><small>photo: ${esc(r.photo)}</small>` : ''}</td></tr>`; }).join('') : '';
+      return `<tr data-feature="${esc(r.id)}"><td>${feature(r)}</td><td data-th="On the ground">${esc(r.status || 'Not visited')}<br><small>${esc([r.source, r.date].filter(Boolean).join(', '))}</small></td>
+        <td data-th="What was seen"><select data-basec="is" data-id="${esc(r.id)}" aria-label="What was seen: ${esc(place(r))}">${IS.map(([k, t]) => opt(k, t, m.is || '')).join('')}</select>${m.is && m.is !== 'not visited' ? `<input type="text" data-basec="note" data-id="${esc(r.id)}" value="${esc(m.note || '')}" placeholder="note" aria-label="Note on ${esc(place(r))}" spellcheck="false"><div class="with-btn"><input id="bph-${esc(r.id)}" type="text" data-basec="photo" data-id="${esc(r.id)}" value="${esc(m.photo || '')}" placeholder="photo" aria-label="Photo of ${esc(place(r))}" spellcheck="false"><button class="btn small" type="button" data-pick="file" data-for="bph-${esc(r.id)}" data-title="Photo">Browse</button></div>` : r.photo ? `<br><small>photo: ${esc(r.photo)}</small>` : ''}</td></tr>`; }).join('') : '';
     return card('Desk, then field <small>what somebody has seen</small>', `${change}${A.stage === 'desk' && !v ? `<p class="note">Before anybody goes to the site, every feature is only what a map or a picture shows. Mark what was seen, with a photo and a word: it becomes the field baseline, and the desk baseline stays beside it.</p>` : ''}
       ${A.not_found.length ? `<p class="note">${n_(A.not_found.length, 'feature')} marked as not found still take land. <button class="btn small" type="button" data-base="not-found-out"${off}>Take them out</button></p>` : ''}
       <div class="row3 basefilter">${field('bf-text', 'Find a feature', `<input id="bf-text" type="text" data-basec="find-text" value="${esc(f.text)}" placeholder="name, ID or what it is" spellcheck="false" autocomplete="off">`)}
@@ -232,15 +241,15 @@ window.BWBaseline = (kit => {
 
   // ---------- whose land, who looks at the site ----------
   function tenure(D, A) {
-    return card('Whose land it is, and who must agree', `<div class="tw"><table class="basetab land"><thead><tr><th>Outline</th><th class="num">km²</th><th>Land</th><th>Who must agree</th><th>Asked</th></tr></thead><tbody>${A.areas.map(r => `<tr data-area="${esc(r.id)}"><td>${esc(r.name || r.id)}${r.notes ? `<br><small>${esc(r.notes)}</small>` : ''}</td><td class="num" data-th="km²">${num(r.km2, 2)}</td>
-      <td data-th="Land"><select data-basec="tenure" data-id="${esc(r.id)}" aria-label="Whose land: ${esc(r.id)}">${opt('', 'Not known', r.tenure)}${D.tenure.map(t => opt(t, t[0].toUpperCase() + t.slice(1), r.tenure)).join('')}</select></td>
-      <td data-th="Who must agree"><input type="text" data-basec="agree" data-id="${esc(r.id)}" value="${esc(r.agree)}" placeholder="an office, a council, a company" aria-label="Who must agree: ${esc(r.id)}" spellcheck="false"></td>
-      <td data-th="Asked"><select data-basec="area-asked" data-id="${esc(r.id)}" aria-label="Asked: ${esc(r.id)}">${D.asked.map(a => opt(a, a[0].toUpperCase() + a.slice(1), r.asked)).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+    return card('Whose land it is, and who must agree', `<div class="tw"><table class="basetab land"><thead><tr><th>Outline</th><th class="num">km²</th><th>Land</th><th>Who must agree</th><th>Asked</th></tr></thead><tbody>${A.areas.map(r => `<tr data-area="${esc(r.id)}"><td>${esc(r.called)}${r.notes || A.areas.length > 1 ? `<br><small>${esc([A.areas.length > 1 ? r.id : '', r.notes].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="num" data-th="km²">${km2(r.km2)}</td>
+      <td data-th="Land"><select data-basec="tenure" data-id="${esc(r.id)}" aria-label="Whose land: ${esc(r.called)}">${opt('', 'Not known', r.tenure)}${D.tenure.map(t => opt(t, t[0].toUpperCase() + t.slice(1), r.tenure)).join('')}</select></td>
+      <td data-th="Who must agree"><input type="text" data-basec="agree" data-id="${esc(r.id)}" value="${esc(r.agree)}" placeholder="an office, a council, a company" aria-label="Who must agree: ${esc(r.called)}" spellcheck="false"></td>
+      <td data-th="Asked"><select data-basec="area-asked" data-id="${esc(r.id)}" aria-label="Asked: ${esc(r.called)}">${D.asked.map(a => opt(a, a[0].toUpperCase() + a.slice(1), r.asked)).join('')}</select></td></tr>`).join('')}${A.areas.length > 1 ? `<tr><td><b>The project area</b></td><td class="num" data-th="km²"><b>${km2(A.area_km2)}</b></td><td colspan="3"></td></tr>` : ''}</tbody></table></div>
       <p class="hint">A record of what you were told, not a title search. Titles and agreements are kept elsewhere.</p>`);
   }
   function views(A) {
     if (!A.views.length) return '';
-    return card('Places that look at the site', kit.table(['Place', 'What', 'Turbines it sees', 'Nearest turbine, km'], A.views.map(v => [esc(v.name), esc(v.label), v.seen === null ? esc(v.why) : `${num(v.seen, 0)} of ${num(v.of, 0)}`, v.nearest_km === null ? '–' : num(v.nearest_km, 1)]), [3])
+    return card('Places that look at the site', kit.table(['Place', 'Turbines it sees', 'Nearest turbine, km'], A.views.map(v => [feature(v), v.seen === null ? esc(v.why) : `${num(v.seen, 0)} of ${num(v.of, 0)}`, v.nearest_km === null ? '–' : num(v.nearest_km, 1)]), [2])
       + '<p class="hint">Blade tips in view over the bare ground, from 2 m above it. Trees and buildings may hide some. More in “Where the turbines can be seen”.</p>');
   }
 
@@ -364,7 +373,7 @@ window.BWBaseline = (kit => {
     if (what === 'out-close') { B.out = null; free(); kit.render(true); return; }
     if (what === 'energy') { energy(); return; }
     if (what === 'stated') {
-      const g = B.geo && B.geo.for === 'stated' ? B.geo : null, v = { feature: g ? '' : val('bt-feature'), place: val('bt-place'), distance_m: val('bt-m'), role: val('bt-role'), who: val('bt-who'), date: val('bt-date'), document: val('bt-doc'), species: val('bt-species') };
+      const g = B.geo && B.geo.for === 'stated' ? B.geo : null, v = { feature: g ? '' : chosen(val('bt-feature')), place: val('bt-place'), distance_m: val('bt-m'), role: val('bt-role'), who: val('bt-who'), date: val('bt-date'), document: val('bt-doc'), species: val('bt-species') };
       if (g) { const at = typed(val('bt-at')); Object.assign(v, { kind: 'point', coords: at.length ? at : g.pts }); }
       send('stated', v, d => `Kept: ${far(d.distance_m)} from ${d.place}. Every layout is checked against it.`, clean);
       return;

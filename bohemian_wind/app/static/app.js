@@ -111,6 +111,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ok = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
   const num = (v, d = 1) => ok(v) ? Number(v).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
+  const km2 = v => num(v, v >= 9.995 ? 1 : 2);      // the size of the project area is written one way on every page, as in the reports
   const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
   let laySet = null;
   const setPath = (o, path, v) => { const ks = path.split('.'); let a = o; ks.slice(0, -1).forEach(k => { a = a[k] = a[k] || {}; }); a[ks[ks.length - 1]] = v; return o; };
@@ -143,9 +144,9 @@
 
   // "Stop", wherever work shows: one click, no question. Solvers, tools and the layout end at once; any other calculation
   // of a run of several finishes first, and the button says so.
-  const stopWord = () => job.stopping ? 'Stopping ...' : job.stop === 'after' ? 'Stop after this one' : 'Stop';
-  const stopTip = () => job.stop === 'after' ? 'The calculation at work finishes, and what was to follow it is not started' : 'Ends the run at once. Your last completed result stays as it is';
-  const canStop = () => !!(job && job.status === 'running' && (job.stop || job.stopping));
+  const stopWord = () => job.stopping ? 'Stopping ...' : 'Stop';
+  const stopTip = () => 'Ends the run within seconds. Your last completed result stays as it is';
+  const canStop = () => !!(job && job.status === 'running');
   const stopButton = (cls = '') => canStop() ? `<button class="btn stop${cls}" type="button" data-act="halt" title="${esc(stopTip())}"${job.stopping ? ' disabled' : ''}>${stopWord()}</button>` : '';
   function freshStops() {       // the run moved on, or a stop was asked for: every button says so, without drawing the page again
     document.querySelectorAll('.stop[data-act="halt"]').forEach(b => { b.hidden = !canStop(); if (canStop()) { b.textContent = stopWord(); b.title = stopTip(); b.disabled = !!job.stopping; } });
@@ -203,10 +204,11 @@
     box.hidden = false; $('#quiet').hidden = true;
     if (first) { job = null; if (S) { freshStops(); render(true); } }       // nothing is at work any more: no card, no line and no "Stop" says so
   }
-  async function goOn() {       // the same copy after all: the window goes on where it is
-    gone = false; endedRun = ''; $('#ended').hidden = true;
-    try { S = await api('/api/state'); } catch (e) { return; }
-    job = S.job || null; logLines = []; render(true); if (job) poll();
+  async function goOn() {       // the same copy after all: the window goes on where it is, all of it at once
+    let now;
+    try { now = await api('/api/state'); } catch (e) { return; }                // it stays as it was, and asks again
+    S = now; gone = false; endedRun = ''; $('#ended').hidden = true;
+    job = S.job || null; logLines = []; if (job) poll(); render(true);
   }
   function loadAnew() {
     let last = 0;
@@ -240,7 +242,7 @@
     } catch (e) { toast(e.message, true); if (!S) S = { project: null, app: {}, recent: [] }; return; }
     box.hidden = true; box.innerHTML = ''; box.dataset.folder = ''; $('#app').inert = false;
     job = S.job || null; logLines = []; lastError = null; SEL = null; OV.data = null; SM.cacheFor = null; REP = null; toolResult = null; toolError = null;
-    render(); if (job) poll();
+    if (job) poll(); render();
   }
 
   function toast(msg, bad) {
@@ -687,6 +689,9 @@
   }
 
   // ---------- the right panel: what is selected, this screen, and what its results rest on ----------
+  // a home of a site baseline goes by its name or what it is, with where it is and its ID under that; any other by the name in its own file
+  const homeCalled = x => x.called || x.what || x.name, homeUnder = x => [x.called ? x.what : '', x.where, x.name].filter(Boolean).join(' · ');
+  const homeCell = x => x.where ? `${esc(homeCalled(x))}<small class="called">${esc(homeUnder(x))}</small>` : esc(x.name);
   function selected() {
     if (!SEL || !S.project) return null;
     if (SEL.kind === 'turbine') {
@@ -743,7 +748,7 @@
     const a = SEL.about, row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '', D = SM.data || {};
     const near = (D.turbines || []).filter(t => String(t.id) !== SEL.id).map(t => [BWMap.metres([a.lat, a.lon], [t.lat, t.lon]), t]).filter(x => x[0] < 1e5).sort((x, y) => x[0] - y[0])[0];
     const w = BWMap.placeWords(a.lat, a.lon).split(' · ');
-    return `<h2>Selected</h2><h3>${esc(SEL.id)}</h3><p>${esc(a.layer || '')}</p><dl class="kv" style="margin-top:10px">${row('What it is', esc(a.info || ''))}${row('On site', esc(a.status || ''))}${row('Position', `${esc(w[0])}<br><small>${esc(w[1])}</small>`)}
+    return `<h2>Selected</h2><h3>${esc(a.name || SEL.id)}</h3><p>${esc(a.layer || '')}</p><dl class="kv" style="margin-top:10px">${row('What it is', a.info === a.name ? '' : esc(a.info || ''))}${a.name && a.name !== SEL.id ? row('Its ID', esc(SEL.id)) : ''}${row('On site', esc(a.status || ''))}${row('Position', `${esc(w[0])}<br><small>${esc(w[1])}</small>`)}
       ${near ? row('Nearest turbine', `${esc(near[1].id)} <small>${num(near[0], 0)} m</small>`) : ''}</dl><div class="links"><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
   }
   function renderInspector() {
@@ -764,7 +769,7 @@
         ${x.st.status === 'done' && x.r.positions.length > 1 ? `<div class="links"><button class="btn" type="button" data-scn="remove-selected" data-id="${esc(t.id)}" title="The layout you have now is kept as a scenario first and stays as it is">Remove in a new scenario</button></div>` : ''}`;
     } else if (x) {
       const n = x.n, f = x.f, state = runState(x.st), lim = x.r.noise.limit_dba;
-      h += `<h2>Selected</h2><h3>${esc(SEL.id)}</h3><p>Home or other receptor · ${stateHtml(state)}</p><dl class="kv" style="margin-top:10px">
+      h += `<h2>Selected</h2><h3>${esc(homeCalled(n || f))}</h3><p>${(n || f).where ? esc(homeUnder(n || f)) + '<br>' : ''}Home or other receptor · ${stateHtml(state)}</p><dl class="kv" style="margin-top:10px">
         ${n ? row('Noise level', `${num(n.level_dba, 1)} <small>dB(A), level used ${num(lim, 0)}</small>`) + row('Against the level', n.over_limit ? state_('over', 'Over') : n.over_limit_with_uncertainty ? state_('near', 'Over with allowance') : state_('ok', 'Within'))
           + row('Nearest turbine', `<button class="btn quiet" type="button" data-pick-sel="turbine:${esc(n.nearest_turbine)}">${esc(n.nearest_turbine)}</button> <small>${num(n.distance_m, 0)} m</small>`) : row('Noise level', 'not assessed')}
         ${f ? row('Shadow flicker, worst case', `${num(f.hours_per_year, 1)} <small>h a year</small>`) + row('Longest day', `${num(f.max_minutes_per_day, 0)} <small>min</small>`) : ''}</dl>
@@ -925,10 +930,11 @@
     const reports = p && m.key !== 'reporting' && m.reports.length ? `<h2>Reports</h2><div class="links">${m.reports.map(r => `<button class="btn" type="button" data-go="reports">${esc(r.title)}</button>`).join('')}</div>` : '';
     const panel = !p ? null : k === 'land' ? landPanel() : k === 'economics' ? costsPanel() : null;
     const lists = `${itemList(p ? 'In this project' : '', m, own)}${itemList(p && (own.length || panel) ? 'Tools' : '', m, p ? main_ : tools)}${p ? itemList('On its own, with files of your own', m, alone) : ''}`;
+    const C = m.card, more = C ? card(esc(C.title), `<ul class="plain said-list">${C.lines.map(t => { const [a, ...r] = t.split(': '); return `<li><b>${esc(a)}.</b> ${esc(r.join(': ').replace(/^./, x => x.toUpperCase()))}</li>`; }).join('')}</ul><p class="hint">${esc(C.note)}</p>`) : '';
     return `<div class="page modpage"><header><div class="step"><a href="#" data-ws="${m.workspace}">${esc(m.workspace)}</a></div><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>
       ${p ? '' : `<p class="note">No project is open. ${tools.length ? 'These tools run on their own files.' : 'This module opens with a project.'} <a href="#" data-go="home">Open or create a project</a></p>`}
       ${panel ? panel.head : ''}
-      ${p ? `<div class="msplit"><div class="mside">${panel ? panel.body : ''}${lists}${reports}</div>${mapSide(k)}</div>` : `<div class="mwide">${lists}</div>`}
+      ${p ? `<div class="msplit"><div class="mside">${panel ? panel.body : ''}${lists}${more}${reports}</div>${mapSide(k)}</div>` : `<div class="mwide">${lists}${more}</div>`}
       <p class="hint outside"><b>Not in this module:</b> ${esc(m.outside)}</p></div>`;
   }
 
@@ -1396,7 +1402,7 @@
       }) : [];
       const baselineCard = card('Site baseline <small>one file for every constraint</small>',
         fileRow('baseline', 'Site baseline', withBL
-          ? `${num(BL ? BL.features : 0, 0)} features and ${num(BL ? BL.receptors : 0, 0)} receptors${BL && BL.project_area_km2 ? `; project area ${num(BL.project_area_km2, 1)} km²` : ''}${BL && BL.warnings ? `; ${num(BL.warnings, 0)} warning${BL.warnings === 1 ? '' : 's'} in its check list` : ''}. Each feature keeps its own buffer, the turbines stay a rotor radius inside the project area, and the layout and the screening use its receptors.`
+          ? `${num(BL ? BL.features : 0, 0)} features and ${num(BL ? BL.receptors : 0, 0)} receptors${BL && BL.project_area_km2 ? `; project area ${km2(BL.project_area_km2)} km²` : ''}${BL && BL.warnings ? `; ${num(BL.warnings, 0)} warning${BL.warnings === 1 ? '' : 's'} in its check list` : ''}. Each feature keeps its own buffer, the turbines stay a rotor radius inside the project area, and the layout and the screening use its receptors.`
           : 'Optional. The project area, the study area round it and every feature of the site, each with its category and buffer, in one file: a zip of shapefiles, a GeoPackage or a KMZ, named like 20260610_CODE_Baseline1_Rev01.zip. It is checked when chosen, and takes the place of the zones, homes and boundary files.',
           'Zip of shapefiles, GeoPackage or KMZ')
         + refused
@@ -1457,7 +1463,7 @@
   const layoutParts = () => INPUTS.layout_parts();
 
   // the page of the baseline assessment (baseline.js), with what it needs of this one
-  const BASE = BWBaseline({ esc, num, ok, card, tile, state, ICON, day, api, toast, table, fileUrl, crumb: v => crumb(v), labelChip: l => labelChip(l), mapSide: k => mapSide(k), S: () => S, setState: x => { S = x; }, job: () => job,
+  const BASE = BWBaseline({ esc, num, km2, ok, card, tile, state, ICON, day, api, toast, table, fileUrl, crumb: v => crumb(v), labelChip: l => labelChip(l), mapSide: k => mapSide(k), S: () => S, setState: x => { S = x; }, job: () => job,
     view: () => view, lastError: () => lastError, workingPanel: () => workingPanel(), errorPanel: () => errorPanel(), render: keep => render(keep), run: steps => runSteps(steps), map: () => SM.m, open: k => !!settingsOpen[k],
     forget: start => { const d = DRAFT.baseline; if (d) Object.keys(d).forEach(k => { if (!start || k.startsWith('#' + start)) delete d[k]; }); } });
   function channelsEditor() {
@@ -1763,10 +1769,10 @@
     },
     environment(r, st) {
       const nz = r.noise, fl = r.flicker;
-      const nRows = nz.receptors.slice(0, 12).map(x => [esc(x.name), num(x.level_dba, 1), num(x.level_plus_uncertainty_dba, 1), esc(x.nearest_turbine), num(x.distance_m, 0),
+      const nRows = nz.receptors.slice(0, 12).map(x => [homeCell(x), num(x.level_dba, 1), num(x.level_plus_uncertainty_dba, 1), esc(x.nearest_turbine), num(x.distance_m, 0),
         x.over_limit ? state('over', 'Over') : x.over_limit_with_uncertainty ? state('near', 'Within, over with allowance') : state('ok', 'Within')]);
       const shown = fl.receptors.filter(x => x.hours_per_year > 0).slice(0, 12);
-      const fRows = shown.map(x => [esc(x.name), num(x.hours_per_year, 1), num(x.max_minutes_per_day, 0), x.days_with_flicker, esc(x.turbines.join(', ')), x.over_limit ? state('over', 'Over') : state('ok', 'Within')]);
+      const fRows = shown.map(x => [homeCell(x), num(x.hours_per_year, 1), num(x.max_minutes_per_day, 0), x.days_with_flicker, esc(x.turbines.join(', ')), x.over_limit ? state('over', 'Over') : state('ok', 'Within')]);
       const na = r.not_assessed, cautions = r.cautions || [];
       const gaps = (cautions.length ? card(`${ICON.warn}The screening is incomplete`, list(cautions), 'warnbox') : '')
         + (na ? card(`Homes not assessed <small>${num(na.n, 0)} of ${num(na.of, 0)}</small>`,
@@ -1813,7 +1819,7 @@
     if (!b || !S.project.layout.baseline_file) return '';
     const issues = (b.issues || []).filter(i => i.level === 'warning');
     return card(`Site baseline <small>${esc(b.file)}</small>`,
-      `<div class="tiles">${tile('Features', num(b.features, 0))}${tile('Receptors', num(b.receptors, 0), 'one a home or group')}${tile('Project area', b.project_area_km2 == null ? '–' : num(b.project_area_km2, 1) + ' km²')}${tile('Warnings', num(b.warnings, 0), b.errors ? `${num(b.errors, 0)} errors` : 'no errors')}</div>`
+      `<div class="tiles">${tile('Features', num(b.features, 0))}${tile('Receptors', num(b.receptors, 0), 'one a home or group')}${tile('Project area', b.project_area_km2 == null ? '–' : km2(b.project_area_km2) + ' km²')}${tile('Warnings', num(b.warnings, 0), b.errors ? `${num(b.errors, 0)} errors` : 'no errors')}</div>`
       + (issues.length ? `<details class="more"><summary>What the check found</summary>${list(issues.slice(0, 12).map(i => `${i.code}${i.layer ? ' · ' + i.layer : ''}${i.id ? ' · ' + i.id : ''}: ${i.text}`))}${issues.length > 12 ? `<p class="hint">And ${num(issues.length - 12, 0)} more in the check list.</p>` : ''}</details>` : '')
       + `<div class="links"><button class="btn" type="button" data-act="reveal" data-path="constraints/baseline_check.md">Open the check list</button></div>`
       + `<p class="hint">The default buffers are screening values chosen for Bohemian Wind, not any country's rules: replace them with the setbacks that apply at the site.</p>`);
@@ -1911,9 +1917,9 @@
           held ? (p.horizontal_unc_pct == null ? '' : num(p.horizontal_unc_pct, 1)) : p.sigma_energy_pct == null ? '' : num(p.sigma_energy_pct, 1)]]), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
     }
     const nz = r.noise, hs = homesShown(r);
-    if (mode === 'chart') return barChart(hs.slice(0, 30).map(x => ({ sel: 'home:' + x.name, label: x.name, value: x.level_dba, over: x.over_limit, tip: `<b>${esc(x.name)}</b><span>${num(x.level_dba, 1)} dB(A), nearest ${esc(x.nearest_turbine)} at ${num(x.distance_m, 0)} m</span>` })), 'Noise level, dB(A)', nz.limit_dba);
+    if (mode === 'chart') return barChart(hs.slice(0, 30).map(x => ({ sel: 'home:' + x.name, label: x.called || x.name, value: x.level_dba, over: x.over_limit, tip: `<b>${esc(homeCalled(x))}</b>${x.where ? `<span>${esc(homeUnder(x))}</span>` : ''}<span>${num(x.level_dba, 1)} dB(A), nearest ${esc(x.nearest_turbine)} at ${num(x.distance_m, 0)} m</span>` })), 'Noise level, dB(A)', nz.limit_dba);
     return selTable(['Home', 'Noise, dB(A)', 'With allowance', 'Nearest turbine', 'Distance, m', `Against ${num(nz.limit_dba, 0)} dB(A)`],
-      hs.map(x => ['home:' + x.name, [esc(x.name), num(x.level_dba, 1), num(x.level_plus_uncertainty_dba, 1), esc(x.nearest_turbine), num(x.distance_m, 0),
+      hs.map(x => ['home:' + x.name, [homeCell(x), num(x.level_dba, 1), num(x.level_plus_uncertainty_dba, 1), esc(x.nearest_turbine), num(x.distance_m, 0),
         x.over_limit ? state('over', 'Over') : x.over_limit_with_uncertainty ? state('near', 'Within, over with allowance') : state('ok', 'Within')]]), [1, 2, 4]);
   }
   function canvasBlock(key, st) {
@@ -1976,6 +1982,7 @@
   window.addEventListener('blur', e => { if (pressed && e.target === window) released(); });                 // the window itself, not a field in it
   document.addEventListener('pointermove', e => { if (pressed && !e.buttons) released(); }, true);           // let go outside the window
   function render(keepScroll) {
+    if (!S) return;                                 // nothing to draw yet: the start draws the page
     if (pressed && Date.now() - pressed < 1500) {
       if (!waiting) setTimeout(() => { if (waiting && pressed) released(); }, 1500);
       waiting = { keep: waiting ? waiting.keep && keepScroll : keepScroll };
@@ -2077,7 +2084,7 @@
     if (D3.on) {
       D3.on = false; if (D3.map) { D3.map.remove(); D3.map = null; }
       el.hidden = true; note.hidden = true; flat.hidden = false; btn.setAttribute('aria-pressed', 'false'); btn.textContent = '3D terrain';
-      if (SM.map) SM.map.invalidateSize(); return;
+      if (SM.m) SM.m.resized(); return;
     }
     if (!webgl()) { toast('3D needs WebGL, which this computer or browser does not offer. The 2D map is unchanged.', true); btn.disabled = true; btn.title = '3D is not available here: this browser has no WebGL.'; return; }
     const d = SM.data;
@@ -2305,12 +2312,13 @@
       ${found ? groups : '<p class="note">Nothing matches that.</p>'}
       <div id="tb-more">${toolboxMore()}</div></div>`;
   }
+  const inWords = (p, v) => (p.words || {})[v] || v;       // what a choice is called, where its code alone says too little
   function toolField(t, p, vals) {
     const id = 'tp-' + p.key, v = vals[p.key] ?? (p.default ?? '');
     const help = p.help ? `<small>${esc(p.help)}</small>` : '';
     const lab = `<label for="${id}">${esc(p.label)}${p.unit ? ', ' + esc(p.unit) : ''}${p.required ? '' : ' <small>optional</small>'}</label>`;
     if (p.kind === 'bool') return `<div class="field check"><label><input id="${id}" type="checkbox" data-tp="${esc(p.key)}"${v === true || v === 'true' ? ' checked' : ''}> ${esc(p.label)}</label>${help}</div>`;
-    if (p.kind === 'choice') return `<div class="field">${lab}<select id="${id}" data-tp="${esc(p.key)}">${p.choices.map(c => `<option value="${esc(c)}"${String(v) === String(c) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>${help}</div>`;
+    if (p.kind === 'choice') return `<div class="field">${lab}<select id="${id}" data-tp="${esc(p.key)}">${p.choices.map(c => `<option value="${esc(c)}"${String(v) === String(c) ? ' selected' : ''}>${esc(inWords(p, c))}</option>`).join('')}</select>${help}</div>`;
     if (p.kind === 'file' || p.kind === 'folder') return `<div class="field">${lab}<div class="with-btn"><input id="${id}" type="text" spellcheck="false" autocomplete="off" data-tp="${esc(p.key)}" value="${esc(v)}"><button class="btn" type="button" data-pick="${p.kind}" data-for="${id}" data-title="${esc(p.label)}">${p.or_file ? 'Choose folder' : 'Browse'}</button>${p.or_file ? `<button class="btn" type="button" data-pick="file" data-for="${id}" data-title="${esc(p.label)}">Choose file</button>` : ''}</div>${help}</div>`;
     const numeric = p.kind === 'number' || p.kind === 'integer';
     return `<div class="field">${lab}<input id="${id}" type="${numeric ? 'number' : 'text'}"${numeric ? ' step="any"' : ''}${p.low != null ? ` min="${p.low}"` : ''}${p.high != null ? ` max="${p.high}"` : ''} data-tp="${esc(p.key)}" value="${esc(v)}" autocomplete="off">${help}</div>`;
@@ -2401,7 +2409,7 @@
     const running = !!(job && job.status === 'running' && job.tool === key), busy = !!(job && job.status === 'running');
     const basic = t.params.filter(p => !p.advanced), adv = t.params.filter(p => p.advanced);
     const shown = !!(toolResult && toolResult.tool === key) && !running && !(toolError && toolError.tool === key), fold = 'tool:' + key;
-    const given = shown ? toolResult.example ? 'the invented data of the example' : t.params.filter(p => !['', null, undefined, false].includes(toolResult.inputs[p.key])).slice(0, 4).map(p => ['file', 'folder', 'project'].includes(p.kind) ? fileName(String(toolResult.inputs[p.key])) : `${p.label} ${toolResult.inputs[p.key]}${p.unit ? ' ' + p.unit : ''}`).join('; ') : '';
+    const given = shown ? toolResult.example ? 'the invented data of the example' : t.params.filter(p => !['', null, undefined, false].includes(toolResult.inputs[p.key])).slice(0, 4).map(p => ['file', 'folder', 'project'].includes(p.kind) ? fileName(String(toolResult.inputs[p.key])) : `${p.label} ${inWords(p, toolResult.inputs[p.key])}${p.unit ? ' ' + p.unit : ''}`).join('; ') : '';
     const fields = `<section class="card toolform" data-toolform="${esc(key)}">${basic.map(p => toolField(t, p, vals)).join('')}
       ${adv.length ? `<details class="more"${adv.some(p => changed(p, vals[p.key])) ? ' open' : ''}><summary>More settings</summary>${adv.map(p => toolField(t, p, vals)).join('')}</details>` : ''}
       <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>${running ? 'Working ...' : 'Run'}</button>
@@ -2431,7 +2439,7 @@
     const values = example ? {} : readToolForm(key);
     toolError = null; delete settingsOpen['tool:' + key];
     try { job = await api('/api/tool', { key, values, example }); } catch (e) { toolError = { tool: key, message: e.message }; render(true); return; }
-    logLines = []; toolResult = null; render(true); main.scrollTop = 0; poll();      // the work goes on at the top of the page
+    logLines = []; toolResult = null; poll(); render(true); main.scrollTop = 0;      // the work goes on at the top of the page
   }
 
   // ---------- runs ----------
@@ -2454,9 +2462,9 @@
     lastError = null;
     try { job = await api('/api/run', { steps }); } catch (e) { toast(e.message, true); return; }
     logLines = [];
+    poll();
     render(true);
     main.scrollTop = 0;
-    poll();
   }
 
   async function poll() {
@@ -2473,15 +2481,16 @@
     if (job.stopping && j.status === 'running') j.stopping = true;
     job = j; freshStops();
     if (j.status === 'running') {
-      if (moved) { try { S = await api('/api/state'); } catch (e) { /* keep going */ } render(true); }
-      else {
-        const box = $('#w-log');
-        if (box) { box.innerHTML = logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join(''); box.scrollTop = box.scrollHeight; }
-      }
-      setTimeout(poll, 600);
+      try {
+        if (moved) { try { S = await api('/api/state'); } catch (e) { /* keep going */ } render(true); }
+        else {
+          const box = $('#w-log');
+          if (box) { box.innerHTML = logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join(''); box.scrollTop = box.scrollHeight; }
+        }
+      } finally { setTimeout(poll, 600); }
       return;
     }
-    S = await api('/api/state');
+    try { S = await api('/api/state'); } catch (e) { if (!e.other) setTimeout(poll, 3000); return; }       // it has ended, and the window has to hear how
     if (REP) REP.stamp = '';                        // a run can make a report possible (a site check, a model comparison): read the list again
     if (j.tool) {
       if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast(j.kind === 'cancelled' ? 'Stopped. Earlier runs are as they were.' : 'The tool did not finish.', j.kind !== 'cancelled'); }
@@ -2604,7 +2613,7 @@
       if (what === 'ask-model') { act(async () => { const r = await api('/api/assistant', { url: $('#ask-url').value.trim(), name: $('#ask-model').value.trim() }); S.app.assistant_model = r.assistant_model; toast(r.assistant_model ? 'Ask Bohemian will use the local model to recognise questions. Every figure still comes from the project.' : 'No local model: questions are recognised by their words.'); renderMenu(); }); return; }
       if (what === 'left' || what === 'right' || what === 'ask') { UI[what] = !UI[what]; if (what === 'ask') renderInspector(); }
       if (what === 'reset-ui') { UI.left = UI.right = true; UI.lw = UI.rw = 0; }
-      keepUI(); applyUI(); renderTop(); renderMenu(); if (SM.map) SM.map.invalidateSize();
+      keepUI(); applyUI(); renderTop(); renderMenu(); if (SM.m) SM.m.resized();
       return;
     }
     const wsb = e.target.closest('[data-ws]');
@@ -2757,7 +2766,7 @@
     if (what === 'demos-open') { demoPicker = !demoPicker || need !== null; need = null; startPanel = null; if (S.project) { view = 'home'; } render(true); const d = $('#demos'); if (d) d.scrollIntoView({ block: 'nearest' }); }
     else if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demonstration: copying its public records.'); S = await api('/api/project', { action: 'demo', site: a.dataset.site || '' }); demoPicker = false; view = land('home'); lastError = null; if (isToolView() && !TB) { render(); loadToolbox(); return; } render(); });
     else if (what === 'retry') { const steps = lastError ? lastError.steps || [lastError.step] : []; if (steps.length) runSteps(steps); }
-    else if (what === 'lineup') act(async () => { job = await api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }); logLines = []; toolResult = null; render(true); poll(); });
+    else if (what === 'lineup') act(async () => { job = await api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }); logLines = []; toolResult = null; poll(); render(true); });
     else if (what === 'work-height') act(async () => { await saveSettings('data', { work_height_m: Number(a.dataset.h) }); runSteps(['data']); });
     else if (what === 'dismiss-error') { lastError = null; render(true); }
     else if (what === 'choose-data') act(async () => {
@@ -2812,7 +2821,7 @@
     else if (what === 'run-workflow' || what === 'run-workflow-again') {
       const go = buildings => act(async () => {
         lastError = null; job = await api('/api/run', { workflow: S.project.workflow.key, again: what === 'run-workflow-again', buildings });
-        logLines = []; render(true); main.scrollTop = 0; poll();
+        logLines = []; poll(); render(true); main.scrollTop = 0;
       });
       const places = S.project.workflow.items.some(i => i.key === 'layout');
       if (!(places && homesFirst(go))) go(false);
@@ -2823,7 +2832,7 @@
     else if (what === 'halt') act(async () => {
       if (!job || job.stopping) return;
       job.stopping = true; SM.cancelAsked = true; freshStops();
-      try { const j = await api('/api/stop', {}); if (job && j.id === job.id) { job.stop = j.stop; freshStops(); } } catch (e) { if (job) { job.stopping = false; freshStops(); } throw e; }
+      try { await api('/api/stop', {}); } catch (e) { if (job) { job.stopping = false; freshStops(); } throw e; }
     });
     else if (what === 'left-seen') act(async () => { await api('/api/left', {}); S.left = []; render(true); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));
@@ -2941,7 +2950,7 @@
     e.preventDefault(); sp.classList.add('drag');
     const left = sp.dataset.split === 'left', box = shell.getBoundingClientRect();
     const move = ev => { const w = Math.round(Math.max(200, Math.min(420, left ? ev.clientX - box.left : box.right - ev.clientX))); if (left) UI.lw = w; else UI.rw = w; applyUI(); };
-    const up = () => { sp.classList.remove('drag'); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); keepUI(); if (SM.map) SM.map.invalidateSize(); };
+    const up = () => { sp.classList.remove('drag'); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); keepUI(); if (SM.m) SM.m.resized(); };
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
   });
   // tooltips: hover and keyboard focus show the same thing
@@ -2993,9 +3002,8 @@
   (async () => {
     try { S = await api('/api/state'); } catch (e) { main.innerHTML = `<p class="loading">${esc(e.message)}</p>`; return; }
     reloadedSeen = (S.app || {}).reloaded_at || null;
-    if (S.job) { job = S.job; logLines = []; }
+    if (S.job) { job = S.job; logLines = []; poll(); }       // first: whatever happens to the drawing of a page, the window follows the run
     render();
-    if (job) poll();
     try { if (Date.now() - Number(sessionStorage.getItem('bw-anew')) < 15000) toast('Bohemian Wind was started again. This window shows the copy that runs now.'); } catch (e) { /* the page may keep nothing */ }
     try { if (!TB) { TB = await api('/api/tools'); if (view.startsWith('tool:') || view.startsWith('mod:')) render(true); } } catch (e) { /* a tool's page asks again when it is opened */ }
     loadMore();

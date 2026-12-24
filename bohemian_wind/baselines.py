@@ -300,7 +300,7 @@ def add_feature(project, d: dict) -> dict:
     b = revise(project, change, n=2 if d.get("visit") else None)
     it = made["item"]
     if it.category in bs.SURVEY_ONLY and str(d.get("expert") or "").strip() and it.buffer_file:
-        add_stated(project, {"feature": it.id, "place": it.name or it.id, "distance_m": it.buffer_file, "who": d["expert"], "role": "expert", "date": d.get("date") or "",
+        add_stated(project, {"feature": it.id, "place": it.name, "distance_m": it.buffer_file, "who": d["expert"], "role": "expert", "date": d.get("date") or "",
                              "document": d.get("document") or "", "species": d.get("species") or ""})
     return {"file": project.rel(b.path), "id": it.id, "features": len(b.items)}
 
@@ -741,10 +741,10 @@ def _views(project, b: bl.Baseline, lay: dict) -> list:
 
 def features_of(b: bl.Baseline, text: str = "", category: str = "", status: str = "", start: int = 0, most: int = 100) -> dict:
     """The features as a list for the screen, a page at a time."""
-    t = text.strip().lower()
+    t, centre = text.strip().lower(), bl.middle(b)
     rows = [i for i in b.items if (not category or i.category == category) and (not status or (i.status or "Not visited") == status)
             and (not t or t in f"{i.id} {i.name} {bl.BY_KEY[i.category].label} {i.notes}".lower())]
-    return {"n": len(rows), "start": start, "rows": [{"id": i.id, "name": i.name, "category": i.category, "label": bl.BY_KEY[i.category].label, "kind": i.kind, "status": i.status or "", "source": i.given or i.source,
+    return {"n": len(rows), "start": start, "rows": [{"id": i.id, "name": i.name, "category": i.category, "label": bl.BY_KEY[i.category].label, "where": bl.whereabouts(b, i, centre), "kind": i.kind, "status": i.status or "", "source": i.given or i.source,
                                                       "date": i.date, "notes": i.notes, "own_m": i.buffer_file, "photo": i.photo, "receptor": i.receptor} for i in rows[start:start + most]]}
 
 

@@ -57,31 +57,36 @@ def photo(path: Path, most: int = 1100) -> bytes | None:
         return None
 
 
+def _what(name: str, label: str) -> str:
+    """A feature in a table: its name and what it is. Its ID stands in a column of its own."""
+    return f"{name}: {bl.low(label)}" if name else label
+
+
 def _photo_table(doc, rows: list, folder: Path | None) -> None:
     from docx.shared import Cm, Pt  # noqa: PLC0415
     got, missing = [], []
-    for fid, what, status, note, names in rows:
+    for title, status, note, names in rows:
         for name in [n.strip() for n in names.replace(",", ";").split(";") if n.strip()]:
             pic = photo(folder / Path(name).name) if folder is not None and (folder / Path(name).name).is_file() else None
-            (got if pic else missing).append((fid, what, status, note, name, pic))
+            (got if pic else missing).append((title, status, note, name, pic))
     if got:
         doc.caption("Table", "Photos of the visit")
         t = doc.doc.add_table(rows=0, cols=2)
         t.autofit = False
         for i in range(0, len(got), 2):
             cells = t.add_row().cells
-            for c, (fid, what, status, note, name, pic) in zip(cells, got[i:i + 2]):
+            for c, (title, status, note, name, pic) in zip(cells, got[i:i + 2]):
                 c.width = Cm(7.9)
                 p = c.paragraphs[0]
                 p.add_run().add_picture(io.BytesIO(pic), width=Cm(7.4))
                 q = c.add_paragraph()
                 q.paragraph_format.space_after = Pt(6)
-                r = q.add_run(f"{fid}. {what}: {status.lower() or 'seen'}." + (f" {note}" if note else ""))
+                r = q.add_run(f"{title}: {status.lower() or 'seen'}." + (f" {note}" if note else ""))
                 r.font.size = Pt(8.5)
         doc._borders(t)                                         # noqa: SLF001
         doc.small("The photos are copies: what the camera wrote into the files (place, time, owner) is not carried into this document. Photograph buildings, not people.")
     if missing:
-        doc.small("Named in the baseline, and not in the project's photo folder or not readable here: " + ", ".join(f"{m[4]} ({m[0]})" for m in missing[:20]) + ("…" if len(missing) > 20 else "") + ".")
+        doc.small("Named in the baseline, and not in the project's photo folder or not readable here: " + "; ".join(f"{m[3]} ({m[0]})" for m in missing[:20]) + ("…" if len(missing) > 20 else "") + ".")
 
 
 def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, date: datetime | None = None, by: dict | None = None, photos: Path | None = None, visit: dict | None = None,
@@ -115,12 +120,16 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
     if a["findings"]:
         doc.bullets([f["text"] for f in a["findings"]])
     else:
-        doc.p("No stated distance is broken, no turbine of the present layout stands in the no-turbine area, and no feature's own distance is replaced by a smaller one." if a["turbines_out"] == [] and a["layout_turbines"]
-              else "Nothing that has to come before the tables below.")
+        doc.p("Nothing that has to come before the tables below.")
+    if a["turbines_stand"]:
+        doc.table(["Turbine", "Where it stands", "IDs"], [[str(r["turbine"]), r["text"], ", ".join(r["features"])] for r in a["turbines_stand"][:MOST]], widths=[1.8, 11.3, 2.8],
+                  caption="Turbines of the present layout that stand where the baseline does not want them", numeric_from=None)
+        if len(a["turbines_stand"]) > MOST:
+            doc.small(f"{len(a['turbines_stand']) - MOST} more in the program.")
 
     doc.h1("The land")
-    doc.p(f"Of {a['area_km2']:.1f} km² of project area, {a['left_km2']:.1f} km² ({a['left_pct']:.0f} %) is left for turbines after the baseline. Slope, wind speed and the search radius round the mast are not in this figure.")
-    doc.kv([("Project area", f"{a['area_km2']:.2f} km²"), ("No-build area", f"{a['no_build_km2']:.2f} km²: nothing may be built here, not even a road"),
+    doc.p(f"Of {bl.km2_text(a['area_km2'])} km² of project area, {a['left_km2']:.1f} km² ({a['left_pct']:.0f} %) is left for turbines after the baseline. Slope, wind speed and the search radius round the mast are not in this figure.")
+    doc.kv([("Project area", f"{bl.km2_text(a['area_km2'])} km²"), ("No-build area", f"{a['no_build_km2']:.2f} km²: nothing may be built here, not even a road"),
             ("No-turbine area", f"{a['no_turbine_km2']:.2f} km²: the features, and the distance kept round each"),
             ("Edge of the project area", f"{a['edge_alone_km2']:.2f} km² more: the rotor stays {a['rotor_m'] / 2:g} m inside"), ("Land left", f"{a['left_km2']:.2f} km²")], caption="The land, by what may stand on it")
     doc.figure(picture, "The project area with the no-build area, the no-turbine area and the land left", 15.0)
@@ -133,10 +142,10 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
               [[r["label"], f"{r['n']:,}", r["state"], _span(r["distances_m"]), f"{r['takes_km2']:.2f}", f"{r['alone_km2']:.2f}", r["asked"]] for r in a["categories"]],
               widths=[4.3, 1.3, 2.7, 2.2, 1.6, 1.8, 2.0], caption="Every category in the baseline")
     doc.small("“Alone” is the land that comes free when that one constraint is taken out. “Confirmed present” means that a source shows it or a person has confirmed it. "
-              f"Counted on cells of {a['cell_m']:g} m, with every distance measured from the feature itself.")
+              f"Counted on cells of {a['cell_m']:g} m that add up to the project area, with every distance measured from the feature itself. Where something is, is told from the middle of the project area.")
     if a["features_alone"]:
-        doc.table(["Feature", "What", "Distance kept", "Alone, km²"], [[r["name"] or r["id"], r["label"], _m(r["distance_m"]), f"{r['alone_km2']:.2f}"] for r in a["features_alone"][:8]], widths=[5.6, 5.3, 2.5, 2.5],
-                  caption="The single features that cost the most")
+        doc.table(["Feature", "Where", "Distance kept", "Alone, km²", "ID"], [[_what(r["name"], r["label"]), r["where"], _m(r["distance_m"]), f"{r['alone_km2']:.2f}", r["id"]] for r in a["features_alone"][:8]],
+                  widths=[4.7, 4.9, 2.0, 2.0, 2.3], caption="The single features that cost the most")
 
     doc.h1("The distances, and where they come from")
     doc.p("A distance is one of four things: a working value of the program (an engineering assumption, provisional), a value the user has set, a rule that applies to the site with where it is written, or a value derived from measurements.")
@@ -170,8 +179,8 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
               f"{visit['receptors_desk']['homes']:,} to {visit['receptors_field']['homes']:,}.")
         doc.kv([("Confirmed", str(visit["confirmed"])), ("Changed", str(visit["changed"])), ("New", str(visit["new"])), ("Gone", str(visit["gone"])), ("Not visited", str(visit["not_visited"]))], caption="What was found")
         if visit["rows"]:
-            doc.table(["Feature", "What it is", "Change", "Effect on the land, km²"], [[x["name"] or x["id"], x["label"], x["change"], f"{x['land_effect_km2']:+.3f}"] for x in visit["rows"][:MOST]], widths=[3.4, 3.8, 5.6, 3.1],
-                      caption="What the visit changed, and what each change gives or takes of the land on its own")
+            doc.table(["Feature", "Where", "Change", "Effect on the land, km²", "ID"], [[_what(x["name"], x["label"]), x["where"], x["change"], f"{x['land_effect_km2']:+.3f}", x["id"]] for x in visit["rows"][:MOST]],
+                      widths=[3.6, 3.6, 4.3, 2.2, 2.2], caption="What the visit changed, and what each change gives or takes of the land on its own")
             if visit["rows_all"] > MOST:
                 doc.small(f"{visit['rows_all'] - MOST} more in the program.")
     elif a["stage"] == "field":
@@ -180,26 +189,30 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
         doc.p("Nobody has been to the site for this baseline yet.")
     label = {k: c.label for k, c in bl.BY_KEY.items()}
     found = {"Verified": "seen", "Changed": "changed", "New": "new"}
-    seen = [(f"{i.name} ({i.id})" if i.name else i.id, label[i.category], found[i.status], i.date, i.notes) for i in b.items if i.status in found]
-    seen += [(f"{g['name']} ({g['id']})" if g.get("name") else str(g.get("id")), label.get(g.get("category"), ""), "gone", g.get("date") or "", g.get("note") or "") for g in a.get("gone") or []]
+    centre = bl.middle(b)
+    # what is gone is told by the place it was at
+    gone = [(g.get("name") or "", label.get(g.get("category"), "") or "Feature", bl.whereabouts(b, bl.Item("point", "", "point", [tuple(g["at"])], g.get("category"), ""), centre) if g.get("at") else "", g) for g in a.get("gone") or []]
+    seen = [(_what(i.name, label[i.category]), bl.whereabouts(b, i, centre), found[i.status], i.date, i.notes, i.id) for i in b.items if i.status in found]
+    seen += [(_what(nm_, what), where, "gone", g.get("date") or "", g.get("note") or "", str(g.get("id") or "")) for nm_, what, where, g in gone]
     if seen:
-        doc.table(["Feature", "What it is", "Found", "When", "Note"], [list(x) for x in seen[:MOST]], widths=[3.9, 3.6, 1.7, 2.1, 4.6], caption="Every feature somebody has seen, and those that are gone", numeric_from=None)
+        doc.table(["Feature", "Where", "Found", "When", "Note", "ID"], [list(x) for x in seen[:MOST]], widths=[3.4, 3.4, 1.6, 1.9, 3.7, 1.9], caption="Every feature somebody has seen, and those that are gone", numeric_from=None)
         if len(seen) > MOST:
             doc.small(f"{len(seen) - MOST:,} more in the program.")
-    pics = [(i.name or i.id, label[i.category], i.status, i.notes, i.photo) for i in b.items if i.photo] + [(g.get("name") or g.get("id"), label.get(g.get("category"), ""), "Gone", g.get("note") or "", g.get("photo") or "")
-                                                                                                          for g in a.get("gone") or [] if g.get("photo")]
+    title = lambda nm_, what, where, fid: f"{_what(nm_, what)}{', ' + where if where else ''} ({fid})"      # noqa: E731
+    pics = [(title(i.name, label[i.category], bl.whereabouts(b, i, centre), i.id), i.status, i.notes, i.photo) for i in b.items if i.photo]
+    pics += [(title(nm_, what, where, g.get("id")), "Gone", g.get("note") or "", g["photo"]) for nm_, what, where, g in gone if g.get("photo")]
     if pics:
         _photo_table(doc, pics, photos)
 
     doc.h1("Whose land it is, and who must agree")
-    doc.table(["Outline", "km²", "Land", "Who must agree", "Asked"], [[x["name"] or x["id"], f"{x['km2']:.2f}", x["tenure_text"], x["agree"] or "not known", x["asked"]] for x in a["areas"][:MOST]], widths=[4.0, 1.9, 3.0, 4.6, 2.4],
+    doc.table(["Outline", "km²", "Land", "Who must agree", "Asked"], [[x["called"], bl.km2_text(x["km2"]), x["tenure_text"], x["agree"] or "not known", x["asked"]] for x in a["areas"][:MOST]], widths=[4.0, 1.9, 3.0, 4.6, 2.4],
               caption="The project area, outline by outline")
     doc.small("As recorded by the user. Not a title search, and no statement about who holds a right.")
 
     if views:
         doc.h1("Places that look at the site")
-        doc.table(["Place", "What", "Turbines in view", "Nearest turbine, km"], [[v["name"], v["label"], v["why"] if v["seen"] is None else f"{v['seen']} of {v['of']}", "" if v["nearest_km"] is None else f"{v['nearest_km']:.1f}"] for v in views[:MOST]],
-                  widths=[5.4, 4.6, 3.3, 2.6], caption="How many turbines each place sees")
+        doc.table(["Place", "Where", "Turbines in view", "Nearest turbine, km"], [[_what(v["name"], v["label"]), v["where"], v["why"] if v["seen"] is None else f"{v['seen']} of {v['of']}", "" if v["nearest_km"] is None else f"{v['nearest_km']:.1f}"] for v in views[:MOST]],
+                  widths=[5.2, 5.0, 3.1, 2.6], caption="How many turbines each place sees")
         doc.small("Blade tips in view over the bare ground, from 2 m above it. Trees and buildings may hide some.")
 
     doc.h1("What is not known")
@@ -241,6 +254,6 @@ def site_baseline(project, path, date: datetime | None = None) -> Path:
         pic = Path(tmp) / "baseline.png"
         baseline_picture.draw(pic, b, land, a, f"Baseline assessment: {name}", f"{'Field' if a['stage'] == 'field' else 'Desk'} baseline, revision {nm.get('rev', '?')}, {_day(nm)}", turbines, project.stated_distances(b),
                               dk.credit_line(b))
-        return write(path, {**a, "layout_turbines": len(turbines)}, b, pic, name=name, doc_id=f"BAS-{_slug(name)}-{date:%Y%m%d}", date=date, by=issuer.details(project), photos=project.folder / "constraints" / "photos",
+        return write(path, a, b, pic, name=name, doc_id=f"BAS-{_slug(name)}-{date:%Y%m%d}", date=date, by=issuer.details(project), photos=project.folder / "constraints" / "photos",
                      visit=a.get("visit"), views=a.get("views"), history=a.get("history"),
                      layout=(f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW, of {lay.get('at', '')}" + (", out of date" if project.stale_reason("layout") else "")) if turbines else "")

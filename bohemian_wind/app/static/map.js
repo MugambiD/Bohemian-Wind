@@ -102,7 +102,7 @@
   // ---------- many points in one path: thousands of buildings cost one drawing and one look-up ----------
   const Dots = L.Path.extend({
     options: { interactive: true, stroke: false },
-    initialize(points, draw, options) {          // points: [lat, lon, name, ...]; draw(ctx, x, y, point, chosen)
+    initialize(points, draw, options) {          // points: [lat, lon, name, ...]; draw(ctx, x, y, point, chosen); options.id: where a point holds its ID, if not in its name
       L.setOptions(this, options); this._pts = points; this._drawOne = draw; this._sel = -1; this._near = -1;
       const n = points.length; this._m = new Float64Array(2 * n);
       for (let i = 0; i < n; i++) { const s = Math.sin(points[i][0] * Math.PI / 180); this._m[2 * i] = points[i][1] / 360 + 0.5; this._m[2 * i + 1] = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); }
@@ -137,7 +137,7 @@
       return this._near >= 0;
     },
     near() { return this._near >= 0 ? this._pts[this._near] : null; },
-    choose(name) { const k = name === null ? -1 : this._pts.findIndex(p => String(p[2]) === String(name)); if (k !== this._sel) { this._sel = k; if (this._map) this.redraw(); } return k < 0 ? null : this._pts[k]; },
+    choose(name) { const i = this.options.id, k = name === null ? -1 : this._pts.findIndex(p => String((i && p[i]) || p[2]) === String(name)); if (k !== this._sel) { this._sel = k; if (this._map) this.redraw(); } return k < 0 ? null : this._pts[k]; },
   });
   // words that stand on the map, with a light edge round them; the ones that would lie over another are left out
   const Words = L.Path.extend({
@@ -179,16 +179,38 @@
     map.createPane('bwGround').style.zIndex = 150; map.createPane('bwPictures').style.zIndex = 250;
     ['bwGround', 'bwPictures'].forEach(p => { map.getPane(p).style.pointerEvents = 'none'; });
     const paper = L.canvas({ padding: 0.35, tolerance: 4 }), drawn = {}, M = { map, el, data: d, turbines: [], paper, opt: o, keep };
+    // The picture of the ground has a rim, and beside it the map used to show grey bands. Its colour goes on beyond the rim (tone), and the
+    // first look goes closer, as long as everything the page is about stays in it, until the picture reaches the edges of the map
+    const relief = X.find(x => x.key === 'relief'), tone = relief && /^#[0-9a-f]{6}$/i.test(relief.tone || '') ? relief.tone : '';
+    const darker = '#' + [1, 3, 5].map(i => Math.round(parseInt(tone.slice(i, i + 2), 16) * 0.86).toString(16).padStart(2, '0')).join('');
+    [['--ground', tone], ['--ground-dark', tone && darker]].forEach(([k, v]) => v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
+    let mine = false;                          // the map moves by itself: only where the user goes is kept
+    const go = (c, z) => { mine = true; try { map.setView(c, z, { animate: false }); } finally { mine = false; } keep.at = null; };
+    const closest = (about, z0) => {           // the look between z0 and the closest one that still holds everything, with the least ground without a picture
+      const R = L.latLngBounds(relief.bounds), S_ = map.getSize(), bar = o.small ? 40 : 56, side = o.small ? 18 : 24, far_ = map.getBoundsZoom(about, false, L.point(2 * side, bar + side));
+      let best = null;
+      for (let z = z0; z <= Math.max(z0, far_) + 1e-6 && !(best && best.bare < 0.003); z += 0.25) {
+        const [r0, r1, a0, a1] = [R.getNorthWest(), R.getSouthEast(), about.getNorthWest(), about.getSouthEast()].map(q => map.project(q, z)), at = a0.add(a1).divideBy(2).subtract([0, (bar - side) / 2]);
+        const place = (v, lo, hi, w) => hi - lo >= w ? Math.min(Math.max(v, lo + w / 2), hi - w / 2) : (lo + hi) / 2, p = L.point(place(at.x, r0.x, r1.x, S_.x), place(at.y, r0.y, r1.y, S_.y));
+        const f0 = p.subtract(S_.divideBy(2)), f1 = f0.add(S_), holds = a0.x >= f0.x + 14 && a1.x <= f1.x - 14 && a0.y >= f0.y + (o.small ? 14 : 44) && a1.y <= f1.y - 14;
+        const bare = 1 - Math.max(0, Math.min(r1.x, f1.x) - Math.max(r0.x, f0.x)) * Math.max(0, Math.min(r1.y, f1.y) - Math.max(r0.y, f0.y)) / (S_.x * S_.y);
+        if (holds && (!best || bare < best.bare - 0.004)) best = { c: map.unproject(p, z), z, bare };
+      }
+      return best;
+    };
     // the first look: what the page is about fills the map; nothing smaller than a kilometre and a half across
     const whole = () => {
       let b = d.view ? L.latLngBounds(d.view) : d.bounds ? L.latLngBounds(d.bounds) : null;
-      if (!b) { map.setView(d.centre || [0, 20], d.centre ? 12 : 3); return; }
+      if (!b) { go(d.centre || [0, 20], d.centre ? 12 : 3); return; }
+      const about = L.latLngBounds(b.getSouthWest(), b.getNorthEast());
+      X.filter(x => x.key === 'study_area' && isOn(x)).forEach(x => (x.features || []).forEach(f => flat(f).forEach(([, c]) => ll(c).flat().forEach(q => about.extend(q)))));
       const c = b.getCenter(), [mx, my] = perDegree(c.lat), dy = 750 / my, dx = 750 / mx;
       b = b.pad(0.14).extend([c.lat - dy, c.lng - dx]).extend([c.lat + dy, c.lng + dx]);
-      map.fitBounds(b, { animate: false });
+      const z = Math.min(map.getBoundsZoom(b), map.getMaxZoom()), near = relief && isOn(relief) && map.getSize().x && map.getSize().y ? closest(about, z) : null;
+      if (near) go(near.c, near.z); else go(b.getCenter(), z);
     };
     if (keep.at) map.setView(keep.at.c, keep.at.z, { animate: false }); else whole();
-    map.on('moveend', () => { keep.at = { c: map.getCenter(), z: map.getZoom() }; });
+    map.on('moveend', () => { if (!mine) keep.at = { c: map.getCenter(), z: map.getZoom() }; });
 
     // one tooltip for whatever lies under the pointer
     const tip = L.tooltip({ sticky: true, className: 'bm-tip', direction: 'top', offset: [0, -8] });
@@ -203,9 +225,9 @@
     const url = x => o.url(x), about = (x, extra) => ({ layer: x.name, ...extra });
     const dots = (x, pts, k) => {
       const names = k.names && pts.length <= 60, r = k.r, big = pts.length <= 400;
-      const p = new Dots(pts, (c, a, b, q, chosen) => { if (chosen) { c.beginPath(); c.arc(a, b, r + 6, 0, 7); c.fillStyle = 'rgba(0,122,116,0.45)'; c.fill(); } mark(c, a, b, chosen ? r + 1.5 : r, k.shape || 'circle', chosen && k.shape !== 'triangle' ? '#007A74' : k.dot, { hollow: k.hollow, code: k.code && map.getZoom() >= 12 ? k.code : '', ring: big ? 1.2 : 0.7 }); }, { renderer: paper, radius: r });
-      told(p, () => { const q = p.near(); return q ? `<b>${esc(q[2] || x.name)}</b>${q[3] ? `<br>${esc(q[3])}` : ''}${q[2] ? `<br><small>${esc(x.name)}</small>` : ''}` : ''; },
-        () => { const q = p.near(); if (q && o.pick) o.pick(x.key === 'homes' ? 'home' : 'place', q[2] || x.name, about(x, { lat: q[0], lon: q[1], info: q[3] || '' })); });
+      const p = new Dots(pts, (c, a, b, q, chosen) => { if (chosen) { c.beginPath(); c.arc(a, b, r + 6, 0, 7); c.fillStyle = 'rgba(0,122,116,0.45)'; c.fill(); } mark(c, a, b, chosen ? r + 1.5 : r, k.shape || 'circle', chosen && k.shape !== 'triangle' ? '#007A74' : k.dot, { hollow: k.hollow, code: k.code && map.getZoom() >= 12 ? k.code : '', ring: big ? 1.2 : 0.7 }); }, { renderer: paper, radius: r, id: 4 });
+      told(p, () => { const q = p.near(); return q ? `<b>${esc(q[2] || x.name)}</b>${q[3] ? `<br>${esc(q[3])}` : ''}${q[4] ? `<br><small>${esc(q[4])}</small>` : q[2] ? `<br><small>${esc(x.name)}</small>` : ''}` : ''; },
+        () => { const q = p.near(); if (q && o.pick) o.pick(x.key === 'homes' ? 'home' : 'place', q[4] || q[2] || x.name, about(x, { lat: q[0], lon: q[1], info: q[3] || '', ...(q[4] ? { name: q[2] } : {}) })); });
       const out = [p];
       if (names) out.push(new Words(pts.filter(q => q[2]).map(q => [q[0], q[1], String(q[2])]), { renderer: paper, below: r + 11, from: 10 }));
       return out;
@@ -231,13 +253,13 @@
       shapes(x) {
         const k = lookOf(x), out = [], pts = [], words = [];
         (x.features || []).forEach(f => {
-          const p = f.properties || {}, name = p.name || p.category || x.name, s = x.kind === 'levels' ? level(p.level_dba ?? p.level, x.limit) : x.kind === 'states_area' ? { line: '#4b5563', width: 1.2 } : k;
+          const p = f.properties || {}, name = p.name || p.category || x.name, own = x.kind === 'baseline' && p.id ? String(p.id) : '', s = x.kind === 'levels' ? level(p.level_dba ?? p.level, x.limit) : x.kind === 'states_area' ? { line: '#4b5563', width: 1.2 } : k;
           flat(f).forEach(([t, c]) => {
-            if (t === 'Point') { pts.push([c[1], c[0], p.name || '', p.status && p.status !== 'Not visited' ? p.status : p.category && p.name ? p.category : '']); return; }
+            if (t === 'Point') { const info = p.status && p.status !== 'Not visited' ? p.status : p.category && p.name ? p.category : ''; pts.push(own ? [c[1], c[0], name, info, own] : [c[1], c[0], p.name || '', info]); return; }
             const st = { renderer: paper, color: s.line, weight: s.width || 1.6, opacity: s.alpha || 1, dashArray: s.dash ? s.dash.join(' ') : null, interactive: x.kind !== 'levels' && x.kind !== 'outline', smoothFactor: 0.6 };
             const g = t === 'Polygon' ? L.polygon(ll(c), { ...st, fill: x.kind !== 'outline', fillColor: x.kind === 'states_area' ? agreedColour(p.state || '') : s.line, fillOpacity: x.kind === 'states_area' ? 0.34 : k.fill || 0.14, fillRule: 'evenodd' }) : L.polyline(ll(c), st);
-            if (st.interactive) told(g, () => `<b>${esc(name)}</b>${p.state ? `<br>${esc(cap(p.state))}` : p.category && p.category !== name ? `<br>${esc(p.category)}` : ''}${p.length_m ? `<br>${far(p.length_m)}` : ''}${name !== x.name ? `<br><small>${esc(x.name)}</small>` : ''}`,
-              ['area', 'baseline', 'states_area'].includes(x.kind) && o.pick ? e => o.pick('place', name, about(x, { lat: e.latlng.lat, lon: e.latlng.lng, info: p.state ? cap(p.state) : p.category || '', status: p.status || '' })) : null);
+            if (st.interactive) told(g, () => `<b>${esc(name)}</b>${p.state ? `<br>${esc(cap(p.state))}` : p.category && p.category !== name ? `<br>${esc(p.category)}` : ''}${p.length_m ? `<br>${far(p.length_m)}` : ''}${own ? `<br><small>${esc(own)}</small>` : name !== x.name ? `<br><small>${esc(x.name)}</small>` : ''}`,
+              ['area', 'baseline', 'states_area'].includes(x.kind) && o.pick ? e => o.pick('place', own || name, about(x, { lat: e.latlng.lat, lon: e.latlng.lng, info: p.state ? cap(p.state) : p.category || '', status: p.status || '', ...(own ? { name } : {}) })) : null);
             out.push(g);
             if (x.kind === 'levels') { const line = t === 'Polygon' ? c[0] : c; [(a, q) => q[1] < a[1], (a, q) => q[0] < a[0]].forEach(f => { const e = line.reduce((a, q) => f(a, q) ? q : a, line[0]); words.push([e[1], e[0], p.name || String(p.level)]); }); }
           });
@@ -249,7 +271,7 @@
       points(x) { return dots(x, x.points, lookOf(x)); },
       states(x) {                                // homes with a figure: colour and form both say how they stand
         const p = new Dots(x.points, (c, a, b, q, chosen) => { const s = STATE[q[4] || 0], r = q[4] ? 5.5 : 4.2; if (chosen) { c.beginPath(); c.arc(a, b, r + 6, 0, 7); c.fillStyle = 'rgba(0,122,116,0.45)'; c.fill(); } mark(c, a, b, chosen ? r + 1.5 : r, s.shape, s.c); }, { renderer: paper, radius: 6 });
-        told(p, () => { const q = p.near(); return q ? `<b>${esc(q[2])}</b><br>${num(q[3], 1)} ${esc(x.unit)}<br><small>${esc(stateWords(q[4] || 0, x))}</small>` : ''; }, () => { const q = p.near(); if (q && o.pick) o.pick('home', q[2], about(x, { lat: q[0], lon: q[1], info: `${num(q[3], 1)} ${x.unit}` })); });
+        told(p, () => { const q = p.near(); return q ? `<b>${esc(q[5] || q[2])}</b><br>${num(q[3], 1)} ${esc(x.unit)}<br><small>${esc(stateWords(q[4] || 0, x))}</small>${q[5] ? `<br><small>${esc(q[2])}</small>` : ''}` : ''; }, () => { const q = p.near(); if (q && o.pick) o.pick('home', q[2], about(x, { lat: q[0], lon: q[1], info: `${num(q[3], 1)} ${x.unit}` })); });
         return [p];
       },
       mast() {
@@ -469,7 +491,7 @@
       g.fillStyle = '#ffffff'; g.fillRect(0, 0, W + LW, head + body + FH);
       g.fillStyle = INK; g.font = font(600, 17); g.textBaseline = 'middle'; g.fillText(o.title || 'Map', 16, 24);
       // the map: ground, background, pictures, shapes, then the turbines
-      g.save(); g.beginPath(); g.rect(0, head, W, H); g.clip(); g.translate(0, head); g.fillStyle = '#eceff1'; g.fillRect(0, 0, W, H);
+      g.save(); g.beginPath(); g.rect(0, head, W, H); g.clip(); g.translate(0, head); g.fillStyle = tone || '#eceff1'; g.fillRect(0, 0, W, H);
       for (const pane of ['bwGround', 'tilePane', 'bwPictures']) for (const im of map.getPane(pane).querySelectorAll('img')) {
         if (!im.complete || !im.naturalWidth) continue;
         const r = im.getBoundingClientRect(), cut = /inset\(0(?:px)? ([\d.]+)%/.exec(im.style.clipPath || ''), part = cut ? 1 - cut[1] / 100 : 1;
@@ -506,7 +528,8 @@
     M.fit = whole;
     M.add = t => { const m = M.turbine({ ...t, added: true }, null); m.addTo(map); (drawn.turbines = drawn.turbines || []).push(m); return M.turbines[M.turbines.length - 1]; };
     M.drop = one => { one.marker.remove(); M.turbines = M.turbines.filter(t => t !== one); drawn.turbines = (drawn.turbines || []).filter(l => l !== one.marker); };
-    const watch = window.ResizeObserver ? new ResizeObserver(() => { if (el.clientWidth) map.invalidateSize({ pan: false }); }) : null;
+    M.resized = () => { if (!el.clientWidth) return; mine = true; try { map.invalidateSize({ pan: false }); } finally { mine = false; } if (!keep.at) whole(); };      // the first look fits the new size; one the user has chosen stays
+    const watch = window.ResizeObserver ? new ResizeObserver(() => M.resized()) : null;
     if (watch) watch.observe(el);
     M.remove = () => { if (watch) watch.disconnect(); map.remove(); el.innerHTML = ''; };
     return M;

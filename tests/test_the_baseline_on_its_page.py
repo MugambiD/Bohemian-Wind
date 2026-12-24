@@ -217,6 +217,91 @@ def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_ba
         on_screen.appears(page, app, "() => /“Ridge line \\(invented\\)”/.test((document.querySelector('.basefind li') || {}).innerText || '')", 60, ".basefind")
 
 
+def test_the_page_says_what_a_feature_is_and_where_and_which_turbine_stands_outside(ridge, chrome, tmp_path):
+    """A map on which nothing has a name, and a layout whose first turbine stands outside the project area."""
+    from bohemian_wind import baselines
+    from bohemian_wind.project import Project
+    folder = shutil.copytree(ridge, tmp_path / "projects" / "ridge")
+    p = Project.open(folder)
+    pos = p.result("layout")["positions"]
+    west = min(q[1] for q in baselines._area(p).project_area[0][0]) - 0.003                      # noqa: SLF001
+    places = [[west if k == 0 else q["lon"], q["lat"]] for k, q in enumerate(pos)]
+    (folder / "constraints" / "mine.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"name": q["id"]}, "geometry": {"type": "Point", "coordinates": at}} for q, at in zip(pos, places)]}), encoding="utf-8")
+    p.update("layout", {"positions_file": "constraints/mine.geojson"})
+    p.run("layout", log=lambda m: None)
+    bare = json.loads(json.dumps(demo.map_answer()))
+    for e in bare["elements"]:
+        for k in ("name", "name:en", "ref"):
+            (e.get("tags") or {}).pop(k, None)
+    baselines.start_desk(p, bare, log=lambda m: None)
+    ids = {i.id for i in p.baseline().items}
+    with on_screen.Program(tmp_path, folder, **CUT) as app:
+        page = on_screen.page_of(chrome, app.url)
+        page.evaluate(HOOK)
+        on_screen.go(page, "baseline")
+        new_figures(page, "revision 1")
+        page.wait_for_selector("tr[data-feature]", timeout=30_000)
+        # the turbine outside is the first thing said, and the list says how far
+        first = page.locator(".basefind li").first
+        assert first.get_attribute("data-finding") == "turbines_outside" and pos[0]["id"] in first.inner_text() and "outside the project area" in first.inner_text()
+        page.click('details[data-fold="base-turbines"] > summary')
+        row = page.locator('details[data-fold="base-turbines"] tbody tr').first.inner_text()
+        assert row.startswith(pos[0]["id"]) and "outside the project area, " in row and "from its edge" in row
+        # one figure for the project area: the tile, the open point, the table of owners
+        text = page.inner_text(".basepage")
+        size = re.search(r"Project area\s+([\d.,]+)\s*km²", text).group(1)
+        assert page.inner_text('[data-open="tenure"]').count(f"({size} km²)") == 1 and size in page.inner_text(".basetab.land tbody tr").split()
+        # the feature that costs the most, and the button beside it
+        costly = page.locator("[data-costly]")
+        assert re.search(r"of the middle of the site", costly.inner_text()) and costly.get_attribute("data-costly") in ids
+        button = page.locator('[data-base="out"][data-key^="feature:"]').first
+        assert not any(i in button.inner_text() for i in ids) and "of the middle of the site" in button.get_attribute("aria-label")
+        button.click()
+        page.wait_for_selector(".basewithout")
+        assert "of the middle of the site" in page.inner_text(".basewithout h2")
+        # nowhere on the page does an ID stand as a name: in bold, in a heading, on a button, in a choice
+        shown = page.evaluate("() => [...document.querySelectorAll('.basepage b, .basepage h2, .basepage h3, .basepage button, .basepage summary, .basepage option')].map(x => x.textContent.trim())")
+        assert len(shown) > 80 and not [x for x in shown if x in ids or re.fullmatch(r"(Only|Without:?) (\S+)", x) and x.split()[-1] in ids]
+        for row in page.locator("tr[data-feature]").all():
+            words = row.locator("td").first.inner_text()
+            assert row.get_attribute("data-feature") in words and "of the middle of the site" in words
+        # and on the map: what it is, with the ID under it
+        told = page.evaluate("""() => { const x = window.__map.data.layers.find(q => q.key === 'baseline:building_unknown'); return x.features.map(f => [f.properties.name, f.properties.category, f.properties.id]); }""")
+        assert told and all(n == "" and c == "Building, use not known" and i in ids for n, c, i in told)
+        assert not page.faults
+        page.context.close()
+
+
+def test_the_screening_calls_a_home_as_the_baseline_does_and_the_map_finds_it(ridge, chrome, tmp_path):
+    from bohemian_wind import baselines
+    from bohemian_wind.project import Project
+    folder = shutil.copytree(ridge, tmp_path / "projects" / "ridge")
+    p = Project.open(folder)
+    baselines.start_desk(p, demo.map_answer(), log=lambda m: None)
+    p.update("environment", {"noise_limit_dba": 40})                              # some homes over the level, some near it
+    for s in ("layout", "environment"):
+        p.run(s, log=lambda m: None)
+    homes = p.result("environment")["noise"]["receptors"]
+    with on_screen.Program(tmp_path, folder, **CUT) as app:
+        page = on_screen.page_of(chrome, app.url)
+        page.evaluate(HOOK)
+        drawn(page, "environment")
+        page.click('.canvas [data-canvas="table"]')
+        for want in (next(h for h in homes if h["over_limit"]), next(h for h in homes if not h["over_limit"] and h["called"])):
+            row = page.locator(f'.canvas tr[data-sel="home:{want["name"]}"]')
+            words = row.locator("td").first.inner_text()
+            assert words.startswith(want["called"] or want["what"]) and want["where"] in words and want["name"] in words
+            row.click()
+            assert page.locator("#inspector h3").first.inner_text() == (want["called"] or want["what"]) and want["where"] in page.inner_text("#inspector")
+            page.click('.canvas [data-canvas="map"]')
+            page.wait_for_function("""id => { const m = window.__map, at = []; if (!m || !m.el.isConnected) return false;
+                m.map.eachLayer(l => { if (l._pts && l._sel >= 0) at.push(l._pts[l._sel]); }); return at.some(p => p[2] === id && typeof p[3] === 'number'); }""", arg=want["name"], timeout=20_000)
+            page.click('.canvas [data-canvas="table"]')
+        assert not page.faults
+        page.context.close()
+
+
 def test_one_constraint_taken_out_shows_its_land_and_its_energy(ridge, chrome, tmp_path):
     with on_screen.Program(tmp_path, shutil.copytree(ridge, tmp_path / "projects" / "ridge"), **CUT) as app:
         page = on_screen.page_of(chrome, app.url)

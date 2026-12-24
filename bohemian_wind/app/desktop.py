@@ -240,7 +240,7 @@ def watch(server, app, started: float) -> None:
                     say(f"The last window was closed during a run; the answer was: {'stop it' if said == ask.STOP else 'keep it running'}.")
                     if said == ask.STOP:
                         app.halt()
-            elif closed is not None and closed >= min(ASK_AFTER_S, CLOSE_AFTER_S) and settled != run.id and run.stop_how():
+            elif closed is not None and closed >= min(ASK_AFTER_S, CLOSE_AFTER_S) and settled != run.id and run.may_take_long():
                 question = ask.Question(run.title(), (time.time() - run.started) / 60)
             continue
         if closed is not None and closed >= CLOSE_AFTER_S:

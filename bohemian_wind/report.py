@@ -17,7 +17,7 @@ import pandas as pd  # noqa: E402
 import matplotlib.dates as mdates  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from . import APP_NAME, DISCLAIMER, __version__, jsonout  # noqa: E402
+from . import APP_NAME, DISCLAIMER, __version__, jsonout, stopping  # noqa: E402
 from . import unopened as _unopened  # noqa: E402
 from .points import VISIT_PAD  # noqa: E402
 from .qc import (FLAG_ORDER, FLAG_TEXT, NO_SIGNAL_V, PRESSURE_BAND_HPA, STUCK_RECORDS,  # noqa: E402
@@ -39,6 +39,9 @@ plt.rcParams.update({
 
 
 def _png(fig) -> str:
+    if stopping.asked():                 # between two pictures is a place to stop
+        plt.close(fig)
+        stopping.check()
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=120, bbox_inches="tight")
     plt.close(fig)

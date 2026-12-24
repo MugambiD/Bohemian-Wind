@@ -108,7 +108,6 @@ def run(a: dict, out: Path, log) -> dict:
     stated = _stated(a["stated"], b) if a.get("stated") else []
     try:
         r, land = bs.assess(b, tip, rotor, over, basis, stated, layouts=[{"name": "the turbines given", "now": True, "turbines": turbines}] if turbines else [])
-        r["layout_turbines"] = len(turbines)
         density = float(a["density_mw_km2"])
         freed = None
         if a.get("take_out"):
@@ -123,7 +122,7 @@ def run(a: dict, out: Path, log) -> dict:
     baseline_picture.draw(out / "baseline_map.png", b, land, r, f"Baseline assessment: {name}", f"{b.path.name}; tip height {tip:g} m, rotor {rotor:g} m", turbines, held, credit)
     stem = f"{b.path.stem}_assessment"
     got = bl.export(b, out, stem, over, tip, rotor, turbines_latlon=[(t["lat"], t["lon"]) for t in turbines] or None)
-    feats = [{"type": "Feature", "properties": {"layer": "boundary", "name": q.get("name") or q["id"]}, "geometry": {"type": "Polygon", "coordinates": [[[x[1], x[0]] for x in ring] for ring in p]}} for p, q in zip(b.project_area, r["areas"])]
+    feats = [{"type": "Feature", "properties": {"layer": "boundary", "name": q["called"], "id": q["id"]}, "geometry": {"type": "Polygon", "coordinates": [[[x[1], x[0]] for x in ring] for ring in p]}} for p, q in zip(b.project_area, r["areas"])]
     for part, mask in (("no-turbine area", land.no_turbine & land.inside), ("no-build area", land.no_build & land.inside), ("land left", land.left)):
         feats += [{"type": "Feature", "properties": {"layer": part, "name": part}, "geometry": {"type": "Polygon", "coordinates": [[[x[1], x[0]] for x in ring] for ring in p]}} for p in bs.outlines(mask, land.grid)]
     if freed:
@@ -144,7 +143,7 @@ def run(a: dict, out: Path, log) -> dict:
         baseline_record.write(out / "Site_Baseline_Record.docx", r, b, out / "baseline_map.png", name=name, doc_id=f"BAS-{date.today():%Y%m%d}", by=issuer.details(), photos=Path(a["photos"]) if a.get("photos") else None,
                               layout=f"{len(turbines)} turbine positions given" if turbines else "")
         files.append({"file": "Site_Baseline_Record.docx", "what": "The Site baseline record, in Word"})
-    acts = [f["text"] for f in r["findings"] if f["level"] != "know"]
+    acts = [f["text"] for f in r["findings"] if f["level"] in ("act", "look")]
     st = [[s["place"], f"{s['distance_m']:,.0f}", s["who"] or s["role_text"], " ".join(x for x in (s["date"], s["document"]) if x), x["nearest"] if x else "", x["nearest_m"] if x else "", ("yes" if x["kept"] else "NO") if x else "", ", ".join(str(t["id"]) for t in x["too_near"]) if x else ""]
           for s in r["stated"] for x in (s["layouts"][:1] or [None])]
     c, rec = r["costs_most"], r["receptors"]
@@ -157,9 +156,12 @@ def run(a: dict, out: Path, log) -> dict:
                      "rows": [[freed["label"], round(freed["freed_km2"], 3), round(freed["left_without_km2"], 3), freed["freed_mw"], "not known: give the full-load hours" if freed["freed_gwh"] is None else freed["freed_gwh"]]],
                      "note": "The capacity goes by a rule of thumb, and the energy by the full-load hours you give. In a project with a wind map the program places the turbines again instead."})
     tabs.append({"title": "Not in this baseline", "head": ["What", "Known", "Why"], "rows": empty, "note": "“None mapped” means that the map was asked and holds none: that is not the same as none there."})
-    tabs.append({"title": "The single features that cost the most", "head": ["Feature", "Name", "What", "Distance kept, m", "Alone, km²"], "rows": [[q["id"], q["name"], q["label"], q["distance_m"], round(q["alone_km2"], 3)] for q in r["features_alone"]]})
+    if r["turbines_stand"]:
+        tabs.insert(0, {"title": "Turbines that stand where the baseline does not want them", "head": ["Turbine", "Where it stands", "IDs"], "rows": [[q["turbine"], q["text"], ", ".join(q["features"])] for q in r["turbines_stand"]]})
+    tabs.append({"title": "The single features that cost the most", "head": ["What", "Name", "Where", "Distance kept, m", "Alone, km²", "ID"],
+                 "rows": [[q["label"], q["name"], q["where"], q["distance_m"], round(q["alone_km2"], 3), q["id"]] for q in r["features_alone"]]})
     return {
-        "headline": ("Desk baseline: nobody has checked it on the ground. " if r["stage"] == "desk" else "") + (acts[0] + " " if acts and r["findings"][0]["level"] == "act" else "") + f"{r['left_km2']:.1f} of {r['area_km2']:.1f} km² is left after the baseline ({r['left_pct']:.0f} %), before slope and wind."
+        "headline": ("Desk baseline: nobody has checked it on the ground. " if r["stage"] == "desk" else "") + (acts[0] + " " if acts and r["findings"][0]["level"] == "act" else "") + f"{r['left_km2']:.1f} of {bl.km2_text(r['area_km2'])} km² is left after the baseline ({r['left_pct']:.0f} %), before slope and wind."
                     + (f" {c['label']} alone rules out {c['alone_km2']:.2f} km²." if c else ""),
         "tiles": [{"k": "Land left", "v": f"{r['left_km2']:.1f} km²", "s": f"{r['left_pct']:.0f} % of the project area"}, {"k": "No-turbine area", "v": f"{r['no_turbine_km2']:.1f} km²", "s": "features and the distance kept from each"},
                   {"k": "No-build area", "v": f"{r['no_build_km2']:.1f} km²", "s": "nothing may be built here"},
@@ -175,8 +177,8 @@ register(Tool(
     "From a boundary or a baseline file, with open data if you ask for it: every constraint of the site with the land it takes, the land left, the distances somebody has stated, and what nobody has checked.",
     [Param("boundary", "Project area", "file", help="An outline: KML, KMZ, GeoJSON or a zipped shapefile. Not needed when the baseline file holds one."),
      Param("baseline", "Baseline file", "file", help="A site baseline of yours: zip of shapefiles, GeoPackage or KMZ. Empty: it begins from the boundary."),
-     Param("map", "Open data", "choice", default="download", choices=("download", "file", "none"), help="download: OpenStreetMap is asked now, with the corners of the study area. file: a saved answer. none: nothing is asked."),
-     Param("map_file", "Saved map answer", "file", help="For “file”: openstreetmap.json.gz of an earlier run, or an Overpass JSON answer."),
+     Param("map", "Open data", "choice", default="download", choices=("download", "file", "none"), words=common.MAP, help="OpenStreetMap is asked with the corners of the study area, and with nothing else."),
+     Param("map_file", "Saved map answer", "file", help="openstreetmap.json.gz of an earlier run, or an Overpass JSON answer."),
      Param("name", "Name of the site", "text"),
      Param("turbines", "Turbine positions", "file", help=f"To check a layout: {common.POINT_FILES}."),
      Param("stated", "Distances somebody has stated", "file", help="CSV or Excel: place, feature (its ID) or lat and lon, distance_m, who, role (authority, expert, neighbour or developer), date, document."),

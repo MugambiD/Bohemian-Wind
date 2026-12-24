@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from . import models as _models
-from . import tables
+from . import stopping, tables
 
 ATLAS_SPEED_UNCERTAINTY_PCT = 15.0   # of wind speed: how far an atlas value has stood from a mast's on the sites this
 #                                      program was tried on, rounded up. A provisional sensitivity case: the low and high
@@ -70,6 +70,7 @@ def read_power_daily(path) -> tuple:
     return np.array([float(ws[d]) for d in days]), np.array([float(wd[d]) for d in days])
 
 
+@stopping.patient
 def fetch_rose(lat: float, lon: float, dest_dir, today: date | None = None, years: int = ROSE_YEARS, timeout: float = 60.0) -> Path:
     """Downloads NASA POWER's daily wind speed and direction at 50 m for the last complete years. Needs internet."""
     from .longterm import power_url  # noqa: PLC0415
@@ -86,6 +87,7 @@ def fetch_rose(lat: float, lon: float, dest_dir, today: date | None = None, year
         raise ResourceError(f"Could not download the wind directions from NASA POWER ({e}). Check the internet connection, "
                             "give a daily file downloaded in a browser, or run without a wind rose.") from e
     path = dest / "power_daily_rose.json"
+    stopping.check()
     path.write_bytes(body)
     return path
 

@@ -50,7 +50,24 @@ The project area is laid out in cells of 10 m (more on areas above some 150 km²
 - **Edge:** the rotor stays inside the project area, half a rotor from its edge.
 - **Land left:** the rest. Slope, wind speed and the search radius round the mast are not in this figure. *Layout and energy* takes them off as well.
 
+The project area has one figure, on every page and in every report: its size by its corners on the ellipsoid of the Earth (WGS 84), holes left out, and land that two of its outlines share counted once. The counted cells are fitted to it, so that the parts add up to the whole.
+
 For each category the table gives the land it *takes*, and the land it takes *alone*: what comes free when that one constraint is taken out. The two differ wherever two constraints lie on the same ground.
+
+## What a feature is, and where
+
+Most of what a map holds has no name, only an ID. A feature is therefore called by its name or by what it is, always with where it is, told from the middle of the project area: "a building, use not known, 1.2 km north-east of the middle of the site". A line is told by the point where it passes nearest, a large area by its near edge, and an area less than 200 m across, such as a house, by its own middle. The ID stands beside it in small print, to find the feature again in a GIS program.
+
+## The turbines of the present layout
+
+The page and the Word record name every turbine of the present layout that stands where the baseline does not want it, with each reason:
+
+- **outside the project area**, and how far from its edge;
+- **in the no-turbine area**: how far from which feature, and the distance that is kept. The distance is exact, without cells;
+- **nearer to a place than somebody has stated**;
+- **inside the project area, with a rotor that would reach over its edge**. A border between two outlines of the area is no edge.
+
+When there is none, the page says so.
 
 ## Distances, and which one holds
 
@@ -95,7 +112,7 @@ On a visit each feature is confirmed, changed, new or gone, with a note and a ph
 
 ## Homes and viewpoints, handed on
 
-One receptor a home goes on to *Noise and shadow flicker*, at its point nearest to the turbines. For each lodge, viewpoint and heritage site the page says how many turbines it sees and how far away the nearest one stands: blade tips in view over the bare ground. Trees and buildings may hide some.
+One receptor a home goes on to *Noise and shadow flicker*, at its point nearest to the turbines. The tables there, the map, the CSV files and *Ask Bohemian* call it as the baseline does: by its name or by what it is, with where it is and its ID. For each lodge, viewpoint and heritage site the page says how many turbines it sees and how far away the nearest one stands: blade tips in view over the bare ground. Trees and buildings may hide some.
 
 ## Open points it always raises
 
@@ -123,10 +140,12 @@ The World Database on Protected Areas and the World Database of Key Biodiversity
 - In a project with zones, homes, fetched buildings and a setback of its own, a baseline begun in the program frees no cell that was ruled out before, and every home the project knew is still screened.
 - A change saved while the figures are still being worked out is in them: they are never kept for a state of the project they do not belong to.
 - After a layout is placed on the baseline, no turbine stands nearer to any feature than its distance, measured from every turbine to every feature without cells.
+- An area in the open sea at 40 degrees north: its size agrees with the ellipsoid's own formula to 0.02 %.
+- An invented layout with one turbine 240 m outside the area and one whose rotor would reach over its edge: both are named, with those distances.
 - An invented site with a stated distance of 5 km and a turbine at 3.8 km: the first finding names the turbines.
 - A road, a railway and a power line, each about 300 km long with 700 corners: the no-turbine area drawn round the site agrees with the counted cells at more than 99 of 100 places drawn at random.
 - Older projects: the land of every rule is the same, cell by cell, as before this page was built.
-- The files were opened in QGIS 3.34.4 on 24 December 2026, by its own Python: every layer opens with its coordinate system, every outline is valid, and all 70 features of the invented site carry the same category as in the program. QGIS then drew the distances itself, from the features and the distance written with each. Its areas and the program's agree to 0.006 km² for every one of the 26 categories, and the land left is 40.51 km² in QGIS and 40.48 km² in the program.
+- The files were opened in QGIS 3.34.4 on 24 December 2026, by its own Python: every layer opens with its coordinate system, every outline is valid, and all 70 features of the invented site carry the same category as in the program. QGIS then drew the distances itself, from the features and the distance written with each. Its areas and the program's agree to 0.007 km² for every one of the 26 categories, and the land left is 40.51 km² in QGIS and 40.48 km² in the program.
 
 All on invented sites. It has not been set against a baseline study made by others.
 

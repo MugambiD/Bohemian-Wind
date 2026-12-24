@@ -67,6 +67,7 @@ from ..analysis import analyse, rose, sector, ti_bins, weibull_fit
 from .. import heights as _heights
 from .. import jsonout
 from .. import paths as _paths
+from .. import stopping
 from .. import unopened as _unopened
 from ..pipeline import extra_rows, new_run_folder, safe_name, write_inventory
 from ..points import Sensor
@@ -242,6 +243,7 @@ def load(folders: list, log=print, channels: dict | None = None, clock: list | N
         log(f"  {len(tables)} plain table{'' if len(tables) == 1 else 's'} beside the logger files {'was' if len(tables) == 1 else 'were'} not read: the logger's own files are.")
         paths = [p for p in paths if p not in tables]
     for p in paths:
+        stopping.check()
         try:
             read = how[p]
             if read is not None:

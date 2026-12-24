@@ -154,7 +154,10 @@ def relief_picture(grid, path: Path) -> dict:
     rgb = np.stack([np.interp(h, stops, ramp[:, c]) for c in range(3)], axis=-1)
     rgb = np.clip(rgb * (0.52 + 0.48 * np.clip(light, 0, 1.25))[..., None], 0, 255).astype(np.uint8)
     _put(path, lambda f: Image.fromarray(np.flipud(rgb), "RGB").save(f))
-    return {"low_m": round(lo), "high_m": round(hi)}
+    rim = max(1, min(z.shape) // 30)                            # its colour goes on beyond the picture, where the project holds no heights
+    edge = np.ones(z.shape, bool)
+    edge[rim:-rim, rim:-rim] = False
+    return {"low_m": round(lo), "high_m": round(hi), "tone": "#" + "".join(f"{int(round(v)):02x}" for v in rgb[edge].mean(axis=0))}
 
 
 STEPS_M = (1, 2, 5, 10, 20, 25, 50, 100, 200, 500)
@@ -187,7 +190,7 @@ def _ground(grid, folder: Path, source: Path | None, seen: list | None = None) -
     the grid was read from it. When a run has replaced it since, nothing is made of the old one: the page asks again."""
     pic, lines, about = folder / "ground.png", folder / "contours.json", folder / "ground.json"
     seen = seen or (_seen(source) if source else [])
-    mark = _mark("ground", *seen)
+    mark = _mark("ground, with its tone", *seen)
     with _LOCK:
         if source and _seen(source) != seen:
             return ()
@@ -196,7 +199,7 @@ def _ground(grid, folder: Path, source: Path | None, seen: list | None = None) -
             info = {"mark": mark, **relief_picture(grid, pic), **contour_lines(grid, lines)}
             _put(about, lambda f: f.write_text(json.dumps(info), encoding="utf-8"))
     b, credit = bounds_of(grid), f"Terrain: {grid.source}" if grid.source else ""
-    relief = {"key": "relief", "group": "Ground", "name": "Relief", "kind": "picture", **_at(pic, mark), "bounds": b, "credit": credit,
+    relief = {"key": "relief", "group": "Ground", "name": "Relief", "kind": "picture", **_at(pic, mark), "bounds": b, "tone": info["tone"], "credit": credit,
               "note": f"{info['low_m']:,} to {info['high_m']:,} m above sea level"}
     contours = {"key": "contours", "group": "Ground", "name": f"Contour lines, every {info['step_m']:g} m", "kind": "lines", **_at(lines, mark), "n": info["n"], "step": info["step_m"], "credit": credit}
     return relief, contours
@@ -254,7 +257,7 @@ def _home_layers(rows: list, noise: dict | None, flicker: dict | None, limits: d
             near = "over_limit_with_uncertainty"
             out.append(layer(key, "Screening", what, "states", credit=credit, n=len(got), limit=limits.get(key), unit=unit, word=word,
                              points=[[round(r["lat"], 6), round(r["lon"], 6), str(r["name"]), round(float(r.get(value) or 0.0), 1),
-                                      2 if r.get(over) else 1 if r.get(near) else 0] for r in got],
+                                      2 if r.get(over) else 1 if r.get(near) else 0, *([r.get("called") or r["what"]] if r.get("where") else [])] for r in got],
                              note=f"The {len(got)} most affected of {res['n_receptors']:,} are drawn." if (res.get("n_receptors") or 0) > len(got) else ""))
     return out
 
@@ -379,7 +382,7 @@ def _baseline_layers(project) -> list:
     for c in baseline.CATEGORIES:
         its = [i for i in b.items if i.category == c.key]
         if its:
-            feats = [{"type": "Feature", "properties": {"name": i.name or i.id, "id": i.id, "category": c.label, "status": i.status}, "geometry": _geometry(i)} for i in its[:MOST_POINTS]]
+            feats = [{"type": "Feature", "properties": {"name": i.name, "id": i.id, "category": c.label, "status": i.status}, "geometry": _geometry(i)} for i in its[:MOST_POINTS]]
             out.append(layer(f"baseline:{c.key}", "Site baseline", f"{c.label} ({len(its):,})", "baseline", feats, family=c.group, code=SIGNS.get(c.key, ""),
                              credit=_credits(i.given or i.source for i in its)))
     return out + _baseline_areas(project, b)

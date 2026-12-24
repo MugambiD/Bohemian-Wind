@@ -167,7 +167,7 @@ def _params():
             Param("spectrum", "Sound power by octave band", "file", help="CSV: two columns, band_hz and level_db; or a column for each band, 63 to 8000. Empty: a generic spectrum, scaled to the level below."),
             Param("sound_power_dba", "Sound power level of a turbine", "number", unit="dB(A)", low=60, high=130, help=f"Empty: the total of the file, or {DEFAULT_LW:g} for the generic spectrum."),
             Param("weighting", "The levels in the file are", "choice", default="A-weighted", choices=("A-weighted", "not weighted")),
-            Param("method", "Method", "choice", default=DEFAULT, choices=tuple(METHODS), help=" ".join(f"{k}: {m.name}." for k, m in METHODS.items())),
+            Param("method", "Method", "choice", default=DEFAULT, choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}),
             Param("limit_dba", "Noise limit at a home", "number", default=45.0, unit="dB(A)", low=20, high=80), TERRAIN,
             Param("uncertainty_db", "Uncertainty added for the second verdict", "number", default=2.0, unit="dB", low=0, high=10, advanced=True),
             Param("ground_factor", "Ground factor", "number", low=0, high=1, advanced=True, help="0 hard (water, rock, tarmac), 1 soft (farmland, grass). Empty: as the method says."),

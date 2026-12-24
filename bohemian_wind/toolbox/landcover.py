@@ -149,7 +149,7 @@ register(Tool(
     "What covers the ground round a site, how rough it is, and what that does to the wind at hub height, by direction. Gives the wind map its roughness.",
     [Param("project", "Project", "folder", help="Takes the site's position, and keeps the land cover in the project for the wind map."),
      Param("lat", "Latitude", "number", low=-60, high=83), Param("lon", "Longitude", "number", low=-180, high=180),
-     Param("source", "Land cover from", "choice", default="ESA WorldCover (download)", choices=("ESA WorldCover (download)", "file"),
+     Param("source", "Land cover from", "choice", default="ESA WorldCover (download)", choices=("ESA WorldCover (download)", "file"), words={"ESA WorldCover (download)": "ESA WorldCover, downloaded now", "file": "A file of mine"},
            help="The download reads a few MB of a free, open map and is kept on this computer. Or give your own GeoTIFF."),
      Param("file", "Land-cover file", "file", help="A GeoTIFF in latitude and longitude, with ESA WorldCover classes, or with your own classes and table, or with roughness lengths."),
      Param("holds", "The file holds", "choice", default="land-cover classes", choices=("land-cover classes", "roughness length"), advanced=True),

@@ -165,7 +165,7 @@ register(Tool(
     "Each mast predicts the others with every flow model, on the records they share: errors in the mean wind, in its cube and by direction, beside the wind carried unchanged.",
     [Param("masts", "Mast list (CSV)", "file", required=True, help="Columns name, lat, lon, file; direction_offset_deg turns a mast's directions, where its vane is known to be off. The file is a mast analysis's timeseries_by_height.csv, its folder, or your own CSV with ws_80m and wd_78m."),
      Param("height_m", "Height every mast measured", "number", default=80.0, unit="m", low=5, high=300),
-     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat", "invented hill"), help="srtm: downloaded once (NASA/USGS) and kept. The invented hill belongs to the example."),
+     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat", "invented hill"), words=common.heights("srtm", "flat", "invented hill"), help=common.HEIGHTS_KEPT),
      Param("fetch_landcover", "Download land cover for the roughness model", "bool", default=False, help="ESA WorldCover, a few MB for each mast, kept on this computer."),
      Param("landcover", "Or your own land-cover file", "file", help="A GeoTIFF that reaches 20 km beyond the masts."),
      Param("table", "Your own table of roughness lengths", "file", advanced=True),

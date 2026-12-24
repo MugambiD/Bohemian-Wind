@@ -6,22 +6,8 @@ from pathlib import Path
 import numpy as np
 
 from ..energy import budget
+from ..modules import MAST_CHECKLIST as CHECKLIST
 from . import Param, Tool, ToolError, common, register
-
-CHECKLIST = (
-    "Land: written consent of the landholder for the mast, its guy anchors and the access track, for the whole campaign.",
-    "Permits: the aviation authority's height clearance and any marking or lighting it asks for; the environmental screening the country requires.",
-    "Access: a vehicle can reach the spot with the mast sections in the wet season as well as the dry.",
-    "Ground: room for the guy radius on every side, no power line within falling distance, soil the anchors will hold in.",
-    "Position: recorded with GPS at the mast foot once it stands, with the ground elevation; photos to all eight compass points.",
-    "Instruments: two anemometers at the top height on opposite booms, more at two lower heights well apart, two wind vanes, temperature, pressure and humidity.",
-    "Booms: their compass bearings measured and written down; the vane's north mark set and its offset recorded.",
-    "Calibration: a certificate for every anemometer, its serial number and its slope and offset entered in the logger.",
-    "Logger: clock set to a stated time zone that never changes with the seasons; ten-minute means, standard deviations, maxima and minima.",
-    "Power and data: solar panel and battery sized for the cloudiest month; a daily data transfer, and somebody who looks at it.",
-    "Security: fence or guard as the place requires; a contact person nearby.",
-    "Record: an installation report with all of the above, signed and dated, kept with the data.",
-)
 
 
 def _example(folder: Path) -> dict:
@@ -88,7 +74,11 @@ def run(a: dict, out: Path, log) -> dict:
     half = common.span_km(turbines, cands, lat0, lon0) + budget.STEEP_RADIUS_M / 1000.0 + 0.5
     if half > 45:
         raise ToolError("The candidates and the turbines are more than 80 km apart: are both files in the same place?")
-    grid = common.grid_for(lat0, lon0, half, 50.0 if half <= 12 else 90.0, a["terrain"], log=log)
+    if a["terrain"] == "project":
+        from .infrastructure import own_terrain  # noqa: PLC0415
+        grid = own_terrain(a.get("project"), turbines + cands, "A turbine or a candidate for the mast")
+    else:
+        grid = common.grid_for(lat0, lon0, half, 50.0 if half <= 12 else 90.0, a["terrain"], log=log)
     known = a["terrain"] != "flat"
     rows = score(common.locate(cands, grid), common.locate(turbines, grid), grid, float(a["mast_height_m"]), float(a["hub_m"]), known)
     best = rows[0]
@@ -134,7 +124,8 @@ register(Tool(
      Param("candidates", "Candidate mast positions", "file", required=True, help=f"One point each: {common.POINT_FILES}."),
      Param("mast_height_m", "Height of the top anemometer", "number", default=100.0, unit="m", low=10, high=200),
      Param("hub_m", "Hub height planned", "number", default=120.0, unit="m", low=40, high=250),
-     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat"),
-           help="srtm: heights downloaded once and kept on this computer. flat: no heights; works offline.")],
+     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),
+           help=f"{common.HEIGHTS_KEPT} The other two work offline. The project's own terrain is the one its energy rests on."),
+     Param("project", "Project folder", "folder", advanced=True, help="Only for the terrain of a project.")],
     run, gives="Each candidate's distance, height difference and the uncertainty of carrying its wind to the turbines, and a checklist to print.",
     label="Experimental", example=_example))

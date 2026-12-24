@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import models
 from ..energy import EnergyError
 from ..energy import wake_study as ws_
 from . import Param, Tool, ToolError, common, register
@@ -230,7 +231,7 @@ register(Tool(
     "A layout's wakes taken apart: other wind farms nearby, wind direction, turbulence, how overlapping wakes add up, blockage, and turbines stopped for some directions.",
     [Param("project", "Project", "folder", required=True, help="A project with a layout."),
      Param("neighbours", "Turbines of other wind farms", "file", help=f"{common.POINT_FILES}. A CSV may also hold hub_m, rotor_m and rated_kw."),
-     Param("wake", "Wake model", "choice", default="niayifar", choices=("niayifar", "jensen075")),
+     Param("wake", "Wake model", "choice", default="niayifar", choices=("niayifar", "jensen075"), words={k: models.get("wake", k).name for k in ("niayifar", "jensen075")}),
      Param("stops", "Turbines stopped for some directions", "text", help="For example T03: 250-290; T05: 80-100 (degrees, clockwise)."),
      Param("ti_low_pct", "Low turbulence intensity", "number", default=6.0, unit="%", low=2, high=30, help="Calm, stable nights."),
      Param("ti_high_pct", "High turbulence intensity", "number", default=16.0, unit="%", low=2, high=40, help="Hot days with rising air."),

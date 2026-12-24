@@ -42,7 +42,7 @@ def money_params(tariff_help: str = "Optional: gives the present value, the retu
             P("tariff_table", "Tariff year by year", "file", advanced=True, help="Optional, in place of one tariff: a CSV with year (1, 2, ...) and tariff."),
             P("tariff_rise_pct", "Rise of the tariff, a year", "number", unit="%", low=-20, high=30, advanced=True, help="Its own rise from the price year on, 0 for none. Leave empty when it follows inflation."),
             P("inflation_pct", "Inflation, a year", "number", unit="%", low=-5, high=50, advanced=True, help="Needed for nominal terms, and for a tariff that does not follow inflation."),
-            P("terms", "Terms", "choice", default="real", choices=("real", "nominal"), advanced=True, help="real: money of the price year. nominal: money of each year, and a return with inflation in it."),
+            P("terms", "Terms", "choice", default="real", choices=("real", "nominal"), words={"real": "Real: money of the price year", "nominal": "Nominal: money of each year"}, advanced=True, help="A return in nominal terms has inflation in it."),
             P("running_rise_pct", "Rise of the yearly costs above inflation", "number", default=0.0, unit="%", low=-10, high=20, advanced=True),
             P("start_year", "First year of operation", "integer", low=1990, high=2150, advanced=True, help="For example 2030. With an inflation it dates the prices.")]
 

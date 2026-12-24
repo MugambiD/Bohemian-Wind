@@ -10,7 +10,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from . import paths
+from . import paths, stopping
 
 CANDIDATE_PATHS = [
     r"C:\Program Files (x86)\Renewable NRG Systems\SymPRO Desktop\SymPRODesktop.exe",
@@ -91,6 +91,10 @@ def build_command(exe: str, folder: Path, out_dir: Path, password: str = "", hex
     return " ".join(parts)
 
 
+def _marks(folder: Path) -> dict:
+    return {f: (f.stat().st_size, f.stat().st_mtime_ns) for f in folder.rglob("*") if f.is_file()}
+
+
 def convert_tree(root, out_dir, sympro_exe: str, password: str = "", hex_key: str = "",
                  log=print, timeout_s: int = 3600) -> dict:
     """Convert every RLD under root into out_dir, skipping folders already converted."""
@@ -108,14 +112,19 @@ def convert_tree(root, out_dir, sympro_exe: str, password: str = "", hex_key: st
             continue
         log(f"  {folder.name}: converting {len(files)} RLD files ...")
         cmd = build_command(sympro_exe, folder, out_dir, password, hex_key)
+        before = _marks(out_dir)
         try:
-            p = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
-                               timeout=timeout_s, creationflags=_NO_WINDOW)
+            p = stopping.run(cmd, timeout=timeout_s, encoding="utf-8", errors="replace", creationflags=_NO_WINDOW)
             msg = (p.stdout or "") + (p.stderr or "")
             if "Decryption failed" in msg:
                 summary["errors"].append(f"{folder.name}: decryption failed. Check the data password.")
             elif "File does not" in msg:
                 summary["errors"].append(f"{folder.name}: SymPRO reported missing files.")
+        except stopping.Stopped:                       # the file it was writing is not whole, and nobody could tell which one that is
+            for f, mark in _marks(out_dir).items():
+                if before.get(f) != mark:
+                    f.unlink(missing_ok=True)
+            raise
         except subprocess.TimeoutExpired:
             summary["errors"].append(f"{folder.name}: conversion timed out after {timeout_s} s.")
         except OSError as e:

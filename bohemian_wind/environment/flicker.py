@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .. import stopping
 from ..terrain import Grid
 from . import solar
 
@@ -146,6 +147,7 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
         seen_over = np.zeros((len(turbines), len(t)), np.uint32)             # the same, for homes over the budget only
         stop_share = np.zeros(len(turbines))
     for rc in receptors:
+        stopping.check()                                         # a home takes a moment, thousands of them minutes
         ez = float(grid.sample(rc["x"], rc["y"])) + eye_height
         v = np.column_stack([tx - rc["x"], ty - rc["y"], tz - ez])
         dist = np.linalg.norm(v, axis=1)

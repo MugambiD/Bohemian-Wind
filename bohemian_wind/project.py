@@ -34,7 +34,7 @@ import numpy as np
 
 from . import APP_NOTICE, DISCLAIMER, __version__
 from . import climate as _climate
-from . import jsonout, notices, paths
+from . import jsonout, notices, paths, stopping
 from .notices import ESTIMATE_NOTE
 
 FILE = "project.json"
@@ -191,6 +191,20 @@ class ProjectError(RuntimeError):
 
 class NoHomes(ProjectError):
     """Noise and shadow flicker asked for in a project that holds no homes."""
+
+
+CANCELLED = "The run was stopped. The last completed result and its files are as they were."
+# What a run writes in the project. It is set aside while the run works, so that "Stop" in the middle leaves everything as it was. "x/*": a folder
+# in which a run only adds things of its own, such as the folder of a mast analysis: what it added is taken away. What came from the internet for
+# the run (terrain tiles, the parts of the map of buildings) stays: it is no result, and the next run then asks only for the rest.
+RUN_WRITES = {"data": ("runs/*", "runs/site_settings.json", "runs/reader_settings.json", "converted/*", "maps/mast.kmz", "provenance.json"),
+              "longterm": ("longterm", "maps/mast.kmz", "provenance.json"),
+              "map": ("maps", "terrain/grid.npz", "provenance.json"),
+              "layout": ("layout", "reports", "provenance.json"),
+              "environment": ("environment", "layouts/*", "provenance.json"),
+              "pack": ("permitting/*", "reports", "provenance.json"),
+              "buildings": ("constraints/buildings.csv", "constraints/buildings_map.png"),
+              "desk": ("constraints/*", "constraints/open data", "constraints/baseline_check.md", "constraints/baseline_check.csv")}
 
 
 class RunCancelled(ProjectError):
@@ -637,24 +651,28 @@ class Project:
     # ---------- results and state ----------
 
     def check_cancelled(self) -> None:
-        """Stop here if the user asked. Step 4 looks here all the way through; what it had written by then is put
-        back by put_back_on_cancel, so a cancelled run leaves the last completed result and its files as they were."""
+        """Stop here if the user asked. Every line a run writes to its log looks here, and the layout all the way through; what
+        the run had written by then is put back by put_back_on_cancel, so that the last completed result and its files stay as they were."""
         if self.halt and self.halt():
-            raise RunCancelled("The run was cancelled. The last completed result and its files are as they were.")
+            raise RunCancelled(CANCELLED)
 
     @contextlib.contextmanager
     def put_back_on_cancel(self, *names):
         """While a step that can be cancelled runs: the folders and files it writes are set aside first, and if the
         run is cancelled they are put back exactly (their contents and their times), files the run added are taken
         away, and the settings and results in memory go back to what they were. Nothing is done for a run that
-        finishes or fails in another way. names: folders and files of the project, by their names."""
+        finishes or fails in another way. names: folders and files of the project, by their names; "x/*": only what the run adds to
+        the folder x is taken away again (RUN_WRITES)."""
         side = self.folder / ".set-aside"
         shutil.rmtree(side, ignore_errors=True)
         kept = copy.deepcopy(self.s)
         was = {}
+        bare = [p for p in dict.fromkeys(self.folder / Path(n).parent for n in names) if p != self.folder and not p.is_dir()]      # folders the run may make for them
         for name in names:
             src = self.folder / name
-            if src.is_dir():
+            if name.endswith("/*"):
+                was[name] = {q.name for q in src.parent.iterdir()} if src.parent.is_dir() else set()
+            elif src.is_dir():
                 shutil.copytree(src, side / name)
                 was[name] = "folder"
             elif src.is_file():
@@ -670,7 +688,10 @@ class Project:
             for name, kind in was.items():
                 here, there = self.folder / name, side / name
                 try:
-                    if kind is None:                               # the run made it: take it away
+                    if isinstance(kind, set):
+                        for q in [q for q in here.parent.iterdir() if q.name not in kind] if here.parent.is_dir() else []:
+                            shutil.rmtree(q) if q.is_dir() else q.unlink()
+                    elif kind is None:                             # the run made it: take it away
                         if here.is_dir():
                             shutil.rmtree(here)
                         elif here.exists():
@@ -688,11 +709,14 @@ class Project:
                                 shutil.copy2(a, b)
                 except OSError as e:                               # a report open in Word, for one
                     failed.append(f"{name} ({getattr(e, 'filename', None) or e})")
+            for p in bare:
+                with contextlib.suppress(OSError):                 # gone again when nothing is left in it
+                    p.rmdir()
             self.s.clear()
             self.s.update(kept)
             self.save()
             if failed:
-                raise RunCancelled("The run was cancelled, but some files could not be put back as they were, most likely because "
+                raise RunCancelled("The run was stopped, but some files could not be put back as they were, most likely because "
                                    "another program has them open: " + "; ".join(failed) + f". The copies set aside are kept in {side}. "
                                    "Close the files and run it again.") from None
             shutil.rmtree(side, ignore_errors=True)
@@ -1262,6 +1286,7 @@ class Project:
     def ensure_cfd(self, grid, clim: dict, offset: float, log=print) -> dict:
         """The stored CFD run when it matches the map's settings, else a new one (hours: see cfd.estimate)."""
         from .flow import cfd  # noqa: PLC0415
+        log = getattr(log, "plain", log)         # a line of its log ends no CFD run: it looks for a stop itself, and ends its solvers first
         key = self.cfd_key(clim, offset)
         out = self.folder / "cfd"
         kfile = out / "cfd_key.json"
@@ -1734,18 +1759,6 @@ class Project:
 
     # ---------- step 4: constraints, layout, energy ----------
 
-    def run_layout(self, log=print) -> dict:
-        """Step 4. When the application may stop it (halt is set), it can be cancelled at any point: what it wrote
-        is put back and the last completed result stands."""
-        if not self.halt:
-            return self._run_layout(log)
-
-        def cancellable(m):                      # every message of the step is a place to look for a stop
-            self.check_cancelled()
-            log(m)
-        with self.put_back_on_cancel("layout", "reports", "provenance.json"):
-            return self._run_layout(cancellable)
-
     def land_rules(self, wf, turbine, log=print, without: str | None = None) -> dict:
         """Where turbines may stand by the settings of this project, on the cells of the wind map: the search radius, the project area
         or the boundary, slope, height and wind, the site baseline or the zones, the distances stated for a named place, and the
@@ -1817,7 +1830,7 @@ class Project:
         from .environment import baseline_study  # noqa: PLC0415
         return baseline_study.stated_now(kept, bl if bl is not None else self.baseline())
 
-    def _run_layout(self, log=print) -> dict:
+    def run_layout(self, log=print) -> dict:
         from . import maps  # noqa: PLC0415
         from .energy import EnergyError, assess, cost  # noqa: PLC0415
         from .energy.turbine import air_density  # noqa: PLC0415
@@ -2117,6 +2130,10 @@ class Project:
             b = fl["budget"]
             log(f"  Budget of {b['hours']:g} expected hours a year: {b['homes_over']} homes over it; stopping the turbines as far "
                 f"as needed costs {b['shutdown_loss_pct']:.2f} % of the energy.")
+        told = {r["name"]: {"called": r["called"], "what": r["category"], "where": r["where"]} for r in receptors if r.get("where")}
+        for q in (*nz["receptors"], *fl["receptors"]):      # a home of a baseline is told by what it is and where: its ID says neither
+            q.update(told.get(q["name"], {}))
+        words = lambda q: [q.get("called") or q.get("what", ""), q.get("where", "")] if told else []      # noqa: E731
         if E.get("noise_modes"):
             from .environment import modes  # noqa: PLC0415
             try:
@@ -2147,22 +2164,22 @@ class Project:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "level_dba", "level_plus_uncertainty_dba", "limit_dba", "over_limit",
                         "nearest_turbine", "distance_m", "level_dba_2_decimals", "borderline"]
-                       + (["terrain_correction_db", "paths_across_concave_ground", "blade_tips_hidden"] if gpg else []))
+                       + (["terrain_correction_db", "paths_across_concave_ground", "blade_tips_hidden"] if gpg else []) + (["what_it_is", "where"] if told else []))
             for r in nz["receptors"]:
                 w.writerow([r["name"], r["lat"], r["lon"], r["level_dba"], r["level_plus_uncertainty_dba"], limit,
                             "yes" if r["over_limit"] else "no", r["nearest_turbine"], r["distance_m"],
                             r.get("level_dba_precise", ""), "yes" if r.get("borderline") else "no"]
-                           + ([r["terrain_correction_db"], r["concave_paths"], r["hidden_tips"]] if gpg else []))
+                           + ([r["terrain_correction_db"], r["concave_paths"], r["hidden_tips"]] if gpg else []) + words(r))
         with open(self.path("environment", "flicker_at_homes.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "hours_per_year_worst_case", "max_minutes_per_day", "days_with_flicker",
                         "over_limit", "turbines", "nearest_turbine_m", "hours_per_year_expected", "over_budget"]
-                       + (["hours_per_year_without_terrain", "over_limit_without_terrain"] if tf else []))
+                       + (["hours_per_year_without_terrain", "over_limit_without_terrain"] if tf else []) + (["what_it_is", "where"] if told else []))
             for r in fl["receptors"]:
                 w.writerow([r["name"], r["lat"], r["lon"], r["hours_per_year"], r["max_minutes_per_day"], r["days_with_flicker"],
                             "yes" if r["over_limit"] else "no", " ".join(r["turbines"]), r["nearest_turbine_m"],
                             r.get("expected_hours_per_year", ""), {True: "yes", False: "no"}.get(r.get("over_budget"), "")]
-                           + ([r["hours_per_year_without_terrain"], "yes" if r["over_limit_without_terrain"] else "no"] if tf else []))
+                           + ([r["hours_per_year_without_terrain"], "yes" if r["over_limit_without_terrain"] else "no"] if tf else []) + words(r))
         out["noise_csv"], out["flicker_csv"] = "environment/noise_at_homes.csv", "environment/flicker_at_homes.csv"
         tx, ty = np.array([q["x"] for q in turbines], dtype=float), np.array([q["y"] for q in turbines], dtype=float)
         reach = self.reach_m(lw + (noise.CONCAVE_DB if gpg else 0.0), limit, len(turbines), rotor)
@@ -2274,6 +2291,25 @@ class Project:
         self.save()
         return out
 
+    def _stoppable(self, step: str, log) -> dict:
+        """A run that the application may stop (halt is set) can end at every line of its log and inside its long loops (stopping.check).
+        What it had written is put back then, and the last completed result stands."""
+        def say(m):
+            self.check_cancelled()
+            log(m)
+        say.plain = log
+        with self.put_back_on_cancel(*RUN_WRITES[step]), stopping.heed(self.halt):
+            try:
+                out = getattr(self, self.RUNNERS[step])(log=say)
+                self.check_cancelled()                      # asked for in the very end, or lost on the way: a stop is a stop
+                return out
+            except RunCancelled:
+                raise
+            except Exception as e:                          # stopped somewhere in the middle, whatever that part made of it
+                if self.halt():
+                    raise RunCancelled(CANCELLED) from e
+                raise
+
     @staticmethod
     def _metres(lat: float) -> tuple:
         from .terrain import metres_per_degree  # noqa: PLC0415
@@ -2288,7 +2324,7 @@ class Project:
         from . import earlier  # noqa: PLC0415
         try:
             with earlier.keeping(self, step, log):          # the completed result it has is not destroyed
-                return getattr(self, self.RUNNERS[step])(log=log)
+                return self._stoppable(step, log) if self.halt else getattr(self, self.RUNNERS[step])(log=log)
         except OSError as e:
             # Windows reports a file whose path is too long as missing: say what the trouble really is
             name = getattr(e, "filename", None)

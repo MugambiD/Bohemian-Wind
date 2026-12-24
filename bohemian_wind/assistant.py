@@ -298,13 +298,14 @@ def energy(project, q: str, ids=None) -> dict:
 
 
 def noise(project, q: str, ids=None) -> dict:
+    from .environment.baseline import home_told  # noqa: PLC0415
     env, run, stale = _run(project, "environment")
     if not env:
         return _answer("noise", f"{INSUFFICIENT}: the noise screening has not been run.", insufficient=True, would_settle="A run of Noise and shadow flicker.")
     nz = env["noise"]
     over = [h for h in nz["receptors"] if h.get("over_limit")]
     figs = [_fig(f"{nz['over_limit']:,} of {nz['n_receptors']:,} homes over {nz['limit_dba']:g} dB(A)", run, stale)]
-    figs += [_fig(f"{h['name']}: {h['level_dba']:.1f} dB(A), nearest turbine {h['nearest_turbine']} at {h['distance_m']:.0f} m", run, stale) for h in over[:12]]
+    figs += [_fig(f"{home_told(h)}: {h['level_dba']:.1f} dB(A), nearest turbine {h['nearest_turbine']} at {h['distance_m']:.0f} m", run, stale) for h in over[:12]]
     return _answer("noise", ("No mapped home is over the level used." if not over else f"{len(over)} mapped homes are over the level used.")
                    + " Only mapped homes are screened: none mapped is not none there.", figs)
 

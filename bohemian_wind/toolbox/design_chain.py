@@ -205,7 +205,7 @@ register(Tool(
      Param("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=100000, help="Optional: gives the return as well."),
      Param("return_pct", "Return asked for", "number", default=8.0, unit="%", low=0, high=40),
      Param("losses", "Electrical losses in the costs", "choice", default=KEEP, choices=(KEEP, DESIGN), help="The design needs its cables and its line to the grid for this. The layout itself is not changed."),
-     Param("terrain", "Terrain heights", "choice", default="project", choices=("project", "srtm"), advanced=True, help="project: the terrain the project already holds; works offline. srtm: public 30 m heights, downloaded once; take it when the entrance lies outside the project's terrain."),
+     Param("terrain", "Terrain heights", "choice", default="project", choices=("project", "srtm"), words=common.heights("project", "srtm"), advanced=True, help=f"The terrain of the project works offline. Take the public heights when the entrance lies outside it. {common.HEIGHTS_KEPT}"),
      Param("voltages_kv", "Voltages of the line", "text", default="66, 132", advanced=True),
      Param("max_gradient_pct", "Steepest road", "number", default=12.0, unit="%", low=2, high=30, advanced=True),
      Param("substation_lat", "Substation, latitude", "number", low=-90, high=90, advanced=True, help="Leave empty to put it nearest to all the turbines together."),

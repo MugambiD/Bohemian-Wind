@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.path import Path as MplPath
 
-from .. import __version__
+from .. import __version__, stopping
 from ..terrain import metres_per_degree
 
 
@@ -177,6 +177,7 @@ def download(url: str, dest, *, log=print, label: str = "", timeout: float = 60.
                         break
                     fh.write(block)
                     got += len(block)
+                    stopping.check()                 # what has arrived is kept for the next time
                     if got - told >= step:
                         told = got
                         log(f"  {what}: {got / MB:.0f}" + (f" of {whole / MB:.0f} MB" if whole else " MB"))
@@ -421,6 +422,7 @@ def fetch_osm(south: float, west: float, north: float, east: float, *, log=print
             pass
 
     def save():
+        stopping.check()
         if copy is not None:             # written beside the copy and moved over it: a go that is stopped half way
             Path(copy).parent.mkdir(parents=True, exist_ok=True)      # through the writing leaves the earlier copy whole
             tmp = Path(str(copy) + ".part")
@@ -599,6 +601,7 @@ def gap_warnings(cmp: dict, sources: dict) -> list:
 
 # ---------- the step ----------
 
+@stopping.patient
 def fetch(lat: float, lon: float, half_km: float, dest_dir, *, cache_dir=None, log=print, today: date | None = None) -> dict:
     """Downloads, merges and writes dest_dir/buildings.csv (name, latitude, longitude, source, area_m2). Returns the
     summary kept in the project. One source may fail: the other is used and the summary says so."""
@@ -634,6 +637,7 @@ def fetch(lat: float, lon: float, half_km: float, dest_dir, *, cache_dir=None, l
         warnings.append("Microsoft's data holds no file for this area: either nothing was detected there or the area is "
                         "not covered. The buildings come from OpenStreetMap alone.")
     dest = Path(dest_dir) / FILE
+    stopping.check()
     dest.parent.mkdir(parents=True, exist_ok=True)
     with open(dest, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

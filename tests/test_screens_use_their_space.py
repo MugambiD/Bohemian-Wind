@@ -110,6 +110,92 @@ def test_every_screen_at_every_width(running, width, theme):
     assert not wrong, f"{len(wrong)} faults:\n" + "\n".join(wrong[:60])
 
 
+# ---------- a page is not half empty, and a map has no grey bands ----------
+
+SPLITS = r"""() => { const map = document.querySelector('.msplit #sitemap'); if (!map) return null; const split = map.closest('.msplit'), side = [...split.children].find(c => !c.contains(map));
+  const things = [...side.children].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect()); if (Math.abs(side.getBoundingClientRect().top - map.getBoundingClientRect().top) > 60) return null;      // one under the other
+  return (Math.max(...things.map(r => r.bottom)) - side.getBoundingClientRect().top) / map.getBoundingClientRect().height; }"""
+
+
+@pytest.mark.parametrize("width", WIDTHS[1:])
+def test_no_map_stands_beside_an_almost_empty_column(running, width):
+    b, programs = running
+    page, seen = on_screen.page_of(b, programs["project"].url, width, HEIGHT[width]), {}
+    for view in MODS:
+        on_screen.go(page, view)
+        page.wait_for_function("!/Reading where/.test(document.querySelector('#main').textContent)", timeout=30_000)
+        page.wait_for_timeout(150)
+        seen[view] = page.evaluate(SPLITS)
+    assert seen["mod:campaign"] is not None and sum(v is not None for v in seen.values()) >= 3, seen
+    low = {k: round(v, 2) for k, v in seen.items() if v is not None and v < 0.45}
+    assert not low, f"{width} px: the column is this much as tall as the map beside it: {low}"
+    on_screen.go(page, "mod:campaign")
+    page.wait_for_selector("#main .said-list")
+    card = page.inner_text("#main .said-list")
+    assert "What a mast and its place need" in page.inner_text("#main") and "Land." in card and "Calibration." in card
+    page.context.close()
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_settings_card_that_stands_alone_uses_the_whole_width(running, width):
+    b, programs = running
+    page, alone = on_screen.page_of(b, programs["project"].url, width, HEIGHT[width]), []
+    for view in ("data", "longterm", "map", "layout", "environment"):
+        on_screen.go(page, view)
+        page.wait_for_selector("#main details.settings")
+        page.evaluate("() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })")
+        for r in page.evaluate("""() => [...document.querySelectorAll('#main .settings-grid')].filter(g => g.checkVisibility()).map(g => { const W = g.getBoundingClientRect().width, cards = [...g.children].filter(c => c.getBoundingClientRect().height);
+              const c = cards[0].getBoundingClientRect(), pad = parseFloat(getComputedStyle(cards[0]).paddingLeft), f = [...cards[0].querySelectorAll('input, select, .choice, .with-btn')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect());
+              return { n: cards.length, card: c.width / W, fields: (Math.max(...f.map(x => x.right)) - Math.min(...f.map(x => x.left))) / (c.width - 2 * pad) }; })"""):
+            if r["n"] == 1:
+                alone.append(view)
+                assert r["card"] > 0.98 and r["fields"] > 0.9, (width, view, r)
+    assert "map" in alone, alone
+    page.context.close()
+
+
+GROUND = r"""() => { const el = document.querySelector('#sitemap'), m = el.getBoundingClientRect(), im = [...el.querySelectorAll('img.bm-pic')].find(i => /relief/i.test(i.alt)); if (!im || !im.complete) return null; const r = im.getBoundingClientRect();
+  const w = Math.max(0, Math.min(r.right, m.right) - Math.max(r.left, m.left)), h = Math.max(0, Math.min(r.bottom, m.bottom) - Math.max(r.top, m.top)), pairs = [], bands = {};
+  const free = (x, y) => { const e = document.elementFromPoint(x, y); return e && (e === el || (el.contains(e) && !e.closest('.leaflet-control, .sm-turbine, .sm-mast') && e.tagName !== 'BUTTON' && !e.closest('.bm-bar, .bm-legend, button'))); };      // nothing of the page lies over the map there
+  [['left', r.left - m.left, k => [r.left, m.top + m.height * k], [-1, 0]], ['right', m.right - r.right, k => [r.right, m.top + m.height * k], [1, 0]],
+   ['top', r.top - m.top, k => [m.left + m.width * k, r.top], [0, -1]], ['bottom', m.bottom - r.bottom, k => [m.left + m.width * k, r.bottom], [0, 1]]].forEach(([side, wide, at, [ux, uy]]) => {
+    if (wide <= 24) return; bands[side] = wide;
+    for (let i = 1; i < 40; i++) { const [x, y] = at(i / 40), a = [x + 9 * ux, y + 9 * uy], b = [x - 7 * ux, y - 7 * uy]; if (free(...a) && free(...b)) pairs.push([side, a, b]); } });
+  const T = [...el.querySelectorAll('.sm-turbine')].map(t => t.getBoundingClientRect());
+  return { bare: 1 - w * h / (m.width * m.height), bands, pairs, turbines: T.length, all: T.every(q => q.left >= m.left && q.right <= m.right && q.top >= m.top && q.bottom <= m.bottom) }; }"""
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("width", (1366, 1920))
+def test_no_grey_bands_round_the_ground(running, width, theme):
+    """The picture of the terrain reaches the edges of the map wherever the turbines still fit then; elsewhere the ground's own colour goes on."""
+    import io
+    from statistics import median
+
+    from PIL import Image
+    b, programs = running
+    page, covered, looked = on_screen.page_of(b, programs["project"].url, width, HEIGHT[width], theme), {}, 0
+    for view in ("home", "mod:campaign", "mod:flow", "map", "sitemap", "layout"):
+        on_screen.go(page, view)
+        page.wait_for_selector("#sitemap .leaflet-map-pane", state="attached", timeout=30_000)
+        on_screen.until(lambda: page.evaluate(GROUND), 30, f"no ground on the map of {view}")
+        page.evaluate("() => document.querySelector('#sitemap').scrollIntoView({ block: 'center' })")
+        page.wait_for_timeout(500)
+        g = page.evaluate(GROUND)
+        assert g["turbines"] and g["all"], (view, width, "a turbine lies outside the first look")
+        covered[view] = g["bare"] < 0.01
+        im = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+        for side in g["bands"]:                                         # the colour of the band beside that of the ground's rim, as they stand on the screen
+            two = [(im.getpixel((int(a[0]), int(a[1]))), im.getpixel((int(c[0]), int(c[1])))) for s, a, c in g["pairs"] if s == side and 0 <= min(*a, *c) and max(a[0], c[0]) < width and max(a[1], c[1]) < HEIGHT[width]]
+            if len(two) < 5:                                            # the page's own buttons lie over it, or it is not in the window
+                continue
+            looked += 1
+            apart = max(abs(median(p[i] for p, _ in two) - median(q[i] for _, q in two)) for i in range(3))
+            assert apart <= 8, f"{view}, {width} px, {theme}: the band on the {side} is {apart:.0f} of 255 away from the ground beside it"
+    assert covered["mod:campaign"] and (covered["home"] or width < 1920) and looked, (covered, looked)
+    page.context.close()
+
+
 def test_the_top_bar_is_never_cut(running):
     b, programs = running
     page = on_screen.page_of(b, programs["project"].url)

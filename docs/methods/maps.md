@@ -24,6 +24,10 @@ Where a project has no terrain yet, the layers stand on a plain ground with a sc
 
 Pictures and lines that take a moment are kept in the program's own cache, the folder `.bohemian-wind/cache/map layers` of your user folder, for the forty projects and places looked at last. Nothing of the map is written into a project: one that is only opened and looked at stays as it was, to the last byte. No calculation reads these pictures, and the folder can be deleted at any time.
 
+## The first look
+
+A map opens on what its page is about: the turbines, the mast, the project area. It goes closer until the picture of the terrain reaches the edges of the map, as long as nothing the page is about leaves it. Where that is not possible, for example when the turbines stand close to the edge of the terrain the project holds, the colour of the ground goes on beyond the picture: there is no relief there, because the project has none. A map that you have moved stays where you left it.
+
 ## Positions and distances
 
 Under the pointer stand latitude and longitude, and UTM on WGS84 in the zone of the place (Krüger's series, the same as in the program's calculations, to the millimetre). The ruler measures on the WGS84 ellipsoid with the length of a degree at the middle of each leg: exact to well under one part in a thousand over the size of a site. It measures on the map, not up and down the hills.

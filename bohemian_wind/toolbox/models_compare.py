@@ -95,12 +95,17 @@ def _engines() -> tuple:
     return fields.engines()
 
 
+def _names(family: str, keys) -> dict:
+    from .. import models  # noqa: PLC0415
+    return {k: models.get(family, k).name for k in keys}
+
+
 register(Tool(
     "flow_compare", "Compare two wind maps", "Design",
     "Set two flow methods, or two settings of one, against each other on a project's terrain: where they agree and where they part.",
     [Param("project", "Project folder", "folder", required=True, help="A project whose mast data has been checked."),
-     Param("a", "First method", "choice", default="linear", choices=_engines()),
-     Param("b", "Second method", "choice", default="linear", choices=_engines()),
+     Param("a", "First method", "choice", default="linear", choices=_engines(), words=_names("flow", _engines())),
+     Param("b", "Second method", "choice", default="linear", choices=_engines(), words=_names("flow", _engines())),
      Param("height_m", "Height above ground", "number", unit="m", low=10, high=300, help="Default: the project's map height."),
      Param("z0_a", "Roughness length for the first", "number", unit="m", low=0.0002, high=2.0, advanced=True),
      Param("z0_b", "Roughness length for the second", "number", unit="m", low=0.0002, high=2.0, advanced=True)],
@@ -203,8 +208,8 @@ register(Tool(
     "wake_compare", "Compare two wake models", "Design",
     "A second opinion on a layout's wake loss: two wake models, or two engines (PyWake and FLORIS), on the same wind and layout.",
     [Param("project", "Project folder", "folder", required=True, help="A project with a layout."),
-     Param("first", "First wake model", "choice", choices=_wake_keys(), help="Default: the one the layout was made with."),
-     Param("second", "Second wake model", "choice", default="floris_gauss", choices=_wake_keys())],
+     Param("first", "First wake model", "choice", choices=_wake_keys(), words=_names("wake", _wake_keys()), help="Default: the one the layout was made with."),
+     Param("second", "Second wake model", "choice", default="floris_gauss", choices=_wake_keys(), words=_names("wake", _wake_keys()))],
     run_wake, gives="The wake loss under both models, turbine by turbine, and where they part most.", label="Experimental",
     example=_wake_example))
 

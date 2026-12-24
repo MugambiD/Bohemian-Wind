@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import math
-import threading
 import time
 import urllib.error
 import urllib.parse
@@ -19,6 +18,7 @@ import numpy as np
 
 from . import assumptions as assume
 from . import evidence as ev
+from . import stopping
 from .environment import constraints
 from .environment.constraints import Feature
 from .notices import MAP_FOOT
@@ -58,28 +58,6 @@ def fetch(south: float, west: float, north: float, east: float, timeout: float =
     return ask(overpass_query(south, west, north, east), timeout, log)
 
 
-def _patiently(do, check):
-    """do() beside this thread, while check() is asked five times a second whether the user has stopped the run (it raises then).
-    A server that does not answer holds nobody up: its question runs out by itself."""
-    if check is None:
-        return do()
-    out: dict = {}
-
-    def work() -> None:
-        try:
-            out["got"] = do()
-        except Exception as e:  # noqa: BLE001 - handed on to the caller below
-            out["error"] = e
-    t = threading.Thread(target=work, daemon=True)
-    t.start()
-    while t.is_alive():
-        t.join(0.2)
-        check()
-    if "error" in out:
-        raise out["error"]
-    return out["got"]
-
-
 def ask(query: str, timeout: float = 90.0, log=print, check=None, again: tuple = ()) -> dict:
     """The answer to a question in Overpass's language, from the first public server that gives one. Needs internet.
     check: raises when the user has stopped the run (project.check_cancelled). again: when a server said that it has no room
@@ -96,7 +74,7 @@ def ask(query: str, timeout: float = 90.0, log=print, check=None, again: tuple =
                 with buildings._open(url, data=data, timeout=timeout) as r:      # noqa: SLF001
                     return json.loads(r.read())
             try:
-                obj = _patiently(one, check)
+                obj = stopping.patiently(one, check)          # a server that does not answer holds nobody up
                 if isinstance(obj, dict) and "elements" in obj and "error" not in str(obj.get("remark") or "").lower():
                     obj["_server"] = host
                     return obj
@@ -111,7 +89,7 @@ def ask(query: str, timeout: float = 90.0, log=print, check=None, again: tuple =
             raise e
         wait = waits.pop(0)
         log(f"  the map servers are busy: asking once more in {wait:g} s")
-        _patiently(lambda s=wait: time.sleep(s), check)
+        stopping.patiently(lambda s=wait: time.sleep(s), check)
 
 
 def _ring(geom) -> list:

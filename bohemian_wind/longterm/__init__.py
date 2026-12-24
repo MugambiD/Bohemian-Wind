@@ -40,7 +40,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import climate as _climate, tables
+from .. import climate as _climate, stopping, tables
 from . import evidence  # noqa: F401  (what a reference showed, kept with the result)
 
 POWER_API = "https://power.larc.nasa.gov/api/temporal/{step}/point"
@@ -68,6 +68,7 @@ def power_url(lat: float, lon: float, step: str, start: str, end: str, parameter
             f"&start={start}&end={end}&format=JSON")
 
 
+@stopping.patient
 def fetch_power(lat: float, lon: float, dest_dir, start_year: int = 2001, today: date | None = None,
                 timeout: float = 60.0, period: tuple | None = None) -> dict:
     """Downloads the monthly series for complete years and the daily series for the current year, into dest_dir.
@@ -100,6 +101,7 @@ def fetch_power(lat: float, lon: float, dest_dir, start_year: int = 2001, today:
                 continue        # the current year and the vane check are extras: complete years are enough
             raise ReferenceError_(f"Could not download the reference data from NASA POWER ({failure}). Check the internet "
                                   "connection, or download the file in a browser and choose 'Use a file'.") from failure
+        stopping.check()
         path.write_bytes(body)
         out[key] = str(path)
     return out

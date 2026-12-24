@@ -105,6 +105,27 @@ HANDS = {"data": ("Logger files of a mast, or a table of the wind", "Checked rec
          "reports": ("A project with mast data", "Word and PDF files with their open points on the first page")}
 
 
+# what a mast and the place it stands on need: on the page of the campaign design, and printed by the tool "Where to put the mast"
+MAST_CHECKLIST = (
+    "Land: written consent of the landholder for the mast, its guy anchors and the access track, for the whole campaign.",
+    "Permits: the aviation authority's height clearance and any marking or lighting it asks for; the environmental screening the country requires.",
+    "Access: a vehicle can reach the spot with the mast sections in the wet season as well as the dry.",
+    "Ground: room for the guy radius on every side, no power line within falling distance, soil the anchors will hold in.",
+    "Position: recorded with GPS at the mast foot once it stands, with the ground elevation; photos to all eight compass points.",
+    "Instruments: two anemometers at the top height on opposite booms, more at two lower heights well apart, two wind vanes, temperature, pressure and humidity.",
+    "Booms: their compass bearings measured and written down; the vane's north mark set and its offset recorded.",
+    "Calibration: a certificate for every anemometer, its serial number and its slope and offset entered in the logger.",
+    "Logger: clock set to a stated time zone that never changes with the seasons; ten-minute means, standard deviations, maxima and minima.",
+    "Power and data: solar panel and battery sized for the cloudiest month; a daily data transfer, and somebody who looks at it.",
+    "Security: fence or guard as the place requires; a contact person nearby.",
+    "Record: an installation report with all of the above, signed and dated, kept with the data.",
+)
+# what the page of a module with few tools says beside them: lines of "What: more about it"
+CARDS = {"campaign": {"title": "What a mast and its place need", "lines": MAST_CHECKLIST, "note": "A working list of a developer's own. It replaces no standard and no authority's requirement."},
+         "reporting": {"title": "The reports there are", "lines": tuple(f"{r[1]}: {r[2]}" for r in REPORTS),
+                       "note": "The page Reports says which of them this project can have now, and what is still open in each."}}
+
+
 class ModuleError(ValueError):
     """An unknown module; the message says which exist."""
 
@@ -150,7 +171,7 @@ def listing() -> list:
     tools = {t["key"]: t for t in toolbox.listing()}
     names = {r[0]: r[1] for r in REPORTS}
     return [{**{k: m[k] for k in ("key", "title", "short", "workspace", "question", "outside")}, "items": [_item(i, tools) for i in m["items"]],
-             "reports": [{"key": r, "title": names[r]} for r in m["reports"]]} for m in MODULES]
+             "reports": [{"key": r, "title": names[r]} for r in m["reports"]], **({"card": CARDS[m["key"]]} if m["key"] in CARDS else {})} for m in MODULES]
 
 
 def fact(project, key) -> str:

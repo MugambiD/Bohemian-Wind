@@ -31,6 +31,7 @@ import numpy as np
 
 from .. import climate as _climate
 from .. import models as _models
+from .. import stopping
 from ..terrain import Grid
 from . import linear
 
@@ -94,6 +95,7 @@ def linear_ratios(grid: Grid, centres, height_m: float, z0_m: float, mast_xy=(0.
     r0, c0 = grid.index(*mast_xy)
     out = np.empty((len(centres),) + grid.shape)
     for i, d in enumerate(centres):
+        stopping.check()
         s = 1.0 + linear.speedup(grid.elev, grid.res, float(d), height_m, z0_m).speedup
         out[i] = s / s[r0, c0]
     return out
@@ -126,6 +128,7 @@ def nested_ratios(grid: Grid, wide: Grid, centres, height_m: float, z0_m: float,
     r0, c0 = grid.index(*mast_xy)
     out = np.empty((len(centres),) + grid.shape)
     for i, d in enumerate(centres):
+        stopping.check()
         s = 1.0 + model.speedup(float(d), height_m, z0_m).speedup
         out[i] = s / s[r0, c0]
     return out

@@ -3,6 +3,7 @@ stored beside this file: nothing here asks the internet, and nothing in it is re
 import csv
 import json
 import math
+import re
 import shutil
 import sys
 import zipfile
@@ -645,6 +646,177 @@ def test_nothing_says_that_the_law_has_been_met(based, tmp_path):
     for bad in ("complies with", "in compliance with", "meets the requirement", "approved by the program", "certified", "no impact"):
         assert bad not in words, bad
     assert "not an environmental impact assessment" in words and "provisional" in words
+
+
+# ---------- what a feature is, and where ----------
+
+def test_where_a_feature_is_is_told_from_the_middle_of_the_site(area):
+    c = bl.middle(area)
+    lat, lon = area.latlon(*c)
+
+    def off(x, y):
+        a, o = area.latlon(c[0] + x, c[1] + y)
+        return float(a), float(o)
+
+    def item(kind, coords, key):
+        return bl.Item(kind, "", kind, coords, key, "x")
+    ring = lambda *pts: [[*map(lambda q: off(*q), pts), off(*pts[0])]]  # noqa: E731
+    for it, words in ((item("point", [off(900, 900)], "house"), "1.3 km north-east of the middle of the site"), (item("point", [off(0, -340)], "house"), "340 m south of the middle of the site"),
+                      (item("point", [off(3, 4)], "house"), "in the middle of the site"), (item("line", [off(-4000, 300), off(4000, 300)], "track"), "passing 300 m north of the middle of the site"),
+                      (item("line", [off(-4000, 10), off(4000, 10)], "track"), "passing through the middle of the site"),
+                      (item("polygon", ring((1500, -900), (3500, -900), (3500, 900), (1500, 900)), "protected_area"), "its near edge 1.5 km east of the middle of the site"),
+                      (item("polygon", ring((-500, -500), (500, -500), (500, 500), (-500, 500)), "wetland"), "covering the middle of the site"),
+                      (item("polygon", ring((-2006, -4), (-1994, -4), (-1994, 4), (-2006, 4)), "building_unknown"), "2.0 km west of the middle of the site")):       # a house is where it is, not where its wall is
+        assert bl.whereabouts(area, it) == words
+    assert abs(lat - np.mean([q[0] for q in area.project_area[0][0][:-1]])) < 0.01 and abs(lon - demo.LON) < 0.02
+    assert bl.whereabouts(bl.Baseline(path=Path("x")), item("point", [(0.0, 0.0)], "house")) == ""             # without a project area nothing is told
+    assert bl.said("", "Building, use not known", "340 m south of the middle of the site") == "a building, use not known, 340 m south of the middle of the site"
+    assert bl.said("Old kiln", "Archaeological or heritage site") == "Old kiln (archaeological or heritage site)" and bl.said("", "Airport or airstrip").startswith("an airport")
+
+
+def test_no_feature_is_named_by_its_id_alone(based, tmp_path):
+    """What costs the most, what a turbine stands too near, a nest, a stated distance, what a visit saw: none of them has a name on
+    the map, so each is told by what it is and where. Its ID is a detail in a column of its own."""
+    from docx import Document
+    from bohemian_wind.app import server as srv
+    from bohemian_wind.reports import baseline_record
+    t = based.result("layout")["positions"][3]
+    for name, d in (("lodge", {"category": "lodge", "coords": [[t["lat"] + 0.001, t["lon"]]]}), ("nest", {"category": "biodiversity", "coords": [at(-900, -4300)]}),
+                    ("expert's", {"category": "biodiversity", "coords": [at(-1200, 4300)], "expert": "Dr A. Birder (invented)", "distance_m": 700})):
+        got = baselines.add_feature(based, {"kind": "point", "source": "Field visit", **d})
+        assert got["id"].startswith("A0"), name
+    baselines.add_feature(based, {"kind": "point", "category": "heritage", "coords": [at(-700, 2600)], "distance_m": 900, "source": "Heritage office"})
+    baselines.set_distance(based, "heritage", 100)
+    shed = next(i.id for i in based.baseline().items if i.category == "building_unknown" and not i.name)
+    baselines.mark(based, [{"id": shed, "is": "gone", "note": "it fell"}, {"id": "w101", "is": "home"}], "A. Surveyor", "2026-12-20")
+    a, land, b = baselines.assessment(based)
+    ids = {i.id for i in b.items} | {shed}
+    alone = lambda text: sorted(i for i in ids if re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", text))  # noqa: E731
+    # sentences: no ID at all
+    said = [f["text"] for f in a["findings"]] + [o["text"] for o in a["open"]] + [s["place"] for s in a["stated"]] + [bs.take_out(a, land, b, f"feature:{r['id']}")["label"] for r in a["features_alone"]]
+    assert len(said) > 12 and [alone(x) for x in said] == [[] for _ in said]
+    words = {f["key"]: f["text"] for f in a["findings"]}
+    assert "a lodge, hotel or camp, " in words["turbines_out"] and "of the middle of the site" in words["turbines_out"] and "An archaeological or heritage site, " in words["replaced"]
+    assert "a sensitive habitat, nest or roost, " in next(o["text"] for o in a["open"] if o["key"] == "species") and a["stated"][0]["place"].startswith("a sensitive habitat, nest or roost, 4.5 km north of the middle")
+    # rows: what it is and where stand beside the ID
+    for r in [*a["features_alone"], *a["turbines_out"], *a["visit"]["rows"], *a["views"], *srv_places(srv, based), *baselines.features_of(b)["rows"]]:
+        assert r["label"] and r["where"].endswith("of the site"), r
+        assert not alone(r["name"]), r
+    # and so in the Word record
+    doc = Document(str(baseline_record.site_baseline(based, tmp_path / "record.docx")))
+    assert not [p.text for p in doc.paragraphs if alone(p.text)]
+    seen = set()
+    for table in doc.tables:
+        head = [c.text for c in table.rows[0].cells]
+        for row in table.rows[1:]:
+            for k, c in enumerate(row.cells):
+                if alone(c.text):
+                    assert head[k] in ("ID", "IDs"), (head[k], c.text)
+                    seen.add(c.text)
+    assert {shed, "w101"} <= seen
+
+
+def srv_places(srv, project) -> list:
+    app = srv.App()
+    app.project = project
+    return app.study()["places"]
+
+
+def test_the_noise_and_flicker_tables_call_a_home_as_the_baseline_does(based):
+    """A home of the user's own file has an ID of the baseline since the baseline was begun. The tables used to show that ID alone."""
+    from bohemian_wind import assistant, everyday
+    based.run("layout", log=quiet)
+    based.run("environment", log=quiet)
+    env = based.result("environment")
+    homes = {i.id: i for i in based.baseline().items}
+    mine = [r for r in (*env["noise"]["receptors"], *env["flicker"]["receptors"]) if r["name"] in homes]
+    assert len(mine) > 100 and all("where" not in r and re.fullmatch(r"H\d\d", r["name"]) for r in env["noise"]["receptors"] if r["name"] not in homes)      # beyond the study area: by the user's own name
+    for r in mine:
+        it = homes[r["name"]]
+        assert r["called"] == it.name and r["what"] == bl.BY_KEY[it.category].label and r["where"].endswith("of the site"), r
+    own = next(r for r in mine if homes[r["name"]].given == dk.OWN_NAME)
+    assert re.fullmatch(r"H\d\d", own["called"]) and own["called"] != own["name"]
+    assert bl.home_told(own) == f"{own['called']} (home, lived in, {own['where']}) ({own['name']})" and bl.home_told({"name": "H07"}) == "H07"
+    for name in ("noise_csv", "flicker_csv"):
+        rows = list(csv.DictReader((based.folder / env[name]).read_text(encoding="utf-8").splitlines()))
+        assert list(rows[0])[-2:] == ["what_it_is", "where"] and all(r["what_it_is"] and r["where"] for r in rows if r["home"] in homes)
+    based.update("environment", {"noise_limit_dba": 35, "flicker_hours_limit": 1})
+    based.run("environment", log=quiet)
+    for answer_ in (assistant.noise(based, "noise"), everyday.flicker(based, "flicker")):
+        said = [f["text"] for f in answer_["figures"]][1:]
+        assert said and all("of the site" in x for x in said), said
+
+
+# ---------- one figure for the project area ----------
+
+def test_the_project_area_has_one_figure_and_the_parts_add_up_to_it():
+    """The page once gave three figures for one area. The baseline took a degree of latitude to be as long as at the equator, and the
+    map did not: far from the equator the two went apart. Here in the open sea at 40 degrees north, against the ellipsoid itself."""
+    south, north, west, east = 40.0, 40.05, -30.0, -29.92
+    ring = [(south, west), (south, east), (north, east), (north, west)]
+    b = dk.make(dk.from_boundary([[ring + ring[:1]]], source="drawn"), {"elements": []}, 2.0, None, TIP, ROTOR, "SEA", TODAY)
+    a, land = bs.assess(b, TIP, ROTOR, today=TODAY)
+    e2 = 0.00669437999014
+    cap = lambda d: (1 - e2) * (math.sin(math.radians(d)) / (1 - e2 * math.sin(math.radians(d)) ** 2) + math.atanh(math.sqrt(e2) * math.sin(math.radians(d))) / math.sqrt(e2))  # noqa: E731
+    exact = 6378.137 ** 2 / 2 * (cap(north) - cap(south)) * math.radians(east - west)
+    assert 37 < exact < 39 and a["area_km2"] == pytest.approx(exact, rel=2e-4)
+    assert a["area_km2"] == a["areas"][0]["km2"] == bl.summary(b)["project_area_km2"]
+    assert f"({bl.km2_text(a['area_km2'])} km²)" in next(o["text"] for o in a["open"] if o["key"] == "tenure")
+    assert a["left_km2"] + a["no_turbine_km2"] + a["edge_alone_km2"] == pytest.approx(a["area_km2"], abs=3e-4)
+    assert bl.km2_text(36.0149) == "36.0" and bl.km2_text(2.049) == "2.05" and bl.km2_text(1234.5) == "1,234.5" and bl.km2_text(9.996) == "10.0"
+    # two outlines: each its own size, and land that both hold counted once
+    one, two = [at(0, 0), at(2000, 0), at(2000, 1000), at(0, 1000)], [at(1000, 0), at(3000, 0), at(3000, 1000), at(1000, 1000)]
+    for second, whole in ((two, 3.0), ([at(2000, 0), at(4000, 0), at(4000, 1000), at(2000, 1000)], 4.0)):
+        c = dk.from_boundary([[one + one[:1]], [second + second[:1]]])
+        assert [r["km2"] for r in bs.area_rows(c, {})] == [pytest.approx(2.0, rel=2e-3)] * 2 and bl.project_area_km2(c) == pytest.approx(whole, rel=1e-2)
+        assert bs.assess(c, TIP, ROTOR, today=TODAY)[0]["area_km2"] == round(bl.project_area_km2(c), 4)
+    hole = [at(500, 300), at(1500, 300), at(1500, 700), at(500, 700)]
+    assert bl.project_area_km2(dk.from_boundary([[one + one[:1], hole + hole[:1]]])) == pytest.approx(1.6, rel=2e-3)
+
+
+# ---------- the present layout against the baseline ----------
+
+def test_a_turbine_outside_the_project_area_or_too_near_its_edge_is_named(desk):
+    T = lambda name, x, y: {"id": name, "lat": at(x, y)[0], "lon": at(x, y)[1]}  # noqa: E731
+    clear = [T("T02", 300, -3000), T("T03", 300, -3500)]
+    layouts_ = lambda turbines: [{"name": "now", "now": True, "turbines": turbines}]  # noqa: E731
+    a, _ = bs.assess(desk, TIP, ROTOR, layouts=layouts_(clear), today=TODAY)
+    assert a["findings"][-1] == {"level": "fine", "key": "turbines_fine", "text": "All 2 turbines of the present layout stand inside the project area and outside the no-turbine area."} and a["turbines_stand"] == []
+    # one stands 240 m west of the area, one 30 m inside its edge: half a rotor of 160 m is kept
+    a, _ = bs.assess(desk, TIP, ROTOR, layouts=layouts_([T("T01", -3140, -3000), *clear, T("T04", -2870, -2750)]), today=TODAY)
+    f = {x["key"]: x for x in a["findings"]}
+    assert f["turbines_outside"]["level"] == "act" and a["findings"][0]["key"] == "turbines_outside" and "turbines_fine" not in f
+    assert f["turbines_outside"]["text"].startswith("1 turbine of the present layout stands outside the project area: T01, 240 m from its edge.")
+    assert f["turbines_edge"]["level"] == "look" and "T04 (30 m from it)" in f["turbines_edge"]["text"] and "80 m" in f["turbines_edge"]["text"] and "T02" not in f["turbines_edge"]["text"]
+    rows = {r["turbine"]: r["text"] for r in a["turbines_stand"]}
+    assert rows["T01"].startswith("outside the project area, 240 m from its edge") and rows["T04"].startswith("30 m from the edge of the project area, inside it: the rotor reaches 80 m") and set(rows) == {"T01", "T04"}
+    # two outside, and one beside a home
+    lat, lon = next(p for i in desk.items if i.category in ("house", "building_unknown") for p in [i.coords[0] if i.kind == "point" else i.coords[0][0]] if -2000 < (p[1] - demo.LON) * M_LON < 2500 and abs(p[0] - demo.LAT) * M_LAT < 6000)
+    a, _ = bs.assess(desk, TIP, ROTOR, layouts=layouts_([T("T01", -3140, -3000), T("T05", -3020, -2000), {"id": "T06", "lat": lat + 120 / M_LAT, "lon": lon}, *clear]), today=TODAY)
+    text = next(x["text"] for x in a["findings"] if x["key"] == "turbines_outside")
+    assert "2 turbines of the present layout stand outside the project area: T01 (240 m), T05 (120 m)" in text
+    assert "T06" in next(x["text"] for x in a["findings"] if x["key"] == "turbines_out") and "T06" in {r["turbine"] for r in a["turbines_stand"]}
+    # a border between two outlines of the area is no edge
+    west, east = [at(-3000, -3000), at(0, -3000), at(0, 3000), at(-3000, 3000)], [at(0, -3000), at(3000, -3000), at(3000, 3000), at(0, 3000)]
+    both = dk.from_boundary([[west + west[:1]], [east + east[:1]]])
+    a, _ = bs.assess(both, TIP, ROTOR, layouts=layouts_([T("T01", 20, 0), T("T02", 20, 2960), T("T03", 20, 3100)]), today=TODAY)
+    assert [(r["turbine"], r["outside"]) for r in a["turbines_edge"]] == [("T03", True), ("T02", False)] and a["turbines_edge"][0]["m"] == 100 and a["turbines_edge"][1]["m"] == pytest.approx(40, abs=3)
+
+
+def test_the_tool_and_the_record_name_the_turbines_too(based, tmp_path):
+    from docx import Document
+    from bohemian_wind.reports import baseline_record
+    pos = based.result("layout")["positions"]
+    gj = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": p["id"]}, "geometry": {"type": "Point", "coordinates": [p["lon"], p["lat"]]}} for p in pos]}
+    gj["features"][0]["geometry"]["coordinates"] = list(reversed(at(-3640, 0)))
+    (based.folder / "constraints" / "mine.geojson").write_text(json.dumps(gj), encoding="utf-8")
+    based.update("layout", {"positions_file": "constraints/mine.geojson"})
+    based.run("layout", log=quiet)
+    a = baselines.assessment(based)[0]
+    assert pos[0]["id"] in next(f["text"] for f in a["findings"] if f["key"] == "turbines_outside")
+    doc = Document(str(baseline_record.site_baseline(based, tmp_path / "record.docx")))
+    text = "\n".join([p.text for p in doc.paragraphs] + [c.text for t in doc.tables for r in t.rows for c in r.cells])
+    assert "outside the project area" in text and "Turbines of the present layout that stand where the baseline does not want them" in text
 
 
 # ---------- on a boundary file, without a project ----------

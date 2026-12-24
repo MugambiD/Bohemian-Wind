@@ -43,6 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import gis
+from ..terrain import metres_per_degree
 
 FORMAT_VERSION = "1"
 ABOUT = "baseline.json"      # beside the layers of a file the program made: which kinds of feature it asked open data for, and when
@@ -296,6 +297,15 @@ def match_category(text) -> tuple:
 def low(label: str) -> str:
     """A category's name inside a sentence: "Power line, 66 kV and above" becomes "power line, 66 kV and above"."""
     return label[:1].lower() + label[1:]
+
+
+def said(name: str, label: str, where: str = "") -> str:
+    """A feature in a sentence: by its name when it has one, and always by what it is and where. Its ID says neither."""
+    what = low(label)
+    if name:
+        return f"{name} ({what}{', ' + where if where else ''})"
+    one = "" if what.startswith(("land ", "cropland", "other")) else "an " if what[:1] in "aeiou" else "a "
+    return f"{one}{what}{', ' + where if where else ''}"
 
 
 def buffer_rule_m(rule: str, tip_m: float, rotor_m: float) -> float | None:
@@ -561,15 +571,15 @@ class Baseline:
     def ok(self) -> bool:
         return not self.errors
 
-    # -- local metres round the project area
+    # -- local metres round the project area, by the same metres of a degree as the maps: an area or a distance is one figure everywhere
     def xy(self, lat, lon) -> tuple:
-        lat0, lon0 = self.origin
+        (lat0, lon0), (m_lon, m_lat) = self.origin, metres_per_degree(self.origin[0])
         lat, lon = np.asarray(lat, dtype=float), np.asarray(lon, dtype=float)
-        return (lon - lon0) * 111320.0 * math.cos(math.radians(lat0)), (lat - lat0) * 110574.0
+        return (lon - lon0) * m_lon, (lat - lat0) * m_lat
 
     def latlon(self, x, y) -> tuple:
-        lat0, lon0 = self.origin
-        return lat0 + np.asarray(y) / 110574.0, lon0 + np.asarray(x) / (111320.0 * math.cos(math.radians(lat0)))
+        (lat0, lon0), (m_lon, m_lat) = self.origin, metres_per_degree(self.origin[0])
+        return lat0 + np.asarray(y) / m_lat, lon0 + np.asarray(x) / m_lon
 
     def receptor_items(self) -> list:
         return [i for i in self.items if i.receptor]
@@ -609,6 +619,82 @@ def _dist_to_line(x, y, xy: np.ndarray) -> np.ndarray:
     if len(xy) == 1:
         d = np.hypot(x - xy[0, 0], y - xy[0, 1])
     return d
+
+
+def _plan(b: "Baseline", rings: list) -> list:
+    """Rings of (lat, lon) as x, y in metres of the baseline's own plan."""
+    return [np.column_stack(b.xy(*np.array(r, dtype=float).T)) for r in rings]
+
+
+def outline_km2(b: "Baseline", rings: list) -> float:
+    """The size of one outline by its corners, holes left out."""
+    xy = _plan(b, rings)
+    return (abs(gis._signed_area(xy[0])) - sum(abs(gis._signed_area(h)) for h in xy[1:])) / 1e6
+
+
+def project_area_km2(b: "Baseline") -> float:
+    """The size of the project area, one figure for every page and report: each outline by its corners, and land that two outlines share
+    counted once."""
+    total = sum(outline_km2(b, p) for p in b.project_area)
+    polys = [_plan(b, p) for p in b.project_area]
+    boxes = [(*p[0].min(0), *p[0].max(0)) for p in polys]
+    if any(p[0] < q[2] and q[0] < p[2] and p[1] < q[3] and q[1] < p[3] for i, p in enumerate(boxes) for q in boxes[:i]):
+        lo, hi = np.min([q[:2] for q in boxes], 0), np.max([q[2:] for q in boxes], 0)
+        X, Y = np.meshgrid(*(lo[k] + (np.arange(300) + 0.5) / 300 * (hi[k] - lo[k]) for k in (0, 1)))
+        times = sum(_in_poly(X.ravel(), Y.ravel(), p).astype(int) for p in polys)
+        if times.sum():
+            total *= float((times > 0).sum()) / float(times.sum())
+    return total
+
+
+def km2_text(v: float) -> str:
+    """An area in words: one decimal from 10 km² up, two below. The project area is written by this everywhere."""
+    return f"{v:,.1f}" if v >= 9.995 else f"{v:.2f}"
+
+
+COMPASS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
+SMALL_M = 200.0                          # an area smaller than this across is told by its middle, as a house is
+
+
+def middle(b: "Baseline") -> tuple | None:
+    """The middle of the project area in metres of the baseline's plan: places are told from there. None without an area."""
+    polys = [_plan(b, p)[0] for p in b.project_area or []]
+    sums = np.zeros(3)
+    for r in polys:
+        x, y = r[:, 0], r[:, 1]
+        cross = x[:-1] * y[1:] - x[1:] * y[:-1]
+        a = cross.sum() / 2.0
+        if a:
+            sums += np.sign(a) * np.array([((x[:-1] + x[1:]) * cross).sum() / 6.0, ((y[:-1] + y[1:]) * cross).sum() / 6.0, a])
+    return (float(sums[0] / sums[2]), float(sums[1] / sums[2])) if sums[2] > 0 else None
+
+
+def whereabouts(b: "Baseline", it: "Item", centre: tuple | None = None) -> str:
+    """Where a feature is, in words, from the middle of the project area: "1.2 km north-east of the middle of the site". A line is told
+    by the point where it passes nearest, a large area by its near edge, and a small one, such as a house, by its own middle."""
+    c = centre or middle(b)
+    if c is None:
+        return ""
+    c, rings = np.array(c, dtype=float), _plan(b, it.coords if it.kind == "polygon" else [it.coords])
+    wide = float(np.hypot(*(rings[0].max(0) - rings[0].min(0))))
+    if it.kind == "point" or (it.kind == "polygon" and wide < SMALL_M):
+        d, how = (rings[0].min(0) + rings[0].max(0)) / 2.0 - c, ""
+    elif it.kind == "polygon" and _in_poly(c[:1], c[1:], rings)[0]:
+        return "covering the middle of the site"
+    else:
+        near = []
+        for r in rings:
+            p, v = (r[:-1], np.diff(r, axis=0)) if len(r) > 1 else (r, np.zeros((1, 2)))
+            L2 = (v ** 2).sum(1)
+            t = np.clip(((c - p) * v).sum(1) / np.where(L2 > 0, L2, 1.0), 0.0, 1.0)
+            q = p + t[:, None] * v - c
+            near.append(q[int(np.argmin((q ** 2).sum(1)))])
+        d, how = min(near, key=lambda q: float(q @ q)), "passing " if it.kind == "line" else "its near edge "
+    m = float(np.hypot(*d))
+    if m < 25:
+        return "passing through the middle of the site" if it.kind == "line" else "in the middle of the site"
+    far = f"{m / 1000:.1f} km" if m >= 995 else f"{round(m, -1):.0f} m"
+    return f"{how}{far} {COMPASS[int(round(math.degrees(math.atan2(d[0], d[1])) / 45.0)) % 8]} of the middle of the site"
 
 
 def _dist_to_polys(x, y, polys: list) -> np.ndarray:
@@ -1066,13 +1152,13 @@ def buffer_of(it: Item, overrides: dict | None, tip_m: float, rotor_m: float) ->
 
 def replaced(b: Baseline, overrides: dict | None) -> list:
     """The features whose own distance, in the file, is larger than the value set for their category in the project. The
-    category's value is the one used (buffer_of), so each is named: [{"id", "name", "category", "label", "own_m", "used_m"}]."""
-    out = []
+    category's value is the one used (buffer_of), so each is named: [{"id", "name", "category", "label", "where", "own_m", "used_m"}]."""
+    out, centre = [], middle(b)
     for it in b.items:
         ov = (overrides or {}).get(it.category)
         if ov in (None, "") or it.buffer_file is None or float(it.buffer_file) <= float(ov):
             continue
-        out.append({"id": it.id, "name": it.name, "category": it.category, "label": BY_KEY[it.category].label,
+        out.append({"id": it.id, "name": it.name, "category": it.category, "label": BY_KEY[it.category].label, "where": whereabouts(b, it, centre),
                     "own_m": float(it.buffer_file), "used_m": float(ov)})
     return sorted(out, key=lambda r: (-(r["own_m"] - r["used_m"]), r["label"], r["id"]))
 
@@ -1081,10 +1167,10 @@ def replaced_text(rows: list, most: int = 6) -> str:
     """The warning for replaced(), naming the features."""
     if not rows:
         return ""
-    said = [f"{r['name'] or r['id']} ({low(r['label'])}: {r['own_m']:,.0f} m of its own, {r['used_m']:,.0f} m used)" for r in rows[:most]]
+    each = "; ".join(f"{said(r['name'], r['label'], r['where'])}: {r['own_m']:,.0f} m of its own, {r['used_m']:,.0f} m used" for r in rows[:most])
     n = len(rows)
     return (f"A smaller value set for a category takes the place of the larger distance that {'this feature gives' if n == 1 else f'{n} features give'} "
-            f"for {'itself' if n == 1 else 'themselves'}: {'; '.join(said)}" + (f"; and {n - most} more" if n > most else "")
+            f"for {'itself' if n == 1 else 'themselves'}. {each[0].upper() + each[1:]}" + (f"; and {n - most} more" if n > most else "")
             + ". Empty the category's value to keep each feature's own.")
 
 
@@ -1186,7 +1272,8 @@ def receptor_groups(b: Baseline) -> list:
         if not it.receptor:
             continue
         key = base_id(it.id) if it.role == "receptor" else it.id
-        g = groups.setdefault(key, {"id": key, "category": it.category, "points": [], "outline": None, "source": it.source, "given": it.given})
+        g = groups.setdefault(key, {"id": key, "category": it.category, "points": [], "outline": None, "source": it.source, "given": it.given, "called": ""})
+        g["called"] = g["called"] or it.name
         if it.kind == "point":
             g["points"].append(tuple(it.coords[0]))
         elif it.kind == "polygon":
@@ -1211,6 +1298,7 @@ def receptor_groups(b: Baseline) -> list:
             d = np.where(_in_poly(np.atleast_1d(x), np.atleast_1d(y), [o]), 0.0, _dist_to_line(np.atleast_1d(x), np.atleast_1d(y), o))
             if (d <= MERGE_M).all():
                 groups[ok_]["points"].extend(g["points"])
+                groups[ok_]["called"] = groups[ok_]["called"] or g["called"]
                 del groups[key]
                 break
     return [g for g in groups.values() if g["points"]]
@@ -1218,8 +1306,8 @@ def receptor_groups(b: Baseline) -> list:
 
 def receptor_rows(b: Baseline, to_xy, turbines_xy=None) -> list:
     """Receptors as step 4 and 5 take them (name, lat, lon, x, y, source, category): each at its point nearest the
-    turbines when they are given, else at the middle of its points."""
-    rows = []
+    turbines when they are given, else at the middle of its points. "name" is the ID; "called" and "where" say it in words."""
+    rows, centre = [], middle(b)
     T = None if turbines_xy is None or not len(turbines_xy) else np.asarray(turbines_xy, dtype=float).reshape(-1, 2)
     for g in receptor_groups(b):
         pts = np.array(g["points"], dtype=float)
@@ -1234,8 +1322,15 @@ def receptor_rows(b: Baseline, to_xy, turbines_xy=None) -> list:
             px, py = to_xy(lat, lon)
         rows.append({"name": g["id"], "lat": float(lat), "lon": float(lon), "x": float(px), "y": float(py),
                      "source": "baseline", "category": BY_KEY[g["category"]].label, "n_points": len(g["points"]),
-                     "feature_source": g.get("source", ""), "given": g.get("given", ""), "use_known": g["category"] != "building_unknown"})
+                     "feature_source": g.get("source", ""), "given": g.get("given", ""), "use_known": g["category"] != "building_unknown",
+                     "called": g["called"], "where": whereabouts(b, Item("point", "", "point", [(float(lat), float(lon))], g["category"], g["id"]), centre)})
     return rows
+
+
+def home_told(r: dict) -> str:
+    """A home of a result in words: one of a baseline by its name or what it is, with where it is and its ID; any other by the name
+    it has in its own file."""
+    return f"{said(r.get('called') or '', r['what'], r['where'])} ({r['name']})" if r.get("where") and r.get("what") else str(r["name"])
 
 
 # ---------- exclusion and buffer areas as polygons ----------
@@ -1362,8 +1457,7 @@ def summary(b: Baseline, overrides=None, tip_m: float = 200.0, rotor_m: float = 
             "errors": len(b.errors), "warnings": len(b.warnings),
             "notes": sum(1 for i in b.issues if i["level"] == "info"),
             "layers": b.layers, "features": len(b.items), "receptors": len(groups),
-            "project_area_km2": round(sum(abs(gis._signed_area(np.column_stack(b.xy(*np.array(p[0]).T)))) for p in
-                                          b.project_area) / 1e6, 3) if b.project_area else None,
+            "project_area_km2": round(project_area_km2(b), 4) if b.project_area else None,
             "study_area_made": b.study_made, "survey_km": round(b.survey_km, 1),
             "categories": categories_used(b, overrides, tip_m, rotor_m) if b.items else [],
             "issues": b.issues}

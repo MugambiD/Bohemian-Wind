@@ -105,6 +105,7 @@ These are measurements of speed. They say nothing about the accuracy of a CFD wi
 - **The solvers never outlive the program.** Windows ends them with it (a job object), Linux does so too (a parent-death signal), and a small guard process waits beside the program for the day it crashes or is ended in Task Manager. The next start looks once more and says on the page what it found and took away.
 - **Only the program's own solvers are ever ended.** Each is written down with its process number and the moment it started. A number that belongs to another process by now is left alone, and so is your own OpenFOAM.
 - **Nothing of a stopped run is kept,** and the last completed result is as it was: a stored CFD run that was being replaced is put back, also after a crash.
+- Every other calculation can be stopped in the same places: see [Results that belong to the settings](../workflow.md#results-that-belong-to-the-settings).
 
 Tested with the real solver on Windows and Linux: every solver gone within 10 seconds of a click, within 20 seconds of a stop from outside while the program is held, and within 5 seconds of the program's own end; no case folder left; a program of the same name that is not ours untouched.
 

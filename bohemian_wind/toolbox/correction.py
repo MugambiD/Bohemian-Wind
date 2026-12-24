@@ -186,9 +186,8 @@ register(Tool(
     "map_correction", "Correct a wind map with masts", "Design",
     "Compare the Global Wind Atlas, or any wind map, with masts' long-term means; correct it two ways and test each by "
     "predicting every mast from the others. The map as given is kept beside the corrected ones.",
-    [Param("source", "Map", "choice", default="atlas", choices=("atlas", "file"),
-           help="'atlas': a folder of Global Wind Atlas files. 'file': one wind-speed raster (GeoTIFF or ESRI ASCII grid) in "
-                "latitude and longitude, such as the wind map a project writes for QGIS."),
+    [Param("source", "Map", "choice", default="atlas", choices=("atlas", "file"), words={"atlas": "Global Wind Atlas files", "file": "A wind map of mine"},
+           help="A wind map of yours is one wind-speed raster (GeoTIFF or ESRI ASCII grid) in latitude and longitude, such as the one a project writes for QGIS."),
      Param("atlas_dir", "Folder with the Global Wind Atlas files", "folder",
            help="Wind speed GeoTIFFs at one or more heights (names like KEN_wind-speed_100m.tif)."),
      Param("map_file", "Map file", "file", help="A GeoTIFF or an ESRI ASCII grid in latitude and longitude (WGS84)."),

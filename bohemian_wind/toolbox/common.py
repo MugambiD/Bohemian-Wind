@@ -90,6 +90,16 @@ def centre_of(points: list) -> tuple:
     return float((lat.min() + lat.max()) / 2), float((lon.min() + lon.max()) / 2)
 
 
+# What the choices that many tools share are called on the screens.
+HEIGHTS = {"srtm": "Public heights (SRTM, 30 m)", "project": "The terrain of this project", "flat": "No heights: flat ground", "invented hill": "The invented hill of the example"}
+HEIGHTS_KEPT = "The public heights are downloaded once for an area and kept on this computer."
+MAP = {"download": "OpenStreetMap, asked now", "file": "A saved answer of the map", "none": "Nothing from the map"}
+
+
+def heights(*keys) -> dict:
+    return {k: HEIGHTS[k] for k in keys}
+
+
 def grid_for(lat0: float, lon0: float, half_km: float, res: float, source: str, flat_elev: float = 0.0, log=print):
     """The terrain round a point: 'flat' (no heights), or 'srtm' (downloaded once and kept on this computer)."""
     half_km = float(max(half_km, 1.0))

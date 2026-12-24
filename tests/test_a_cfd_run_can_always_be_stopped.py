@@ -187,9 +187,9 @@ def test_closing_the_window_asks_and_stop_ends_the_run_and_the_program(user):
 class Pretend:
     """An application with a run that goes on, and a window that has been closed for some time."""
 
-    def __init__(self, how="now"):
+    def __init__(self, long=True):
         self.stop, self.had_page, self.halted, self.closed_app = threading.Event(), True, 0, 0
-        self.since, self.job = time.time() - 10, SimpleNamespace(id="a", started=time.time() - 60, stop_how=lambda: how, title=lambda: "Wind map")
+        self.since, self.job = time.time() - 10, SimpleNamespace(id="a", started=time.time() - 60, may_take_long=lambda: long, title=lambda: "Wind map")
 
     def running(self):
         return self.job
@@ -266,8 +266,8 @@ def test_stop_ends_the_run_and_then_the_program(watched):
     assert server.ended.wait(5) and app.halted == 1
 
 
-def test_a_calculation_that_ends_by_itself_is_not_asked_about(watched):
-    app = Pretend(how="")
+def test_a_calculation_that_ends_in_moments_is_not_asked_about(watched):
+    app = Pretend(long=False)
     server = watched(app)
     time.sleep(1.2)
     assert Asked.all == [] and not server.ended.is_set()

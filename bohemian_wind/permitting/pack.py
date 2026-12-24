@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .. import __version__, issuer, notices
 from .. import climate as _climate
+from ..environment.baseline import home_told
 from ..folders import fresh_folder
 from ..terrain import utm
 
@@ -347,7 +348,7 @@ Method: {_e(nz['method'])}. Evidence label: {_e(labels.get('noise', ''))}.</p>""
         if (out_dir / "map_noise.png").is_file():
             sec.append("<img class='map' src='map_noise.png' alt='Noise map'>")
         sec.append(_table(["Home", "Level, dB(A)", "With allowance", "Nearest turbine", "Distance, m", "Against the level used"],
-                          [[r["name"], f"{r['level_dba']:.1f}", f"{r['level_plus_uncertainty_dba']:.1f}", r["nearest_turbine"],
+                          [[home_told(r), f"{r['level_dba']:.1f}", f"{r['level_plus_uncertainty_dba']:.1f}", r["nearest_turbine"],
                             f"{r['distance_m']:.0f}", "Over" if r["over_limit"] else "Within"] for r in nz["receptors"][:25]], over_col=5))
         if nz["n_receptors"] > 25:
             sec.append(f"<p>The 25 highest of {nz['n_receptors']:,} homes are shown; the full list is in noise_at_homes.csv.</p>")
@@ -376,7 +377,7 @@ sun, {"no tree or wall in between; the hills taken into account" if fl.get("terr
         hills = bool(fl.get("terrain"))
         sec.append(_table(["Home", "Hours a year, worst case"] + (["Without the hills, hours"] if hills else [])
                           + ["Longest day, min", "Days", "Turbines", "Against the limits used"],
-                          [[r["name"], f"{r['hours_per_year']:.1f}"]
+                          [[home_told(r), f"{r['hours_per_year']:.1f}"]
                            + ([f"{r.get('hours_per_year_without_terrain', r['hours_per_year']):.1f}"] if hills else [])
                            + [f"{r['max_minutes_per_day']:.0f}", r["days_with_flicker"],
                               ", ".join(r["turbines"]), "Over" if r["over_limit"] else "Within"] for r in shown],

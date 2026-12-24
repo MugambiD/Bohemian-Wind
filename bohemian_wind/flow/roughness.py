@@ -38,7 +38,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from .. import tables
+
+from .. import stopping, tables
 
 KARMAN = 0.4
 __version__ = "0.2.0-dev"
@@ -197,6 +198,7 @@ def ratios(rmap: RoughnessMap, x, y, ref_xy, centres, height_m: float) -> np.nda
     width = 360.0 / len(centres)
     out = []
     for c in np.asarray(centres, dtype=float):
+        stopping.check()
         z = height_m if rmap.d is None else (height_m - rmap.displaced(X, Y, float(c), width))[:, None]
         u = speeds(rings_upwind(rmap, X, Y, float(c), width), z)[:, 0]
         out.append(u[:-1] / u[-1])
@@ -218,6 +220,7 @@ def ratio_grid(rmap: RoughnessMap, grid, ref_xy, centres, height_m: float, step_
     width, out = 360.0 / len(centres), []
     steps = np.linspace(0.0, max(float(rmap.d.max()), 0.1), 5)             # the wind for a few displacements, joined between
     for c in np.asarray(centres, dtype=float):
+        stopping.check()
         u = speeds(rings_upwind(rmap, X, Y, float(c), width), height_m - steps).reshape(X.shape + (steps.size,))
         ref = speeds(rings_upwind(rmap, ref_xy[0], ref_xy[1], float(c), width), height_m - rmap.displaced(ref_xy[0], ref_xy[1], float(c), width))[0, 0]
         d = rmap.displaced(GX, GY, float(c), width).reshape(GX.shape)
@@ -300,6 +303,7 @@ def from_rasters(paths, lat0: float, lon0: float, half_km: float, cell_m: float 
             tf = src.transform
             c = np.clip(np.floor(((tf.c + (cols0 + np.arange(w) + 0.5) * tf.a - lon0) * mx + edge) / cell_m).astype(int), 0, n - 1)
             for start in range(0, h, 2048):                    # in strips: a 10 m map of 60 km is 36 million cells
+                stopping.check()
                 hh = min(2048, h - start)
                 a = src.read(1, window=((rows0 + start, rows0 + start + hh), (cols0, cols0 + w)))
                 r = np.clip(np.floor(((tf.f + (rows0 + start + np.arange(hh) + 0.5) * tf.e - lat0) * my + edge) / cell_m).astype(int), 0, n - 1)
@@ -386,6 +390,7 @@ def quadkey(lat: float, lon: float, level: int = 7) -> str:
     return "".join(str((1 if x & (1 << i) else 0) + (2 if y & (1 << i) else 0)) for i in range(level - 1, -1, -1))
 
 
+@stopping.patient
 def fetch_trees(lat0: float, lon0: float, half_km: float, dest_dir, log=print, stat: str = "mean") -> Path:
     """The part of the open world map of tree heights round a point, downloaded once and kept as a small GeoTIFF."""
     ca = os.environ.get("CURL_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE")
@@ -413,6 +418,7 @@ def fetch_trees(lat0: float, lon0: float, half_km: float, dest_dir, log=print, s
     try:
         with rasterio.Env(**env):
             for k in keys:
+                stopping.check()
                 try:
                     opened.append(rasterio.open("/vsicurl/" + TREES.format(stat=stat, key=k)))
                 except rasterio.errors.RasterioIOError as err:         # a tile of open sea or ice does not exist
@@ -424,6 +430,7 @@ def fetch_trees(lat0: float, lon0: float, half_km: float, dest_dir, log=print, s
             meta = {"driver": "GTiff", "height": data.shape[1], "width": data.shape[2], "count": 1, "dtype": "uint8", "crs": "EPSG:3857",
                     "transform": tf, "compress": "deflate", "nodata": 255, "tiled": True}
             tmp = out.with_suffix(".part.tif")
+            stopping.check()
             with rasterio.open(tmp, "w", **meta) as dst:
                 dst.write(data[0], 1)
             tmp.replace(out)
@@ -435,6 +442,7 @@ def fetch_trees(lat0: float, lon0: float, half_km: float, dest_dir, log=print, s
     return out
 
 
+@stopping.patient
 def fetch_worldcover(lat0: float, lon0: float, half_km: float, dest_dir, log=print) -> Path:
     """The part of ESA WorldCover round a point, downloaded once and kept as a small GeoTIFF. Only the part asked for
     is read from the project's public store (a few MB). It is asked for by the user, never by itself."""
@@ -461,6 +469,7 @@ def fetch_worldcover(lat0: float, lon0: float, half_km: float, dest_dir, log=pri
     try:
         with rasterio.Env(**env):
             for t in names:
+                stopping.check()
                 try:
                     opened.append(rasterio.open("/vsicurl/" + WORLDCOVER.format(tile=t)))
                 except rasterio.errors.RasterioIOError as err:         # a tile of open sea does not exist
@@ -472,6 +481,7 @@ def fetch_worldcover(lat0: float, lon0: float, half_km: float, dest_dir, log=pri
             meta = {"driver": "GTiff", "height": data.shape[1], "width": data.shape[2], "count": 1, "dtype": "uint8", "crs": "EPSG:4326",
                     "transform": tf, "compress": "deflate", "nodata": 0}
             tmp = out.with_suffix(".part.tif")
+            stopping.check()
             with rasterio.open(tmp, "w", **meta) as dst:
                 dst.write(data[0], 1)
             tmp.replace(out)

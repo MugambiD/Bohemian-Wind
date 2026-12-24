@@ -14,6 +14,7 @@ not for financing decisions. The notice travels with every result.
 """
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import hashlib
 import platform
@@ -52,6 +53,7 @@ class Param:
     required: bool = False
     help: str = ""
     choices: tuple = ()
+    words: dict | None = None        # what a choice is called on the screens, where its code alone says too little
     unit: str = ""
     low: float | None = None
     high: float | None = None
@@ -75,7 +77,7 @@ class Tool:
     def describe(self) -> dict:
         return {"key": self.key, "title": self.title, "workspace": self.workspace, "summary": self.summary,
                 "gives": self.gives, "label": self.label, "has_example": bool(self.example),
-                "params": [{k: (list(v) if isinstance(v, tuple) else v) for k, v in p.__dict__.items()} for p in self.params]}
+                "params": [{k: (list(v) if isinstance(v, tuple) else v) for k, v in p.__dict__.items()} | {"words": p.words or {}} for p in self.params]}
 
 
 _REGISTRY: dict = {}
@@ -190,6 +192,8 @@ def coerce(tool: Tool, values: dict) -> dict:
         elif p.kind == "bool":
             v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on", "y")
         elif p.kind == "choice":
+            if str(v) not in [str(c) for c in p.choices]:                       # given in the words of the screens
+                v = next((c for c, w in (p.words or {}).items() if w.lower() == str(v).lower()), v)
             if str(v) not in [str(c) for c in p.choices]:
                 raise ToolError(f"{p.label} must be one of: {', '.join(str(c) for c in p.choices)}; not {v!r}.")
             v = str(v)
@@ -266,7 +270,7 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     tool = get(key)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(out).expanduser() if out else runs_home() / f"{tool.key}_{stamp}"
-    mine = not out.exists()
+    mine, first = not out.exists(), not out.parent.exists()
     out.mkdir(parents=True, exist_ok=True)
 
     def say(m) -> None:
@@ -292,6 +296,9 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
         if stop is not None and stop():
             if mine:
                 shutil.rmtree(out, ignore_errors=True)
+                if first:                                        # nor is an empty "tools" left behind by the first tool of a project
+                    with contextlib.suppress(OSError):
+                        out.parent.rmdir()
             raise e if isinstance(e, Stopped) else Stopped from e
         home = type(e).__module__
         if isinstance(e, ToolError) or not home.startswith("bohemian_wind") or home == "bohemian_wind.project":
@@ -376,7 +383,7 @@ def main(argv=None) -> int:
             for p in t.params:
                 extra = ", ".join(x for x in ("needed" if p.required else "", f"default {p.default}" if p.default not in (None, "") else "",
                                               p.unit, "one of " + "/".join(str(c) for c in p.choices) if p.choices else "") if x)
-                print(f"  --{p.key:<20} {p.label}" + (f" ({extra})" if extra else "") + (f"\n{'':25}{p.help}" if p.help else ""))
+                print(f"  --{p.key:<20} {p.label}" + (f" ({extra})" if extra else "") + "".join(f"\n{'':25}{c}: {w}" for c, w in (p.words or {}).items()) + (f"\n{'':25}{p.help}" if p.help else ""))
             if t.example:
                 print(f"\nTry it with invented data: bohemian-wind tool run {t.key} --example")
             return 0
