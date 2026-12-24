@@ -73,6 +73,25 @@ def _fresh(path: Path, *sources) -> bool:
     return path.is_file() and all(not Path(s).is_file() or path.stat().st_mtime >= Path(s).stat().st_mtime for s in sources)
 
 
+def _seen(path) -> list:
+    """What tells one state of a file from the next. Taken before the file is read: when a run replaces the file while a picture is
+    made of it, that picture does not pass for one of the new file."""
+    try:
+        st = Path(path).stat()
+        return [st.st_mtime_ns, st.st_size]
+    except OSError:
+        return [0, 0]
+
+
+def _held(path: Path) -> dict:
+    """The note kept beside a picture; {} when there is none that can be read."""
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def _mark(*parts) -> str:
     return hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()[:12]
 
@@ -167,15 +186,19 @@ def contour_lines(grid, path: Path) -> dict:
     return {"step_m": step, "n": len(out)}
 
 
-def _ground(grid, folder: Path, source: Path | None, rel) -> tuple:
-    """(relief overlay, contour layer) of a grid, made once and kept in folder."""
+def _ground(grid, folder: Path, source: Path | None, rel, seen: list | None = None) -> tuple:
+    """(relief overlay, contour layer) of a grid, made once and kept in folder. seen: the state of the file source when the grid was
+    read from it. When a run has replaced it since, nothing is made of the old one: the page asks again."""
     pic, lines, about = folder / "ground.png", folder / "contours.json", folder / "ground.json"
-    src = [source] if source else []
+    seen = seen or (_seen(source) if source else [])
+    mark = _mark("ground", *seen)
     with _LOCK:
-        if not (_fresh(pic, *src) and _fresh(lines, *src) and _fresh(about, *src)):
-            info = {**relief_picture(grid, pic), **contour_lines(grid, lines)}
+        if source and _seen(source) != seen:
+            return ()
+        info = _held(about)
+        if info.get("mark") != mark or not pic.is_file() or not lines.is_file():
+            info = {"mark": mark, **relief_picture(grid, pic), **contour_lines(grid, lines)}
             _put(about, lambda f: f.write_text(json.dumps(info), encoding="utf-8"))
-        info = json.loads(about.read_text(encoding="utf-8"))
     b, credit = bounds_of(grid), f"Terrain: {grid.source}" if grid.source else ""
     relief = {"key": "relief", "group": "Ground", "name": "Relief", "kind": "picture", "file": rel(pic), "bounds": b, "credit": credit,
               "note": f"{info['low_m']:,} to {info['high_m']:,} m above sea level"}
@@ -443,17 +466,21 @@ def _land_left(project, grid) -> list:
     f, lay = project.folder / "layout" / "buildable.npz", project.result("layout")
     if not lay or not f.is_file():
         return []
+    seen = _seen(f)
     mask = np.load(f)["mask"]
     half = float(project.s["map"]["half_km"]) * 1000.0
     g = grid.crop(half)
     if g.shape != mask.shape:                                    # the wind map has another size by now
         return []
-    pic = project.path(*KEEP, "land_left.png")
+    pic, about, mark = project.path(*KEEP, "land_left.png"), project.path(*KEEP, "land_left.json"), _mark("land", *seen)
     with _LOCK:
-        if not _fresh(pic, f):
+        if _seen(f) != seen:                                     # a run has placed the turbines anew since: the page asks again
+            return []
+        if _held(about).get("mark") != mark or not pic.is_file():
             rgba = np.zeros(mask.shape + (4,), np.uint8)
             rgba[mask] = (0, 122, 116, 105)
             _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").resize((mask.shape[1] * 3, mask.shape[0] * 3), Image.NEAREST).save(p))
+            _put(about, lambda p: p.write_text(json.dumps({"mark": mark}), encoding="utf-8"))
     km2 = (lay.get("constraints") or {}).get("buildable_km2")
     return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km²)" if km2 is not None else ""), "picture", file=project.rel(pic), bounds=bounds_of(g),
                   swatch="land_left", note="What the siting rules of the last layout left.")]
@@ -487,13 +514,16 @@ def _wind(project, grid) -> list:
     store = project.folder / "maps" / f"windfield_{h:g}m.npz"
     if not store.is_file():
         return []
+    seen = _seen(store)
     wf = WindField.load(store)
-    pic, about = project.path(*KEEP, f"wind_{h:g}m.png"), project.path(*KEEP, f"wind_{h:g}m.json")
+    pic, about, mark = project.path(*KEEP, f"wind_{h:g}m.png"), project.path(*KEEP, f"wind_{h:g}m.json"), _mark("wind", *seen)
     with _LOCK:
-        if not (_fresh(pic, store) and _fresh(about, store)):
-            made = wind_picture(wf, pic)
-            _put(about, lambda f: f.write_text(json.dumps(made), encoding="utf-8"))
-        d = json.loads(about.read_text(encoding="utf-8"))
+        if _seen(store) != seen:                                 # a run has mapped the wind anew since: the page asks again
+            return []
+        d = _held(about)
+        if d.get("mark") != mark or not pic.is_file():
+            d = {"mark": mark, **wind_picture(wf, pic)}
+            _put(about, lambda f: f.write_text(json.dumps(d), encoding="utf-8"))
     return [layer("wind", "Wind", f"Mean wind speed at {h:g} m", "picture", file=project.rel(pic), bounds=bounds_of(wf.grid), classes=d["classes"], low=d["low"], high=d["high"], unit="m/s")]
 
 
@@ -587,7 +617,7 @@ def _visibility(project) -> list:
                   unit="tips", note=f"Run of {rec.get('at')}")] if d else []
 
 
-def project_layers(project, grid, notes: list) -> list:
+def project_layers(project, grid, notes: list, seen: list | None = None) -> list:
     """Every layer the project can show, in the order of the list on the map. What cannot be drawn is named in notes."""
     out = []
 
@@ -598,7 +628,7 @@ def project_layers(project, grid, notes: list) -> list:
             notes.append(f"{what} could not be drawn on the map: {e}")
     lay, env = project.result("layout"), project.result("environment")
     if grid is not None:
-        add("The relief", lambda: _ground(grid, project.path(*KEEP, "x").parent, project.folder / "terrain" / "grid.npz", project.rel))
+        add("The relief", lambda: _ground(grid, project.path(*KEEP, "x").parent, project.folder / "terrain" / "grid.npz", project.rel, seen))
         add("The wind map", lambda: _wind(project, grid))
     if lay:
         out.append({"key": "turbines", "group": "Design", "name": f"Turbines ({len(lay['positions'])})", "kind": "turbines", "n": len(lay["positions"])})
@@ -881,10 +911,11 @@ def ground_near(box: list, project=None) -> list:
     (s, w), (n, e) = box
     if project is not None and (project.folder / "terrain" / "grid.npz").is_file():
         gfile = project.folder / "terrain" / "grid.npz"
+        seen = _seen(gfile)
         grid = Grid.load(gfile)
         (a, b), (c, d) = bounds_of(grid)
         if s >= a and w >= b and n <= c and e <= d:
-            return list(_ground(grid, project.path(*KEEP, "x").parent, gfile, project.rel))
+            return list(_ground(grid, project.path(*KEEP, "x").parent, gfile, project.rel, seen))
     lat0, lon0 = round((s + n) / 2, 3), round((w + e) / 2, 3)
     half = max((n - s) * 110.6 / 2, (e - w) * 111.3 * math.cos(math.radians(lat0)) / 2) * 1.3 + 1.5
     half = next((h for h in (3, 5, 8, 12, 18, 27, 40, 60) if h >= half), None)
@@ -976,9 +1007,10 @@ def project_map(project) -> dict:
         measured = bool(project.result("data")) and project.measured()
         out["centre"] = [float(site["lat"]), float(site["lon"])]
         out["point"] = {"lat": float(site["lat"]), "lon": float(site["lon"]), "label": "Met mast" if measured else "Reference point (no mast)"}
-    gfile, grid = project.folder / "terrain" / "grid.npz", None
+    gfile, grid, seen = project.folder / "terrain" / "grid.npz", None, None
     if gfile.is_file():
         from .terrain import Grid  # noqa: PLC0415
+        seen = _seen(gfile)
         grid = Grid.load(gfile)
         out["bounds"] = bounds_of(grid)
     else:
@@ -988,7 +1020,7 @@ def project_map(project) -> dict:
         out["turbines"] = [{"id": q["id"], "lat": q["lat"], "lon": q["lon"], "p50_mwh": q.get("p50_mwh"), "wake_loss_pct": q.get("wake_loss_pct")} for q in lay["positions"]]
         out["layout_stale"] = bool(project.stale_reason("layout"))
         out["rotor_m"], out["hub_m"] = (lay.get("turbine") or {}).get("rotor_m"), (lay.get("turbine") or {}).get("hub_m")
-    out["layers"] = project_layers(project, grid, out["notes"])
+    out["layers"] = project_layers(project, grid, out["notes"], seen)
     if out["point"]:
         out["layers"].append({"key": "mast", "group": "Design", "name": out["point"]["label"], "kind": "mast"})
         order = {g: i for i, g in enumerate(GROUPS)}

@@ -1,8 +1,11 @@
 """What the maps show: one list of layers for the site map, the modules and the tools, made from what is on this computer."""
 import json
+import os
+import shutil
 import subprocess
 import sys
 import threading
+import time
 from datetime import date
 from pathlib import Path
 
@@ -11,6 +14,7 @@ import pytest
 
 from bohemian_wind import demo, mapdata, modules, terrain, toolbox
 from bohemian_wind.app import server as srv
+from bohemian_wind.project import Project
 
 quiet = lambda m: None  # noqa: E731
 
@@ -80,6 +84,34 @@ def test_two_windows_may_ask_at_the_same_moment_and_no_plotting_library_is_neede
             f"d = mapdata.project_map(Project.open({str(ridge.folder)!r}))\nassert any(x['key'] == 'wind' for x in d['layers'])\nprint('matplotlib.pyplot' in sys.modules)")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).resolve().parents[1], timeout=120)
     assert r.returncode == 0 and r.stdout.strip() == "False", r.stderr[-1500:]
+
+
+@pytest.mark.parametrize(("source", "makes", "layer"), [("terrain/grid.npz", "relief_picture", "relief"), ("maps/windfield_{h:g}m.npz", "wind_picture", "wind")])
+def test_a_picture_never_passes_for_one_of_a_file_that_a_run_has_replaced_meanwhile(ridge, tmp_path, monkeypatch, source, makes, layer):
+    """The page asks for its map while a run writes new files. The picture is then newer than the file and yet made of the old one."""
+    p = Project.open(shutil.copytree(ridge.folder, tmp_path / "copy"))
+    shutil.rmtree(p.folder / "map_layers", ignore_errors=True)
+    file = p.folder / source.format(h=float(p.result("map")["height_m"]))
+    draw, drawn = getattr(mapdata, makes), []
+
+    def while_a_run_writes(what, path):
+        out = draw(what, path)
+        if not drawn:                                                 # the run puts another file in its place just now
+            time.sleep(0.02)
+            new = file.with_name("new" + file.suffix)
+            shutil.copyfile(file, new)
+            new.replace(file)
+            os.utime(file)
+            time.sleep(0.02)
+            os.utime(path)                                            # ... and the picture is finished last
+        drawn.append(path)
+        return out
+    monkeypatch.setattr(mapdata, makes, while_a_run_writes)
+    mapdata.project_map(p)
+    assert len(drawn) == 1
+    assert layer in by_key(mapdata.project_map(p)) and len(drawn) == 2      # made again, of the file that is there now
+    mapdata.project_map(p)
+    assert len(drawn) == 2                                            # and then kept
 
 
 def test_the_ground_says_no_more_than_its_heights_can_carry(tmp_path):

@@ -155,6 +155,49 @@ def test_the_question_names_the_kinds_of_the_program_and_nothing_of_the_project(
     assert 1 <= len(asked) <= 2 and len(got["elements"]) >= 73
 
 
+def test_busy_servers_are_asked_again_with_longer_pauses(area, monkeypatch):
+    """The public servers answer "no room now" at busy hours. The program waits and asks again, three times at most; a computer with
+    no connection is told so at once."""
+    import io
+    import urllib.error
+    from bohemian_wind.environment import buildings
+    monkeypatch.setattr(sitecheck, "ask", ASK)
+    answer, slept, tried, said = ANSWER.read_bytes(), [], [], []
+    monkeypatch.setattr(sitecheck.time, "sleep", slept.append)
+    n = len(buildings.OVERPASS_URLS)
+
+    def servers(full_rounds: int, code=504):
+        def one(url, data=None, headers=None, timeout=0):
+            tried.append(url)
+            if len(tried) <= full_rounds * n:
+                raise urllib.error.HTTPError(url, code, "Gateway Time-out", {}, None) if code else urllib.error.URLError("no connection")
+            return io.BytesIO(answer)
+        return one
+    monkeypatch.setattr(buildings, "_open", servers(2))
+    got = dk.fetch(area, 2.0, None, TIP, ROTOR, said.append)
+    assert len(got["elements"]) >= 73 and slept == [10.0, 30.0] and tried[:2 * n] == list(buildings.OVERPASS_URLS) * 2
+    assert sum("the map servers are busy" in x for x in said) == 2
+    slept.clear(); tried.clear()
+    monkeypatch.setattr(buildings, "_open", servers(99))                     # busy all the time: it ends, and says what to do
+    with pytest.raises(dk.DeskError, match="busy at times: ask again in a few minutes. Nothing in the project has changed"):
+        dk.fetch(area, 2.0, None, TIP, ROTOR, quiet)
+    assert slept == [10.0, 30.0, 60.0] and len(tried) == 4 * n
+    slept.clear(); tried.clear()
+    monkeypatch.setattr(buildings, "_open", servers(99, code=None))          # no connection: nothing to wait for
+    with pytest.raises(dk.DeskError, match="this computer's connection to the internet, and ask again. Nothing in the project has changed"):
+        dk.fetch(area, 2.0, None, TIP, ROTOR, quiet)
+    assert slept == [] and len(tried) == n
+    tried.clear()
+
+    def silent(url, data=None, headers=None, timeout=0):
+        tried.append(url)
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(buildings, "_open", silent)                          # they take the question and stay silent: no fault of this computer
+    with pytest.raises(dk.DeskError, match="busy at times"):
+        dk.fetch(area, 2.0, None, TIP, ROTOR, quiet)
+    assert slept == [] and len(tried) == n
+
+
 def test_a_question_that_gets_no_answer_can_be_stopped(project, monkeypatch):
     """A server that takes the question and stays silent: Stop ends the run at once, and nothing in the project has changed."""
     import socket
@@ -520,6 +563,34 @@ def test_desk_then_field_shows_what_the_visit_changed(based, tmp_path):
     with zipfile.ZipFile(out) as z:                                                                     # the photo is there, without the place and the camera it carried
         pics = [z.read(n) for n in z.namelist() if n.startswith("word/media/")]
     assert len(pics) >= 2 and not any(b"A camera" in q for q in pics)
+
+
+def test_figures_are_never_kept_for_a_state_they_do_not_belong_to(based, monkeypatch):
+    """What a visit saw is saved while another request still reads the baseline for the map. The page then went on showing the
+    desk baseline as up to date, and so did the Word record."""
+    baselines.add_stated(based, {"feature": "n315", "distance_m": 5200, "who": "Tourism board (invented)", "role": "authority"})
+    read = baselines._need
+    for look in (baselines.assessment, baselines.stated_by_layout):
+        baselines._CACHE.clear(); baselines._STATED.clear()
+        rev, changed = baselines.assessment(based)[0]["name"]["rev"], []
+        baselines._CACHE.clear()
+
+        def meanwhile(p):
+            b = read(p)
+            if not changed:                              # the other request comes in just after this one has read the file
+                changed.append(baselines.add_feature(p, {"kind": "point", "coords": [at(150, 900)], "category": "house", "name": "New home (invented)", "source": "Field visit"}))
+            return b
+        monkeypatch.setattr(baselines, "_need", meanwhile)
+        first = look(based)
+        monkeypatch.setattr(baselines, "_need", read)
+        again = look(based)
+        now = baselines.assessment(based)[0]
+        assert changed and now["name"]["rev"] == rev + 1 and any(i.name == "New home (invented)" for i in baselines.assessment(based)[2].items)
+        if look is baselines.assessment:
+            assert first[0]["name"]["rev"] == again[0]["name"]["rev"] == rev + 1      # not even the answer that was under way is an old one
+        else:
+            assert first == again
+        assert baselines._CACHE[str(based.folder)][0] == baselines._mark(based)
 
 
 def test_asking_the_map_again_keeps_what_was_added_and_what_was_seen(based, answer):

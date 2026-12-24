@@ -624,7 +624,7 @@ def _mark(project) -> str:
         f = project.folder / rel if rel else None
         stamps.append([rel, f.stat().st_mtime_ns, f.stat().st_size] if f is not None and f.is_file() else [rel])
     kept = project.folder / "layouts"
-    sets = [[f.name, f.stat().st_mtime_ns] for f in sorted(kept.glob("*.geojson"))] if kept.is_dir() else []
+    sets = [[f.name, f.stat().st_mtime_ns] for f in sorted(kept.glob("*json"))] if kept.is_dir() else []      # the turbines of each scenario, and its name
     return json.dumps([stamps, L.get("baseline_buffers") or {}, project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
 
 
@@ -638,14 +638,29 @@ def _origin(project, b: bl.Baseline) -> tuple:
         return b.origin
 
 
+def _of_one_state(project, work):
+    """(what work(mark) makes, the mark of the project it belongs to). Another request may change the project while this one reads
+    it: then it is worked out again, so that figures are never kept, or shown as up to date, for a state they do not belong to."""
+    for last in (False, False, False, False, True):
+        mark_ = _mark(project)
+        try:
+            got = work(mark_)
+        except Exception:
+            if last or _mark(project) == mark_:
+                raise
+            continue
+        if _mark(project) == mark_:
+            break
+    return got, mark_
+
+
 def assessment(project) -> tuple:
     """(the assessment, the land it was counted on, the baseline). Worked out once for a state of the project and kept in memory."""
-    b = _need(project)
-    mark_ = _mark(project)
-    with _LOCK:
+    def work(mark_: str) -> tuple:
         hit = _CACHE.get(str(project.folder))
         if hit and hit[0] == mark_:
-            return hit[1], hit[2], hit[3]
+            return hit[1:]
+        b = _need(project)
         S, (tip, rotor) = settings(project), project._tip_rotor()          # noqa: SLF001
         a, land = bs.assess(b, tip, rotor, project.s["layout"].get("baseline_buffers") or {}, S["basis"], S["stated"], S["said"], S["asked"], S["areas"], layouts_of(project),
                             _origin(project, b), other_counts=_fetched_inside(project, b))
@@ -659,9 +674,12 @@ def assessment(project) -> tuple:
                               "found in pictures from above (Microsoft's footprints); they join this baseline when you ask the open map again."})
         a["visit"] = visit(project)
         a["study_km"] = S["study_km"] or b.about.get("study_km") or bl.STUDY_KM
-        _CACHE.clear()                                                      # one project at a time: the land of a large site is tens of megabytes
-        _CACHE[str(project.folder)] = (mark_, a, land, b)
         return a, land, b
+    with _LOCK:
+        got, mark_ = _of_one_state(project, work)
+        _CACHE.clear()                                                      # one project at a time: the land of a large site is tens of megabytes
+        _CACHE[str(project.folder)] = (mark_, *got)
+        return got
 
 
 def _flat(project, b: bl.Baseline | None):
@@ -676,8 +694,8 @@ def stated_by_layout(project) -> dict:
     layouts. {} when nobody has stated a distance: nothing is read then."""
     if not settings(project)["stated"] or not project.s["layout"].get("baseline_file"):
         return {}
-    mark_ = _mark(project)
-    with _LOCK:
+
+    def work(mark_: str) -> dict:
         hit = _STATED.get(str(project.folder))
         if hit and hit[0] == mark_:
             return hit[1]
@@ -688,6 +706,9 @@ def stated_by_layout(project) -> dict:
             rows = [{"place": r["place"], "distance_m": r["distance_m"], "nearest": r["nearest"], "nearest_m": r["nearest_m"], "too_near": [t["id"] for t in r["too_near"]]}
                     for r in bs.check_stated(stated, x["turbines"], to_xy)]
             out["" if x["now"] else x["name"]] = rows
+        return out
+    with _LOCK:
+        out, mark_ = _of_one_state(project, work)
         _STATED.clear()
         _STATED[str(project.folder)] = (mark_, out)
         return out

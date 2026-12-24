@@ -18,7 +18,7 @@ Every change made in the program is the next revision, a file of its own beside 
 
 The project area comes first: the project's boundary, or an outline drawn on the map or typed.
 
-**What the map is asked for:** buildings, settlements, schools, clinics, places of worship, lodges and camps, roads by class, tracks, railways, power lines by voltage, substations, towers, pipelines, rivers, streams, drainage lines and canals, lakes and dams, wetlands, protected areas, heritage sites, cemeteries, airfields, military areas and quarries. Nothing else is asked for, and every other category stays "unknown".
+**What the map is asked for:** buildings, settlements, schools, clinics, places of worship, lodges and camps, roads by class, tracks, railways, power lines by voltage, substations, towers, pipelines, rivers, streams, drainage lines and canals, lakes and dams, wetlands, protected areas, heritage sites, cemeteries, airfields, military areas and quarries. Nothing else is asked for, and every other category stays "unknown". The public servers of the map have busy hours: when none of the three has room, the program waits 10, 30 and then 60 seconds before it asks again. *Stop* ends the waiting at once.
 
 **The study area** is the project area and 2 km round it, adjustable from 0.2 to 20 km. A feature beyond it is kept when its distance still reaches the project area, and it is named. Airfields are looked for within 15 km. Those whose distance does not reach are named among the open points.
 
@@ -121,6 +121,7 @@ The World Database on Protected Areas and the World Database of Key Biodiversity
 - A desk baseline made twice from the same answer of the map gives the same files, byte for byte, and the same areas to the last digit.
 - The land left when one category is taken out equals the land of a baseline that never held it.
 - In a project with zones, homes, fetched buildings and a setback of its own, a baseline begun in the program frees no cell that was ruled out before, and every home the project knew is still screened.
+- A change saved while the figures are still being worked out is in them: they are never kept for a state of the project they do not belong to.
 - After a layout is placed on the baseline, no turbine stands nearer to any feature than its distance, measured from every turbine to every feature without cells.
 - An invented site with a stated distance of 5 km and a turbine at 3.8 km: the first finding names the turbines.
 - A road, a railway and a power line, each about 300 km long with 700 corners: the no-turbine area drawn round the site agrees with the counted cells at more than 99 of 100 places drawn at random.

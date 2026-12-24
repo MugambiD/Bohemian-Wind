@@ -7,7 +7,8 @@ window.BWBaseline = (kit => {
   const B = { data: null, stamp: '', asking: '', trouble: '', edit: null, say: null, out: null, draw: null, geo: null, layer: null, freed: null, adding: false, feats: null, find: { text: '', status: '', start: 0 }, marks: {}, files: null, record: null, writing: false };
   const PAGE = 10;           // features on one page of the list
   const S = () => kit.S(), L_ = () => S().project.layout, busy = () => { const j = kit.job(); return !!(j && j.status === 'running'); };
-  const stamp = () => S().project ? S().project.folder + '|' + S().project.map_mark : '';
+  // the state of the project the figures belong to: every scenario is checked against the stated distances, so they count too
+  const stamp = () => { const p = S().project; return p ? `${p.folder}|${p.map_mark}|${JSON.stringify((p.layouts || {}).sets || [])}` : ''; };
   const low = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
   const val = id => { const x = document.getElementById(id); return x ? (x.type === 'checkbox' ? x.checked : x.value.trim()) : ''; };
   const far = m => m >= 1000 ? `${num(m / 1000, m % 1000 ? 1 : 0)} km` : `${num(m, 0)} m`;

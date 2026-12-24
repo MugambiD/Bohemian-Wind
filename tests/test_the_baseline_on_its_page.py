@@ -34,8 +34,14 @@ def chrome():
 
 
 def new_figures(page, what: str = "") -> None:
-    """Waits until the page shows the figures of the state the project is in now."""
-    page.wait_for_function("t => { const b = document.querySelector('.basepage'); return !!b && !b.classList.contains('late') && !!b.querySelector('.basetab') && b.querySelector('.basestate').textContent.includes(t); }", arg=what, timeout=60_000)
+    """Waits until the page shows the figures of the state the project is in now. When it does not, the failure tells what the page
+    showed instead and every message it gave."""
+    try:
+        page.wait_for_function("t => { const b = document.querySelector('.basepage'); return !!b && !b.classList.contains('late') && !!b.querySelector('.basetab') && b.querySelector('.basestate').textContent.includes(t); }", arg=what, timeout=60_000)
+    except Exception as e:
+        shown = page.evaluate("""() => { const b = document.querySelector('.basepage'), t = q => ((document.querySelector(q) || {}).innerText || '').slice(0, 500);
+            return { page: b ? b.className : 'not there', state: t('.basestate'), work: t('.workcard'), wrong: t('[role=alert]'), button: t('[data-base="mark"]'), said: window.__said || [] }; }""")
+        raise AssertionError(f"no new figures ({what!r}) after 60 s: {shown}; faults: {page.faults}") from e
 
 
 def begin(page) -> None:
@@ -199,6 +205,16 @@ def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_ba
         page.click('[data-base="stated"]')
         on_screen.appears(page, app, "() => !!document.querySelector('tr[data-stated]')", 60, ".basefind")
         assert "5.0 km from Look-out (invented)" in page.inner_text(".basefind li") and page.faults == []
+        # every scenario is checked against it: one that has another name since then is called by that name
+        name = app.ask("state")["project"]["layouts"]["sets"][0]["name"]
+        assert f"“{name}”" in page.inner_text(".basefind li")
+        on_screen.go(page, "scenarios")
+        page.click('[data-scn="rename-open"]')
+        page.fill("#scn-rename", "Ridge line (invented)")
+        page.click('[data-scn="rename"]')
+        page.wait_for_function("() => /Renamed to/.test((window.__said || []).join(' '))")
+        on_screen.go(page, "baseline")
+        on_screen.appears(page, app, "() => /“Ridge line \\(invented\\)”/.test((document.querySelector('.basefind li') || {}).innerText || '')", 60, ".basefind")
 
 
 def test_one_constraint_taken_out_shows_its_land_and_its_energy(ridge, chrome, tmp_path):
