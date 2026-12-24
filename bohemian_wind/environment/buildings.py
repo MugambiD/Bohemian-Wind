@@ -111,6 +111,7 @@ def quadkeys(south: float, west: float, north: float, east: float, zoom: int = M
 
 def _open(url: str, *, data: bytes | None = None, headers: dict | None = None, timeout: float = 60.0):
     """The one place that touches the network (the tests replace it)."""
+    stopping.check()                                     # after a stop no server is asked for anything more
     req = urllib.request.Request(url, data=data, headers={"User-Agent": f"bohemian-wind/{__version__}", **(headers or {})})
     return urllib.request.urlopen(req, timeout=timeout)  # noqa: S310 (fixed https hosts)
 

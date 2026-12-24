@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -127,13 +128,17 @@ class Answer(io.BytesIO):
     status, headers = 200, {}
 
 
-def test_a_stop_does_not_wait_for_a_server_and_a_late_answer_is_written_nowhere(tmp_path, monkeypatch):
+@pytest.mark.parametrize("step", ("longterm", "map", "buildings"))
+def test_a_stop_does_not_wait_for_a_server_and_a_late_answer_is_written_nowhere(tmp_path, monkeypatch, step):
+    """The reference from NASA POWER, a tile of the terrain, the buildings round the site: each from a server that takes two seconds."""
     p = demo.create(tmp_path / "p", today=date(2026, 11, 18))
     p.reports_with_runs = False
     p.run("data", log=quiet)
     p.s["demo"] = False
     p.s["longterm"].update(source="download")
     p.save()
+    shutil.rmtree(p.folder / "terrain", ignore_errors=True)                          # none yet: the wind map has to fetch it
+    monkeypatch.setenv("BOHEMIAN_WIND_CACHE", str(tmp_path / "cache"))
     years = {f"{y}{m:02d}": 6.0 for y in range(2001, 2027) for m in range(1, 14)}
     days = {f"2026{m:02d}{d:02d}": 6.0 for m in range(1, 12) for d in range(1, 29)}
     late = Slow(2.0, json.dumps({"properties": {"parameter": {"WS50M": {**years, **days}}}}).encode())
@@ -142,8 +147,8 @@ def test_a_stop_does_not_wait_for_a_server_and_a_late_answer_is_written_nowhere(
     before = picture(p.folder)
     t0 = time.time()
     with pytest.raises(RunCancelled):
-        do(p, "longterm", lambda: late.asked > 0 and time.time() - t0 > 0.3)
-    assert time.time() - t0 < 1.5 and late.asked == 1 and late.sent == 0
+        do(p, step, lambda: late.asked > 0 and time.time() - t0 > 0.3)
+    assert time.time() - t0 < 1.8 and late.asked == 1 and late.sent == 0
     assert picture(p.folder) == before
     t0 = time.time()
     while late.sent == 0 and time.time() - t0 < 10:

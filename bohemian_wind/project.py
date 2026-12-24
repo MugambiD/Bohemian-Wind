@@ -667,7 +667,7 @@ class Project:
         shutil.rmtree(side, ignore_errors=True)
         kept = copy.deepcopy(self.s)
         was = {}
-        bare = [p for p in dict.fromkeys(self.folder / Path(n).parent for n in names) if p != self.folder and not p.is_dir()]      # folders the run may make for them
+        had = {d for d, _, _ in os.walk(self.folder)}
         for name in names:
             src = self.folder / name
             if name.endswith("/*"):
@@ -709,9 +709,10 @@ class Project:
                                 shutil.copy2(a, b)
                 except OSError as e:                               # a report open in Word, for one
                     failed.append(f"{name} ({getattr(e, 'filename', None) or e})")
-            for p in bare:
-                with contextlib.suppress(OSError):                 # gone again when nothing is left in it
-                    p.rmdir()
+            made = [d for d, _, _ in os.walk(self.folder) if d not in had and not Path(d).is_relative_to(side)]
+            for d in sorted(made, key=len, reverse=True):          # folders the run made: gone again when nothing is left in them
+                with contextlib.suppress(OSError):
+                    os.rmdir(d)
             self.s.clear()
             self.s.update(kept)
             self.save()

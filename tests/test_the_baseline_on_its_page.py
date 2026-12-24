@@ -267,6 +267,7 @@ def test_the_page_says_what_a_feature_is_and_where_and_which_turbine_stands_outs
             words = row.locator("td").first.inner_text()
             assert row.get_attribute("data-feature") in words and "of the middle of the site" in words
         # and on the map: what it is, with the ID under it
+        on_screen.appears(page, app, "() => !!window.__map && window.__map.el.isConnected && window.__map.data.layers.some(x => x.key === 'baseline:building_unknown')", 60, ".basepage")      # it comes after the list
         told = page.evaluate("""() => { const x = window.__map.data.layers.find(q => q.key === 'baseline:building_unknown'); return x.features.map(f => [f.properties.name, f.properties.category, f.properties.id]); }""")
         assert told and all(n == "" and c == "Building, use not known" and i in ids for n, c, i in told)
         assert not page.faults
