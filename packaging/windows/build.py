@@ -24,6 +24,8 @@ of the bundle again, so that the copy in the read-only folder of a Store app nev
 
     python packaging\windows\build.py msix       [--work build\windows] [--out dist]
 
+"openfoam" puts OpenFOAM's programs alone into <out>\openfoam, for the tests of the build server.
+
 The build stops when the bundle holds a package or a library file that notices.json does not list, when a package
 declares a GPL licence that the list does not expect, or when the bundle's Python cannot import everything.
 """
@@ -369,13 +371,14 @@ def seven_zip() -> str:
     raise BuildError("7-Zip is needed to unpack OpenFOAM's Windows package.")
 
 
-def add_openfoam(bundle: Path, work: Path) -> list:
+def add_openfoam(bundle: Path, work: Path, for_tests: bool = False) -> list:
     r"""OpenFOAM's programs and libraries into bundle\openfoam, its etc folder, its licence and its source code.
-    Returns the library file names taken."""
+    Returns the library file names taken. for_tests: the programs alone, for a machine that runs the tests and passes
+    nothing on."""
     v = OPENFOAM["version"]
     dl = work / "downloads"
     exe = fetch(*OPENFOAM["windows"], dl / f"OpenFOAM-{v}-windows-mingw.exe")
-    src = fetch(*OPENFOAM["source"], dl / f"OpenFOAM-{v}.tgz", OPENFOAM["source_too"])
+    src = None if for_tests else fetch(*OPENFOAM["source"], dl / f"OpenFOAM-{v}.tgz", OPENFOAM["source_too"])
     un = work / "openfoam-unpacked"
     shutil.rmtree(un, ignore_errors=True)
     z = seven_zip()
@@ -409,6 +412,8 @@ def add_openfoam(bundle: Path, work: Path) -> list:
                          + ", ".join(sorted(missing)))
     shutil.copytree(root / "etc", dest / "etc")
     (dest / "VERSION").write_text(v, encoding="ascii")
+    if for_tests:
+        return sorted(taken.values())
     (dest / "source").mkdir()
     shutil.copyfile(src, dest / "source" / src.name)
     shutil.copyfile(root / "LICENSE.md", dest / "COPYING.txt")                  # the GPL beside the programs as well
@@ -677,7 +682,7 @@ def build_msix(work: Path, out: Path, identity: dict) -> Path:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    ap.add_argument("stage", choices=("bundle", "installer", "msix"))
+    ap.add_argument("stage", choices=("bundle", "installer", "msix", "openfoam"))
     ap.add_argument("--work", default=str(REPO / "build" / "windows"))
     ap.add_argument("--out", default=str(REPO / "dist"))
     ap.add_argument("--commit", default="")
@@ -687,6 +692,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.stage == "bundle":
         build_bundle(Path(a.work), a.commit)
+    elif a.stage == "openfoam":                       # for the build server's own tests: BW_OPENFOAM_DIR names the folder
+        shutil.rmtree(Path(a.out) / "openfoam", ignore_errors=True)
+        say(f"OpenFOAM {OPENFOAM['version']}: {len(add_openfoam(Path(a.out), Path(a.work), for_tests=True))} program and library files in {Path(a.out) / 'openfoam'}")
     elif a.stage == "installer":
         build_installer(Path(a.work), Path(a.out))
     else:

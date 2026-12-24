@@ -69,7 +69,10 @@
   // fetching the buildings for the layout runs like a calculation and shows on the layout's page, but is not one of its own
   STEP.buildings = { title: 'Buildings from open data', verb: 'Get buildings', short: '', photo: 'hero.jpg', why: '', empty: ['', ''] };
   const pageOf = k => k === 'buildings' ? 'layout' : k;
-  const stepTitle = k => k === 'compare' ? 'Model comparison' : (STEP[k] || {}).title || k;
+  // what a calculation, a screen or a tool is called: the program's own list knows every one of them, so no key reaches the screen
+  const itemOf = k => ((S && S.app && S.app.modules) || []).flatMap(m => m.items).find(i => i.key === k);
+  const stepTitle = k => k === 'compare' ? 'Model comparison' : (STEP[k] || {}).title || (itemOf(k) || {}).title || (String(k).startsWith('tool:') ? 'a tool' : 'a calculation');
+  const small = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;       // inside a sentence; "CFD" stays as it is
 
   const ICON = {
     doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h5"/></svg>',
@@ -116,22 +119,54 @@
   const monthName = s => { const m = /^(\d{4})-(\d{2})/.exec(String(s)); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(s); };
   const fileUrl = (rel, v) => '/files/' + TOKEN + '/' + shownId() + '/' + String(rel).split('/').map(encodeURIComponent).join('/') + (v ? '?v=' + encodeURIComponent(v) : '');
   const stepOf = key => S.project.steps.find(s => s.key === key);
+  // what the run is at now, in the words of the screens
+  const jobTitle = () => { const i = Math.max(0, job.steps.indexOf(job.current || job.steps[Math.min(job.done.length, job.steps.length - 1)])); return (job.titles || [])[i] || stepTitle(job.steps[i]); };
   // where a run of several calculations is: never "6 of 6", which read as the six steps of old
   const runPos = () => { const n = job.steps.length, i = Math.min(job.done.length + 1, n); return i === n ? 'the last calculation of this run' : `calculation ${i} of ${n} in this run`; };
   const compass = deg => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 
   // the project this window shows: said with every request, so that the program never changes another one
   const shownId = () => (S && S.project && S.project.id) || '';
-  async function api(path, body) {
+  async function api(path, body, wait) {
     const opt = { headers: { 'X-BW-Token': TOKEN, 'X-BW-Page': PAGE, 'X-BW-Project': shownId() } };
     if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     let r;
+    if (wait && window.AbortSignal && AbortSignal.timeout) opt.signal = AbortSignal.timeout(wait);       // a question that is asked again soon does not wait for ever
     try { r = await fetch(path, opt); } catch (e) { throw new Error('Bohemian Wind is not running. Start it again, then reload this page.'); }
+    heard = Date.now(); quietBar();
     const data = await r.json().catch(() => ({}));
     if (r.status === 409 && data.other_project) { otherProject(data.other_project); const e = new Error(data.error); e.other = true; throw e; }
     if (!r.ok) throw new Error(data.error || `The request failed (${r.status}).`);
     return data;
   }
+
+  // "Stop", wherever work shows: one click, no question. Solvers, tools and the layout end at once; any other calculation
+  // of a run of several finishes first, and the button says so.
+  const stopWord = () => job.stopping ? 'Stopping ...' : job.stop === 'after' ? 'Stop after this one' : 'Stop';
+  const stopTip = () => job.stop === 'after' ? 'The calculation at work finishes, and what was to follow it is not started' : 'Ends the run at once. Your last completed result stays as it is';
+  const canStop = () => !!(job && job.status === 'running' && (job.stop || job.stopping));
+  const stopButton = (cls = '') => canStop() ? `<button class="btn stop${cls}" type="button" data-act="halt" title="${esc(stopTip())}"${job.stopping ? ' disabled' : ''}>${stopWord()}</button>` : '';
+  function freshStops() {       // the run moved on, or a stop was asked for: every button says so, without drawing the page again
+    document.querySelectorAll('.stop[data-act="halt"]').forEach(b => { b.hidden = !canStop(); if (canStop()) { b.textContent = stopWord(); b.title = stopTip(); b.disabled = !!job.stopping; } });
+    if (canStop() && !$('#foot .stop')) renderFoot();
+  }
+  // No answer from the program for ten seconds during a run: the page says how to stop the run without it.
+  let heard = Date.now();
+  const QUIET_MS = 10000;
+  function quietBar() {
+    const box = $('#quiet'); if (!box || document.hidden) return;
+    const on = !!(job && job.status === 'running') && Date.now() - heard > QUIET_MS;
+    if (on === !box.hidden) return;
+    box.hidden = !on;
+    const w = S && S.app ? S.app.stop_outside : '';
+    box.innerHTML = on ? `<b>Bohemian Wind has not answered for ten seconds.</b> The run may be taking all of this computer. ${esc(w)} Your last completed result stays as it is.` : '';
+  }
+  setInterval(quietBar, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) heard = Date.now(); });       // a hidden page asks seldom: its silence says nothing
+
+  // What this start found of a copy that ended in the middle of a CFD run, and has put in order: said once, until it is read.
+  const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card" role="status"><h2>${ICON.check}Put in order after an earlier copy</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}
+      <div class="links"><button class="btn small" type="button" data-act="left-seen">OK</button></div></section></div>` : '';
 
   // Another window opened (or closed) a project. This one stands still and says so until the user has chosen:
   // nothing typed here may reach the other project, and nothing of the other project appears here unasked.
@@ -457,7 +492,7 @@
     const bits = [`<span class="st">${ICON.check}Saved locally</span>`, `<span class="st">${SM.online ? 'Street map on, from the internet' : 'Street map off'}</span>`];
     if (p && p.demo) bits.push('<span class="st">Demo data</span>');
     if (p && p.demo_site) bits.push('<span class="st">Public demonstration data</span>');
-    if (working) bits.push(`<span class="st">${ICON.ring}Working: ${esc(job.tool ? 'a tool' : stepTitle(job.current || job.steps[0]).toLowerCase())}</span>`);
+    if (working) bits.push(`<span class="st">${ICON.ring}Working: ${esc(small(jobTitle()))}</span>${stopButton(' foot-stop')}`);
     if (e && e.models.length) bits.push(`<span class="st">${esc([...new Set(e.models.map(m => m.label || 'No label'))].join(' and '))} · ${esc(e.state.text)}</span>`);
     else if (e) bits.push(`<span class="st">${esc(e.state.text)}</span>`);
     if (warns) bits.push(`<span class="st warn">${ICON.warn}${warns} to check</span>`);
@@ -977,7 +1012,7 @@
     let h = `<div class="page"><header>${crumb('compare')}<h1>Model comparison</h1>
       <p>Every wind flow model that can run on this site, and every wake model on its layout, side by side. Agreement between models is not accuracy: only a measurement neither was tied to can say which is closer.</p></header>`;
     if (!map.result) return h + card('Nothing to compare yet', '<p class="note">The comparison runs on a project with a wind map; with a layout it adds energy and wakes.</p><div class="links"><button class="btn" type="button" data-go="map">Go to Wind map</button></div>') + '</div>';
-    if (running) h += `<section class="card working" aria-live="polite"><h2>Working: every model on this site</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>`;
+    if (running) h += workingPanel();
     if (!rec) return h + card('Not run yet', `<p class="note">It takes from seconds to a minute: each method is run on this project's terrain and wind, and each wake model on its layout. CFD is shown only if it has been run in Wind map.</p>${go}`) + '</div>';
     const r = rec.result, d = r.data || {}, F = d.flow || [], W = d.wake || [];
     h += card('Wind flow', `<div class="evhead"><b>Run ${esc(rec.at)}</b><span>Wind at ${num(d.height_m, 0)} m · energy preliminary (the layout's turbines scaled by each method's wind) · screening estimates</span></div>
@@ -1009,13 +1044,14 @@
     return `${r.files.length + 1} files in ${r.folder}`;
   }
 
+  // The work that is going on: what it is, how long such work takes, "Stop", and the working log. The same card on every page.
+  const cfdJob = () => S.project && S.project.map.engine === 'cfd' && ['map', 'layout', 'environment', 'pack'].includes(job.current || job.steps[0]) || ['tool:cfd_cell_check', 'tool:cfd_solvers'].includes(job.steps[0]);
   function workingPanel() {
-    const cur = job.current || job.steps[Math.min(job.done.length, job.steps.length - 1)];
-    const many = job.steps.length > 1 ? ` (${runPos()})` : '';
-    return `<section class="card"><div class="working">${ICON.cups}<div><h2 id="w-title">Working: ${esc(stepTitle(cur).toLowerCase())}${many}</h2>
-      <p class="note">${S.project && S.project.map.engine === 'cfd' && ['map', 'layout', 'environment', 'pack'].includes(cur) ? 'A CFD run takes from an hour to several. You can close this window: the run goes on, and starting Bohemian Wind again brings you back to it. If this page does not answer, "Bohemian Wind - stop the CFD run" in the Start menu ends it.' : 'This can take from a few seconds to a few minutes.'} You can look at the other steps meanwhile.</p>
-      ${S.project && S.project.map.engine === 'cfd' && cur === 'map' ? '<button class="btn" type="button" data-act="halt">Stop the CFD run</button>' : ''}
-      ${cur === 'layout' ? '<button class="btn" type="button" data-act="cancel-run">Cancel the run</button>' : ''}
+    const many = job.steps.length > 1 ? ` (${runPos()})` : '', tool = !!job.tool, cfd = cfdJob();
+    const cut = cfd ? ` If this page stops answering, ${esc(small(S.app.stop_outside || ''))}` : '';
+    return `<section class="card workcard" aria-live="polite"><div class="working">${ICON.cups}<div><div class="work-h"><h2 id="w-title">Working: ${esc(small(jobTitle()))}${many}</h2>${stopButton()}</div>
+      <p class="note">${cfd && !(tool && job.tool === 'cfd_solvers') ? `A CFD run takes from minutes to hours: the log says how long at this computer's own pace.${S.app.asks_on_close ? ' You can close this window: Bohemian Wind then asks whether to stop the run or to keep it running.' : ' You can close this page: the run goes on.'}${cut}`
+        : `This can take from a few seconds to a few minutes.${tool ? ' The result appears here.' : ''}${cut}`} You can look at other pages meanwhile.</p>
       <div class="logbox" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div></div></section>`;
   }
 
@@ -1028,8 +1064,7 @@
     terrain: () => ({ head: 'Terrain is unavailable for this boundary. Terrain-dependent results are paused.',
       more: '<p class="note">Nothing is asked of the internet until you run it again. The mast analysis, the boundary and every tool that needs no terrain stay available.</p>',
       acts: '<button class="btn primary" type="button" data-act="load-terrain">Load local terrain</button>' }),
-    cancelled: () => ({ head: 'This run didn’t finish.',
-      more: '<p class="note">You cancelled it. What it had written was put back, so nothing was replaced.</p>', acts: '' }),
+    cancelled: () => ({ head: 'You stopped this run.', icon: ICON.ring, more: '', acts: '', again: 'Run again' }),
     no_homes: () => ({ head: 'No homes are loaded, so there is nothing to screen.',
       more: '<p class="note">The layout kept no distance from any home. With the buildings loaded, the turbines are placed again and then screened. “Get buildings” asks OpenStreetMap and Microsoft for this area, so the area is sent with the question.</p>', again: false,
       acts: '<button class="btn primary" type="button" data-act="homes-then-all">Get buildings, then place and screen again</button><button class="btn" type="button" data-go="mod:land">Use a homes file</button>' }),
@@ -1040,10 +1075,10 @@
   function errorPanel() {
     const E = lastError, st = S.project ? stepOf(pageOf(E.step)) : null, had = !!(st && st.result);
     const R = RECOVER[E.kind] ? RECOVER[E.kind]() : { head: 'This run didn’t finish.', more: '', acts: '' };
-    return `<section class="card alert recover" role="alert"><h2>${ICON.warn}${esc(R.head)}</h2>
-      <p class="note"><b>${esc(STEP[E.step].title)}:</b> ${esc(E.message)}</p>${R.more}
+    return `<section class="card alert recover" role="alert"><h2>${R.icon || ICON.warn}${esc(R.head)}</h2>
+      <p class="note"><b>${esc(stepTitle(E.step))}:</b> ${esc(E.message)}</p>${R.more}
       ${had ? `<p class="note">Your last completed result is kept${st.status === 'done' ? '' : ', marked out of date,'} and shown below. What you entered is kept too.</p>` : '<p class="note">What you entered is kept.</p>'}
-      <div class="links">${R.acts}${R.again === false ? '' : `<button class="btn${R.acts ? '' : ' primary'}" type="button" data-act="retry">Retry</button>`}<button class="btn quiet" type="button" data-act="dismiss-error">${had ? 'Return to the last result' : 'Dismiss'}</button></div>
+      <div class="links">${R.acts}${R.again === false ? '' : `<button class="btn${R.acts ? '' : ' primary'}" type="button" data-act="retry">${R.again || 'Retry'}</button>`}<button class="btn quiet" type="button" data-act="dismiss-error">${had ? 'Return to the last result' : 'Dismiss'}</button></div>
       ${E.log.length ? `<details class="more"><summary>Show the working log</summary><div class="logbox" style="font-size:13px;color:var(--ink-2);display:grid;gap:3px">${E.log.map(l => `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(l)}</div>`).join('')}</div></details>` : ''}</section>`;
   }
 
@@ -1381,7 +1416,7 @@
     let kind, icon, head, detail;
     if (running && pageOf(now) === key) {
       kind = 'busy'; icon = ICON.cups; head = 'Working';
-      detail = job.steps.length > 1 ? `${runPos().replace(/^./, c => c.toUpperCase())}. The working log is below.` : 'The working log is below.';
+      detail = job.steps.length > 1 ? `${runPos().replace(/^./, c => c.toUpperCase())}. The working log is above.` : 'The working log is above.';
     } else if (running) {
       kind = 'busy'; icon = ICON.cups; head = 'Working on another calculation';
       detail = `${esc(stepTitle(now))}. This one can run once it has finished.`;
@@ -1801,6 +1836,7 @@
     if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
     if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
     main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
+    main.insertAdjacentHTML('afterbegin', leftCard());
     if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
     if (document.getElementById('sitemap')) loadSiteMap(); else applySelection('render');
@@ -1837,7 +1873,7 @@
           <button class="btn primary small" type="button" data-sm="save" disabled>Run updated layout</button>
           <button class="btn small" type="button" data-sm="undo" disabled>Return to original</button>
           <button class="btn small" type="button" data-sm="add">Add a turbine</button>
-          <button class="btn small" type="button" data-sm="stoprun" hidden>Cancel the run</button>
+          <button class="btn small stop" type="button" data-act="halt" hidden>Stop</button>
           <button class="btn small" type="button" data-sm="draw">Draw a site boundary</button>
           <button class="btn small" type="button" data-sm="finish" hidden>Finish the boundary</button>
           <button class="btn quiet small" type="button" data-sm="cancel" hidden>Cancel</button>
@@ -2058,13 +2094,12 @@
     if (!q('save')) return;
     const busy = !!(job && job.status === 'running');
     q('save').disabled = busy || !SM.moved; q('undo').disabled = busy || !SM.moved;
-    q('stoprun').hidden = !(busy && !job.tool && (job.steps || []).includes('layout') && !(job.done || []).includes('layout'));
+    freshStops();
     q('draw').hidden = !!SM.drawing; q('finish').hidden = !SM.drawing; q('cancel').hidden = !SM.drawing;
     if (q('add')) { q('add').disabled = busy || !!SM.drawing || !SM.markers.length; q('add').textContent = SM.adding ? 'Click on the map ...' : 'Add a turbine'; }
     q('finish').disabled = !SM.drawing || SM.drawing.pts.length < 3;
   }
   async function smAct(act) {
-    if (act === 'stoprun') { try { await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); } catch (e) { toast(e.message, true); } return; }
     if (act === 'add') { SM.adding = !SM.adding; SM.map.getContainer().classList.toggle('adding', SM.adding); if (SM.adding) toast('Click on the map where the new turbine should stand.'); smButtons(); return; }
     if (act === 'undo') {      // back to the completed run: the draft goes, and a move already saved for a run is taken back
       SM.markers.filter(m => m.added).forEach(m => m.marker.remove()); SM.markers = SM.markers.filter(m => !m.added); SM.added = 0;
@@ -2185,12 +2220,11 @@
     const err = !(toolError && toolError.tool === key) ? '' : toolError.kind === 'import'
       ? `<section class="card alert recover" role="alert"><h2>${ICON.warn}We couldn’t read this file. Check the supported formats or choose another file.</h2><p class="note"><b>Tried:</b> ${esc(vals.data || 'no folder chosen')}</p><p class="note">${esc(toolError.message)}</p>
           <p class="note">Nothing was changed: earlier runs of this tool are still under Latest runs in the toolbox.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="${esc(key)}">Choose another file</button><button class="btn" type="button" data-act="tool-example" data-tool="${esc(key)}">Try demo data</button></div></section>`
-      : `<section class="card alert recover" role="alert"><h2>${ICON.warn}This run didn’t finish.</h2><p class="note">${esc(toolError.message)}</p><p class="note">What you entered is kept.</p>
-          <div class="links"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}">Retry</button><button class="btn quiet" type="button" data-act="tool-dismiss">Dismiss</button></div></section>`;
+      : `<section class="card alert recover" role="alert"><h2>${toolError.kind === 'cancelled' ? ICON.ring + 'You stopped this run.' : ICON.warn + 'This run didn’t finish.'}</h2><p class="note">${esc(toolError.message)}</p><p class="note">What you entered is kept.</p>
+          <div class="links"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}">${toolError.kind === 'cancelled' ? 'Run again' : 'Retry'}</button><button class="btn quiet" type="button" data-act="tool-dismiss">Dismiss</button></div></section>`;
     const blank = key === 'mast' && !running && !err && !(toolResult && toolResult.tool === key) ? `<div class="blank"><h2>Add a mast file to see wind speed and data quality.</h2>
         <p>One file, or a folder with the files of one mast. Nothing leaves this computer, and no project is needed.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="mast">Choose file</button><button class="btn" type="button" data-act="tool-choose" data-want="folder" data-tool="mast">Choose folder</button><button class="btn" type="button" data-act="tool-example" data-tool="mast">Try demo data</button></div></div>` : '';
-    const work = running ? `<section class="card toolwork" aria-live="polite"><div class="working">${ICON.cups}<div><h2>Working: ${esc(t.title.toLowerCase())}</h2><p class="note">This can take from a few seconds to a few minutes. The result appears here.</p>
-      <div class="logbox" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div></div></section>` : '';
+    const work = running ? workingPanel() : '';
     const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
     return `<div class="page step-page tool-page"><header>${crumb('tool:' + t.key)}<h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
       ${err}${work}${form}<div class="results" id="results">${blank}${res}</div></div>`;
@@ -2237,16 +2271,17 @@
   async function poll() {
     if (!job) return;
     let j;
-    try { j = await api(`/api/job?id=${job.id}&since=${logLines.length}`); poll.lost = 0; } catch (e) {
+    try { j = await api(`/api/job?id=${job.id}&since=${logLines.length}`, undefined, 15000); poll.lost = 0; } catch (e) {
       if (e.other) return;
       poll.lost = (poll.lost || 0) + 1;                       // a computer at full work can leave a question unanswered: ask again
-      if (poll.lost > 20) { poll.lost = 0; toast(e.message, true); return; }
+      if (poll.lost > 200) { poll.lost = 0; toast(e.message, true); return; }
       setTimeout(poll, 3000); return;
     }
     if (j.status === 'gone') { job = null; S = await api('/api/state'); render(true); return; }
     logLines.push(...j.log);
     const moved = j.current !== job.current || j.done.length !== job.done.length;
-    job = j;
+    if (job.stopping && j.status === 'running') j.stopping = true;
+    job = j; freshStops();
     if (j.status === 'running') {
       if (moved) { try { S = await api('/api/state'); } catch (e) { /* keep going */ } render(true); }
       else {
@@ -2259,19 +2294,19 @@
     S = await api('/api/state');
     if (REP) REP.stamp = '';                        // a run can make a report possible (a site check, a model comparison): read the list again
     if (j.tool) {
-      if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast('The tool did not finish.', true); }
+      if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast(j.kind === 'cancelled' ? 'Stopped. Earlier runs are as they were.' : 'The tool did not finish.', j.kind !== 'cancelled'); }
       else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.`); try { TB = await api('/api/tools'); } catch (e) { /* the list of runs is refreshed next time */ } }
-      job = null; render(true);
+      job = null; SM.cancelAsked = false; quietBar(); render(true);
       if (view === 'tool:' + j.tool) main.scrollTop = 0;      // the result stands at the top now
       return;
     }
     if (j.status === 'error') {
       const failed = j.steps[j.done.length] || j.steps[0];
       lastError = { step: failed, steps: j.steps.slice(j.done.length), message: j.error, kind: j.kind || '', log: logLines.slice(-14) };
-      toast(j.kind === 'cancelled' ? 'The run was cancelled. Your last completed result is unchanged.' : `${stepTitle(failed)} did not finish.`, j.kind !== 'cancelled');
-    } else toast(SM.cancelAsked ? 'Too late to cancel: it had already finished. Its result is the completed one now.' : j.steps.length > 1 ? `${j.steps.length} calculations finished in ${num(j.seconds, 0)} s.` : `${stepTitle(j.steps[0])} finished.`, !!SM.cancelAsked);
+      toast(j.kind === 'cancelled' ? 'Stopped. Your last completed result is unchanged.' : `${stepTitle(failed)} did not finish.`, j.kind !== 'cancelled');
+    } else toast(SM.cancelAsked ? 'Too late to stop: it had already finished. Its result is the completed one now.' : j.steps.length > 1 ? `${j.steps.length} calculations finished in ${num(j.seconds, 0)} s.` : `${stepTitle(j.steps[0])} finished.`, !!SM.cancelAsked);
     SM.cancelAsked = false;
-    job = null;
+    job = null; quietBar();
     render(true);
   }
 
@@ -2590,8 +2625,12 @@
     else if (what === 'homes-then-all') runSteps(['buildings', 'layout', 'environment']);
     else if (what === 'create-report') { view = 'reports'; menuOpen = null; render(); const g = S.project && S.project.workflow; setTimeout(() => { const r = g && g.report && document.getElementById('rep-' + g.report.key); if (r) r.scrollIntoView({ block: 'nearest' }); }, 60); }
     else if (what === 'open-points') { const c = $('#still-open'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
-    else if (what === 'cancel-run') act(async () => { a.disabled = true; await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); });
-    else if (what === 'halt') act(async () => { a.disabled = true; await api('/api/stop', {}); toast('Stopping the CFD run.'); });
+    else if (what === 'halt') act(async () => {
+      if (!job || job.stopping) return;
+      job.stopping = true; SM.cancelAsked = true; freshStops();
+      try { const j = await api('/api/stop', {}); if (job && j.id === job.id) { job.stop = j.stop; freshStops(); } } catch (e) { if (job) { job.stopping = false; freshStops(); } throw e; }
+    });
+    else if (what === 'left-seen') act(async () => { await api('/api/left', {}); S.left = []; render(true); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));
     else if (what === 'detach') act(async () => { S = await api('/api/settings', { section: 'layout', values: { [a.dataset.kind + '_file']: '' } }); render(true); });
   });

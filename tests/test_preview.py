@@ -197,8 +197,8 @@ def test_the_screen_keeps_a_preview_apart_from_a_result():
     js = (Path(srv.STATIC) / "app.js").read_text(encoding="utf-8")
     assert "if (r.rev !== SM.rev || !SM.draft) return;" in js                      # an answer to an earlier edit is dropped
     assert "SM.draft.rev > ran" in js and "for your earlier positions" in js      # a finished run does not clear a newer draft
-    for words in ("Preliminary", "never a result", "Out of date for this draft", "Return to original", "Cancel the run", "This run didn’t finish",
-                  "Too late to cancel"):
+    for words in ("Preliminary", "never a result", "Out of date for this draft", "Return to original", "This run didn’t finish", "You stopped this run.",
+                  "Too late to stop"):
         assert words in js, words
     # a project left on the site map must not break the start screen when the program is opened again
     # (and every other screen that is not a step has its own name there: scenarios and the model comparison since U5 and U6)

@@ -12,14 +12,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04            # it has OpenFOAM among its own packages (26.04 has not): the real solver runs here
             root: /tmp
             src: /tmp/src
             demo: /tmp/fixture/demo_data.csv
+            openfoam: ''
           - os: windows-latest
             root: 'D:\'
             src: 'D:\src'
             demo: 'D:\fixture\demo_data.csv'
+            openfoam: 'D:\of\openfoam'
     defaults:
       run:
         shell: bash
@@ -41,14 +43,26 @@ jobs:
         working-directory: ${{ matrix.src }}
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest pytest-xdist
+          pip install -r requirements.txt pytest pytest-xdist playwright
           pip install rasterio || echo "rasterio is not available here: the atlas test is skipped"
-      # OpenFOAM for the CFD test (Ubuntu's own package; the Windows setup program carries OpenCFD's Windows build)
+      # OpenFOAM for the CFD tests: Ubuntu's own package, and on Windows the programs the setup program carries, fetched
+      # and checked by packaging/windows/build.py (the key names the version it pins)
       - name: OpenFOAM
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openfoam || echo "No OpenFOAM package for this Ubuntu: the CFD run test is skipped here (the Windows setup program's build runs it)"
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openfoam xvfb
+      - name: OpenFOAM's Windows programs, kept between runs
+        id: of
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: 'D:\of\openfoam'
+          key: openfoam-v2606-windows-programs
+      - name: OpenFOAM on Windows
+        if: runner.os == 'Windows' && steps.of.outputs.cache-hit != 'true'
+        working-directory: ${{ matrix.src }}
+        run: python packaging/windows/build.py openfoam --work 'D:\of-work' --out 'D:\of'
       # The synthetic-mast tests plant known faults in a real year of mast data: brightwind's demo file (MIT licence),
       # taken from its published wheel and used here only, never copied into this repository. Nothing in the wheel is run.
       - name: Mast data for the synthetic-mast tests
@@ -60,8 +74,19 @@ jobs:
         working-directory: ${{ matrix.src }}
         env:
           BW_DEMO_CSV: ${{ matrix.demo }}
+          BW_OPENFOAM_DIR: ${{ matrix.openfoam }}
         # one worker a core; a file stays with one worker, so what its tests share is made once
-        run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15
+        run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15 --ignore tests/test_a_cfd_run_can_always_be_stopped.py
+      # The program itself in the browser of this machine, with the real solver. They are timed, so they run alone, and
+      # nothing is skipped: a missing browser or solver fails the step.
+      - name: The program in a browser, with the real solver
+        working-directory: ${{ matrix.src }}
+        env:
+          BW_TEST_NEEDS: browser,openfoam
+          BW_OPENFOAM_DIR: ${{ matrix.openfoam }}
+        run: |
+          screen=""; if [ "$RUNNER_OS" = "Linux" ]; then screen="xvfb-run -a"; fi
+          $screen python -m pytest tests/test_a_cfd_run_can_always_be_stopped.py -q -rs --durations=10
       # A new Windows PC opens no path of more than 259 characters by itself; the runner has that limit switched off.
       # With the limit back on, logger files that lie deeper than that are read all the same.
       - name: Windows as a new PC has it

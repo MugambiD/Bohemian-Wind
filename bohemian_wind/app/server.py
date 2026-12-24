@@ -26,7 +26,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-from .. import APP_NOTICE, __version__, earlier, jsonout, modules
+from .. import APP_NOTICE, __version__, earlier, jsonout, modules, stopping
 from ..project import STEPS, Project, ProjectError, describe
 from .early import Server, bind
 
@@ -114,12 +114,31 @@ class Job:
         self.finished = None
         self.halt = threading.Event()                # set by "Stop": a long step (CFD) ends at its next check
         self.tool, self.result = None, None          # a toolbox run: the tool's key and, when done, its record
+        self.ends_at_once = ("layout",)              # the calculations that a stop ends in the middle; the wind map too, by CFD
 
     def say(self, msg: str) -> None:
         self.log.append(str(msg))
 
+    def titles(self) -> list:
+        """What this run works through, in the words of the screens."""
+        return [modules.title(s) for s in self.steps]
+
+    def title(self) -> str:
+        """What it is at now."""
+        return modules.title(self.current or self.steps[0])
+
+    def stop_how(self) -> str:
+        """What "Stop" does now: "now" (solvers, a search or a tool end at once), "after" (the calculation at work
+        finishes first and the rest is not started), or "" when the run ends by itself and nothing follows."""
+        if self.status != "running":
+            return ""
+        if self.tool or (self.current or self.steps[0]) in self.ends_at_once:
+            return "now"
+        return "after" if len(self.done) + 1 < len(self.steps) else ""
+
     def view(self, since: int = 0) -> dict:
-        return {"id": self.id, "steps": self.steps, "current": self.current, "status": self.status, "error": self.error,
+        return {"id": self.id, "steps": self.steps, "titles": self.titles(), "stop": self.stop_how(), "stopping": self.halt.is_set() and self.status == "running",
+                "current": self.current, "status": self.status, "error": self.error,
                 "kind": self.kind,
                 "done": self.done, "log": self.log[since:], "log_total": len(self.log),
                 "seconds": round((self.finished or time.time()) - self.started, 1), "tool": self.tool,
@@ -149,6 +168,10 @@ class App:
         self.had_page = False
         self.empty_since: float | None = None        # when the last window was closed
         self.stop = threading.Event()                # set to end the application (the installed start watches it)
+        self.left: list = []                         # what was found of an earlier copy that ended in the middle of a CFD run
+        self.tidied = threading.Event()
+        self.tidied.set()                            # nothing to wait for until tidy() is asked for
+        self.asks = False                            # the installed start asks what is to become of a run when its window is closed
 
     # ---------- which project a window means ----------
 
@@ -201,6 +224,11 @@ class App:
 
     def quit(self) -> dict:
         self.stop.set()
+        return {"ok": True}
+
+    def seen_left(self) -> dict:
+        """The user has read what the start found of an earlier copy: it is not said again."""
+        self.left = []
         return {"ok": True}
 
     # ---------- recent projects ----------
@@ -275,14 +303,17 @@ class App:
     def state(self) -> dict:
         from ..intake import watch  # noqa: PLC0415
         self.refresh_from_disk()
-        running = next((j.view(len(j.log)) for j in self.jobs.values() if j.status == "running"), None)
+        self.tidied.wait(20)
+        run = self.running()
+        running = run.view(len(run.log)) if run else None
         from ..intake import ACCEPTED  # noqa: PLC0415
         from .. import demos, workflows  # noqa: PLC0415
-        out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
+        from ..flow.solvers import from_outside  # noqa: PLC0415
+        out = {"app": dict(describe(), projects_home=str(projects_home()), stop_outside=from_outside(), asks_on_close=self.asks, formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
                            reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), modules=modules.listing(), workflows=workflows.listing(),
                            workflow_items=[{"key": k, "title": v[0], "kind": v[1]} for k, v in workflows.ITEMS.items()]),
                "recent": self.recent(),
-               "project": None, "job": running}
+               "project": None, "job": running, "left": self.left}
         if self.project:
             out["project"] = self.project.state()
             out["project"]["id"] = project_id(self.project.folder)
@@ -370,19 +401,46 @@ class App:
     # ---------- runs ----------
 
     def halt(self) -> dict:
-        """Ask the running step to stop. The CFD runs look at each check; step 4 looks all the way through and puts
-        back what it had written, so a cancelled layout run leaves the last completed result and its files as they
-        were. The other steps finish."""
-        job = next((j for j in self.jobs.values() if j.status == "running"), None)
+        """Ask the run that is going on to stop. Solvers and tools end at once; the layout looks all the way through and
+        puts back what it had written, so the last completed result and its files stay as they were. Any other
+        calculation finishes, and what was to follow it is not started."""
+        job = self.running()
         if job is None:
             raise ProjectError("Nothing is running.")
         if not job.halt.is_set():
+            how = job.stop_how()
             job.halt.set()
-            job.say("Stopping at the next check ...")
+            job.say("Stopping ..." if how == "now" else "Stopping: the calculation at work finishes first, and nothing more is started." if how == "after"
+                    else "This calculation is the last of the run and ends by itself.")
         return job.view()
 
+    def close(self, seconds: float = 10.0) -> None:
+        """The program ends: a run that is going on is stopped first, so that none of its solvers outlives the program. A
+        calculation that nothing can end in the middle is not waited for."""
+        job = self.running()
+        if job is None:
+            return
+        job.halt.set()
+        t = time.time()
+        while job.status == "running" and job.stop_how() == "now" and time.time() - t < seconds:
+            time.sleep(0.05)
+
+    def running(self) -> Job | None:
+        """The run that is going on, if there is one."""
+        return next((j for j in list(self.jobs.values()) if j.status == "running"), None)
+
+    def tidy(self) -> None:
+        """What a copy that ended in the middle of a CFD run left behind is ended and taken away; the page says so."""
+        try:
+            from ..flow import solvers  # noqa: PLC0415
+            self.left = solvers.tidy()
+        except Exception:  # noqa: BLE001  (a clean-up must never keep the program from starting)
+            traceback.print_exc()
+        finally:
+            self.tidied.set()
+
     def busy(self) -> bool:
-        return any(j.status == "running" for j in self.jobs.values())
+        return self.running() is not None
 
     def run_workflow(self, body: dict) -> dict:
         """Run the workflow's calculations that are missing or out of date, in order; never a report."""
@@ -446,14 +504,20 @@ class App:
         if self.busy():
             raise ProjectError("A run is already in progress. Wait for it to finish.")
         job = Job(steps)
+        if project.s["map"].get("engine") == "cfd":
+            job.ends_at_once += ("map",)
         self.jobs = {job.id: job}                    # keep only the latest
 
         def work():
-            with self.lock:
+            with self.lock, stopping.heed(job.halt.is_set):
                 project.halt, project.reports_with_runs = job.halt.is_set, False       # a run calculates; a report is made on the Reports page
                 end = {"status": "done"}
                 with project.reports_at_end(job.say):
                     for step in steps:
+                        if job.halt.is_set():        # asked for while an earlier calculation of this run finished
+                            end = {"status": "error", "kind": "cancelled", "error": f"The run was stopped after {modules.title(job.done[-1])}. What had finished is kept, and nothing more was started."
+                                   if job.done else "The run was stopped before it began."}
+                            break
                         job.current = step
                         try:
                             if step == "compare":          # the model comparison, run as one of a workflow's calculations
@@ -525,9 +589,11 @@ class App:
         def work():
             job.current = job.steps[0]
             try:
-                job.result = toolbox.run(tool.key, values, out=out, log=job.say, example=example)
+                job.result = toolbox.run(tool.key, values, out=out, log=job.say, example=example, stop=job.halt.is_set)
                 job.done.append(job.steps[0])
                 job.status = "done"
+            except toolbox.Stopped as e:
+                job.error, job.kind, job.status = str(e), "cancelled", "error"
             except (toolbox.ToolError, ProjectError) as e:
                 job.error, job.kind, job.status = str(e), error_kind(e), "error"
             except Exception as e:  # noqa: BLE001
@@ -985,6 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/reveal": lambda: app.reveal(body),
             "/api/view": lambda: app.set_view(body),
             "/api/quit": lambda: app.quit(),
+            "/api/left": lambda: app.seen_left(),
         }
         path = urllib.parse.urlsplit(self.path).path
         fn = routes.get(path)
@@ -994,7 +1061,7 @@ class Handler(BaseHTTPRequestHandler):
         free = path in self.ANY_PROJECT or (path == "/api/reveal" and body.get("tool_folder")) or (path == "/api/tool" and self.headers.get("X-BW-Project") == "")
         self._api(fn, "any" if free else "read" if path in self.READS else "stop" if path == "/api/stop" else "change", hold=path == "/api/project")
 
-    ANY_PROJECT = ("/api/project", "/api/pick", "/api/assistant", "/api/toolrun", "/api/quit")       # mean no project, or name it themselves
+    ANY_PROJECT = ("/api/project", "/api/pick", "/api/assistant", "/api/toolrun", "/api/quit", "/api/left")       # mean no project, or name it themselves
     READS = ("/api/preview", "/api/ask", "/api/reveal")                                               # change nothing in the project
 
     def _api(self, fn, kind: str = "read", hold: bool = False) -> None:
@@ -1019,13 +1086,17 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(500, f"{type(e).__name__}: {e}")
 
 
-def serve(port: int = 8765, open_browser: bool = True, project=None, quiet: bool = False, server: Server | None = None):
+def serve(port: int = 8765, open_browser: bool = True, project=None, quiet: bool = False, server: Server | None = None, asks: bool = False):
     """Start the application. Returns (server, app, url); call server.serve_forever() to run it.
 
     `server`: a port that is held already and shows the starting page (early.bind): the application takes it over,
     and the next request is answered by the application. Without one, the first free port from `port` on is taken.
+    `asks`: the start watches for the closing of the last window and asks what is to become of a run (desktop.py).
     """
     app = App()
+    app.asks = asks
+    app.tidied.clear()
+    threading.Thread(target=app.tidy, daemon=True).start()
     if project:
         app.set_project(Project.open(project))
     if server is None:

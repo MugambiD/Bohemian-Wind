@@ -18,6 +18,7 @@ import contextvars
 import hashlib
 import platform
 import re
+import shutil
 import sys
 import time
 from dataclasses import dataclass, field
@@ -25,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from .. import APP_NOTICE, __version__, jsonout
+from .. import APP_NOTICE, __version__, jsonout, stopping
 
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
 KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")
@@ -33,6 +34,13 @@ KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")
 
 class ToolError(RuntimeError):
     """A problem the user can fix; the message says how."""
+
+
+class Stopped(ToolError):
+    """The user stopped the run. Nothing of it is kept."""
+
+    def __init__(self):
+        super().__init__("The run was stopped. Nothing of it was kept, and earlier runs are as they were.")
 
 
 @dataclass
@@ -108,6 +116,17 @@ def get(key: str) -> Tool:
     if key not in _REGISTRY:
         raise ToolError(f"Unknown tool {key!r}. The tools are: {', '.join(sorted(_REGISTRY))}.")
     return _REGISTRY[key]
+
+
+def title(key: str) -> str:
+    """What a tool is called on the screens."""
+    t = _REGISTRY.get(key)
+    if t is None:
+        try:
+            t = get(key)
+        except ToolError:
+            return "A tool"
+    return t.title
 
 
 def listing() -> list:
@@ -231,8 +250,10 @@ def remark(text: str) -> None:
         kept.append(text)
 
 
-def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False) -> dict:
-    """Run a tool. Returns the record that is also written to <out>/run.json.
+def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None) -> dict:
+    """Run a tool. Returns the record that is also written to <out>/run.json. stop: a function that says whether the
+    user asked for a stop; solver programs then end at once, any other tool at the next line it writes to the log, and
+    the folder of the run is taken away.
 
     The tool's function gets (inputs, out_folder, log) and returns a dict that may hold: "headline" (one sentence),
     "tiles" [{"k", "v", "s"}], "tables" [{"title", "head", "rows", "note"}], "notes", "cautions", "files"
@@ -241,7 +262,13 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     tool = get(key)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(out).expanduser() if out else runs_home() / f"{tool.key}_{stamp}"
+    mine = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
+
+    def say(m) -> None:
+        if stop is not None and stop():
+            raise Stopped
+        log(m)
     if example:
         if not tool.example:
             raise ToolError(f"'{tool.key}' has no built-in example.")
@@ -253,8 +280,15 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     said: list = []
     token = _REMARKS.set(said)
     try:
-        result = tool.fn(inputs, out, log) or {}
+        with stopping.heed(stop):
+            result = tool.fn(inputs, out, say) or {}
+        if stop is not None and stop():                          # a tool that went on without one of its models: stopped all the same
+            raise Stopped
     except (RuntimeError, ValueError) as e:                      # a problem one of the program's own parts has put in words
+        if stop is not None and stop():
+            if mine:
+                shutil.rmtree(out, ignore_errors=True)
+            raise e if isinstance(e, Stopped) else Stopped from e
         home = type(e).__module__
         if isinstance(e, ToolError) or not home.startswith("bohemian_wind") or home == "bohemian_wind.project":
             raise

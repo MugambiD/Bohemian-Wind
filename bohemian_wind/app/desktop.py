@@ -8,7 +8,8 @@ Started this way the application
   * opens in a window of its own where the computer has Microsoft Edge or Google Chrome, and in the default
     browser otherwise (BOHEMIAN_WIND_WINDOW=browser asks for the default browser in every case);
   * opens that window at once, on a page that says it is starting, and loads behind it (see early.py);
-  * stops by itself a few seconds after its last window is closed, unless a step is still running.
+  * stops by itself a few seconds after its last window is closed. While a run is going on it asks first: stop the run
+    and close, or keep it running (ask.py).
 
 A second start does not start a second copy: it opens a window on the one that is running.
 """
@@ -32,6 +33,7 @@ from pathlib import Path
 from .. import __version__
 
 CLOSE_AFTER_S = float(os.environ.get("BOHEMIAN_WIND_CLOSE_AFTER_S") or 8.0)   # a reload of the page takes a second or two
+ASK_AFTER_S = 3.0                   # the last window closed during a run: this long after it, the program asks
 FAILED_SHOWN_S = 60.0               # how long a start that failed keeps its window able to say why
 NO_WINDOW_S = 600.0                 # no window ever loaded the page: nothing is using this copy
 LOG_KEEP = 1_000_000                # the log starts again from its last fifth when it passes this size (bytes)
@@ -215,23 +217,42 @@ def open_window(url: str) -> str:
 # ---------- the program ----------
 
 def watch(server, app, started: float) -> None:
-    """Ends the program when it is asked to stop, or when its last window has been closed for a few seconds and no
-    step is running."""
+    """Ends the program when it is asked to stop, or when its last window has been closed for a few seconds. When a run
+    is going on at that moment the user is asked what is to become of it."""
+    from . import ask  # noqa: PLC0415
+    question, settled = None, None                   # the question on the screen, and the run it has been answered for
     while True:
         time.sleep(0.25)
         if app.stop.is_set():
             why = "asked to stop"
             break
-        if app.busy():
+        run, closed = app.running(), app.closed_for()
+        if closed is None:
+            settled = None
+        if question is not None and (run is None or closed is None):
+            question.close()                         # the run has ended, or a window is open again
+            question = None
+        if run is not None:
+            if question is not None:
+                said = question.answer()
+                if said is not None:
+                    question, settled = None, run.id
+                    say(f"The last window was closed during a run; the answer was: {'stop it' if said == ask.STOP else 'keep it running'}.")
+                    if said == ask.STOP:
+                        app.halt()
+            elif closed is not None and closed >= min(ASK_AFTER_S, CLOSE_AFTER_S) and settled != run.id and run.stop_how():
+                question = ask.Question(run.title(), (time.time() - run.started) / 60)
             continue
-        closed = app.closed_for()
         if closed is not None and closed >= CLOSE_AFTER_S:
             why = "its last window was closed"
             break
         if not app.had_page and time.time() - started > NO_WINDOW_S:
             why = "no window ever opened it"
             break
+    if question is not None:
+        question.close()
     say(f"Stopping: {why}.")
+    app.close()                                      # no solver outlives the program
     server.shutdown()
 
 
@@ -271,11 +292,11 @@ def main(argv=None) -> int:
     t0 = time.time()
     if not args.no_window:
         say(f"Window: {open_window(url)}.")
-    state = home() / "app.json"
+    state, app = home() / "app.json", None
     try:
         try:
             from .server import serve  # noqa: PLC0415  (numpy, pandas and the rest: the slow part)
-            _, app, url = serve(open_browser=False, project=args.project, quiet=True, server=server)
+            _, app, url = serve(open_browser=False, project=args.project, quiet=True, server=server, asks=True)
         except BaseException as e:  # noqa: BLE001  (whatever it is, the open window must be able to say so)
             if isinstance(e, KeyboardInterrupt):
                 raise
@@ -297,6 +318,8 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         say("Stopped.")
     finally:
+        if app is not None:
+            app.close()
         server.shutdown()
         server.server_close()
         try:

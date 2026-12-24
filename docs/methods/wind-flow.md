@@ -91,10 +91,21 @@ Each wind direction is one solver, a program of its own. Several side by side sh
 - **Measured:** the tool **CFD: solvers on this computer** meshes one standard case (a gentle hill, 100,920 cells) and runs it with 1, 2, 4 and 8 solvers side by side, 40 iterations each, at the priority of a real run. For each count it gives the microseconds the whole computer needs for one cell and one iteration, how many times longer a small sum in the program itself takes meanwhile, the memory left free, and the megabytes a run writes to the disk in a minute at that pace (results every 100 iterations, and the log). A count is left out when the small sum takes more than three times as long. Of the rest the fastest is found, and the smallest count within 10 % of it is kept, in your own user folder: it is this computer's, not a project's.
 - **Chosen:** you can set the count yourself in the same tool. It stands until you change it.
 - **During a run:** two minutes after the first solver starts, the run works out its own pace from the iterations the solvers have reached. It says the time left at that pace. When the solvers are more than twice slower than the estimate, it says so and from there on starts half as many at a time; a count you chose yourself is kept.
-- **Stopping:** from the page, from the Start menu ("Bohemian Wind - stop the CFD run") or with `bohemian-wind cfd stop`. The last two do not need the page: the program is asked first and ends its solvers itself; when it does not answer within ten seconds, the solvers are ended by their own process numbers, and only if each number still belongs to a solver.
-- `bohemian-wind cfd trial` runs a real quick case on an invented hill for two minutes and stops it that way. It reports how long the program itself needed to answer meanwhile and how long the stop took.
+- **What the computer goes through:** `computer.csv` beside the run holds a line every quarter of a minute: solvers at work, memory free, megabytes written to the disk in a minute (all programs, and the solvers alone), megabytes moved between memory and disk for want of memory, the processors' clock and the power supply. The log repeats the main ones with every time it gives. When a run makes a computer unusable, that table shows what it was short of.
+- `bohemian-wind cfd trial` runs a real quick case on an invented hill for two minutes and stops it the way the Start menu does. It reports how long the program itself needed to answer meanwhile and how long the stop took.
 
 These are measurements of speed. They say nothing about the accuracy of a CFD wind map. The two thresholds (three times, 10 %) are working values of the program, not taken from a standard.
+
+## How a CFD run is stopped, and what is left of it
+
+- **On the page:** "Stop" stands beside the work on every page and in the foot line. One click ends every solver at once.
+- **When the page does not answer:** "Bohemian Wind - stop the CFD run" in the Start menu, or `bohemian-wind cfd stop`. After ten seconds without an answer the page itself says so. The program is asked first; when it does not answer within ten seconds, its solvers are ended directly.
+- **Closing the window during a run** asks: stop the run and close, or keep it running. A run that is kept goes on without a window, and the program closes by itself when it has ended. No answer means keep.
+- **The solvers never outlive the program.** Windows ends them with it (a job object), Linux does so too (a parent-death signal), and a small guard process waits beside the program for the day it crashes or is ended in Task Manager. The next start looks once more and says on the page what it found and took away.
+- **Only the program's own solvers are ever ended.** Each is written down with its process number and the moment it started. A number that belongs to another process by now is left alone, and so is your own OpenFOAM.
+- **Nothing of a stopped run is kept,** and the last completed result is as it was: a stored CFD run that was being replaced is put back, also after a crash.
+
+Tested with the real solver on Windows and Linux: every solver gone within 10 seconds of a click, within 20 seconds of a stop from outside while the program is held, and within 5 seconds of the program's own end; no case folder left; a program of the same name that is not ours untouched.
 
 ## Where the wind map can be trusted
 

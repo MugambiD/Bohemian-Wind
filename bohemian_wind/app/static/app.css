@@ -342,6 +342,19 @@ ul.findings li::before { background: var(--warning); }
 .working h2 { margin-bottom: 4px; }
 .working .logbox { margin-top: 10px; max-height: 250px; overflow: auto; font-size: 13px; color: var(--ink-2); display: grid; gap: 3px; }
 .working .logbox div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.work-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 4px; }
+.work-h h2 { margin: 5px 0 0; }
+.btn[hidden] { display: none; }
+.btn.stop { flex: none; white-space: nowrap; }
+.btn.stop::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--critical); }
+#foot .btn.foot-stop { flex: none; min-height: 22px; padding: 0 9px; gap: 6px; font-size: 12px; border-radius: 6px; color: var(--ink); }
+#foot .btn.foot-stop::before { width: 8px; height: 8px; }
+#quiet { position: fixed; z-index: 70; top: calc(var(--top) + 12px); left: 50%; transform: translateX(-50%); width: min(720px, calc(100vw - 32px)); background: var(--float); color: var(--float-ink); border-left: 4px solid var(--warning); border-radius: 10px; padding: 12px 16px; font-size: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
+#quiet[hidden] { display: none; }
+.page.said { padding-bottom: 0; }
+.said .card h2 { display: flex; align-items: center; gap: 8px; }
+.said .card h2 svg { width: 18px; height: 18px; color: var(--good); flex: none; }
+.said .card .links { margin-top: 10px; }
 .alert { border-color: var(--critical); }
 .alert h2 { display: flex; gap: 8px; align-items: center; }
 .alert h2 svg { width: 18px; height: 18px; color: var(--critical); }

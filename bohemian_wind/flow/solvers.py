@@ -16,15 +16,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
-import signal
-import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
 
-from . import cfd
+from . import cfd, procs
 
 COUNTS = (1, 2, 4, 8)
 ITERATIONS = 40                    # of each solver in the measurement; the first few are left out of the pace
@@ -73,18 +73,15 @@ def _together(of: dict, cases: list, stop=None) -> dict:
     """Runs one solver in each case folder at the same time, at the priority of a real run. Returns the seconds each
     needed for one iteration (startup and the first iterations left out), the small sum's time meanwhile and the least
     free memory seen."""
-    flags = cfd.NO_WINDOW | cfd.BELOW_NORMAL if os.name == "nt" else 0
-    procs, logs = [], []
+    ps, logs = [], []
     try:
         for c in cases:
             fh = open(c / "log.simpleFoam", "w", encoding="utf-8", errors="replace")
             logs.append(fh)
-            p = subprocess.Popen(cfd._command(of, c, ["simpleFoam"]), stdout=fh, stderr=subprocess.STDOUT, env=of["env"], cwd=str(c), creationflags=flags)
-            procs.append(p)
-            cfd._note_live(p.pid, "simpleFoam")
+            ps.append(cfd._start(of, c, ["simpleFoam"], fh))
         first, last, probes, free = [None] * len(cases), [None] * len(cases), [], []
         t0 = time.time()
-        while any(p.poll() is None for p in procs):
+        while any(p.poll() is None for p in ps):
             if stop is not None and stop():
                 raise cfd.CfdError("stopped")
             if time.time() - t0 > 3600:
@@ -99,8 +96,10 @@ def _together(of: dict, cases: list, stop=None) -> dict:
                 probes.append(_probe())
                 free.append(cfd.memory_gb(free=True))
             time.sleep(0.25)
+        if stop is not None and stop():                  # ended from outside the page: a stop, not a failure
+            raise cfd.CfdError("stopped")
         each = []
-        for i, (c, p) in enumerate(zip(cases, procs)):
+        for i, (c, p) in enumerate(zip(cases, ps)):
             text = (c / "log.simpleFoam").read_text(encoding="utf-8", errors="replace") if (c / "log.simpleFoam").is_file() else ""
             if p.returncode != 0 or "FOAM FATAL" in text or first[i] is None or last[i][1] <= first[i][1]:
                 raise cfd.CfdError("simpleFoam did not finish the measurement:\n" + "\n".join(text.strip().splitlines()[-8:]))
@@ -108,11 +107,11 @@ def _together(of: dict, cases: list, stop=None) -> dict:
         return {"each_s": each, "probe_s": _median(probes), "free_gb": min(free) if free else cfd.memory_gb(free=True),
                 "written_b": sum(_written(c) for c in cases) / len(cases)}
     finally:
-        for p in procs:
+        for p in ps:
             if p.poll() is None:
                 p.kill()
                 p.wait()
-            cfd._note_live(p.pid, None)
+            cfd._note_live(p, None)
         for fh in logs:
             fh.close()
 
@@ -148,16 +147,11 @@ def measure(counts=None, log=print, stop=None, keep: bool = True) -> dict:
     if of is None:
         raise cfd.CfdError("OpenFOAM was not found. The Windows setup program installs it with Bohemian Wind; on Linux install the openfoam package.")
     n = os.cpu_count() or 2
-    work = cfd.work_folder()
-    halt, mark = cfd.stop_file(), cfd.running_file()
-    outer = stop
+    halt, outer = cfd.stop_file(), stop
 
     def stop() -> bool:                              # the caller's own stop, or "stop the CFD run" from outside the page
         return bool(outer and outer()) or halt.is_file()
-    try:
-        mark.parent.mkdir(parents=True, exist_ok=True)
-        halt.unlink(missing_ok=True)
-        mark.write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M:%S"), "solvers": [], "what": "measure"}), encoding="utf-8")
+    with cfd.session("measure") as work:
         idle = _median([_probe() for _ in range(7)])
         log("CFD measure: one standard case is meshed ...")
         cells, s = _case(of, work / "case", stop)
@@ -173,7 +167,7 @@ def measure(counts=None, log=print, stop=None, keep: bool = True) -> dict:
                 folders.append(d)
             got = _together(of, folders, stop)
             for d in folders:
-                shutil.rmtree(d, ignore_errors=True)
+                procs.remove(d, 5)
             each = sum(got["each_s"]) / k * 1e6 / cells
             row = {"solvers": k, "us_each": round(each, 2), "us_machine": round(each / k, 2), "slowed": round(got["probe_s"] / idle, 2) if got["probe_s"] == got["probe_s"] else 1.0,
                    "free_gb": round(got["free_gb"], 1),
@@ -189,15 +183,8 @@ def measure(counts=None, log=print, stop=None, keep: bool = True) -> dict:
             f = cfd.home() / cfd.MEASURED
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(json.dumps(out, indent=1), encoding="utf-8")
-        log(f"CFD measure: from now on {best} wind direction{'s run' if best != 1 else ' runs'} at a time on this computer: {why}.")
+        log(f"CFD measure: from now on {cfd.directions(best)} run{'s' if best == 1 else ''} at a time on this computer: {why}.")
         return out
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-        for f in (mark, halt):
-            try:
-                f.unlink(missing_ok=True)
-            except OSError:
-                pass
 
 
 def use(count: int | None) -> None:
@@ -212,87 +199,123 @@ def use(count: int | None) -> None:
 
 # ---------------------------------------------------------------- a stop that does not need the page
 
-def _alive(pid: int) -> bool:
-    try:
-        if os.name == "nt":
-            out = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=cfd.NO_WINDOW).stdout
-            return f'"{int(pid)}"' in out
-        os.kill(int(pid), 0)
-        return True
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
+# ---------- a stop that needs no page, and what an earlier copy left ----------
 
-
-def _is_program(pid: int, program: str) -> bool:
-    """Whether that process number still belongs to the program it was started as: a number is given out again once
-    its process has ended, and no other program may be ended by mistake."""
-    try:
-        if os.name == "nt":
-            out = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=cfd.NO_WINDOW).stdout
-            return out.strip().lower().startswith('"' + program.lower())
-        return Path(f"/proc/{int(pid)}/comm").read_text().strip().lower().startswith(program.lower()[:15])
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
-
-
-def _end(pid: int) -> None:
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/PID", str(int(pid)), "/F"], capture_output=True, creationflags=cfd.NO_WINDOW)
-    else:
-        os.kill(int(pid), signal.SIGKILL)
+def records() -> list:
+    """The CFD work written down on this computer: (file, record, whether the program it belongs to is still at work)."""
+    out = []
+    for f in sorted(cfd.home().glob(cfd.RUNNING + "*.json")):
+        d = procs.read(f)
+        if d is not None:
+            out.append((f, d, procs.same(d.get("pid"), d.get("born"))))
+    return out
 
 
 def going() -> dict | None:
-    """The run this program has going on this computer; None when there is none (a record a crashed copy left
-    behind is cleared away)."""
-    f = cfd.running_file()
-    try:
-        d = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not _alive(d.get("pid", -1)):
-        left = [s for s in d.get("solvers", []) if _is_program(s.get("pid", -1), s.get("program", ""))]
-        if not left:
-            f.unlink(missing_ok=True)
-            return None
-        d["orphans"] = True                           # the program is gone and its solvers still work
-    return d
+    """The CFD work a copy of the program has going on this computer; None when there is none."""
+    return next((d for _, d, alive in records() if alive), None)
+
+
+def _solvers(n: int, verb: str = "") -> str:
+    return f"{n} solver{'s' if n != 1 else ''}" + (f" {'were' if n != 1 else 'was'} {verb}" if verb else "")
+
+
+def from_outside() -> str:
+    """How to end a CFD run without the page, in the words of the page, for the way this copy was put on the computer."""
+    if os.name == "nt" and Path(sys.prefix).name.lower() == "python" and (Path(sys.prefix).parent / "icon.ico").is_file():
+        return "Press the Windows key, type \u201cstop the CFD run\u201d and choose \u201cBohemian Wind - stop the CFD run\u201d in the Start menu."
+    return "In a terminal, type \u201cpython -m bohemian_wind cfd stop\u201d."
 
 
 def stop_from_outside(wait_s: float = 10.0, log=print) -> int:
     """Ends the CFD run without the page: asks the program first (it tidies up and says "stopped"); when it does not
-    answer in time, ends its solvers by their own process numbers. 0: stopped; 1: nothing was running."""
-    d = going()
-    if d is None:
+    answer in time, ends its solvers itself. Only a solver that the program wrote down is ended, known by its number and
+    the moment it started. 0: stopped; 1: nothing was running."""
+    rows = records()
+    if not rows:
         log("No CFD run of Bohemian Wind is going on this computer.")
         return 1
-    f = cfd.running_file()
-    if not d.get("orphans"):
-        cfd.stop_file().write_text(time.strftime("%Y-%m-%d %H:%M:%S"), encoding="utf-8")
+    for f, d, alive in rows:
+        if not alive:
+            note = procs.clear(f, 0.0) or {}
+            log(f"Bohemian Wind itself was no longer running. {_solvers(note['ended'], 'still at work and ' + ('has' if note['ended'] == 1 else 'have') + ' been ended') if note.get('ended') else 'None of its solvers was still at work'}."
+                + (" Its case folder was taken away." if note.get("folder") and note.get("removed") else ""))
+            continue
+        try:
+            f.with_name(str(d.get("stop") or cfd.STOP + str(d["pid"]))).write_text(time.strftime("%Y-%m-%d %H:%M:%S"), encoding="utf-8")
+        except OSError:
+            pass
         t = time.time()
-        while time.time() - t < wait_s:
-            if not f.is_file():
-                log("The CFD run was stopped. Nothing of it was kept; run the wind map again to start it afresh.")
-                return 0
-            time.sleep(0.25)
-    try:
-        d = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        log("The CFD run was stopped. Nothing of it was kept; run the wind map again to start it afresh.")
-        return 0
-    ended = 0
-    for s in d.get("solvers", []):
-        if _is_program(s.get("pid", -1), s.get("program", "")):
-            _end(s["pid"])
-            ended += 1
-    if d.get("orphans"):
-        f.unlink(missing_ok=True)
-        cfd.stop_file().unlink(missing_ok=True)
-        log(f"Bohemian Wind itself was no longer running. Its {ended} solver{'s' if ended != 1 else ''} still at work {'were' if ended != 1 else 'was'} ended.")
-    else:
-        log(f"Bohemian Wind did not answer within {wait_s:.0f} seconds, so its {ended} solver{'s' if ended != 1 else ''} {'were' if ended != 1 else 'was'} ended directly. "
+        while f.is_file() and time.time() - t < wait_s:
+            time.sleep(0.2)
+        if not f.is_file():
+            log("The CFD run was stopped. Nothing of it was kept; the last completed result is as it was.")
+            continue
+        ended, quiet = 0, 0
+        while quiet < 3:                                       # a program that is slow, and not held, may start one more
+            got = sum(procs.end(x.get("pid"), x.get("born")) for x in (procs.read(f) or d).get("solvers") or [])
+            ended += got
+            quiet = 0 if got else quiet + 1
+            time.sleep(0.3)
+        if procs.is_case_folder(d.get("work")):
+            procs.remove(d["work"], 3)                         # what the program still holds it takes away itself, once it answers
+        log(f"Bohemian Wind did not answer within {wait_s:.0f} seconds, so its {_solvers(ended)} {'were' if ended != 1 else 'was'} ended directly. "
             "The computer is free again; the program says that the run was stopped as soon as it answers.")
     return 0
+
+
+def _strays() -> tuple:
+    """Case folders whose program is gone and whose record is lost: ours by their name and by what is in them. A folder
+    of a version that did not sign them is taken only when nothing has touched it for a day. (how many, megabytes)"""
+    n, mb = 0, 0.0
+    seen = set()
+    for c in cfd.case_places():
+        for d in sorted(Path(c).glob("bw-cfd-*")):
+            if d in seen or not procs.is_case_folder(d):
+                continue
+            seen.add(d)
+            owner = procs.read(d / cfd.OWNER)
+            try:
+                if owner is not None:
+                    if procs.same(owner.get("pid"), owner.get("born")):
+                        continue
+                else:
+                    names = [x.name for x in d.iterdir()]
+                    if (not names or not all(re.fullmatch(r"sector_\d+_\d+|case|n\d+_\d+|out", x) for x in names)
+                            or time.time() - max(x.stat().st_mtime for x in (d, *d.iterdir())) < 86400):
+                        continue
+                size = sum(x.stat().st_size for x in d.rglob("*") if x.is_file()) / 1e6
+            except OSError:
+                continue
+            if procs.remove(d, 5):
+                n, mb = n + 1, mb + size
+    return n, mb
+
+
+def tidy() -> list:
+    """At the start of the program: what a copy that ended in the middle of its CFD work left behind is ended and taken
+    away, and only that. Returns what the page says about it, one sentence or two for each; [] when there was nothing."""
+    said = []
+    for f, _, alive in records():
+        if not alive:
+            procs.clear(f, 0.0)
+    for f in sorted(cfd.home().glob(procs.LEFT + "*.json")):
+        d = procs.read(f)
+        try:
+            f.unlink()
+        except OSError:
+            continue
+        if d is None:
+            continue
+        what = "a measurement of its CFD solvers" if d.get("what") == "measure" else "a CFD run"
+        said.append(f"Bohemian Wind ended in the middle of {what}" + (f" that began at {str(d['started'])[:16]}" if d.get("started") else "") + ". "
+                    + (f"{_solvers(int(d['ended']), 'still at work and ' + ('has' if d['ended'] == 1 else 'have') + ' been ended')}. " if d.get("ended") else "Its solvers ended with it. ")
+                    + ("Its case folder was taken away. " if d.get("removed") else f"Its case folder could not be taken away and can be deleted by hand: {d.get('folder')}. ")
+                    + "The last completed result is as it was.")
+    n, mb = _strays()
+    if n:
+        said.append(f"{n} case folder{'s' if n != 1 else ''} that earlier CFD runs had left ({mb:,.0f} MB) {'were' if n != 1 else 'was'} taken away.")
+    return said
 
 
 def trial(minutes: float = 2.0, log=print) -> dict:
@@ -307,7 +330,7 @@ def trial(minutes: float = 2.0, log=print) -> dict:
     grid = tr.from_function(lambda x, y: 1000.0 + 80.0 * np.exp(-(x * x + y * y) / (2 * 1500.0 ** 2)), 0.0, 30.0, half_km=8, res=100)
     idle = _median([_probe() for _ in range(7)])
     said, out = [], {}
-    work = Path(cfd.work_folder())
+    work = Path(tempfile.mkdtemp(prefix="bw-trial-"))
 
     def go() -> None:
         try:

@@ -13,7 +13,8 @@ import pytest
 
 from bohemian_wind import issuer
 from bohemian_wind import terrain as tr
-from bohemian_wind.flow import cfd, solvers
+from bohemian_wind.flow import cfd, procs, solvers
+from bohemian_wind.project import Project
 
 
 @pytest.fixture
@@ -150,10 +151,11 @@ def test_a_run_that_is_held_back_says_so_and_takes_fewer_at_a_time(slow_solvers,
     assert "4 at a time (few, so that the computer can still be worked on)" in said[0] and "this one has not been measured" in said[0]
     slow = [m for m in said if "times slower than estimated" in m]
     assert len(slow) == 1                                                            # said once, not every two seconds
-    assert "From here on 2 wind directions run at a time instead of 4" in slow[0] and "Stop the CFD run" in slow[0]
+    assert "From here on 2 wind directions run at a time instead of 4" in slow[0] and '"Stop" ends it' in slow[0]
     assert "weak charger" in slow[0]                                                 # the system itself reports nothing here
     assert slow_solvers["most"] == 4 and slow_solvers["most_after"] <= 2
     assert (tmp_path / "out" / "cfd.npz").is_file() and not cfd.running_file().exists()
+    assert not [m for m in said if " hours" in m and "0." in m.split(" hours")[0][-4:]]         # "6 minutes", never "0.1 hours"
 
 
 def test_a_count_the_user_chose_is_kept_and_the_run_only_says_that_it_is_slow(slow_solvers, tmp_path):
@@ -193,17 +195,15 @@ def test_a_stop_from_outside_the_page_ends_the_run(slow_solvers, tmp_path):
     assert solvers.going() is None
 
 
-def test_solvers_are_ended_by_their_own_numbers_when_the_program_does_not_answer(own_folder):
+def test_only_the_solvers_that_were_written_down_are_ended_when_the_program_does_not_answer(own_folder):
+    """A number alone names nobody for long: the process must also have started at the moment that was written down."""
     sleeper = [sys.executable, "-c", "import time; time.sleep(120)"]
     mine, other = subprocess.Popen(sleeper), subprocess.Popen(sleeper)
-    name = os.path.splitext(os.path.basename(os.path.realpath(sys.executable)))[0]
     try:
-        time.sleep(0.5)
-        if os.name != "nt":                            # the name the system itself gives the process ("python", "python3", ...)
-            with open(f"/proc/{mine.pid}/comm", encoding="utf-8") as fh:
-                name = fh.read().strip()
-        cfd.running_file().write_text(json.dumps({"pid": os.getpid(), "started": "now", "solvers": [
-            {"pid": mine.pid, "program": name}, {"pid": other.pid, "program": "simpleFoam"}]}))     # that number is another program's now
+        time.sleep(0.3)
+        cfd.running_file().write_text(json.dumps({"pid": os.getpid(), "born": procs.born(os.getpid()), "started": "now", "solvers": [
+            {"pid": mine.pid, "born": procs.born(mine.pid), "program": "simpleFoam"},
+            {"pid": other.pid, "born": "12345", "program": "simpleFoam"}]}))         # that number is another process's by now
         said = []
         assert solvers.stop_from_outside(0.6, said.append) == 0                      # nobody answers the request: this test is not a run
         mine.wait(10)
@@ -213,16 +213,60 @@ def test_solvers_are_ended_by_their_own_numbers_when_the_program_does_not_answer
         for p in (mine, other):
             if p.poll() is None:
                 p.kill()
+            p.wait()
         cfd.running_file().unlink(missing_ok=True)
         cfd.stop_file().unlink(missing_ok=True)
 
 
-def test_a_record_left_by_a_copy_that_crashed_is_cleared_away(own_folder):
+def test_what_a_copy_that_crashed_left_is_ended_taken_away_and_said(own_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr(cfd, "case_places", lambda: [str(tmp_path)])
     gone = subprocess.Popen([sys.executable, "-c", "pass"])
     gone.wait()
-    cfd.running_file().write_text(json.dumps({"pid": gone.pid, "started": "then", "solvers": []}))
-    assert solvers.going() is None and not cfd.running_file().exists()
-    assert solvers.stop_from_outside(0.2, lambda m: None) == 1
+    left, other = (subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]) for _ in range(2))
+    case, stranger = tmp_path / "bw-cfd-left", tmp_path / "bw-cfd-of-another-program"
+    for d in (case, stranger):
+        d.mkdir()
+        (d / "file").write_text("x")
+    try:
+        time.sleep(0.3)
+        cfd.running_file(gone.pid).write_text(json.dumps({"pid": gone.pid, "born": "1", "started": "2026-12-24 03:10:00", "work": str(case), "what": "run", "solvers": [
+            {"pid": left.pid, "born": procs.born(left.pid), "program": "simpleFoam"}, {"pid": other.pid, "born": "1", "program": "simpleFoam"}]}))
+        assert solvers.going() is None                                               # that copy is gone: no run is going on
+        said = solvers.tidy()
+        left.wait(10)
+        assert other.poll() is None and not case.exists() and stranger.exists()       # only what was written down, or signed
+        assert len(said) == 1 and "ended in the middle of a CFD run that began at 2026-12-24 03:10" in said[0]
+        assert "1 solver was still at work and has been ended" in said[0] and "case folder was taken away" in said[0] and "last completed result is as it was" in said[0]
+        assert solvers.tidy() == [] and not list(own_folder.glob("cfd-*"))              # said once
+        (stranger / cfd.OWNER).write_text(json.dumps({"pid": gone.pid, "born": "1"}))   # signed by a copy that is gone: ours to take away
+        assert "1 case folder that earlier CFD runs had left" in solvers.tidy()[0] and not stranger.exists()
+    finally:
+        for p in (left, other):
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+
+
+def test_a_stored_run_is_put_back_when_the_program_ended_while_it_was_being_replaced(tmp_path):
+    p = Project.create(tmp_path / "p", "Hill", 0.0, 30.0, 1000)
+    aside = p.folder / "cfd" / "earlier" / "20261224-031000"
+    aside.mkdir(parents=True)
+    for n in ("cfd.npz", "cfd.json", "cfd_key.json"):
+        (aside / n).write_text("the stored run")
+    note = p.folder / "cfd" / "run-in-progress.json"
+    note.write_text(json.dumps({"aside": "cfd/earlier/20261224-031000", "pid": os.getpid(), "born": procs.born(os.getpid())}))
+    Project.open(p.folder)
+    assert aside.is_dir() and not (p.folder / "cfd" / "cfd.npz").exists()               # the copy that makes the new run is at work
+    note.write_text(json.dumps({"aside": "cfd/earlier/20261224-031000", "pid": os.getpid(), "born": "1"}))
+    Project.open(p.folder)
+    assert (p.folder / "cfd" / "cfd.npz").read_text() == "the stored run" and (p.folder / "cfd" / "cfd_key.json").is_file()
+    assert not aside.exists() and not note.exists()
+
+
+def test_times_and_counts_are_said_as_one_says_them():
+    assert [cfd.hours_words(h) for h in (0.1, 0.004, 0.017, 1.0, 1.4, 2.04, 7.26, 11.6)] == ["6 minutes", "1 minute", "1 minute", "60 minutes", "84 minutes", "2 hours", "7.3 hours", "12 hours"]
+    e = cfd.estimate(4000.0, cfd.Settings(cell_m=200.0), 1)
+    assert cfd.start_line(e, 1).startswith("CFD: 1 wind direction, ") and "1 wind directions" not in cfd.start_line(e, 1)
 
 
 def test_the_count_is_chosen_from_what_was_measured():

@@ -107,6 +107,18 @@ def of(item: str) -> str | None:
     return next((m["key"] for m in MODULES if item in m["items"]), None)
 
 
+def title(key: str) -> str:
+    """What a calculation, a screen or a tool ("tool:<key>") is called on the screens. Never the key itself."""
+    if key in CALC_TITLES:
+        return CALC_TITLES[key][0]
+    if key in SCREENS:
+        return SCREENS[key][0]
+    if key.startswith("tool:"):
+        from . import toolbox  # noqa: PLC0415
+        return toolbox.title(key[5:])
+    return {"buildings": "Buildings from open data", "pack": "Environmental and permitting evidence"}.get(key, "A calculation")
+
+
 def _item(key: str, tools: dict) -> dict:
     if key.startswith("tool:"):
         t = tools[key[5:]]

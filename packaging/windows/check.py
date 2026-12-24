@@ -103,6 +103,15 @@ def ping(port: int) -> bool:
         return False
 
 
+def processes():
+    """The program's own way to name a process for certain (flow/procs.py needs nothing but Python)."""
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("bw_procs", REPO / "bohemian_wind" / "flow" / "procs.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def wait_for(what, seconds: float, step: float = 0.5):
     t0 = time.time()
     while time.time() - t0 < seconds:
@@ -357,9 +366,11 @@ def msix(out: Path) -> None:
                          "the installed package's entries are not listed")
         if ids != "App,StopCfd":
             raise CheckError(f"the installed package has the Start-menu entries {ids}, not App and StopCfd.")
-        running, halt = state_file.with_name("cfd-running.json"), state_file.with_name("cfd-stop")
+        me = os.getpid()
+        running, halt = state_file.with_name(f"cfd-running-{me}.json"), state_file.with_name(f"cfd-stop-{me}")
         halt.unlink(missing_ok=True)
-        running.write_text(json.dumps({"pid": os.getpid(), "started": "the check", "solvers": []}), encoding="utf-8")   # a run that never answers
+        running.write_text(json.dumps({"pid": me, "born": processes().born(me), "started": "the check", "what": "run", "solvers": [], "work": None,   # a run that never answers
+                                       "stop": halt.name}), encoding="utf-8")
         try:
             powershell(f"Invoke-CommandInDesktopPackage -PackageFamilyName '{family}' -AppId StopCfd "
                        f"-Command '{where / 'python' / 'python.exe'}' -Args '-m bohemian_wind cfd stop --wait 3'",

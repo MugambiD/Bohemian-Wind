@@ -23,6 +23,7 @@ import hashlib
 import json
 import contextlib
 import copy
+import os
 import shutil
 import time
 import zipfile
@@ -37,6 +38,7 @@ from . import jsonout, notices, paths
 from .notices import ESTIMATE_NOTE
 
 FILE = "project.json"
+CFD_ASIDE = "run-in-progress.json"      # in the cfd folder: a CFD run is being made in place of the one that is stored
 STEPS = ("data", "longterm", "map", "layout", "environment", "pack")
 ENGINE_NAMES = {"linear": "Own linear flow model (terrain speed-up)",
                 "linear_wide": "Own linear flow model, with the terrain far around the map",
@@ -387,6 +389,8 @@ class Project:
         if isinstance(lay, dict) and lay.get("positions"):
             from .environment import constraints  # noqa: PLC0415
             constraints.say_no_homes(lay)          # 0.6.0 and before did not say that a layout knew of no homes
+        if (folder / "cfd" / CFD_ASIDE).is_file():
+            p.mend_cfd()
         return p
 
     def save(self) -> None:
@@ -1274,20 +1278,48 @@ class Project:
                 if f.is_file():
                     f.replace(aside / f.name)
             log(f"CFD: the settings or the terrain have changed, so the run is made again. The earlier one is kept in {self.rel(aside)}.")
+            self._cfd_aside_note(aside)
         kfile.unlink(missing_ok=True)
         try:
             cfd.run(grid, key["centres"], out, key["half_km"] * 1000.0, s, log=log, stop=getattr(self, "halt", None))
         except cfd.CfdError as e:
             if aside is not None:                # stopped or failed: the earlier run stands as it was
-                for f in parts:
-                    if (aside / f.name).is_file():
-                        (aside / f.name).replace(f)
-                shutil.rmtree(aside, ignore_errors=True)
+                self._cfd_back(aside)
             if str(e) == "stopped":
-                raise ProjectError("The CFD run was stopped. Nothing of it was kept; run the wind map again to start it afresh.") from e
+                raise RunCancelled("The CFD run was stopped. Nothing of it was kept, and your last completed result is as it was. "
+                                   "Run the wind map again to start it afresh.") from e
             raise ProjectError(f"The CFD run did not finish: {e}") from e
         kfile.write_text(json.dumps(key), encoding="utf-8")
+        (out / CFD_ASIDE).unlink(missing_ok=True)
         return key
+
+    def _cfd_aside_note(self, aside) -> None:
+        """Written while a CFD run is made in place of a stored one: which run was set aside, and by which copy of the program."""
+        from .flow import procs  # noqa: PLC0415
+        me = os.getpid()
+        procs.write(self.folder / "cfd" / CFD_ASIDE, {"aside": self.rel(aside), "pid": me, "born": procs.born(me)})
+
+    def _cfd_back(self, aside) -> None:
+        """The stored CFD run back in its place, as it was before a run that did not finish."""
+        for name in ("cfd.npz", "cfd.json", "cfd_key.json"):
+            if (aside / name).is_file():
+                (aside / name).replace(self.folder / "cfd" / name)
+        shutil.rmtree(aside, ignore_errors=True)
+        (self.folder / "cfd" / CFD_ASIDE).unlink(missing_ok=True)
+
+    def mend_cfd(self) -> bool:
+        """The program ended in the middle of a CFD run that was to replace a stored one: the stored run is put back.
+        True when it was. Nothing is done while the copy that makes the run is still at work."""
+        from .flow import procs  # noqa: PLC0415
+        note = procs.read(self.folder / "cfd" / CFD_ASIDE)
+        if note is None or procs.same(note.get("pid"), note.get("born")):
+            return False
+        aside = (self.folder / str(note.get("aside") or "")).resolve()
+        if (self.folder / "cfd" / "cfd_key.json").is_file() or not aside.is_relative_to((self.folder / "cfd" / "earlier").resolve()) or not (aside / "cfd.npz").is_file():
+            (self.folder / "cfd" / CFD_ASIDE).unlink(missing_ok=True)      # that run did finish, or there is nothing to put back
+            return False
+        self._cfd_back(aside)
+        return True
 
     # ---------- outputs every run leaves: the Google Earth map and the Word reports ----------
 

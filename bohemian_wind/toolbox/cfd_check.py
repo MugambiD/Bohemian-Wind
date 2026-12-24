@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import stopping
 from ..flow import cfd
 from ..flow import cfd_quality as q
 from . import Param, Tool, ToolError, common, register
@@ -52,7 +53,7 @@ def run(a: dict, out: Path, log) -> dict:
         st = cfd.Settings(cell_m=s, z0_m=float(m["z0_m"]), workers=1)
         log(f"Cells of {s:.0f} m, wind from {direction:.0f}° ...")
         try:
-            meta = cfd.run(grid, [direction], out / f"cells_{s:.0f}m", half, st, log=log)
+            meta = cfd.run(grid, [direction], out / f"cells_{s:.0f}m", half, st, log=log, stop=stopping.current())
             sp, hs, _, _ = cfd.load(out / f"cells_{s:.0f}m")
             r = cfd.ratios(sp, hs, height, grid.crop(half))[0]
         except cfd.CfdError as e:
@@ -119,7 +120,7 @@ def solvers_run(a: dict, out: Path, log) -> dict:
     found = None
     if a.get("measure", True):
         try:
-            found = solvers.measure(log=log)
+            found = solvers.measure(log=log, stop=stopping.current())
         except cfd.CfdError as e:
             raise ToolError(f"The measurement did not finish: {e}") from e
     if use == AS_FOUND:
@@ -154,8 +155,8 @@ def solvers_run(a: dict, out: Path, log) -> dict:
         "tiles": [{"k": "At a time", "v": str(count), "s": why[:60]},
                   {"k": "Measured", "v": m["at"] if m else "no", "s": f"{m['best']} at a time found" if m else "a careful count is used"},
                   {"k": "Processors", "v": str(os.cpu_count() or 2), "s": f"{cfd.memory_gb():.0f} GB of memory"}],
-        "tables": ([{"title": "What the measurement found", "head": ["At a time", "Whole computer, microseconds a cell and iteration", "Each solver", "A small sum beside it, times slower", "A quick run of 12 directions, hours at most", "Memory left free, GB", "Written to the disk, MB a minute"],
-                     "rows": [[r["solvers"], f"{r['us_machine']:.1f}", f"{r['us_each']:.1f}", f"{r['slowed']:.1f}", f"{quick * r['us_machine']:.1f}", f"{r['free_gb']:.1f}",
+        "tables": ([{"title": "What the measurement found", "head": ["At a time", "Whole computer, microseconds a cell and iteration", "Each solver", "A small sum beside it, times slower", "A quick run of 12 directions, at most", "Memory left free, GB", "Written to the disk, MB a minute"],
+                     "rows": [[r["solvers"], f"{r['us_machine']:.1f}", f"{r['us_each']:.1f}", f"{r['slowed']:.1f}", cfd.hours_words(quick * r["us_machine"]), f"{r['free_gb']:.1f}",
                                f"{r['written_mb_min']:.1f}" if "written_mb_min" in r else ""] for r in rows],
                      "note": f"One case of {m['cells']:,} cells, {m['iterations']} iterations a solver, at the priority of a real run. A smaller figure for the whole computer is faster. "
                              f"A count is left out when the small sum takes more than {solvers.USABLE:g} times as long, and a larger count is taken only when it is at least {round((solvers.GAIN - 1) * 100)} % faster."}] if rows else []),

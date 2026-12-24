@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import models as _models
+from . import cfd
 from .fields import FlowContext, FlowError, FlowResult
 
 VEGETATION = ((0.03, "grass"), (0.25, "brush"), (99.0, "trees"))      # by roughness length, up to (metres)
@@ -112,40 +113,35 @@ def command(exe: Path, terrain: Path, out: Path, direction: float, height_m: flo
 def run_direction(exe: Path, terrain: Path, work: Path, direction: float, height_m: float, z0_m: float, mesh_m: float, threads: int, timeout: float = 3600.0) -> tuple:
     out = work / f"d{int(round(direction * 10)):04d}"
     out.mkdir(parents=True, exist_ok=True)
-    flags = 0x08000000 if os.name == "nt" else 0
     try:
-        p = subprocess.run(command(exe, terrain, out, direction, height_m, z0_m, mesh_m, threads), capture_output=True, text=True, timeout=timeout, env=_env(exe), cwd=str(out),
-                           creationflags=flags, check=False)
-    except (OSError, subprocess.SubprocessError) as e:
+        code, text = cfd.outside(command(exe, terrain, out, direction, height_m, z0_m, mesh_m, threads), out / "windninja.log", _env(exe), out, timeout)
+    except OSError as e:
         raise FlowError(f"WindNinja could not be run: {e}") from e
+    except cfd.CfdError as e:
+        raise FlowError("The run was stopped." if str(e) == "stopped" else f"WindNinja {e}.") from e
     hits = sorted(out.glob("*_vel.asc"))
-    if p.returncode != 0 or not hits:
-        tail = " ".join((p.stdout + p.stderr).strip().splitlines()[-3:])
+    if code != 0 or not hits:
+        tail = " ".join(text.strip().splitlines()[-3:])
         raise FlowError(f"WindNinja gave no result for the wind from {direction:.0f}°: {tail}")
     return read_ascii(hits[-1])
 
 
 def _flow(c: FlowContext) -> FlowResult:
-    import tempfile  # noqa: PLC0415
-
     from scipy.interpolate import RegularGridInterpolator  # noqa: PLC0415
     exe = find()
     if exe is None:
         raise FlowError("WindNinja was not found on this computer.")
     grid = c.grid
     mesh = float((c.settings or {}).get("mesh_m") or max(grid.res, (grid.x[-1] - grid.x[0]) / MAX_CELLS))
-    work = Path(tempfile.mkdtemp(prefix="bw-ninja-"))
     X, Y = np.meshgrid(np.asarray(grid.x), np.asarray(grid.y))
     ratio = np.empty((len(c.centres),) + grid.shape)
-    try:
+    with cfd.session("windninja") as work:                     # the solver ends with the program, and with "Stop"
         write_terrain(grid, work / "terrain.asc")
         for i, d in enumerate(np.asarray(c.centres, dtype=float)):
             x, y, v = run_direction(exe, work / "terrain.asc", work, float(d), c.height_m, c.z0_m, mesh, max(1, (os.cpu_count() or 2) - 1))
             f = RegularGridInterpolator((y, x), np.where(np.isfinite(v), v, np.nanmean(v)), bounds_error=False, fill_value=None)
             here = float(f([[c.mast_xy[1], c.mast_xy[0]]])[0])
             ratio[i] = f((np.clip(Y, y[0], y[-1]), np.clip(X, x[0], x[-1]))) / here
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
     veg = next(name for limit, name in VEGETATION if c.z0_m <= limit)
     return FlowResult(ratio, grid, c.keep_half_m,
                       [f"WindNinja {version(exe)}: conservation of mass over the terrain, {mesh:g} m mesh, vegetation '{veg}' everywhere, neutral air. No flow separation, "

@@ -126,11 +126,13 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "app":
             from .app.server import serve
-            server, _, _ = serve(args.port, open_browser=not args.no_browser, project=args.project)
+            server, running, _ = serve(args.port, open_browser=not args.no_browser, project=args.project)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:
                 print("Stopped.")
+            finally:
+                running.close()                  # a run that is going on is stopped first: no solver outlives the program
             return 0
         if args.cmd == "demo":
             from . import demo, demos
