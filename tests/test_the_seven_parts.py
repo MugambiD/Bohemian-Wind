@@ -238,3 +238,31 @@ def test_stops_and_standards_say_what_is_known_and_give_no_verdict(ridge, chrome
         on_screen.appears(page, app, "() => /Restrictions_Record.*docx/.test((document.querySelector('.basefiles') || {}).innerText || '')", 120, ".basefiles")
         assert not page.faults
         page.context.close()
+
+
+HINTS = """() => { const c = document.createElement('canvas').getContext('2d'), cut = [];
+  document.querySelectorAll('.basepage input[placeholder]').forEach(i => { if (!i.offsetWidth) return;
+    const s = getComputedStyle(i); c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const wide = c.measureText(i.placeholder).width, room = i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    if (wide > room + 1) cut.push(`${i.placeholder}: ${Math.round(wide)} px in ${Math.round(room)}`); });
+  return cut; }"""
+
+
+def test_a_hint_in_an_empty_field_is_never_cut(ridge, chrome, tmp_path):
+    folder = shutil.copytree(ridge, tmp_path / "projects" / "ridge")
+    with on_screen.Program(tmp_path, folder, **CUT) as app:
+        page = opened(chrome, app)
+        for key, *_ in modules.ENVIRONMENT_PARTS:
+            part(page, key)
+            if key == "rules":
+                page.click('[data-base="rule-new"]')
+                page.wait_for_selector("#rr-name")
+            page.evaluate("() => document.querySelectorAll('.basepage details').forEach(d => { d.open = true; })")
+            for form in (("distance", "window", "threshold", "surface", "volume") if key == "rules" else ("",)):
+                if form:
+                    page.select_option("#rr-form", form)
+                for width in (1024, 1366, 1536, 1920):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate(HINTS) == [], (key, form, width)
+        assert not page.faults
+        page.context.close()
