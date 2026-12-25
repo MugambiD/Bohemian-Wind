@@ -27,6 +27,10 @@ A link that crosses a cable already laid is not made where another exists. Cross
 **Lengths** are straight lines, or run along the roads you give. Along roads the tool counts the cable and the trench apart,
 as several cables can share one trench. An extra length is added to the cable, 5 % at first.
 
+**Closed ground.** With a [restrictions register](restrictions-register.md) and no roads to follow, a cable goes round the areas
+that hold for cables, on the shortest way over cells of 10 to 60 m. Each finished cable is checked against the entry itself.
+One that still runs through it is named with its metres. Crossings are then not counted.
+
 **Load flow.** Every stretch is a pi circuit with resistance, reactance and capacitance. Turbines feed fixed power, and the
 substation holds the voltage. Currents are added up from the far ends and voltages worked out back again until nothing moves.
 
@@ -54,7 +58,7 @@ All are provisional working values: 33 kV; 90 % of the cable rating kept; 5 % ex
 - Only cables lose energy here. Turbine transformers, the substation and the line to the grid are not in the figures.
 - One rating holds for a cable wherever it lies. Cables side by side in one trench warm each other more than the 90 % allows.
 - Resistance is that of a warm cable at every load, which puts the yearly loss a little high.
-- Streams, land boundaries and rock on the way are not looked at when lengths are straight.
+- Except for a restrictions register, streams, land boundaries and rock on the way are not looked at when lengths are straight.
 
 ## How it was tested
 

@@ -188,9 +188,11 @@ class Ground:
     """The search grid: the terrain sampled on cells that suit the least radius, inside the window of the points."""
 
     def __init__(self, grid, points: list, lim: Limits, *, cell_m: float = 30.0, margin_m: float | None = None, closed=None, roads=None,
-                 streams=None, stream_km2: float = 0.0):
+                 streams=None, stream_km2: float = 0.0, by_metres: bool = False):
+        """by_metres: a leg over closed ground counts by its metres there and not by its share, so that a long way round is never given up
+        for a short cut through the middle."""
         from scipy.ndimage import gaussian_filter  # noqa: PLC0415
-        self.grid, self.lim = grid, lim
+        self.grid, self.lim, self.by_metres = grid, lim, by_metres
         px, py = np.array([p[0] for p in points], dtype=float), np.array([p[1] for p in points], dtype=float)
         span = max(px.max() - px.min(), py.max() - py.min())
         margin = float(margin_m if margin_m is not None else max(1000.0, 0.3 * span))
@@ -424,7 +426,7 @@ def _pull(g: Ground, pts: np.ndarray, d_in, d_out, came: float | None = None, re
         road, wet = g.road.ravel()[cc], g.wet.ravel()[cc]
         per = np.where(road, lim.reuse, g.side(cross))
         c = L * per.mean(axis=1) + lim.crossing_m * (wet[:, 1:] & ~wet[:, :-1] & ~road[:, 1:]).sum(axis=1)
-        c += BIG * g.shut.ravel()[cc].mean(axis=1) + 200.0 * L * over / gmax + 50.0 * L * np.maximum(np.abs(cross).max(axis=1) - lim.cross_pct / 100.0, 0.0)
+        c += BIG * g.shut.ravel()[cc].mean(axis=1) * (L / g.cell if g.by_metres else 1.0) + 200.0 * L * over / gmax + 50.0 * L * np.maximum(np.abs(cross).max(axis=1) - lim.cross_pct / 100.0, 0.0)
         leg[j, :len(k)], eff[j, :len(k)], ang[j, :len(k)] = L, c, np.arctan2(d[:, 1], d[:, 0])
     best = np.full((n, K), np.inf)                         # least effort of a line whose last leg is j -> j + 1 + k
     back = np.full((n, K), -1)

@@ -393,6 +393,9 @@ def from_project(project) -> dict:
         found["homes"] = homes
     found["boundary"] = _file(project, s["layout"].get("boundary_file"))
     found["baseline"] = _file(project, s["layout"].get("baseline_file"))
+    from . import register  # noqa: PLC0415
+    book = register.file_now(project)
+    found["restrictions"] = str(book) if book else None
     L, E = s.get("layout") or {}, s.get("environment") or {}
     found.update({"hub_m": L.get("hub_m"), "rotor_m": L.get("rotor_m"), "sound_power_dba": E.get("sound_power_dba"),
                   "limit_dba": E.get("noise_limit_dba"), "limit_hours_year": E.get("flicker_hours_limit"),

@@ -8,7 +8,7 @@ The [baseline assessment](baseline-assessment.md) says what is there. The regist
 |---|---|
 | Where | *Environmental and social screening*; the tool *Restrictions register* (`bohemian-wind tool run restrictions_register`); `bohemian-wind restrictions` |
 | Label | Experimental |
-| Code | `bohemian_wind/register.py`, `bohemian_wind/environment/restrictions.py` |
+| Code | `bohemian_wind/register.py`, `bohemian_wind/environment/restrictions.py`, `bohemian_wind/works_held.py` |
 | Changes a project's result | Yes: the layout keeps every active restriction it can work out |
 
 ## One record a restriction
@@ -22,6 +22,47 @@ Beside them stand the domain (one of fifteen), the features it belongs to, what 
 **A value that nobody knows yet is not known.** It is never stored as 0. The record names the body to ask and whether it was asked. It takes no land, and it is counted beside the land left.
 
 **A restriction never changes the baseline.** It points to features by their IDs, has an outline of its own, or belongs to the whole project.
+
+## From where to where
+
+Every distance says both.
+
+| From | What it means for a turbine |
+|---|---|
+| The tower centre | The distance as it stands |
+| The foundation edge | The size of the foundation is added. Where the project gives none, half the rotor is added: it asks for more ground, never for less |
+| The blade tip in plan, or the edge of any works | Half the rotor is added |
+| The blade tip in three dimensions | The rotor is a ball round the hub, and the feature has a height of its own |
+
+| To | |
+|---|---|
+| The nearest point of the feature, a bank or flood line, a runway threshold | The nearest point of what is drawn |
+| Its centre | The middle of the outline |
+| A surface or a volume | One height over an outline; an outline with a lower and an upper height; or a straight link between two points with their heights and a half-width |
+
+Two examples with a rotor of 150 m. 200 m to the blade tip in plan puts the tower 275 m away. A clearance of 50 m in three dimensions, on a hub of 120 m, puts the tower 67.8 m from a tree line 15 m high, because the blades turn above the trees: √((50 + 75)² − (120 − 15)²). To the ground beside it the same clearance gives 35.0 m. The two ways are never swapped, and a change of the rotor or the hub works both out again.
+
+A height says its datum. Above sea level each tip is counted from the ground height the project holds. Where it holds none, the answer is "not known".
+
+## What it holds for
+
+Turbines, roads, cables, the overhead line, the substation, storage and temporary works are each checked by themselves. An area without turbines does not stop a road. One without any works stops everything.
+
+The program takes the roads, the cables, the substation and the crane pads from the latest run of their tools in the project, and the overhead line as a straight line from the substation to the connection point. A road counts by its edge, the other works by their middle line. A kind the project does not hold is said to be "not checked", never kept. The tools for access roads and for cables take the register themselves and go round the areas that hold for them. Where a road or a cable runs through one all the same, the tool names it with the metres.
+
+## What is worked out, and what is only recorded
+
+| Form of rule | Worked out | Recorded only |
+|---|---|---|
+| Distance, outline, corridor | The land and the layout | |
+| Height surface | One height over an outline | A sloped surface, such as those round a runway: ask the authority |
+| Volume | An outline between two heights; a link between two points | Any other shape |
+| Threshold at a receptor | Noise in dB(A), shadow flicker in hours a year and minutes a day, against the project's own screening | Any other |
+| Time window, condition | Stops of turbines | Windows for works; a stop on something that is detected |
+| Allowance | Against the ground that the roads and crane pads open | Where the project holds no earthworks: "not known" |
+| Condition on the whole project | | Always |
+
+What is only recorded says "recorded, not checked by the program" wherever it appears. It is never counted as kept.
 
 ## Several on one place
 
@@ -57,10 +98,13 @@ The distances somebody has stated become records without loss: no turbine, that 
 - Two papers on one feature, a disputed one, one past its date, and a condition on the whole project.
 - The file was opened with GDAL 3.12.4, the library QGIS reads files with, on 25 December 2026: 22 entries, every field, and its coordinate system.
 
-All on an invented site in the open ocean.
+`tests/test_measuring_restrictions.py`: the distances above worked out by hand; a height limit of 1,450 m above the sea with tips of 149 and 151 m on ground at 1,300 m, and with no ground height; a volume, a link and a range of bearings; the cells of the land against the exact position of a tower, for every kind of rule; a road through an area without turbines and through one without any works.
+
+All on invented sites, most of them in the open ocean.
 
 ## Where it stops
 
+- A height limit is checked for turbines only: the program does not hold the height of a pylon or a crane.
 - It reads no permit and no report by itself: a person enters what they say.
 - It cites a paper and links to your file. It stores no document.
 - It gives no verdict on any requirement.

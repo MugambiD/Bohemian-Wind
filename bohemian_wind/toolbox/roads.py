@@ -7,7 +7,7 @@ import numpy as np
 
 from ..civil import CivilError
 from ..civil import roads as road
-from . import Param, Tool, ToolError, civilkit, common, register
+from . import Param, Tool, ToolError, civilkit, common, keepout, register
 
 CLASSES = (4.0, 8.0, 10.0, 12.0)
 
@@ -55,23 +55,28 @@ def existing(a: dict, key: str, grid, what: str):
 def plan(a: dict, turbines: list, entrance, grid, log) -> dict:
     """The roads of a site for the tool's inputs: shared by the tools that need them."""
     lim, blade = limits(a)
-    closed, kept = None, []
+    closed, kept, rows = None, [], []
     if a.get("baseline"):
         from ..environment import baseline as bl  # noqa: PLC0415
-        from .infrastructure import constraint_masks  # noqa: PLC0415
         try:
             base = bl.read(a["baseline"])
         except bl.BaselineError as e:
             raise ToolError(str(e)) from None
         if not base.ok:
             raise ToolError("The baseline has errors: " + bl.first_errors(base))
-        closed, _, _, kept = constraint_masks(base, grid, 170.0, 140.0)
+    elif a.get("restrictions"):
+        base = keepout.empty_base()
+    if a.get("baseline") or a.get("restrictions"):
+        from .infrastructure import constraint_masks  # noqa: PLC0415
+        over, rows = keepout.kept_clear(a, base)
+        ends = [(t["x"], t["y"]) for t in turbines + ([entrance] if entrance else [])]
+        closed, _, _, kept = constraint_masks(base, grid, 170.0, 140.0, over, rows, float(a["cell_m"]), ends, lim.width_m / 2)
     ex_segs, _, ex_lines = existing(a, "existing_roads", grid, "existing roads")
     st_segs, st_of, st_lines = existing(a, "streams", grid, "streams")
     pts = [(t["x"], t["y"]) for t in turbines]
     start = (entrance["x"], entrance["y"]) if entrance else None
     window = pts + ([start] if start else [])
-    kw = dict(cell_m=float(a["cell_m"]), closed=closed, roads=ex_segs, streams=st_segs, stream_km2=0.0 if a["terrain"] == "flat" else float(a["stream_km2"]))
+    kw = dict(cell_m=float(a["cell_m"]), closed=closed, roads=ex_segs, streams=st_segs, stream_km2=0.0 if a["terrain"] == "flat" else float(a["stream_km2"]), by_metres=bool(rows))
     try:
         g = road.Ground(grid, window, lim, **kw)
         done, net = road.routes(g, pts, [t["name"] for t in turbines], start=start, log=log)
@@ -92,7 +97,7 @@ def plan(a: dict, turbines: list, entrance, grid, log) -> dict:
             la, lo = grid.to_latlon(c["x"], c["y"])
             found.append({"road": r.name, "s": c["s"], "lat": float(la), "lon": float(lo), "x": c["x"], "y": c["y"],
                           "stream": (st_lines[st_of[c["i"]]][0] or "stream") if g.stream_from == "file" else "drainage line", "area_km2": float(g.seg_info[c["i"]]) if g.seg_info is not None else None})
-    return {"limits": lim, "blade": blade, "ground": g, "routes": done, "unreached": cut, "crossings": found, "kept_out": kept, "existing": ex_lines, "net": net}
+    return {"limits": lim, "blade": blade, "ground": g, "routes": done, "unreached": cut, "crossings": found, "kept_out": kept, "rows": rows, "existing": ex_lines, "net": net}
 
 
 def _example(folder: Path) -> dict:
@@ -197,6 +202,9 @@ def run(a: dict, out: Path, log) -> dict:
         cautions += [f"No road was found to {', '.join(names)}: {why}." for why, names in by_why.items()]
         if entrance is None and not a.get("existing_roads"):
             cautions.append(f"The roads were started at {turbines[0]['name']}, for want of an entrance. Give the entrance: that turbine may be the one that is cut off.")
+    if p["rows"]:
+        from ..environment.restrictions import Turbine  # noqa: PLC0415
+        cautions += keepout.still_met(p["rows"], "roads", [(f"The road to {r.name}", np.column_stack([r.line.x, r.line.y])) for r in lines], grid, Turbine(170.0, 140.0, half={"roads": lim.width_m / 2}))
     if a["terrain"] == "flat":
         cautions.append("No terrain heights were used: the lengths are those of flat, open ground.")
     if tight:
@@ -251,6 +259,7 @@ ROAD_PARAMS = [
     Param("existing_roads", "Existing roads", "file", help="Optional: lines a delivery could use. New roads may leave from any of them, and running along one costs less."),
     Param("streams", "Streams and rivers", "file", help="Optional: mapped streams, as lines. Without them, drainage lines are worked out from the terrain."),
     Param("baseline", "Site baseline", "file", help="Optional: roads keep out of nests, sacred sites, wetlands and the like."),
+    keepout.param("Roads keep out of its areas without any works."),
     civilkit.TERRAIN, civilkit.PROJECT,
     Param("max_gradient_pct", "Steepest gradient along the road", "number", default=12.0, unit="%", low=2, high=25, help="Provisional. The transport manual of the turbine chosen gives its own."),
     Param("min_radius_m", "Least radius of the curves", "number", default=50.0, unit="m", low=10, high=300, help="On the centre line."),

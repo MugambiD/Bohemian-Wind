@@ -46,6 +46,12 @@ gradient changes no faster than a vertical curve allows. How deep the cut or hig
 **Streams.** Mapped streams when you give them. Without them, drainage lines from the terrain: hollows are filled from their
 lowest way out, each cell drains to its steepest neighbour, and a cell that drains more than the set area is a stream.
 
+**Closed ground.** The areas of a site baseline where nothing is built, and the entries of a
+[restrictions register](restrictions-register.md) that hold for roads. Round an entry of the register the ground within most
+of a cell is closed too, except beside a turbine or the entrance, because the search knows only the middles of cells. The
+finished road is then checked against the entry itself, by the edge of the road. One it still runs through is named with its
+metres.
+
 **Long blades.** A rigid load on a circle turns about one point. With the front support on a radius R and the rear axles
 L behind it, steering s from 0 (fixed) to 1 (they follow the same circle), the innermost point is a = L (1 − s/2) behind the
 front:

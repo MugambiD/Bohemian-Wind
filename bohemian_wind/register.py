@@ -204,7 +204,7 @@ def files(project) -> list:
     return sorted((nm["rev"], p) for p in (f.iterdir() if f.is_dir() else []) if p.is_file() for nm in [parse_name(p.name)] if nm)
 
 
-def _now_file(project) -> Path | None:
+def file_now(project) -> Path | None:
     """The file in use: the one the settings name, or, where an earlier version of the program dropped that line, the newest there is."""
     kept = ((project.s.get("study") or {}).get("register") or {}).get("file")
     if kept:
@@ -270,7 +270,7 @@ def _same_land(a: dict, c: dict) -> bool:
 
 def register(project) -> dict:
     """The register as it stands: {"file" (None before the first change), "rev", "date", "records", "changes", "milestone", "begun", "ids"}."""
-    p, b = _now_file(project), None
+    p, b = file_now(project), None
     held = _held(project)
     if p is None:
         if held:
@@ -327,7 +327,7 @@ def sync(project, reg: dict, save: bool = True) -> None:
 
 def refresh(project) -> bool:
     """Take in a register file that was changed outside the program (in QGIS, or by hand). True when it had changed."""
-    p = _now_file(project)
+    p = file_now(project)
     if p is None or not p.is_file():
         return False
     if ((project.s.get("study") or {}).get("register") or {}).get("mark") == _mark(p):
@@ -447,7 +447,7 @@ def close_milestone(project, name: str, stage=None) -> dict:
 
 def history(project) -> list:
     """The revisions of the register, the newest last."""
-    now, out = _now_file(project), []
+    now, out = file_now(project), []
     for rev, p in files(project):
         try:
             got = load_file(p)

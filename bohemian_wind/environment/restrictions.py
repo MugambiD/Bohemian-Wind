@@ -641,10 +641,12 @@ def kept_by_layout(r: dict, works: str = "turbines") -> bool:
 class Turbine:
     """The size of the turbine, as the distances need it."""
 
-    def __init__(self, tip_m: float = 200.0, rotor_m: float = 160.0, foundation_m: float | None = None):
+    def __init__(self, tip_m: float = 200.0, rotor_m: float = 160.0, foundation_m: float | None = None, half: dict | None = None):
+        """half: half the width of the other works by their kind, for their own edge."""
         self.tip, self.rotor, self.foundation = float(tip_m), float(rotor_m), foundation_m
         self.radius = self.rotor / 2.0
         self.hub = self.tip - self.radius
+        self.half = half or {}
 
 
 def distance_m(r: dict, T: Turbine) -> float:
@@ -657,7 +659,7 @@ def distance_m(r: dict, T: Turbine) -> float:
 def added_m(r: dict, T: Turbine, works: str = "turbines") -> float:
     """What the measuring line adds to the distance, in plan: a turbine is larger than its tower."""
     if works != "turbines":
-        return 0.0                                     # a road, a cable or a pad is checked by its own edge
+        return float(T.half.get(works, 0.0)) if r["from"] != "tower" or r["form"] == "outline" else 0.0      # by its own edge
     if r["from"] == "foundation":
         return float(T.foundation) if T.foundation else T.radius
     return T.radius if r["from"] in ("tip_plan", "tip_3d", "works") else 0.0
@@ -861,7 +863,7 @@ def against(rows: list, turbines: list, to_xy, T: Turbine, z=None, ground=None) 
             row["state"] = "recorded"
             continue
         if r["form"] not in PLACED:
-            row.update(state="recorded", why="see the studies of noise, flicker and stops")
+            row.update(state="", why="worked out by the studies of noise, flicker and stops, not by a distance")
             continue
         if not kept_by_layout(r):
             row["why"] = "agreed in writing"

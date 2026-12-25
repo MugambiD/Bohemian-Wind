@@ -97,10 +97,13 @@ def run(a: dict, out: Path, log) -> dict:
         return rec["result"]
 
     # 1 roads, 2 soil, 3 foundations, 4 their quantities
+    from .. import register as restrictions  # noqa: PLC0415
+    book = restrictions.file_now(p)
+    kept = {"restrictions": str(book) if book else None}
     entrance = a.get("entrance_lat") is not None and a.get("entrance_lon") is not None
     ground = {"project": folder, "terrain": a["terrain"]}
     r = stage("roads", {"turbines": turbines, "entrance_lat": a.get("entrance_lat"), "entrance_lon": a.get("entrance_lon"), "existing_roads": a.get("existing_roads"), "max_gradient_pct": a["max_gradient_pct"],
-                        "blade_m": float(t["rotor_m"]) / 2.0, **ground},
+                        "blade_m": float(t["rotor_m"]) / 2.0, **kept, **ground},
               "" if entrance or a.get("existing_roads") else "Give the entrance of the site, or a file of existing roads.")
     missed = list(r["data"]["unreached"]) if r else []
     roads = str(out / f"1 {STAGES[0][1]}" / "roads.geojson") if r and r["data"]["total_m"] > 0 else None
@@ -111,7 +114,7 @@ def run(a: dict, out: Path, log) -> dict:
     b = stage("bill", {"turbines": turbines, "roads": roads, "max_gradient_pct": a["max_gradient_pct"], "crossings": len(r["data"]["crossings"]) if r else None, **size, **soil, **ground})
 
     # 5 cables, 6 the line to the grid
-    c = stage("cables", {"turbines": turbines, "rated_mw": size["rated_mw"], "substation_lat": a.get("substation_lat"), "substation_lon": a.get("substation_lon"), "generation": str(hourly) if hourly.is_file() else None})
+    c = stage("cables", {"turbines": turbines, "rated_mw": size["rated_mw"], "substation_lat": a.get("substation_lat"), "substation_lon": a.get("substation_lon"), "generation": str(hourly) if hourly.is_file() else None, **kept})
     cab = (c or {}).get("data", {}).get("layouts", {}).get(CABLE_LAYOUT) if c else None
     g, km = None, a.get("line_km")
     if km is None and c and a.get("connection_lat") is not None and a.get("connection_lon") is not None:

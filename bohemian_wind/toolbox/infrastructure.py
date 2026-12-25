@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import Param, Tool, ToolError, common, register
+from . import Param, Tool, ToolError, common, keepout, register
 
 ROUTE_RES_M = 100.0          # the ground is walked on cells of this size
 SLOPE_SOFT_PCT = 8.0         # a road or trench on ground this steep costs twice the flat metre
@@ -153,20 +153,27 @@ def pull(pts: list, router: Router) -> list:
     return out
 
 
-def constraint_masks(baseline, grid, tip_m: float, rotor_m: float) -> tuple:
-    """(cells a road keeps out of, cells a substation keeps out of, cells inside the project area, the names of the first)."""
+def constraint_masks(baseline, grid, tip_m: float, rotor_m: float, over=None, rows: list = (), cell_m: float = 0.0, points: list = (), wide_m: float = 0.0) -> tuple:
+    """(cells a road keeps out of, cells a substation keeps out of, cells inside the project area, the names of the first). over: the
+    project's own distances by category; rows: the entries of a restrictions register, of which those for roads and for a substation hold. cell_m, points: see keepout.shut. wide_m: half the width of the road."""
     from ..environment import baseline as bl  # noqa: PLC0415
+    from ..environment import restrictions as restr  # noqa: PLC0415
     from ..environment.constraints import Feature, polygon_mask  # noqa: PLC0415
     import copy  # noqa: PLC0415
     road, anything = np.zeros(grid.shape, bool), np.zeros(grid.shape, bool)
     part = copy.copy(baseline)
     part.items = [i for i in baseline.items if i.category in ROUTE_KEEPS_OUT]
     named = []
-    for label, mask in bl.siting_layers(part, grid, tip_m, rotor_m) if part.items else []:
+    for label, mask in bl.siting_layers(part, grid, tip_m, rotor_m, over) if part.items else []:
         road |= mask
         named.append(label)
-    for _, mask in bl.siting_layers(baseline, grid, tip_m, rotor_m) if baseline.items else []:
+    for _, mask in bl.siting_layers(baseline, grid, tip_m, rotor_m, over) if baseline.items else []:
         anything |= mask
+    if rows:
+        size = restr.Turbine(tip_m, rotor_m, half={"roads": wide_m})
+        road |= keepout.shut(rows, "roads", grid, size, cell_m, points)
+        named += [restr.layer_label(r, size) for r in keepout.of(rows, "roads")]
+        anything |= keepout.shut(rows, "substation", grid, size)
     inside = np.zeros(grid.shape, bool)
     for rings in baseline.project_area:
         inside |= polygon_mask(grid, Feature("polygon", rings))
@@ -239,16 +246,19 @@ def run(a: dict, out: Path, log) -> dict:
             raise ToolError(str(e)) from None
         if not base.ok:
             raise ToolError("The baseline has errors: " + bl.first_errors(base))
+    elif a.get("restrictions"):
+        base = keepout.empty_base()
     P = common.locate(pts, grid)
     x, y = np.array([p["x"] for p in P[:len(turbines)]]), np.array([p["y"] for p in P[:len(turbines)]])
     rotor, tip = float(a.get("rotor_m") or 140.0), float(a.get("hub_m") or 100.0) + float(a.get("rotor_m") or 140.0) / 2
-    road_shut, no_station, area, kept_out = constraint_masks(base, grid, tip, rotor) if base else (None, None, None, [])
+    held = keepout.kept_clear(a, base)
+    road_shut, no_station, area, kept_out = constraint_masks(base, grid, tip, rotor, *held, cell or ROUTE_RES_M, list(zip(x, y))) if base else (None, None, None, [])
     router = Router(grid, float(a["max_slope_pct"]), road_shut, cell) if a["terrain"] != "flat" or central or base else None
     names, spot = [t["name"] for t in turbines], None
     if central:
         spots = np.ones(router.shape, bool)
         if base:
-            spots = (area & ~no_station)[::router.step, ::router.step]
+            spots = ((area if base.project_area else True) & ~no_station)[::router.step, ::router.step]
         spot = central_spot(router, list(zip(x, y)), spots, 1.1 * tip)
         if spot is None:
             raise ToolError(f"No spot was found for a substation: open ground up to {SUBSTATION_SLOPE_PCT:g} % steep"
@@ -301,6 +311,10 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append("No terrain heights were used: the routed lengths equal the straight ones. Choose terrain heights to route round steep ground.")
     if blocked:
         cautions.append("No way was found on ground under the slope limit for: " + "; ".join(blocked) + ". Their straight length is shown; expect more.")
+    if held[1]:
+        from ..environment.restrictions import Turbine  # noqa: PLC0415
+        size = Turbine(tip, rotor)
+        cautions += keepout.still_met(held[1], "roads", [(k, p) for k, p in lines], grid, size)
     if central:
         cautions.append("The substation is the spot with the easiest ways to all the turbines. The grid company, a soil survey and the land agreements decide where it can stand.")
     between = "From the substation to every turbine" if central else "Between turbines"
@@ -339,6 +353,7 @@ register(Tool(
            help="A central one: the program finds the spot with the easiest ways to all the turbines, and links each of them to it."),
      Param("baseline", "Site baseline", "file",
            help="Optional: roads and cables keep out of nests, sacred sites, wetlands and the like, and the substation out of every buffer."),
+     keepout.param("Roads and cables keep out of its areas without any works, and the substation too."),
      Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),
            help=f"With heights the routes go round steep ground; on flat ground there are straight lengths only. {common.HEIGHTS_KEPT} The other two work offline."),
      Param("max_slope_pct", "Steepest ground a road may cross", "number", default=20.0, unit="%", low=3, high=60, advanced=True),

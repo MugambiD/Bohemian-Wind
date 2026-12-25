@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 
 from . import assumptions as assume
-from . import jsonout, libraries, register
+from . import jsonout, libraries, register, works_held
 from .environment import baseline as bl
 from .environment import baseline_study as bs
 from .environment import desk_baseline as dk
@@ -686,15 +686,17 @@ def _fetched_inside(project, b: bl.Baseline) -> list:
 
 def _mark(project) -> str:
     L, lay = project.s["layout"], project.result("layout") or {}
-    reg = register._now_file(project)                                    # noqa: SLF001
+    reg = register.file_now(project)
     files = [L.get("baseline_file"), L.get("buildings_file"), project.rel(reg) if reg is not None else None, "terrain/grid.npz"]
+    tools = project.folder / "tools"
+    runs = sorted(d.name for d in tools.iterdir() if d.name.startswith(("access_roads_", "collector_network_", "design_chain_", "earthworks_"))) if tools.is_dir() else []
     stamps = []
     for rel in files:
         f = project.folder / rel if rel else None
         stamps.append([rel, f.stat().st_mtime_ns, f.stat().st_size] if f is not None and f.is_file() else [rel])
     kept = project.folder / "layouts"
     sets = [[f.name, f.stat().st_mtime_ns] for f in sorted(kept.glob("*json"))] if kept.is_dir() else []      # the turbines of each scenario, and its name
-    return json.dumps([stamps, L.get("baseline_buffers") or {}, L.get("baseline_start") or {}, project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
+    return json.dumps([stamps, runs, (project.result("environment") or {}).get("at"), L.get("baseline_buffers") or {}, L.get("baseline_start") or {}, project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
 
 
 def _terrain(project):
@@ -745,6 +747,7 @@ def assessment(project) -> tuple:
                             _origin(project, b), other_counts=_fetched_inside(project, b), held=reg["records"], terrain=_terrain(project), foundation_m=project.foundation_m(), soon_days=S["soon_days"], reach=S["reach"])
         a["register"] = {**a["register"], "file": reg["file"].name if reg["file"] else "", "rev": reg["rev"], "history": register.history(project), "stage": S["stage"],
                          "stage_text": restr.STAGES[S["stage"]] if S["stage"] is not None else ""}
+        _works(project, a, b, reg["records"], tip, rotor, land.grid.to_xy)
         lay = project.result("layout") or {}
         a["layout"] = {"turbines": len(lay.get("positions") or []), "at": lay.get("at") or "", "p50_gwh": lay.get("p50_gwh"), "left_km2": (lay.get("constraints") or {}).get("buildable_km2"),
                        "stale": bool(lay) and bool(project.stale_reason("layout"))}
@@ -761,6 +764,32 @@ def assessment(project) -> tuple:
         _CACHE.clear()                                                      # one project at a time: the land of a large site is tens of megabytes
         _CACHE[str(project.folder)] = (mark_, *got)
         return got
+
+
+def _works(project, a: dict, b: bl.Baseline, rows: list, tip: float, rotor: float, to_xy) -> None:
+    """Roads, cables, the line, the substation and the crane pads against the restrictions that hold for them, the ground they open
+    against an allowance, and the levels at homes against a threshold: each into its row of the register."""
+    held = works_held.held(project)
+    rows = restr.now(rows, b)
+    by = works_held.check(rows, held, to_xy, restr.Turbine(tip, rotor, project.foundation_m()))
+    foot, got = (works_held.footprint_ha(project) if any(r["form"] == "allowance" for r in rows) else None), (works_held.levels(project) if any(r["form"] == "threshold" for r in rows) else {})
+    a["works"] = {k: {q: w[q] for q in ("held", "from", "at", "what")} | {"n": len(w["shapes"]), "label": restr.WORKS[k]} for k, w in held.items()}
+    acts = []
+    for r, row in zip(rows, a["restrictions"]):
+        row["works"] = by.get(r["id"], [])
+        acts += [{"level": "act", "key": f"works:{r['id']}:{w['works']}", "now": True, "text": works_held.not_kept_text(r, w)} for w in row["works"] if w["state"] == "not kept"]
+        row["value_check"] = None
+        if r["status"] != "superseded" and restr.how(r)[0] or not r["known"]:
+            if r["form"] == "allowance":
+                row["value_check"] = {**works_held.allowance(r, foot), "named": []}
+            elif r["form"] == "threshold" and r["unit"] in ("db", "h_year", "min_day"):
+                row["value_check"] = works_held.threshold(r, got, to_xy)
+        c = row["value_check"]
+        if c and c["state"] == "not kept":
+            acts.append({"level": "act", "key": f"value:{r['id']}", "now": True, "text": f"{r['name']}: {restr.rule_text(r)}, by {restr.who_text(r)}, is not kept: {c['why']}" + (". " + ", ".join(f"{n['name']} ({n['v']:g})" for n in c["named"][:6])
+                         + (f" and {len(c['named']) - 6} more" if len(c["named"]) > 6 else "") if c["named"] else "") + "."})
+    first = sum(1 for f in a["findings"] if f["level"] == "act")
+    a["findings"][first:first] = acts
 
 
 def _flat(project, b: bl.Baseline | None):

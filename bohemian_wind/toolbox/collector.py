@@ -7,7 +7,7 @@ import numpy as np
 
 from ..electrical import ElectricalError, cables, flow
 from ..electrical import collector as net
-from . import Param, Tool, ToolError, civilkit, common, register
+from . import Param, Tool, ToolError, civilkit, common, keepout, register
 from .demand import _column
 
 LAYOUTS = (("tree", "Shortest tree"), ("branches", "Branches"), ("strings", "Strings"))
@@ -54,8 +54,8 @@ def middle(xy: np.ndarray) -> np.ndarray:
     return c
 
 
-def build(a: dict, xy: np.ndarray, roads: list | None, log=lambda m: None) -> dict:
-    """The three layouts, sized. xy: the substation first, then the turbines."""
+def build(a: dict, xy: np.ndarray, roads: list | None, log=lambda m: None, bends: keepout.Round | None = None) -> dict:
+    """The three layouts, sized. xy: the substation first, then the turbines. bends: the ways round what is closed, where there is any."""
     n = len(xy) - 1
     kv, mw, pf = float(a["voltage_kv"]), float(a["rated_mw"]), float(a["power_factor"])
     table, own = cables_of(a, kv)
@@ -65,11 +65,11 @@ def build(a: dict, xy: np.ndarray, roads: list | None, log=lambda m: None) -> di
     most = min(big, int(a["max_per_string"])) if a.get("max_per_string") else big
     dur = duration_of(a, n * mw)
     try:
-        way = net.Along(xy, roads) if roads else None
+        way = net.Along(xy, roads) if roads else bends
         D = way.length if way else net.straight(xy)
-        line = None if way else xy
+        line = None if roads else xy
         log(f"Laying out {n} turbines, at most {most} to a cable ...")
-        routes = net.strings(D, most, xy, avoid=way is None)
+        routes = net.strings(D, most, xy, avoid=not roads)
         plans = {"tree": net.shortest_tree(D), "strings": net._edges(routes)}                      # noqa: SLF001
         plans["branches"] = net.branches(D, most, line, [plans["strings"]])
         kw = dict(kv=kv, turbine_mw=mw, pf=pf, duration=dur, slack=float(a["slack_pct"]) / 100.0, hz=float(a["frequency_hz"]), loss_value=a.get("loss_value"), life_factor=net.life(float(a["years"]), float(a["return_pct"])))
@@ -101,7 +101,13 @@ def run(a: dict, out: Path, log) -> dict:
     roads = None
     if a.get("roads"):
         roads = [np.column_stack(grid.to_xy([p[0] for p in c], [p[1] for p in c])) for _, c in civilkit.lines_of(a["roads"], "roads")]
-    b = build(a, xy, roads, log)
+    rows, size = [], None
+    if a.get("restrictions"):
+        from ..environment.restrictions import Turbine  # noqa: PLC0415
+        rows, size = keepout.kept_clear(a)[1], Turbine()
+    bends = keepout.Round(xy, rows, grid, size) if rows and not roads else None
+    b = build(a, xy, roads, log, bends if bends and bends.ways else None)
+    register_rows = rows
     way, kv, mw, n = b["way"], b["kv"], b["mw"], b["n"]
     value, lf = a.get("loss_value"), net.life(float(a["years"]), float(a["return_pct"]))
     cur = str(a.get("currency") or "USD")[:8]
@@ -146,6 +152,10 @@ def run(a: dict, out: Path, log) -> dict:
             cautions.append(f"{title}: the voltage at a turbine moves by {d['voltage_rise_pct']:+.1f} % at full load, beyond the {limit:g} % you set.")
         if d["crossings"]:
             cautions.append(f"{title}: {d['crossings']} crossing(s) of cables are left.")
+    if register_rows:
+        drawn = {(names[i], names[j]): way.path(j, i) if way else np.array([xy[j], xy[i]]) for key, _ in LAYOUTS for i, j in b["layouts"][key].edges}
+        cautions += keepout.still_met(register_rows, "cables", [(f"The cable from {i} to {j}", q) for (i, j), q in drawn.items()], grid, size)
+        cautions += keepout.still_met(register_rows, "substation", [("The substation", xy[:1])], grid, size)
     if data["tree"]["side_by_side"] > 1:
         cautions.append(f"The shortest tree gathers more than one cable can carry: up to {data['tree']['side_by_side']} lie side by side in one trench, where they warm each other. Take it as the least trench, not as a layout to build.")
     if not b["own"]:
@@ -161,7 +171,7 @@ def run(a: dict, out: Path, log) -> dict:
     tables = [{"title": "Three ways to lay the cables", "head": ["Layout", "Cables into the substation", "Cable, km", "Trench, km", "Most turbines on one", "Side by side", "Crossings", "Loss at full load, %", "Loss a year, MWh", "Loss a year, %", "Voltage change, %", "Highest load of a cable, %"]
                + ([f"Cables, {cur}"] if priced else []) + ([f"Lost energy over the life, {cur} today"] if value is not None else []), "rows": rows,
                "note": "Side by side, not ranked. The shortest tree is the least trench; branches need switches where cables meet; strings are the simplest to isolate."
-                       + (" Lengths follow the roads given." if way else " Lengths are straight lines, with the extra length added.")},
+                       + (" Lengths follow the roads given." if roads else " Lengths are straight lines, with the extra length added." + (" Where the register closes the ground, they go round it." if way else ""))},
               {"title": "Cable by size, km", "head": ["Cable"] + [t for _, t in LAYOUTS], "rows": [[k] + [f"{counts[k][x] / 1000:.2f}" for x, _ in LAYOUTS] for k in order if k in counts]},
               {"title": "Reactive power at the substation, Mvar", "head": ["Layout", "Made by the cables", "Sent to the grid at full load", "Sent with no wind"],
                "rows": [[t, f"{data[k]['charging_mvar']:.2f}", f"{data[k]['q_full_mvar']:+.2f}", f"{data[k]['q_idle_mvar']:+.2f}"] for k, t in LAYOUTS]},
@@ -214,6 +224,7 @@ register(Tool(
      Param("substation_lon", "Substation, longitude", "number", low=-180, high=180),
      Param("cables", "Your cables", "file", help="Optional: a CSV with name, r_ohm_per_km, x_ohm_per_km, c_nf_per_km, ampacity_a, and price_per_m if you like. Without it, invented example cables are used."),
      Param("roads", "Roads to follow", "file", help="Optional: the roads.geojson of the access roads tool. The cables then run along the roads; the substation must be on one of them."),
+     keepout.param("Without roads to follow, the cables go round its areas without any works."),
      Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv, for the losses over the year. Without it a wind climate is used."),
      Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file."),
      Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6),
