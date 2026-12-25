@@ -517,8 +517,22 @@
       return c;
     }
     M.picture = picture;
+    // a picture leaves the program: with a confidential entry in the project it is drawn anew from what may be passed on, off the screen
+    async function outward() {
+      if (!d.confidential || !o.outward) return picture();
+      const q = await o.outward(), own = (d.layers || []).filter(x => x.mine), taken = new Set(own.map(x => x.key)), box = document.createElement('div');
+      box.style.cssText = `position:fixed;left:-30000px;top:0;width:${el.clientWidth}px;height:${el.clientHeight}px`; document.body.appendChild(box);
+      q.layers = [...q.layers.filter(x => !taken.has(x.key)), ...own]; q.turbines = d.turbines;
+      const m = create(box, q, { ...o, keep: { on: { ...on, withheld: true, withheld_cells: true }, at: { c: map.getCenter(), z: map.getZoom() } }, notice: `${o.notice || ''} ${q.said || ''}` });
+      try {
+        for (let i = 0; i < 80 && [...box.querySelectorAll('img')].some(im => !im.complete); i++) await new Promise(r => setTimeout(r, 50));
+        await new Promise(r => setTimeout(r, 120));
+        return await m.picture();
+      } finally { m.remove(); box.remove(); }
+    }
+    M.outward = outward;
     async function save() {
-      const c = await picture(), blob = await new Promise(r => c.toBlob(r, 'image/png')), a = document.createElement('a');
+      const c = await outward(), blob = await new Promise(r => c.toBlob(r, 'image/png')), a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = `${(o.title || 'Map').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }
 

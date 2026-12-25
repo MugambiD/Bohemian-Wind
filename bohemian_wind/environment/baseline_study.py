@@ -90,6 +90,8 @@ class Land:
     disputed: tuple = ()                     # the IDs of those that are disputed
     domain_of: dict = field(default_factory=dict)      # {id of a restriction: its domain}
     reach_of: object = None                  # the cells one feature rules out with its distance
+    own_ground: object = None                # the cells of a feature on which nothing may be built
+    hidden_works: list = field(default_factory=list)   # [(cells, the kinds of works they are closed to)] of the entries a file does not show
     others: dict = field(default_factory=dict)         # {id of a restriction for other works: cells of a road, a cable or a pad}
     blind: np.ndarray = None                 # cells where a restriction cannot be judged: no ground height is held there
     no_build: np.ndarray = None
@@ -180,10 +182,17 @@ def heights_on(grid: Grid, terrain: Grid | None) -> tuple:
     return at(*np.meshgrid(grid.x, grid.y)), lambda x, y: float(at(x, y))
 
 
+def _own(it: bl.Item, grid: Grid):
+    """A feature's own ground: a line or a point has a width of its own."""
+    wide = 0.0 if it.kind == "polygon" else (it.nobuild_m or bl.FEATURE_HALF_M)
+    return bl.window_mask(bl.Item(it.role, "", it.kind, it.coords, it.category, it.id, nobuild=True, nobuild_m=wide or None), grid, 0.0)
+
+
 def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: dict | None = None, stated: list | None = None, held: list | None = None, terrain: Grid | None = None,
-         foundation_m: float | None = None) -> Land:
+         foundation_m: float | None = None, hidden: dict | None = None) -> Land:
     """held: the entries of the restrictions register, as they stand on this baseline; stated: plain distances, in the form of the first
-    versions. terrain: a map with ground heights, for the height limits and the distances counted in three dimensions."""
+    versions. terrain: a map with ground heights, for the height limits and the distances counted in three dimensions. hidden: the cells
+    of the entries that are not shown (confidential.Veil.hidden), so that every figure still counts them."""
     shape = grid.shape
     inside, edge = np.zeros(shape, bool), np.zeros(shape, bool)
     for p in b.project_area:
@@ -203,9 +212,8 @@ def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: di
             L.cats.setdefault(it.category, np.zeros(shape, bool))[rows, cols] |= m
             L.n_items[rows, cols] += m
             L.last[rows, cols] = np.where(m, k, L.last[rows, cols])
-        if it.nobuild:                       # its own ground: a line or a point has a width of its own
-            wide = 0.0 if it.kind == "polygon" else (it.nobuild_m or bl.FEATURE_HALF_M)
-            own = bl.window_mask(bl.Item(it.role, "", it.kind, it.coords, it.category, it.id, nobuild=True, nobuild_m=wide or None), grid, 0.0)
+        if it.nobuild:
+            own = _own(it, grid)
             if own is not None:
                 L.no_build[own[0], own[1]] |= own[2]
     for m in L.cats.values():
@@ -215,12 +223,20 @@ def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: di
     L.disputed = tuple(r["id"] for r in rows if r["status"] == "disputed")
     L.domain_of = {r["id"]: r["domain"] for r in rows if r["status"] != "superseded"}
 
-    def reach_of(it) -> np.ndarray:
-        m, got = np.zeros(shape, bool), bl.window_mask(it, grid, bl.buffer_of(it, overrides, tip_m, rotor_m)[0])
+    def cells(got) -> np.ndarray:
+        m = np.zeros(shape, bool)
         if got is not None:
             m[got[0], got[1]] |= got[2]
         return m
-    L.reach_of = reach_of
+    L.reach_of = lambda it: cells(bl.window_mask(it, grid, bl.buffer_of(it, overrides, tip_m, rotor_m)[0]))
+    L.own_ground = lambda it: cells(_own(it, grid))
+    for code, h in (hidden or {}).items():
+        if h["turbines"] is not None:
+            L.stated[f"not shown: {code}"] = h["turbines"]
+            L.n_stated += h["turbines"]
+        if h["own"] is not None:
+            L.no_build |= h["own"]
+        L.hidden_works += [(m, w) for w, m in h["works"].items()]
     for r in rows:
         if restr.kept_by_layout(r):
             if high is None:
@@ -566,7 +582,7 @@ def _km(m: float, beside: float | None = None) -> str:
 def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrides: dict | None = None, basis: dict | None = None, stated: list | None = None,
            said: dict | None = None, asked: dict | None = None, areas: dict | None = None, layouts: list | None = None, origin: tuple | None = None, res: float | None = None,
            other_counts: list | None = None, today: _dt.date | None = None, held: list | None = None, terrain: Grid | None = None, foundation_m: float | None = None,
-           soon_days: int | None = None, reach: dict | None = None) -> tuple:
+           soon_days: int | None = None, reach: dict | None = None, hidden: dict | None = None) -> tuple:
     """(the assessment as figures and words, the Land it was counted on).
 
     said: {category: {"state": "absent" or "present", "by", "date", "note"}}; asked: {category: {"state", "who", "note"}};
@@ -580,7 +596,7 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     held = [restr.from_stated(s, b) for s in stated_now(stated or [], b)] if held is None else restr.now(held, b)
     stated = [restr.to_stated(r) for r in held if restr.is_plain(r)]
     grid = study_grid(b, *(origin or (None, None)), res=res)
-    L = land(b, grid, tip_m, rotor_m, overrides, held=held, terrain=terrain, foundation_m=foundation_m)
+    L = land(b, grid, tip_m, rotor_m, overrides, held=held, terrain=terrain, foundation_m=foundation_m, hidden=hidden)
     left, area = L.km2(L.left), L.km2(L.inside)
     nm = b.name or bl.parse_name(b.path.name) or {}
     out = {"file": b.path.name, "name": nm, "notice": NOTICE, "why_three": WHY_THREE, "format": b.format, "cell_m": grid.res, "tip_m": round(float(tip_m), 1), "rotor_m": round(float(rotor_m), 1),
@@ -757,6 +773,10 @@ def by_works(held: list, L: Land) -> list:
         for i in ids:
             n += L.others[i]
         shut = L.closed_to(ids)
+        for m, kind in L.hidden_works:
+            if kind == w:
+                n += m
+                shut |= m & L.inside
         out.append({"works": w, "label": label, "closed_km2": round(L.km2(shut), 4), "left_km2": round(L.km2(L.inside & ~shut), 4),
                     "restrictions": [{"id": i, "takes_km2": round(L.km2(L.others[i] & L.inside), 4), "alone_km2": round(L.km2(L.others[i] & L.inside & ~L.no_build & (n == 1)), 4)} for i in ids]})
     return out

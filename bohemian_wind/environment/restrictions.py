@@ -819,8 +819,13 @@ def cells(r: dict, grid, T: Turbine, heights: np.ndarray | None = None, ground=N
     return bad, blind & ~bad
 
 
+QUIET = "A confidential entry of the restrictions register"
+
+
 def layer_label(r: dict, T: Turbine) -> str:
     """What the rule is called among the rules of a layout."""
+    if r["confidential"]:
+        return QUIET
     if is_plain(r):
         return f"Within {r['value']:,.0f} m of {r['name']} (stated by {r['office'] or SET_BY[r['set_by']]})"
     return f"{LIMITS[r['limit']][0]}: {r['name']}, {rule_text(r)} ({r['office'] or SET_BY[r['set_by']]})"

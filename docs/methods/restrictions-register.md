@@ -68,6 +68,26 @@ What is only recorded says "recorded, not checked by the program" wherever it ap
 
 All of them stay listed, and the layout keeps every active one, so the strictest governs. A disputed one is kept by the layout until a person settles it, and the page shows the land without it beside. A superseded one takes nothing and stays in the record with the paper that replaced it. A newer date alone changes nothing.
 
+## Confidential entries
+
+A nest, a grave or a shrine can be marked confidential, as a feature of the baseline or as an entry of the register. An entry that belongs to a confidential feature is treated at least as strictly as the feature. You choose one of three ways:
+
+| Way | What leaves the project shows |
+|---|---|
+| Area without the reason, the starting choice | The restricted area under a neutral number, with no category, name, source or note |
+| Generalised | No outline of its own. The cells of 1 km that its area touches are drawn as land that is not available, together with those of every other generalised entry. The size of the cells can be set. Their net is laid from the place the project is measured from and does not follow the entry |
+| Left out | Nothing of it |
+
+It holds for everything that leaves the project: map files, tables, the picture that the map saves, Word records, the permitting pack, the rules named in a layout, the noise and flicker tables, and what the command line and the assistant are given.
+
+- **Every figure stays true.** Land, megawatts and energy are worked out with every entry. A file says how many entries it does not show as they are, and that the land it shows as free is then more than the land left. A category without a mapped feature says "none shown here" in place of "none mapped".
+- **A turbine that a confidential entry does not want** is named where the area is shown. Elsewhere the file gives the number of such turbines, and the page names them.
+- **A layout or a screening made before an entry was marked** may still name it. The program then asks for a new run before it writes a report from it.
+- **Inside the project the full record stays.** The project folder holds everything: pass on what is written out, not the folder. A file written before an entry was marked stays as it was.
+- `bohemian-wind restrictions list --full` shows everything, for yourself.
+
+What a circle of a known size gives away cannot be hidden by leaving out its name. Where the centre must not be found, take generalised or left out.
+
 ## Dates
 
 An entry past its "valid until" is marked, and one that ends within 180 days is marked too. The number can be set. A mark is all it is: no reminder and no task.
@@ -99,6 +119,8 @@ The distances somebody has stated become records without loss: no turbine, that 
 - The file was opened with GDAL 3.12.4, the library QGIS reads files with, on 25 December 2026: 22 entries, every field, and its coordinate system.
 
 `tests/test_measuring_restrictions.py`: the distances above worked out by hand; a height limit of 1,450 m above the sea with tips of 149 and 151 m on ground at 1,300 m, and with no ground height; a volume, a link and a range of bearings; the cells of the land against the exact position of a tower, for every kind of rule; a road through an area without turbines and through one without any works.
+
+`tests/test_confidential.py`: a nest, a home, a restriction that belongs to the nest and one of its own, each way, in an invented project. Every kind of file the program writes is opened, zipped parts included, and searched for the names, the sources and the notes. For the two stricter ways the search is also for the coordinates. The land with and without the marks is the same, cell by cell.
 
 All on invented sites, most of them in the open ocean.
 

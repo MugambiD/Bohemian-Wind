@@ -369,11 +369,12 @@ def _parcels(project) -> list:
     return [layer("parcels", "Land", f"Land parcels ({len(got)})", "states_area", feats, note="Your record of the agreements, not a title search.")]
 
 
-def _baseline_layers(project) -> list:
-    """The features of the site baseline, a layer a category, and the areas drawn from their distances."""
+def _baseline_layers(project, out_=None) -> list:
+    """The features of the site baseline, a layer a category, and the areas drawn from their distances. out_: the project as it may be
+    passed on (confidential.Outward), for a map that leaves the program as a picture."""
     from .environment import baseline  # noqa: PLC0415
     try:
-        b = project.baseline()
+        b = project.baseline() if out_ is None else out_.b
     except Exception:  # noqa: BLE001  (a file that cannot be read is said on the land page; the map shows the rest)
         return []
     if b is None:
@@ -385,19 +386,29 @@ def _baseline_layers(project) -> list:
             feats = [{"type": "Feature", "properties": {"name": i.name, "id": i.id, "category": c.label, "status": i.status}, "geometry": _geometry(i)} for i in its[:MOST_POINTS]]
             out.append(layer(f"baseline:{c.key}", "Site baseline", f"{c.label} ({len(its):,})", "baseline", feats, family=c.group, code=SIGNS.get(c.key, ""),
                              credit=_credits(i.given or i.source for i in its)))
-    return out + _baseline_areas(project, b)
+    return out + _baseline_areas(project, b, out_) + _withheld(out_)
 
 
-def _study_layers(project) -> list:
+def _withheld(o) -> list:
+    """What stands on the map in the place of the confidential entries."""
+    if o is None or not o.veil.entries:
+        return []
+    from . import confidential  # noqa: PLC0415
+    polys = [q for a in o.places["areas"] for q in a["polygons"]]
+    return [layer(k, "Land", name, "area", polygons(p, name)) for k, name, p in (("withheld", confidential.WITHHELD, polys), ("withheld_cells", confidential.CELLS, o.places["cells"])) if p]
+
+
+def _study_layers(project, out_=None) -> list:
     """What the baseline assessment adds to the map: the land left after the baseline, and the distances somebody has stated, those
     the present layout does not keep on a layer of their own."""
     if not project.s["layout"].get("baseline_file"):
-        return _stated(project, project.stated_distances(), {}) if (project.s.get("study") or {}).get("stated") else []
+        return _stated(project, project.stated_distances(), {}) if (project.s.get("study") or {}).get("stated") and out_ is None else []
     from PIL import Image  # noqa: PLC0415
 
     from . import baselines  # noqa: PLC0415
-    a, land, b = baselines.assessment(project)
-    pic, mark_ = kept(project) / "study_left.png", kept(project) / "study_left.json"
+    a, land, b = baselines.assessment(project) if out_ is None else (out_.a, out_.land, out_.b)
+    tag = "" if out_ is None else "_out"
+    pic, mark_ = kept(project) / f"study_left{tag}.png", kept(project) / f"study_left{tag}.json"
     left, grid = land.left, land.grid
     now = _mark(left.shape, hashlib.sha1(np.packbits(left).tobytes()).hexdigest(), grid.res, grid.lat0, grid.lon0, float(grid.x[0]), float(grid.y[0]))
     with _LOCK:
@@ -412,7 +423,8 @@ def _study_layers(project) -> list:
             _put(mark_, lambda p: p.write_text(json.dumps(now), encoding="utf-8"))
     out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²" + (f"; {a['not_known']['n']} distances not known" if a["not_known"]["n"] else "") + ")", "picture", **_at(pic, now), bounds=bounds_of(grid), swatch="land_left",
                  note="After the distances of the baseline and the stated ones. Slope, wind and the search radius come on top in Micrositing and energy.")]
-    return out + _stated(project, project.stated_distances(b), {s["id"]: next((x for x in s["layouts"] if x["now"]), None) for s in a["stated"]})
+    from .environment import restrictions as restr  # noqa: PLC0415
+    return out + _stated(project, project.stated_distances(b) if out_ is None else [restr.to_stated(r) for r in out_.rows if restr.is_plain(r)], {s["id"]: next((x for x in s["layouts"] if x["now"]), None) for s in a["stated"]})
 
 
 def _stated(project, stated: list, kept: dict) -> list:
@@ -437,14 +449,14 @@ def _stated(project, stated: list, kept: dict) -> list:
     return [layer(k, "Land", f"{n} ({len(v)})", "shapes", v) for k, n, v in (("stated", "Stated distances", good), ("stated_not_kept", "Stated distances not kept", bad)) if v]
 
 
-def _baseline_areas(project, b) -> list:
+def _baseline_areas(project, b, out_=None) -> list:
     """The no-build area and the no-turbine area of the baseline, traced once for these distances and this turbine."""
     from .environment import baseline  # noqa: PLC0415
     L = project.s["layout"]
     t = project.turbine()
     tip, rotor, over = t.hub_m + t.rotor_m / 2.0, t.rotor_m, project.distances()
-    f = kept(project) / "baseline_areas.json"
-    mark = _mark(L.get("baseline_file"), Path(b.path).stat().st_mtime_ns if Path(b.path).is_file() else "", json.dumps(over, sort_keys=True), tip, rotor)
+    f = kept(project) / ("baseline_areas.json" if out_ is None else "baseline_areas_out.json")
+    mark = _mark([] if out_ is None else sorted(out_.veil.of_feature), L.get("baseline_file"), Path(b.path).stat().st_mtime_ns if Path(b.path).is_file() else "", json.dumps(over, sort_keys=True), tip, rotor)
     with _LOCK:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
@@ -458,19 +470,21 @@ def _baseline_areas(project, b) -> list:
             (("no_turbine", "No-turbine area"), ("no_build", "No-build area")) if d.get(k)]
 
 
-def _land_left(project, grid) -> list:
+def _land_left(project, grid, out_=None) -> list:
     """The land the layout's rules left for turbines, as a picture over the wind map's area."""
     from PIL import Image  # noqa: PLC0415
     f, lay = project.folder / "layout" / "buildable.npz", project.result("layout")
     if not lay or not f.is_file():
         return []
     seen = _seen(f)
-    mask = np.load(f)["mask"]
+    with np.load(f) as z:
+        mask = z["seen"] if out_ is not None and "seen" in z.files else z["mask"]
     half = float(project.s["map"]["half_km"]) * 1000.0
     g = grid.crop(half)
     if g.shape != mask.shape:                                    # the wind map has another size by now
         return []
-    pic, about, mark = kept(project) / "land_left.png", kept(project) / "land_left.json", _mark("land", *seen)
+    tag = "" if out_ is None else "_out"
+    pic, about, mark = kept(project) / f"land_left{tag}.png", kept(project) / f"land_left{tag}.json", _mark("land", *seen)
     with _LOCK:
         if _seen(f) != seen:                                     # a run has placed the turbines anew since: the page asks again
             return []
@@ -615,8 +629,9 @@ def _visibility(project) -> list:
                   unit="tips", note=f"Run of {rec.get('at')}")] if d.get("bounds") else []
 
 
-def project_layers(project, grid, notes: list, seen: list | None = None) -> list:
-    """Every layer the project can show, in the order of the list on the map. What cannot be drawn is named in notes."""
+def project_layers(project, grid, notes: list, seen: list | None = None, outward=None) -> list:
+    """Every layer the project can show, in the order of the list on the map. What cannot be drawn is named in notes. outward: the
+    project as it may be passed on (confidential.Outward), for a picture that is saved."""
     out = []
 
     def add(what: str, make) -> None:
@@ -647,9 +662,9 @@ def project_layers(project, grid, notes: list, seen: list | None = None) -> list
     add("The site's outlines", land)
     add("The land parcels", lambda: _parcels(project))
     if grid is not None:
-        add("The land left", lambda: _land_left(project, grid))
-    add("The site baseline", lambda: _baseline_layers(project))
-    add("The baseline assessment", lambda: _study_layers(project))
+        add("The land left", lambda: _land_left(project, grid, outward))
+    add("The site baseline", lambda: _baseline_layers(project, outward))
+    add("The baseline assessment", lambda: _study_layers(project, outward))
 
     def homes() -> list:
         far: list = []
@@ -657,6 +672,9 @@ def project_layers(project, grid, notes: list, seen: list | None = None) -> list
             rows = [{"lat": f.coords[0][0], "lon": f.coords[0][1], "name": f.name, "source": "own"} for f in project.features("receptors") if f.kind == "point"]
         else:
             rows, _ = project.receptors(grid, far, (lay or {}).get("positions"))
+        if outward is not None:
+            from . import confidential  # noqa: PLC0415
+            rows, far = ([r for r in q if not confidential.is_dark(r)] for q in (rows, far))
         fresh = env if env and not project.stale_reason("environment") else None
         limits = {"homes_noise": (env or {}).get("noise", {}).get("limit_dba"), "homes_flicker": project.s["environment"].get("flicker_hours_limit")}
         return _home_layers(rows + far, (fresh or {}).get("noise"), (fresh or {}).get("flicker"), limits)
@@ -971,6 +989,8 @@ def tool_map(key: str, values: dict, rec: dict | None = None, project=None) -> d
         if turbines:                                     # positions of the user's own in place of the project's
             here["turbines"], here["rotor_m"] = turbines, inputs.get("rotor_m") or here.get("rotor_m")
         new = [x for x in given if x["key"] != "turbines" or "turbines" not in have] + found
+        for x in new:
+            x["mine"] = True                             # of the tool, not of the project
         taken = {x["key"] for x in new}
         here["layers"] = [x for x in here["layers"] if x["key"] not in taken] + new
         module = modules.of(f"tool:{key}")
@@ -1010,8 +1030,19 @@ def mark(project) -> str:
     return _mark(*seen)
 
 
-def project_map(project) -> dict:
-    """Everything a map of the open project draws, from what the project already holds. Nothing is downloaded here."""
+def project_map(project, outward: bool = False) -> dict:
+    """Everything a map of the open project draws, from what the project already holds. Nothing is downloaded here. outward: without the
+    confidential entries, and with what stands in their place: for a picture that is saved."""
+    from . import confidential  # noqa: PLC0415
+    from .project import ProjectError  # noqa: PLC0415
+    form, veiled = None, False
+    if project.s["layout"].get("baseline_file"):
+        try:
+            veiled = confidential.is_veiled(project)
+            form = confidential.outward(project) if veiled and outward else None
+        except ProjectError:
+            if outward:                                          # a picture is not saved while it cannot be said what must stay out of it
+                raise
     out = {"centre": None, "bounds": None, "view": None, "turbines": [], "point": None, "notes": [], "defaults": {k: list(v) for k, v in MODULE_LAYERS.items()}}
     site = project.site(need_position=False) if project.result("data") else project.s["site"]
     if site.get("lat") is not None and site.get("lon") is not None:
@@ -1031,7 +1062,9 @@ def project_map(project) -> dict:
         out["turbines"] = [{"id": q["id"], "lat": q["lat"], "lon": q["lon"], "p50_mwh": q.get("p50_mwh"), "wake_loss_pct": q.get("wake_loss_pct")} for q in lay["positions"]]
         out["layout_stale"] = bool(project.stale_reason("layout"))
         out["rotor_m"], out["hub_m"] = (lay.get("turbine") or {}).get("rotor_m"), (lay.get("turbine") or {}).get("hub_m")
-    out["layers"] = project_layers(project, grid, out["notes"], seen)
+    out["layers"] = project_layers(project, grid, out["notes"], seen, form)
+    out["confidential"] = veiled
+    out["said"] = form.veil.said if form is not None else ""
     if out["point"]:
         out["layers"].append({"key": "mast", "group": "Design", "name": out["point"]["label"], "kind": "mast"})
         order = {g: i for i, g in enumerate(GROUPS)}

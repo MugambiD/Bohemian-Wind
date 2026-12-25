@@ -31,6 +31,12 @@ def kept_clear(a: dict, base=None) -> tuple:
             over = bl.Distances({}, Project.open(a["project"]).distances().start)
         if a.get("restrictions"):
             rows = restr.now(reg.load_file(a["restrictions"])["records"], base)
+            home = Path(a["restrictions"]).resolve().parents[1]
+            if (home / "project.json").is_file():                 # an entry is at least as confidential as the feature it belongs to
+                from .. import confidential  # noqa: PLC0415
+                p = Project.open(home)
+                ways = confidential.ways(p, p.baseline(), rows)[1]
+                rows = [{**r, "confidential": ways.get(r["id"], r["confidential"])} for r in rows]
     except ProjectError as e:
         raise ToolError(str(e)) from None
     return over, rows
@@ -61,12 +67,13 @@ def shut(rows: list, kind: str, grid, T, cell_m: float = 0.0, points: list = ())
 
 def still_met(rows: list, kind: str, lines: list, grid, T) -> list:
     """One sentence for every restriction that a drawn line runs through all the same. lines: [(name, points in metres)]."""
+    from ..environment import restrictions as restr  # noqa: PLC0415
     from ..works_held import along, inside_m  # noqa: PLC0415
     out = []
     for r in of(rows, kind):
         named = [(name, m) for name, p in lines if (m := inside_m(r, along(np.asarray(p, dtype=float)), kind, grid.to_xy, T)) is not None]
         if named:
-            out.append(f"{r['name']} ({r['id']}) is not kept: " + ", ".join(f"{n} runs {m:,.0f} m through it" if m else f"{n} stands in it" for n, m in named[:5]) + (f" and {len(named) - 5} more" if len(named) > 5 else "") + ".")
+            out.append((restr.QUIET if r["confidential"] else f"{r['name']} ({r['id']})") + " is not kept: " + ", ".join(f"{n} runs {m:,.0f} m through it" if m else f"{n} stands in it" for n, m in named[:5]) + (f" and {len(named) - 5} more" if len(named) > 5 else "") + ".")
     return out
 
 

@@ -742,22 +742,7 @@ def assessment(project) -> tuple:
             return hit[1:]
         b = _need(project)
         register.refresh(project)
-        S, (tip, rotor), reg = settings(project), project._tip_rotor(), register.register(project)          # noqa: SLF001
-        a, land = bs.assess(b, tip, rotor, project.distances(), S["basis"], None, S["said"], S["asked"], S["areas"], layouts_of(project),
-                            _origin(project, b), other_counts=_fetched_inside(project, b), held=reg["records"], terrain=_terrain(project), foundation_m=project.foundation_m(), soon_days=S["soon_days"], reach=S["reach"])
-        a["register"] = {**a["register"], "file": reg["file"].name if reg["file"] else "", "rev": reg["rev"], "history": register.history(project), "stage": S["stage"],
-                         "stage_text": restr.STAGES[S["stage"]] if S["stage"] is not None else ""}
-        _works(project, a, b, reg["records"], tip, rotor, land.grid.to_xy)
-        lay = project.result("layout") or {}
-        a["layout"] = {"turbines": len(lay.get("positions") or []), "at": lay.get("at") or "", "p50_gwh": lay.get("p50_gwh"), "left_km2": (lay.get("constraints") or {}).get("buildable_km2"),
-                       "stale": bool(lay) and bool(project.stale_reason("layout"))}
-        a["views"] = _views(project, b, lay)
-        a["history"] = [{k: v for k, v in h.items() if k != "written"} for h in history(project)]
-        if a["stage"] == "desk" and b.about.get("asked_at") and not project.s["layout"].get("buildings_file") and not project.s.get("demo"):
-            a["open"].append({"key": "one_source", "text": "Only OpenStreetMap was asked for buildings, and it misses many homes away from towns. “Get buildings” under Land and constraints also reads what a machine "
-                              "found in pictures from above (Microsoft's footprints); they join this baseline when you ask the open map again."})
-        a["visit"] = visit(project)
-        a["study_km"] = S["study_km"] or b.about.get("study_km") or bl.STUDY_KM
+        a, land = _assemble(project, b, register.register(project))
         return a, land, b
     with _LOCK:
         got, mark_ = _of_one_state(project, work)
@@ -766,13 +751,35 @@ def assessment(project) -> tuple:
         return got
 
 
-def _works(project, a: dict, b: bl.Baseline, rows: list, tip: float, rotor: float, to_xy) -> None:
+def _assemble(project, b: bl.Baseline, reg: dict, hidden: dict | None = None) -> tuple:
+    """The assessment of a baseline and a register, with what only a project knows of it. hidden: the cells of entries that are not shown."""
+    S, (tip, rotor) = settings(project), project._tip_rotor()                                          # noqa: SLF001
+    a, land = bs.assess(b, tip, rotor, project.distances(), S["basis"], None, S["said"], S["asked"], S["areas"], layouts_of(project),
+                        _origin(project, b), other_counts=_fetched_inside(project, b), held=reg["records"], terrain=_terrain(project), foundation_m=project.foundation_m(), soon_days=S["soon_days"], reach=S["reach"],
+                        hidden=hidden)
+    a["register"] = {**a["register"], "file": reg["file"].name if reg["file"] else "", "rev": reg["rev"], "history": register.history(project), "stage": S["stage"],
+                     "stage_text": restr.STAGES[S["stage"]] if S["stage"] is not None else ""}
+    _works(project, a, b, reg["records"], tip, rotor, land.grid.to_xy, hidden is not None)
+    lay = project.result("layout") or {}
+    a["layout"] = {"turbines": len(lay.get("positions") or []), "at": lay.get("at") or "", "p50_gwh": lay.get("p50_gwh"), "left_km2": (lay.get("constraints") or {}).get("buildable_km2"),
+                   "stale": bool(lay) and bool(project.stale_reason("layout"))}
+    a["views"] = _views(project, b, lay)
+    a["history"] = [{k: v for k, v in h.items() if k != "written"} for h in history(project)]
+    if a["stage"] == "desk" and b.about.get("asked_at") and not project.s["layout"].get("buildings_file") and not project.s.get("demo"):
+        a["open"].append({"key": "one_source", "text": "Only OpenStreetMap was asked for buildings, and it misses many homes away from towns. “Get buildings” under Land and constraints also reads what a machine "
+                          "found in pictures from above (Microsoft's footprints); they join this baseline when you ask the open map again."})
+    a["visit"] = visit(project)
+    a["study_km"] = S["study_km"] or b.about.get("study_km") or bl.STUDY_KM
+    return a, land
+
+
+def _works(project, a: dict, b: bl.Baseline, rows: list, tip: float, rotor: float, to_xy, outward: bool = False) -> None:
     """Roads, cables, the line, the substation and the crane pads against the restrictions that hold for them, the ground they open
     against an allowance, and the levels at homes against a threshold: each into its row of the register."""
     held = works_held.held(project)
     rows = restr.now(rows, b)
     by = works_held.check(rows, held, to_xy, restr.Turbine(tip, rotor, project.foundation_m()))
-    foot, got = (works_held.footprint_ha(project) if any(r["form"] == "allowance" for r in rows) else None), (works_held.levels(project) if any(r["form"] == "threshold" for r in rows) else {})
+    foot, got = (works_held.footprint_ha(project) if any(r["form"] == "allowance" for r in rows) else None), (works_held.levels(project, outward) if any(r["form"] == "threshold" for r in rows) else {})
     a["works"] = {k: {q: w[q] for q in ("held", "from", "at", "what")} | {"n": len(w["shapes"]), "label": restr.WORKS[k]} for k, w in held.items()}
     acts = []
     for r, row in zip(rows, a["restrictions"]):
@@ -832,7 +839,9 @@ TOPICS = {"homes": ("house", "building_unknown", "settlement", "school", "health
 def evidence_of(project, b: bl.Baseline | None = None) -> dict:
     """{topic: evidence line} of the baseline, for the decision page: what it holds, whether somebody has seen it, and where a
     map holds none, that this is not the same as none there."""
-    b = b if b is not None else _need(project)
+    if b is None:
+        from . import confidential  # noqa: PLC0415
+        b = confidential.veil(project, _need(project)).b                     # the decision record is read outside the project
     said = settings(project)["said"]
     name = project.resolve(project.s["layout"]["baseline_file"]).name
     return {t: bs.topic_line(b, [bl.BY_KEY[k] for k in keys], said, f"site baseline {name}", t) for t, keys in TOPICS.items()}
@@ -935,7 +944,7 @@ def energy_without(project, key: str, log=print) -> dict:
 
 # ---------- files ----------
 
-OWN_FILES = ("stated_distances.zip", "assessment.csv", "assessment.json", "SOURCES.txt")
+OWN_FILES = ("restricted_areas.zip", "restricted_areas.kmz", "stated_distances.zip", "assessment.csv", "assessment.json", "SOURCES.txt")
 TABLE = ("category", "group", "features", "state", "confidence", "distance_m", "distance_kind", "distance_from", "by_itself_km2", "only_this_one_km2", "asked", "asked_who", "receptors")
 
 
@@ -945,7 +954,9 @@ def write(project) -> dict:
     import csv  # noqa: PLC0415
 
     from . import gis  # noqa: PLC0415
-    a, _, b = assessment(project)
+    from . import confidential  # noqa: PLC0415
+    o = confidential.outward(project)
+    a, b, said = o.a, o.b, o.veil.said
     folder = project.path(*OUT, "x").parent
     for old in folder.iterdir():                                            # the files of the last time, and no other: something of the user's may lie here
         if old.is_file() and (old.name in OWN_FILES or re.fullmatch(r".+_assessment\.(zip|kmz)", old.name)):
@@ -954,10 +965,11 @@ def write(project) -> dict:
     over = project.distances()
     lay = project.result("layout") or {}
     stem = f"{b.path.stem}_assessment"
-    files = bl.export(b, folder, stem, over, tip, rotor, turbines_latlon=[(p["lat"], p["lon"]) for p in lay.get("positions") or []] or None)
+    files = bl.export(b, folder, stem, over, tip, rotor, turbines_latlon=[(p["lat"], p["lon"]) for p in lay.get("positions") or []] or None, note=said)
     made = [{"file": files["zip"].name, "what": "The baseline as it was assessed, for QGIS and other GIS programs: every feature with its category and distance, one point a receptor, the no-build and the no-turbine area"},
             {"file": files["kmz"].name, "what": "The same for Google Earth"}]
-    st = project.stated_distances(b)
+    made += confidential.write_places(folder, o.places, o.veil, b.origin)
+    st = [restr.to_stated(r) for r in o.rows if restr.is_plain(r)]
     if st:
         S = bl.Baseline(path=Path("s"), origin=b.origin)
         rings = []
@@ -973,6 +985,8 @@ def write(project) -> dict:
             for f in parts:
                 z.write(f, f.name)
                 f.unlink()
+            if said:
+                z.writestr("READ_ME.txt", said + "\n")
         made.append({"file": "stated_distances.zip", "what": "The areas of the stated distances, with who stated each, when and where it is written"})
     with open(folder / "assessment.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
@@ -983,8 +997,11 @@ def write(project) -> dict:
                         r["alone_km2"], r["asked"], r["asked_who"], r["receptors"]])
         for r in a["empty"]:
             w.writerow([r["label"], r["group"], "none mapped" if r["state"] == "none mapped" else "", r["state"], r["confidence"], "", "", "", "", "", "", "", ""])
-        if a["not_known"]["n"]:
-            w.writerow([a["not_known"]["text"], *[""] * (len(TABLE) - 1)])
+        for q in (a["withheld"] or {}).get("areas", []):
+            w.writerow([q["name"], "", "", "", "", "", "", "", q["km2"], "", "", "", ""])
+        for text in (a["not_known"]["text"] if a["not_known"]["n"] else "", said):
+            if text:
+                w.writerow([text, *[""] * (len(TABLE) - 1)])
     made.append({"file": "assessment.csv", "what": "The table by category"})
     (folder / "assessment.json").write_text(jsonout.dumps(bs.for_file(a), indent=1, default=str), encoding="utf-8")
     made.append({"file": "assessment.json", "what": "Everything the assessment found, for another program"})

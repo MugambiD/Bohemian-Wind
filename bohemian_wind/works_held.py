@@ -184,7 +184,7 @@ def allowance(r: dict, foot: dict | None) -> dict:
 
 # ---------- levels at homes ----------
 
-def levels(project) -> dict:
+def levels(project, outward: bool = False) -> dict:
     """What the noise and shadow flicker screening gives for every home: {"noise": [{"name", "lat", "lon", "db", "nearest", "m"}], "flicker":
     [{"name", "lat", "lon", "h_year", "min_day", "turbines"}], "at", "stale"}; {} before there is one."""
     e = project.result("environment")
@@ -197,7 +197,7 @@ def levels(project) -> dict:
         if len(listed) < int(d.get("n_receptors") or len(listed)) and rel and (project.folder / rel).is_file():
             with open(project.folder / rel, encoding="utf-8-sig", newline="") as fh:
                 listed = list(csv.DictReader(fh))
-        return [take(q) for q in listed]
+        return [take(q) for q in listed] + [{**take(q), **({"name": "a place that is not shown here", "nearest": "", "turbines": []} if outward else {})} for q in d.get("withheld") or []]
 
     def num(q: dict, *keys):
         for k in keys:

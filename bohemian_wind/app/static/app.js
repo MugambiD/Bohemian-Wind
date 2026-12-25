@@ -2021,7 +2021,7 @@
   function drawMap(el, d, page, more) {
     dropMap();
     const p = S.project;
-    SM.m = BWMap.create(el, d, { keep: keptMap(page), url: mapFile, tiles: `/tiles/${TOKEN}/`, bg: BG, setBackground, readBackground, tip: turbineTip, pick: (kind, id, about) => select(kind, id, 'map', about),
+    SM.m = BWMap.create(el, d, { keep: keptMap(page), outward: () => api('/api/sitemap/outward'), url: mapFile, tiles: `/tiles/${TOKEN}/`, bg: BG, setBackground, readBackground, tip: turbineTip, pick: (kind, id, about) => select(kind, id, 'map', about),
       coords: t => { const c = document.getElementById('coords'); if (c) c.textContent = t; }, title: p ? p.name : 'Map', notice: `${S.app.notice} Bohemian Wind ${S.app.version}, ${new Date().toLocaleDateString('en-GB')}.`, ...more });
     SM.map = SM.m.map; SM.data = d; SM.sig = mapSig();
     return SM.m;

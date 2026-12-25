@@ -1283,6 +1283,8 @@ class Project:
                 tx, ty = grid.to_xy(np.array([float(q["lat"]) for q in turbines]), np.array([float(q["lon"]) for q in turbines]))
                 txy = np.column_stack([np.atleast_1d(tx), np.atleast_1d(ty)])
             mine = baseline.receptor_rows(bl, grid.to_xy, txy)
+            from . import confidential  # noqa: PLC0415
+            confidential.receptors(self, mine)
             rows = mine + rows
             counts["baseline"] = len(mine)
         inside = [r for r in rows if grid.inside(r["x"], r["y"])]
@@ -1986,6 +1988,10 @@ class Project:
             return i.id == name if kind == "feature" else restr.DOMAIN_OF.get(i.category) == name if kind == "domain" else i.category == (without or only) if kind not in ("stated", "restriction") else False
         if bl is not None and tried:
             bl.items = [i for i in bl.items if named(i) == (without is None)]
+        from . import confidential  # noqa: PLC0415
+        book = self.restrictions(bl)
+        veil = confidential.veil(self, bl, book) if not tried and confidential.is_veiled(self) else None
+        dark: set = set() if veil is None else set(veil.of_record)
         if bl is not None:                      # the baseline takes the place of the zones, homes and boundary files
             from .environment import baseline  # noqa: PLC0415
             tip, rotor = turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m
@@ -1993,7 +1999,7 @@ class Project:
             exclusions = []
             boundary = [constraints.Feature("polygon", p, "project area") for p in bl.project_area]
             rules.boundary_label, rules.boundary_setback_m = "the project area", rotor / 2.0
-            layers = baseline.siting_layers(bl, grid, tip, rotor, overrides)
+            layers = baseline.siting_layers(bl if veil is None else veil.b, grid, tip, rotor, overrides)
             if not tried:
                 self.s["results"]["baseline"] = baseline.summary(bl, overrides, tip, rotor)
             log(f"Site baseline {Path(L['baseline_file']).name}: {len(bl.items)} features in "
@@ -2001,13 +2007,15 @@ class Project:
         else:
             exclusions, boundary = self.features("exclusions"), self.features("boundary")
         # what the register holds: every active restriction with a place that keeps turbines away, on top of every other rule
-        book = self.restrictions(bl)
         held = [r for r in book if restr.kept_by_layout(r) and (not tried or named(r=r) == (without is None))]
         if held:
             size, (z, ground) = restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m()), restr.heights_of(grid)
-            layers = (layers or []) + restr.layers(held, grid, size, z, ground)
-            said = [f"{r['value']:g} m from {r['name']}" if restr.is_plain(r) else f"{r['name']} ({restr.rule_text(r)})" for r in held[:5]]
-            log(f"{len(held)} restriction{'s' if len(held) != 1 else ''} of the register kept: " + "; ".join(said) + (f"; and {len(held) - 5} more" if len(held) > 5 else "") + ".")
+            told = [r for r in held if r["id"] not in dark]
+            layers = (layers or []) + restr.layers(told, grid, size, z, ground)
+            said = [f"{r['value']:g} m from {r['name']}" if restr.is_plain(r) else f"{r['name']} ({restr.rule_text(r)})" for r in told[:5]]
+            log(f"{len(held)} restriction{'s' if len(held) != 1 else ''} of the register kept" + (": " if said else "") + "; ".join(said) + (f"; and {len(held) - len(said)} more" if len(held) > len(said) else "") + ".")
+        if veil is not None and veil.entries:   # kept like the others, under a name that gives no reason: this list goes into reports
+            layers = (layers or []) + [veil.layer(grid, restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m()), self.distances())]
         outside: list = []
         receptors, origin = self.receptors(grid, outside)
         left = "" if bl is not None else constraints.no_homes(self.features("receptors"))
@@ -2026,6 +2034,11 @@ class Project:
         setback_rows = [r for r in receptors + at_edge if r.get("source") != "baseline"]
         mask, rep = constraints.buildable(grid, rules, exclusions=exclusions, receptors=setback_rows,
                                           boundary=boundary, mean_ws=wf.mean_ws, layers=layers)
+        seen = mask
+        if veil is not None and veil.entries:   # what a picture shows: the areas and cells in place of the entries themselves
+            seen, _ = constraints.buildable(grid, rules, exclusions=exclusions, receptors=[r for r in setback_rows if not confidential.is_dark(r)], boundary=boundary, mean_ws=wf.mean_ws, layers=layers[:-1])
+            seen = seen & ~veil.shown(grid, veil.places(restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m()), self.distances(), (grid.lat0, grid.lon0), grid))
+            rep["withheld"] = veil.said
         if bl is not None or book:
             from .environment import baseline_study  # noqa: PLC0415
             unknown = baseline_study.distances_not_known(bl, self.distances(), turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, book)
@@ -2033,7 +2046,7 @@ class Project:
                 rep["not_known"], rep["not_known_text"] = len(unknown), baseline_study.not_known_text(len(unknown))
         log(f"Buildable area: {rep['buildable_km2']:.1f} km2 after {len(rep['steps']) - 1} rules." + (f" {rep['not_known_text']}." if rep.get("not_known") else ""))
         return {"rules": rules, "baseline": bl, "left": left, "receptors": receptors, "origin": origin, "outside": outside, "setback_m": sb, "mask": mask, "report": rep,
-                "exclusions": exclusions, "boundary": boundary, "restrictions": held}
+                "exclusions": exclusions, "boundary": boundary, "restrictions": held, "seen": seen, "veil": veil}
 
     def restrictions(self, bl=None) -> list:
         """The entries of the restrictions register, each with the outline its features have in the baseline as it stands (register.py)."""
@@ -2051,7 +2064,7 @@ class Project:
         return float(v) if v not in (None, "") else None
 
     def run_layout(self, log=print) -> dict:
-        from . import maps  # noqa: PLC0415
+        from . import confidential, maps  # noqa: PLC0415
         from .energy import EnergyError, assess, cost  # noqa: PLC0415
         from .energy.turbine import air_density  # noqa: PLC0415
         from .environment import constraints  # noqa: PLC0415
@@ -2203,7 +2216,8 @@ class Project:
         if held:                                   # a given layout is taken as it is: said first where it does not keep a restriction
             from .environment import baseline_study  # noqa: PLC0415
             from .environment import restrictions as restr  # noqa: PLC0415
-            plain, more = [restr.to_stated(r) for r in held if restr.is_plain(r)], [r for r in held if not restr.is_plain(r)]
+            told = held if land["veil"] is None else [r for r in held if r["id"] not in land["veil"].of_record]
+            plain, more = [restr.to_stated(r) for r in told if restr.is_plain(r)], [r for r in told if not restr.is_plain(r)]
             if plain:
                 res["stated"] = baseline_study.check_stated(plain, res["positions"], grid.to_xy)
             if more:
@@ -2212,10 +2226,17 @@ class Project:
                 res["warnings"][:0] = [restr.not_kept_text(r, q, "this layout") for r, q in zip(more, res["restrictions"]) if q["state"] == "not kept"]
             if plain:
                 res["warnings"][:0] = baseline_study.not_kept(plain, res["stated"])
+            if len(told) < len(held):
+                size = restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m())
+                quiet = [r for r in held if r["id"] in land["veil"].of_record]
+                res["warnings"][:0] = land["veil"].not_kept(restr.check(quiet, res["positions"], grid, size))
         res["receptor_origin"] = origin
         constraints.say_no_homes(res)
         if bl is not None:
             bs = self.s["results"]["baseline"]
+            if land["veil"] is not None and land["veil"].entries:
+                from .environment import baseline  # noqa: PLC0415
+                bs = baseline.summary(land["veil"].b, self.distances(), turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m)
             res["baseline"] = {"file": L["baseline_file"], "features": bs["features"], "receptors": bs["receptors"],
                                "categories": bs["categories"], "boundary_setback_m": rules.boundary_setback_m,
                                "warnings": bs["warnings"]}
@@ -2239,12 +2260,13 @@ class Project:
                             f"{p['p50_mwh']:.0f}", f"{p['capacity_factor']:.3f}", f"{p['dist_mast_km']:.2f}", f"{p['dz_m']:.0f}",
                             p.get("horizontal_unc_pct", ""), p.get("sigma_energy_pct", ""),
                             "" if p.get("steep_share_pct") is None else p["steep_share_pct"], "yes" if p.get("complex_terrain") else "no"])
-        np.savez_compressed(self.path("layout", "buildable.npz"), mask=mask)
+        np.savez_compressed(self.path("layout", "buildable.npz"), mask=mask, **({} if land["seen"] is mask else {"seen": land["seen"]}))
         title = f"Layout: {res['n_placed']} x {turbine.name.replace('Generic ', '')}"
         sub = (f"{self.s['name']}: {res['capacity_mw']:.1f} MW, P50 {res['p50_gwh']:.0f} GWh a year "
-               f"(screening estimate); bright area is buildable")
-        kw = dict(height_m=turbine.hub_m, title=title, subtitle=sub, turbines=res["positions"], receptors=receptors,
-                  mask=mask, exclusions=exclusions, boundary=boundary)
+               f"(screening estimate); bright area is buildable" + (f". {rep['withheld'].split('. ')[0]}" if rep.get("withheld") else ""))
+        kw = dict(height_m=turbine.hub_m, title=title, subtitle=sub, turbines=res["positions"], receptors=[r for r in receptors if not confidential.is_dark(r)],
+                  mask=land["seen"], exclusions=exclusions, boundary=boundary)
+        res["confidential"] = confidential.mark(self)
         res["map"] = self.rel(maps.wind_map(grid, wf.mean_ws, self.path("layout", "layout_map.png"), theme="dark", **kw))
         res["map_print"] = self.rel(maps.wind_map(grid, wf.mean_ws, self.path("layout", "layout_map_print.png"), theme="light", **kw))
         res["csv"] = "layout/turbines.csv"
@@ -2302,7 +2324,7 @@ class Project:
     # ---------- step 5: noise and shadow flicker ----------
 
     def run_environment(self, log=print) -> dict:
-        from . import maps  # noqa: PLC0415
+        from . import confidential, maps  # noqa: PLC0415
         from .environment import flicker, noise  # noqa: PLC0415
         self._guard("environment")
         lay = self.result("layout")
@@ -2361,6 +2383,7 @@ class Project:
         told = {r["name"]: {"called": r["called"], "what": r["category"], "where": r["where"]} for r in receptors if r.get("where")}
         for q in (*nz["receptors"], *fl["receptors"]):      # a home of a baseline is told by what it is and where: its ID says neither
             q.update(told.get(q["name"], {}))
+        dark = {r["name"] for r in receptors if confidential.is_dark(r)}
         words = lambda q: [q.get("called") or q.get("what", ""), q.get("where", "")] if told else []      # noqa: E731
         if E.get("noise_modes"):
             from .environment import modes  # noqa: PLC0415
@@ -2377,12 +2400,18 @@ class Project:
             log(f"  Quiet modes: {qm['turbines_in_quiet_mode']} turbines run quieter, costing {qm['energy_loss_pct']:.2f} % of the "
                 f"energy; " + ("every home is then within the limit." if qm["within_limit"]
                                else f"{qm['homes_over_after']} homes stay over the limit even so."))
+        if dark:                                # confidential places: worked out like every other, and kept out of the tables, maps and reports
+            for d in (nz, fl):
+                d["withheld"] = [q for q in d["receptors"] if q["name"] in dark]
+                d["receptors"] = [q for q in d["receptors"] if q["name"] not in dark]
+            nz["withheld_text"] = f"{len(dark)} confidential place{'s are' if len(dark) != 1 else ' is'} counted in every figure and not shown in the tables and maps."
+            outside = [r for r in outside if not confidential.is_dark(r)]
         levels = noise.on_grid(grid, turbines, hub, lw, terrain_corrections_on=gpg, rotor_m=rotor)
         sub_n = (f"{self.s['name']}: sound power {lw:g} dB(A) per turbine; screening after ISO 9613-2"
                  + ("; IOA terrain corrections" if gpg else ""))
         sub_f = (f"{self.s['name']}: astronomical worst case for {year}" + (", hills taken into account" if tf else "")
                  + f"; limits {h_lim:g} h a year, {m_lim:g} min a day")
-        out = {"noise": nz, "flicker": fl, "hub_m": hub, "rotor_m": rotor}
+        out = {"noise": nz, "flicker": fl, "hub_m": hub, "rotor_m": rotor, "confidential": confidential.mark(self)}
         for theme, tag in (("dark", ""), ("light", "_print")):
             out[f"noise_map{tag}"] = self.rel(maps.noise_map(grid, levels, turbines, nz["receptors"], self.path("environment", f"noise_map{tag}.png"),
                                                              limit=limit, theme=theme, subtitle=sub_n, word=maps.receptor_word(receptors)))
@@ -2455,7 +2484,8 @@ class Project:
             nz["receptors_listed"] = fl["receptors_listed"] = LISTED_HOMES
             log(f"  The project keeps the {LISTED_HOMES} most affected of the {len(receptors):,} homes; every home is in "
                 "noise_at_homes.csv and flicker_at_homes.csv.")
-        self.path("environment", "environment.json").write_text(jsonout.dumps(out, indent=1), encoding="utf-8")
+        file = out if not dark else {**out, "noise": {k: v for k, v in nz.items() if k != "withheld"}, "flicker": {k: v for k, v in fl.items() if k != "withheld"}}
+        self.path("environment", "environment.json").write_text(jsonout.dumps(file, indent=1), encoding="utf-8")
         out = self._store("environment", out)
         self._reports("environment", log)
         if self.s.get("demo") or self.s.get("demo_site"):

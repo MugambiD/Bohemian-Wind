@@ -1086,6 +1086,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/sitemap":
             from .. import sitemap  # noqa: PLC0415
             self._api(lambda: sitemap.data(self.app.need_project()))
+        elif path == "/api/sitemap/outward":                                # the map as it may be passed on, for a picture that is saved
+            from .. import sitemap  # noqa: PLC0415
+            self._api(lambda: sitemap.data(self.app.need_project(), True))
         elif path == "/api/tools/more":
             self._api(lambda: self.app.tools_more(), "any")
         elif path == "/api/tools":

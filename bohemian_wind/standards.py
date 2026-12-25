@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import baselines, libraries, register, works_held
+from . import baselines, confidential, libraries, register, works_held
 from .environment import baseline as bl
 from .environment import restrictions as R
 
@@ -31,6 +31,7 @@ KEPT, NOT_KEPT, NOT_KNOWN = "kept", "not kept", "not known"
 ANSWERS = ("yes", "no", NOT_KNOWN)
 NUMBERS = (("setback", "wbg_setback"), ("flicker_year", "wbg_flicker_year"), ("flicker_day", "wbg_flicker_day"), ("noise", "wbg_noise_screen"))
 NOISE_REACH_M, NOISE_WIND_MS, NOISE_HEIGHT_M = 2000.0, 10.0, 10.0
+DARK = "a place that is not shown here"
 SCREENING_LEVEL = "35 dB(A) is a screening level and no limit: it tells whether a detailed noise study is due."
 
 
@@ -151,8 +152,9 @@ def set_noise(project, wind_ms=None, height_m=None, la90_off_db=None) -> None:
 
 # ---------- A: four published numbers ----------
 
-def places(project) -> list:
-    """Every mapped place where people live, stay or work, at its point nearest to the turbines, with the nearest turbine."""
+def places(project, outward: bool = False) -> list:
+    """Every mapped place where people live, stay or work, at its point nearest to the turbines, with the nearest turbine. outward: a
+    confidential place counts and is not named."""
     lay = project.result("layout") or {}
     turbines = lay.get("positions") or []
     if not turbines:
@@ -166,6 +168,9 @@ def places(project) -> list:
     for r in rows + outside:
         d = np.hypot(np.atleast_1d(x) - r["x"], np.atleast_1d(y) - r["y"])
         k = int(d.argmin())
+        if outward and confidential.is_dark(r):
+            out.append({"name": DARK, "m": float(d[k]), "turbine": "a turbine", "all": [""] * len(d), "d": np.sort(d), "dark": True})
+            continue
         out.append({"name": str(r.get("name") or r.get("id") or "a home"), "m": float(d[k]), "turbine": str(turbines[k].get("id") or turbines[k].get("name") or f"T{k + 1}"),
                     "all": [str(turbines[j].get("id") or "") for j in np.argsort(d)], "d": np.sort(d)})
     return out
@@ -175,7 +180,7 @@ def _row(key: str, v: dict, state: str, why: str, named: list | None = None, **m
     return {"key": key, "name": v["name"], "value": libraries.value_text(v), "kind": v["kind"], "measured": v["measured"], "source": libraries.source_text(v), "link": v["link"], "read_on": v["read_on"], "state": state, "why": why, "named": named or [], **more}
 
 
-def numbers(project) -> list:
+def numbers(project, outward: bool = False) -> list:
     """The four numbers beside the present layout. "kept" is said only of what was worked out for homes that are mapped."""
     vals = {k: libraries.value(i) for k, i in NUMBERS}
     lay = project.result("layout") or {}
@@ -184,7 +189,7 @@ def numbers(project) -> list:
     if project.stale_reason("layout"):
         return [_row(k, v, NOT_KNOWN, "the layout is out of date: run Layout and energy again") for k, v in vals.items()]
     try:
-        homes = places(project)
+        homes = places(project, outward)
     except (bl.BaselineError, register.ProjectError) as e:
         return [_row(k, v, NOT_KNOWN, str(e)) for k, v in vals.items()]
     if not homes:
@@ -194,9 +199,9 @@ def numbers(project) -> list:
     need = 1.5 * tip
     near = sorted((h for h in homes if h["m"] < need - 0.5), key=lambda h: h["m"])
     out.append(_row("setback", vals["setback"], NOT_KEPT if near else KEPT, f"1.5 × {tip:,.0f} m is {need:,.0f} m. " + (f"{len(near):,} of {len(homes):,} mapped places stand nearer" if near else
-               f"The nearest of {len(homes):,} mapped places is {min(homes, key=lambda h: h['m'])['name']}, {min(h['m'] for h in homes):,.0f} m from {min(homes, key=lambda h: h['m'])['turbine']}"),
-               [{"place": h["name"], "turbines": [t for t, m in zip(h["all"], h["d"]) if m < need - 0.5], "says": f"{h['m']:,.0f} m"} for h in near]))
-    got = works_held.levels(project)
+               f"The nearest of {len(homes):,} mapped places is " + (lambda h: h["name"] if h.get("dark") else f"{h['name']}, {h['m']:,.0f} m from {h['turbine']}")(min(homes, key=lambda h: h["m"]))),
+               [{"place": h["name"], "turbines": [] if h.get("dark") else [t for t, m in zip(h["all"], h["d"]) if m < need - 0.5], "says": "" if h.get("dark") else f"{h['m']:,.0f} m"} for h in near]))
+    got = works_held.levels(project, outward)
     old = "the noise and flicker screening is older than the layout: run it again" if got and got["stale"] else "noise and shadow flicker have not been worked out for this layout"
     ready = bool(got) and not got["stale"]
     for key, field, unit in (("flicker_year", "h_year", "h"), ("flicker_day", "min_day", "min")):
@@ -226,7 +231,7 @@ def _noise(project, v: dict, got: dict, old: str) -> dict:
     off = float(said.get("la90_off_db") or 0.0)
     if not near:
         return _row("noise", v, NOT_KNOWN if wrong else KEPT, "No mapped place stands within 2,000 m of a turbine. " + SCREENING_LEVEL)
-    lv = [{"place": q["name"], "turbines": [q["nearest"]], "says": f"{q['db'] - off:,.1f} dB(A) at {q['m']:,.0f} m"} for q in near]
+    lv = [{"place": q["name"], "turbines": [q["nearest"]] if q["nearest"] else [], "says": f"{q['db'] - off:,.1f} dB(A)" + (f" at {q['m']:,.0f} m" if q["nearest"] else "")} for q in near]
     text = f"The program's level at the {len(near):,} mapped place{'s' if len(near) != 1 else ''} within 2,000 m goes up to {near[0]['db'] - off:,.1f} dB(A), at {near[0]['name']}. "
     if wrong:
         return _row("noise", v, NOT_KNOWN, text + "It is not judged: " + "; ".join(wrong) + ". " + SCREENING_LEVEL, levels=lv, not_judged=wrong)
@@ -278,13 +283,13 @@ def conditions(project, records: list | None = None, today: date | None = None) 
     return out
 
 
-def page(project, records: list | None = None) -> dict:
-    """The three lists, for the page, the record and the files."""
+def page(project, records: list | None = None, outward: bool = False) -> dict:
+    """The three lists, for the page, the record and the files. outward: as they may leave the project."""
     rows = register.records(project, project.baseline()) if records is None else records
     b = questions(project, rows)
     qs = [q for s in b for q in s["questions"]]
     count = {k: sum(1 for q in qs if q["state"] == k) for k in ANSWERS}
-    return {"notice": NOTICE, "examples": EXAMPLES, "about": about(), "numbers": numbers(project), "noise": settings(project)["noise"], "standards": b, "conditions": conditions(project, rows),
+    return {"notice": NOTICE, "examples": EXAMPLES, "about": about(), "numbers": numbers(project, outward), "noise": settings(project)["noise"], "standards": b, "conditions": conditions(project, rows),
             "taken_out": len(settings(project)["taken_out"]), "count": count, "text": f"{count['yes']} answered yes, {count['no']} no, {count[NOT_KNOWN]} not known"}
 
 

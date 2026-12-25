@@ -19,11 +19,11 @@ class SiteMapError(ValueError):
     pass
 
 
-def data(project) -> dict:
+def data(project, outward: bool = False) -> dict:
     """Everything the map draws, from what the project already holds. Nothing is downloaded here. One list of layers serves
     this map, the maps of the modules and those of the tools (mapdata.py)."""
     from . import mapdata  # noqa: PLC0415
-    return mapdata.project_map(project)
+    return mapdata.project_map(project, outward)
 
 
 def save_turbines(project, turbines: list) -> dict:

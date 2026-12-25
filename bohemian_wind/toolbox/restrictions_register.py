@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import register as reg
-from .. import standards
+from .. import confidential, standards
 from ..environment import baseline as bl
 from ..environment import restrictions as R
 from . import Param, Tool, ToolError, register
@@ -29,11 +29,11 @@ def run(a: dict, out: Path, log) -> dict:
     from ..project import ProjectError  # noqa: PLC0415
     p = open_project(a["project"])
     try:
-        rows, book = reg.records(p), reg.register(p)
+        rows, book = confidential.veil(p).rows, reg.register(p)
         dom = R.domain_key(a.get("domain"))
         found = reg.check(p)
         files = reg.write_out(p, out)
-        std = standards.page(p, rows)
+        std = standards.page(p, rows, True)
     except (ProjectError, bl.BaselineError) as e:
         raise ToolError(str(e)) from e
     if dom:

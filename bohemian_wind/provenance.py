@@ -59,6 +59,10 @@ def record(project) -> dict:
     for step in STEPS:
         res = project.result(step)
         feed = FEEDS[step](project.s) if step in FEEDS else {}
+        if feed.get("stated"):                               # a confidential entry is counted, and its place is not written down
+            from . import confidential  # noqa: PLC0415
+            hidden = confidential.veil(project).of_record if confidential.is_veiled(project) else {}
+            feed = {**feed, "stated": [{"id": hidden[q["id"]].code, "not_shown": True} if q["id"] in hidden else q for q in feed["stated"]]}
         files = {k: {"name": str(v), "mark": _file_mark(project.resolve(v))} for k, v in feed.items()
                  if k.endswith("_file") and v}
         entry = {"status": project.status(step, memo), "settings": _canon({k: v for k, v in feed.items() if k != "losses"}),

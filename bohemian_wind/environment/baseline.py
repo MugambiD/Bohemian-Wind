@@ -1626,10 +1626,10 @@ def write(b: Baseline, path, sources: str = "") -> Path:
 
 
 def export(b: Baseline, folder, stem: str, overrides=None, tip_m: float = 200.0, rotor_m: float = 160.0,
-           turbines_latlon=None, crs: gis.Crs | None = None, with_areas: bool = True) -> dict:
+           turbines_latlon=None, crs: gis.Crs | None = None, with_areas: bool = True, note: str = "") -> dict:
     """The baseline as Bohemian Wind used it: a zip of shapefiles (ProjectArea, StudyArea, Point, Line, Polygon,
     Receptor with one point a receptor, and the Exclusion and Buffer areas drawn from the features) and a KMZ for
-    Google Earth, in folder, named stem. Returns {"zip", "kmz", "layers"}."""
+    Google Earth, in folder, named stem. note: a sentence that both carry. Returns {"zip", "kmz", "layers"}."""
     folder = Path(folder)
     work = folder / f"{stem}_layers"
     work.mkdir(parents=True, exist_ok=True)
@@ -1680,6 +1680,8 @@ def export(b: Baseline, folder, stem: str, overrides=None, tip_m: float = 200.0,
         for p in written:
             z.write(p, p.name)
         z.writestr("categories.csv", categories_csv(tip_m, rotor_m))
+        if note:
+            z.writestr("READ_ME.txt", note + "\n")
     for p in written:
         p.unlink()
     try:
@@ -1687,7 +1689,7 @@ def export(b: Baseline, folder, stem: str, overrides=None, tip_m: float = 200.0,
     except OSError:
         pass
     kmz = folder / f"{stem}.kmz"
-    write_kmz(kmz, stem, layers_out)
+    write_kmz(kmz, stem, layers_out, note=note)
     return {"zip": zpath, "kmz": kmz, "layers": {k: len(v) for k, v in layers_out.items()}}
 
 
@@ -1738,10 +1740,10 @@ KML_STYLE = {"project_area": ("ff00a5ff", "00ffffff", 3), "study_area": ("ff9999
              "point": ("ffffffff", "00ffffff", 1), "receptor": ("ff0000ff", "00ffffff", 1)}
 
 
-def write_kmz(path: Path, title: str, layers: dict) -> Path:
+def write_kmz(path: Path, title: str, layers: dict, labels: dict | None = None, note: str = "") -> Path:
     from xml.sax.saxutils import escape
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>',
-           f"<name>{escape(title)}</name>"]
+           f"<name>{escape(title)}</name>" + (f"<description>{escape(note)}</description>" if note else "")]
     for role, (line, fill, width) in KML_STYLE.items():
         out.append(f'<Style id="{role}"><LineStyle><color>{line}</color><width>{width}</width></LineStyle>'
                    f'<PolyStyle><color>{fill}</color></PolyStyle><IconStyle><scale>0.7</scale></IconStyle></Style>')
@@ -1750,7 +1752,7 @@ def write_kmz(path: Path, title: str, layers: dict) -> Path:
         feats = layers.get(role) or []
         if not feats:
             continue
-        out.append(f"<Folder><name>{ROLE_LABEL[role]}</name>")
+        out.append(f"<Folder><name>{escape((labels or {}).get(role) or ROLE_LABEL[role])}</name>")
         for f in feats:
             pr = f.props
             data = "".join(f'<Data name="{escape(str(k))}"><value>{escape(str(v))}</value></Data>'

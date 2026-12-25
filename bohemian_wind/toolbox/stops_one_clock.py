@@ -87,6 +87,8 @@ def of_register(rows: list) -> tuple:
     from ..environment import restrictions as R, wildlife as wl  # noqa: PLC0415
     good, not_ = [], []
     for r in rows:
+        if r["confidential"]:
+            r = {**r, "name": R.QUIET}
         if r["limit"] != "operating" or r["status"] == "superseded" or not R.holds_for(r, "turbines"):
             continue
         ok, why = R.how(r)

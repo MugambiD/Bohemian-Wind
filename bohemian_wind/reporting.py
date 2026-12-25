@@ -107,10 +107,10 @@ def baseline_points(project) -> list:
     nothing recorded is not nothing open."""
     if not project.s["layout"].get("baseline_file"):
         return [("Baseline", "No baseline assessment yet: what stands on and round the site, and what it rules out, is not known.")]
-    from . import baselines  # noqa: PLC0415
+    from . import confidential  # noqa: PLC0415
     from .project import ProjectError  # noqa: PLC0415
     try:
-        return [("Baseline", o["text"]) for o in baselines.assessment(project)[0]["open"]]
+        return [("Baseline", o["text"]) for o in confidential.outward(project).a["open"]]
     except ProjectError:
         return []
 
@@ -265,6 +265,13 @@ def create(project, key: str, log=print) -> dict:
     st = status(project, key)
     if not st["can_create"]:
         raise ReportError(st["why_not"])
+    from . import confidential  # noqa: PLC0415
+    from .project import ProjectError  # noqa: PLC0415
+    if k != "site_baseline":                                  # that one is worked out anew each time
+        try:
+            confidential.guard(project)
+        except ProjectError as x:
+            raise ReportError(str(x)) from x
     points = st["open_points"]
     f, s = project.folder, slug(project)
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731

@@ -113,6 +113,8 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
     fig.text(0.02, 0.972, title, fontsize=12.5, fontweight="bold", color=INK, va="top")
     if subtitle:
         fig.text(0.02, 0.940, subtitle, fontsize=8.4, color=GREY, va="top")
+    if a.get("withheld"):
+        fig.text(0.02, 0.020, a["withheld"]["text"], fontsize=5.8, color=INK)
     fig.text(0.02, 0.010, MAP_FOOT + (" " + credit if credit else ""), fontsize=5.8, color=GREY)
     fig.savefig(path, facecolor="white")
     plt.close(fig)

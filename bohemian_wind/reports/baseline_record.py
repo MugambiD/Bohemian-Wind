@@ -130,6 +130,10 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
             ("No-turbine area", f"{a['no_turbine_km2']:.2f} km²: the features, and the distance kept round each"),
             ("Edge of the project area", f"{a['edge_alone_km2']:.2f} km² more: the rotor stays {a['rotor_m'] / 2:g} m inside"), ("Land left, all together", f"{a['left_km2']:.2f} km²" + (f"; {a['not_known']['n']} distances not known" if a["not_known"]["n"] else "")),
             *([("Land left without the disputed", f"{a['left_without_disputed_km2']:.2f} km²")] if a.get("left_without_disputed_km2") is not None else [])], caption="The land, by what may stand on it")
+    if a.get("withheld"):
+        doc.p(a["withheld"]["text"])
+        if a["withheld"]["areas"]:
+            doc.table(["Area", "km²"], [[q["name"], f"{q['km2']:.2f}"] for q in a["withheld"]["areas"][:MOST]], widths=[12.0, 3.9], caption="Restricted areas shown without their reason", numeric_from=1)
     doc.figure(picture, "The project area with the no-build area, the no-turbine area and the land left", 15.0)
     c = a.get("costs_most")
     if c:
@@ -218,7 +222,7 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
     unk = [x["label"] for x in a["empty"] if x["state"] == "unknown"]
     absent = [x["label"] for x in a["empty"] if x["state"] == "confirmed absent"]
     odd = [x["label"] for x in [*a["empty"], *a["categories"]] if x["state"] == "conflicting"]
-    doc.kv([("Confirmed absent", "; ".join(absent) or "nothing"), ("None mapped", "; ".join(none) or "nothing"), ("Conflicting", "; ".join(odd) or "nothing"), ("Unknown", "; ".join(unk) or "nothing")], caption="The categories that are not in the baseline")
+    doc.kv([("Confirmed absent", "; ".join(absent) or "nothing"), *([("None shown here", "; ".join(x["label"] for x in a["empty"] if x["state"] == "none shown here") or "nothing")] if a.get("withheld") else []), ("None mapped", "; ".join(none) or "nothing"), ("Conflicting", "; ".join(odd) or "nothing"), ("Unknown", "; ".join(unk) or "nothing")], caption="The categories that are not in the baseline")
     doc.small("None mapped: the source was asked and holds none. That is not the same as none being there. Unknown: nobody has looked. Confirmed absent: a person looked and found none.")
 
     doc.h1("Sources and licences")
@@ -240,17 +244,19 @@ def site_baseline(project, path, date: datetime | None = None) -> Path:
     """The record of the open project's baseline."""
     import tempfile  # noqa: PLC0415
 
-    from .. import baselines, issuer  # noqa: PLC0415
+    from .. import confidential, issuer  # noqa: PLC0415
+    from ..environment import restrictions as restr  # noqa: PLC0415
     from ..environment import baseline_picture  # noqa: PLC0415
     from .build import _slug  # noqa: PLC0415
-    a, land, b = baselines.assessment(project)
+    o = confidential.outward(project)
+    a, land, b = o.a, o.land, o.b
     date, name = date or datetime.now(), project.s["name"] or "Project"
     lay = project.result("layout") or {}
     turbines = [{"id": q["id"], "lat": q["lat"], "lon": q["lon"]} for q in lay.get("positions") or []]
     nm = a.get("name") or {}
     with tempfile.TemporaryDirectory(prefix="bw_record_") as tmp:
         pic = Path(tmp) / "baseline.png"
-        baseline_picture.draw(pic, b, land, a, f"Baseline assessment: {name}", f"{'Field' if a['stage'] == 'field' else 'Desk'} baseline, revision {nm.get('rev', '?')}, {_day(nm)}", turbines, project.stated_distances(b),
+        baseline_picture.draw(pic, b, land, a, f"Baseline assessment: {name}", f"{'Field' if a['stage'] == 'field' else 'Desk'} baseline, revision {nm.get('rev', '?')}, {_day(nm)}", turbines, [restr.to_stated(r) for r in o.rows if restr.is_plain(r)],
                               dk.credit_line(b))
         return write(path, a, b, pic, name=name, doc_id=f"BAS-{_slug(name)}-{date:%Y%m%d}", date=date, by=issuer.details(project), photos=project.folder / "constraints" / "photos",
                      visit=a.get("visit"), views=a.get("views"), history=a.get("history"),

@@ -141,12 +141,17 @@ def _gis_files(project, lay: dict, t: dict, out_dir: Path, put, log) -> None:
     if not used:
         return
     from ..environment import baseline  # noqa: PLC0415
-    b = project.baseline()
+    from .. import confidential  # noqa: PLC0415
+    from ..environment.restrictions import Turbine  # noqa: PLC0415
+    veil = confidential.veil(project)
+    b = veil.b
     tip, rotor = float(t["tip_height_m"]), float(t["rotor_m"])
     overrides = project.distances()
     stem = Path(used["file"]).stem + "_as_used"
     out = baseline.export(b, out_dir, stem, overrides, tip, rotor, turbines_latlon=[(p["lat"], p["lon"]) for p in lay["positions"]],
-                          crs=crs)
+                          crs=crs, note=veil.said)
+    for q in confidential.write_places(out_dir, veil.places(Turbine(tip, rotor, project.foundation_m()), overrides, (site["lat"], site["lon"])), veil, b.origin) if veil.entries else []:
+        put(q["file"], q["what"])
     files_ = {"zip": out["zip"].name, "kmz": out["kmz"].name}
     put(files_["zip"], "The site baseline as the layout used it: its layers, each feature's buffer, one point per receptor (the one "
                        "nearest the turbines), and the exclusion and buffer areas drawn from the features (shapefiles)")
@@ -159,6 +164,8 @@ def _gis_files(project, lay: dict, t: dict, out_dir: Path, put, log) -> None:
 def build(project, log=print) -> dict:
     """project: bohemian_wind.project.Project with a layout result. Returns the pack's files (paths relative to the
     project folder)."""
+    from .. import confidential  # noqa: PLC0415
+    confidential.guard(project)
     lay = project.result("layout")
     env = project.result("environment") if project.status("environment") == "done" else None
     env_old = project.stale_reason("environment")      # a screening that is out of date stays out of the pack, and the pack says so
@@ -296,6 +303,8 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
     sec.append("<h2>3. Siting rules applied</h2>" + _table(
         ["Rule", "Area removed, km²", "Area left, km²"],
         [[s["rule"], f"{s['removed_km2']:.2f}", f"{s['left_km2']:.2f}"] for s in lay["constraints"]["steps"]]))
+    if lay["constraints"].get("withheld"):
+        sec.append(f"<p>{_e(lay['constraints']['withheld'])}</p>")
     sec.append(f"<p>Buildable area after all rules: {lay['constraints']['buildable_km2']:.1f} km².{' ' + lay['constraints']['not_known_text'] + '.' if lay['constraints'].get('not_known_text') else ''} The rules and buffer distances are the "
                "developer's own; confirm them against the requirements that apply to the site.</p>")
     levels = ([["P75 and P90", u["instead"]]] if u.get("withheld") else             # complex terrain (energy.exceedance)
@@ -349,6 +358,8 @@ Method: {_e(nz['method'])}. Evidence label: {_e(labels.get('noise', ''))}.</p>""
                        + "".join(f"<li>{_e(c)}</li>" for c in env["cautions"]) + "</ul></div>")
         if (out_dir / "map_noise.png").is_file():
             sec.append("<img class='map' src='map_noise.png' alt='Noise map'>")
+        if nz.get("withheld_text"):
+            sec.append(f"<p>{_e(nz['withheld_text'])}</p>")
         sec.append(_table(["Home", "Level, dB(A)", "With allowance", "Nearest turbine", "Distance, m", "Against the level used"],
                           [[home_told(r), f"{r['level_dba']:.1f}", f"{r['level_plus_uncertainty_dba']:.1f}", r["nearest_turbine"],
                             f"{r['distance_m']:.0f}", "Over" if r["over_limit"] else "Within"] for r in nz["receptors"][:25]], over_col=5))

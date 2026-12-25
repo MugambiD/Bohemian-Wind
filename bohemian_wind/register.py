@@ -494,7 +494,9 @@ def read_table(path, b: bl.Baseline | None = None) -> list:
                 given.append({**g, "shapes": shapes_of(from_wkt(g["outline"]), _parts_of(g.get("shape_of")))} if str(g.get("outline") or "").strip() else g)
     except (gis.GisError, tables.TableError, OSError, ValueError, KeyError, TypeError) as e:
         raise ProjectError(f"{p.name} could not be read: {e}") from e
-    given = [g for g in given if any(v not in (None, "", []) for v in g.values())]
+    from . import confidential  # noqa: PLC0415
+    ours = (confidential.WITHHELD, confidential.CELLS, confidential.SAID)          # what a file that was written out says in the place of a confidential entry
+    given = [g for g in given if any(v not in (None, "", []) for v in g.values()) and not str(g.get("name") or "").startswith(ours)]
     if not given:
         raise ProjectError(f"{p.name} holds no restriction.")
     out, bad = [], []
@@ -581,9 +583,9 @@ def check(project, today: _dt.date | None = None) -> list:
     return out
 
 
-def table(rows: list) -> str:
-    """The entries as a table for a spreadsheet, every field a column, with the outline as text at the end."""
-    import csv  # noqa: PLC0415
+def table(rows: list, v=None, places: dict | None = None) -> str:
+    """The entries as a table for a spreadsheet, every field a column, with the outline as text at the end. v, places: what stands in the
+    place of the confidential entries (confidential.Veil); the last row says how many are not shown."""
     import io  # noqa: PLC0415
     f = io.StringIO()
     w = csv.writer(f, lineterminator="\n")
@@ -592,6 +594,14 @@ def table(rows: list) -> str:
     for r in rows:
         p = words(r)
         w.writerow([*("" if p[c] is None else p[c] for c in cols), shape_of(r), wkt(geometry(r["shapes"]))])
+    if v is not None and v.entries:
+        from . import confidential  # noqa: PLC0415
+        name = cols.index(COLUMN["name"])
+        bare = lambda ident, text, polys: ["" if k not in (0, name) else ident if k == 0 else text for k in range(len(cols))] + ["", wkt(geometry([{"kind": "polygon", "coords": q, "feature": ""} for q in polys])) if polys else ""]      # noqa: E731
+        w.writerows([bare(q["code"], confidential.WITHHELD, q["polygons"]) for q in places["areas"]])
+        if places["cells"]:
+            w.writerow(bare("", confidential.CELLS, places["cells"]))
+        w.writerow(bare("", v.said, []))
     return f.getvalue()
 
 
@@ -607,6 +617,8 @@ def main(argv=None, say=print) -> int:
         q = sub.add_parser(name, help=text)
         q.add_argument("folder", help="the project's folder")
         q.add_argument("--json", action="store_true", help="print the result as JSON")
+        if name != "write":
+            q.add_argument("--full", action="store_true", help="with the confidential entries too: for yourself, not to pass on")
         if name == "write":
             q.add_argument("--out", help="where to write; default: constraints/assessment in the project")
     q = sub.add_parser("template", help="an empty table with every column")
@@ -625,18 +637,23 @@ def main(argv=None, say=print) -> int:
             got = write_out(p, a.out)
             say(json.dumps(got, indent=1, ensure_ascii=False) if a.json else "\n".join([f"Written to {got['folder']}:", *(f"  {x['file']}: {x['what']}" for x in got["files"]), *got["said"], NOTICE]))
             return 0
-        reg, rows = register(p), records(p)
+        from . import confidential  # noqa: PLC0415
+        reg, v = register(p), confidential.veil(p, None, records(p, p.baseline()))
+        rows, dark = (records(p), "") if a.full or not v.entries else (v.rows, v.said)
+        ids = {r["id"] for r in rows}
         if a.cmd == "check":
-            found = check(p)
-            say(json.dumps({"entries": len(rows), "found": found, "notice": NOTICE}, indent=1, ensure_ascii=False) if a.json
-                else "\n".join([f"{len(rows)} entries.", *(f"  {x['id']} {x['name']}: {x['text']}" for x in found), "Nothing here says whether a requirement is met.", APP_NOTICE]))
+            found = [x for x in check(p) if x["id"] in ids]
+            say(json.dumps({"entries": len(rows), "found": found, "notice": NOTICE, **({"withheld": dark} if dark else {})}, indent=1, ensure_ascii=False) if a.json
+                else "\n".join([f"{len(rows)} entries.", *(f"  {x['id']} {x['name']}: {x['text']}" for x in found), *([dark] if dark else []), "Nothing here says whether a requirement is met.", APP_NOTICE]))
             return 0
         if a.json:
-            say(json.dumps({"file": reg["file"].name if reg["file"] else None, "entries": [words(r) for r in rows], "revisions": history(p), "notice": NOTICE}, indent=1, ensure_ascii=False, default=str))
+            say(json.dumps({"file": reg["file"].name if reg["file"] else None, "entries": [words(r) for r in rows], "revisions": history(p), "notice": NOTICE, **({"withheld": dark} if dark else {})}, indent=1, ensure_ascii=False, default=str))
             return 0
         say(f"{reg['file'].name if reg['file'] else 'The register has no file yet'}: {len(rows)} entries.")
         for r in rows:
             say(f"  {r['id']} {r['name']}: {R.LIMITS[r['limit']][0].lower()}, {R.rule_text(r)}; {R.MATURITY[r['maturity']]}, {R.STATUS[r['status']]}; {R.who_text(r)}" + (f"; {R.paper_text(r)}" if R.paper_text(r) else ""))
+        if dark:
+            say(dark)
         say(NOTICE)
         return 0
     except ProjectError as e:
@@ -648,16 +665,29 @@ def write_out(project, folder=None) -> dict:
     """The register as files that leave the project: {"folder", "files", "said"}."""
     out = Path(folder) if folder else project.path("constraints", "assessment", "x").parent
     out.mkdir(parents=True, exist_ok=True)
-    rows = records(project)
-    (out / "restrictions.csv").write_text(table(rows), encoding="utf-8-sig")
-    d = {"type": "FeatureCollection", "name": "restrictions", "notice": NOTICE, "features": [feature_of(r) for r in rows]}
+    from . import confidential  # noqa: PLC0415
+    b = project.baseline()
+    v, places, origin = confidential.veil(project, b, records(project, b)), {"areas": [], "cells": []}, None
+    rows = v.rows
+    if v.entries:
+        try:
+            site = project.site()
+            origin = (float(site["lat"]), float(site["lon"]))
+        except (ProjectError, KeyError, TypeError, ValueError):
+            origin = b.origin if b is not None else next(((q[0], q[1]) for e in v.entries if e.record for s in e.record["shapes"] for q in R._flat(s["kind"], s["coords"])), (0.0, 0.0))      # noqa: SLF001
+        places = v.places(R.Turbine(*project._tip_rotor(), project.foundation_m()), project.distances(), origin)       # noqa: SLF001
+    (out / "restrictions.csv").write_text(table(rows, v, places), encoding="utf-8-sig")
+    feats = [feature_of(r) for r in rows]
+    for what, polys in [(confidential.WITHHELD, [(q["code"], p) for q in places["areas"] for p in q["polygons"]]), (confidential.CELLS, [(f"C{k}", p) for k, p in enumerate(places["cells"], 1)])]:
+        feats += [{"type": "Feature", "id": code, "properties": {"id": code, "name": what}, "geometry": {"type": "Polygon", "coordinates": [[[q[1], q[0]] for q in ring] for ring in p]}} for code, p in polys]
+    d = {"type": "FeatureCollection", "name": "restrictions", "notice": NOTICE, **({"withheld": v.said} if v.said else {}), "features": feats}
     (out / "restrictions.geojson").write_text(jsonout.dumps(d, indent=1), encoding="utf-8")
     files_ = [{"file": "restrictions.csv", "what": "Every restriction with every field, for a spreadsheet"}, {"file": "restrictions.geojson", "what": "The same with the outlines, for QGIS"}]
     from . import standards  # noqa: PLC0415
     what = {"four_numbers.csv": "Four published numbers beside the layout", "reviewer_questions.csv": "What a reviewer asks, with the answers and their papers", "conditions_and_promises.csv": "Conditions and promises with their dates"}
-    for name, (head, lines) in standards.tables(standards.page(project, rows)).items():
+    for name, (head, lines) in standards.tables(standards.page(project, rows, True)).items():
         with open(out / name, "w", encoding="utf-8-sig", newline="") as fh:
             w = csv.writer(fh)
-            w.writerows([[NOTICE if name != "reviewer_questions.csv" else f"{standards.EXAMPLES} {standards.NOTICE}"], head, *lines])
+            w.writerows([[(NOTICE if name != "reviewer_questions.csv" else f"{standards.EXAMPLES} {standards.NOTICE}") + (f" {v.said}" if v.said else "")], head, *lines])
         files_.append({"file": name, "what": what[name]})
-    return {"folder": str(out), "files": files_, "said": []}
+    return {"folder": str(out), "files": files_, "said": [v.said] if v.said else []}
