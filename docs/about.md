@@ -2,7 +2,7 @@
 
 Everything the [front page](../README.md) leaves out: what each module does, which models are inside, how they are tested, and what the program does not do.
 
-[Why](#why-bohemian-wind) · [What you can do](#what-you-can-do) · [Open models](#open-models-side-by-side) · [How it is checked](#how-it-is-checked) · [Download](#download) · [Your data](#your-data-stays-yours) · [Honest status](#honest-status-in-full-060-dev) · [For developers](#for-developers) · [Licence and credits](#licence-credits-and-citing)
+[Why](#why-bohemian-wind) · [What you can do](#what-you-can-do) · [Open models](#open-models-side-by-side) · [How it is checked](#how-it-is-checked) · [Download](#download) · [Your data](#your-data-stays-yours) · [Honest status](#honest-status-in-full-070-dev) · [For developers](#for-developers) · [Licence and credits](#licence-credits-and-citing)
 
 ## Why Bohemian Wind
 
@@ -105,12 +105,12 @@ Bohemian Wind runs on your computer. Your measurements and results stay there, a
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.
 
-## Honest status in full (0.6.0-dev)
+## Honest status in full (0.7.0-dev)
 
 Bohemian Wind is for the work before an independent assessment: finding sites, checking measurements, testing layouts and deciding what to investigate next. When a lender needs an energy yield assessment, that comes from an accredited assessor; Bohemian Wind prepares you for it.
 
 - **Not in it:** turbine loads and the maker's own suitability check, manufacturer power curves (the program ships a generic curve and public reference turbines; you can bring in your own on your computer), detailed electrical and civil design, a lender's financial model, and any figure for a financing decision. Roads, foundations, cables, grid and cash flow are first estimates on your own costs.
-- **Know before you rely on it:** the default wind map is labelled Experimental and is not for steep terrain; the CFD map is a screening run; the wake models and the energy were compared with three operating wind farms, and [several of the marks set beforehand were missed](validation/wakes-operating-farms.md); every tool new in this version is labelled Experimental; no model is labelled Measurement-validated yet; the site check depends on how well the public maps cover your area, and an empty map is never read as an empty site.
+- **Know before you rely on it:** the default wind map is labelled Experimental and is not for steep terrain; the CFD map is a screening run; the wake models and the energy were compared with three operating wind farms, and [several of the marks set beforehand were missed](validation/wakes-operating-farms.md); most tools are labelled Experimental, and the baseline assessment, new in this version, has not been compared with a study made by others; no model is labelled Measurement-validated yet; the site check depends on how well the public maps cover your area, and an empty map is never read as an empty site.
 
 [What changed in this version](../CHANGELOG.md) · [How each calculation works](workflow.md)
 
