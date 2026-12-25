@@ -160,7 +160,7 @@ ALLOWED = ("[COMPLIANCE]", "not an accredited or bankable assessment", "is an ac
 
 def words_against_us(text: str) -> list:
     for a in ALLOWED:
-        text = text.replace(a, "")
+        text = re.sub(re.escape(a), "", text, flags=re.I)
     return [text[max(0, m.start() - 40):m.end() + 40] for m in FORBIDDEN.finditer(text)]
 
 
