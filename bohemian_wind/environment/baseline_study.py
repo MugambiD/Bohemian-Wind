@@ -41,6 +41,7 @@ from .. import assumptions as assume
 from .. import evidence as ev
 from ..terrain import Grid
 from . import baseline as bl
+from . import restrictions as restr
 from .constraints import Feature, near_line, polygon_mask
 
 NOTICE = ("A screening record prepared by its user. It is not an environmental impact assessment, and it does not say that anything the law "
@@ -82,8 +83,11 @@ class Land:
     n_cats: np.ndarray = None                # how many categories rule a cell out
     n_items: np.ndarray = None               # how many features do
     last: np.ndarray = None                  # the last of them: the only one where n_items is 1
-    stated: dict = field(default_factory=dict)         # {id of a stated distance: cells}
+    stated: dict = field(default_factory=dict)         # {id of a restriction that keeps turbines away: cells}
     n_stated: np.ndarray = None
+    disputed: tuple = ()                     # the IDs of those that are disputed
+    others: dict = field(default_factory=dict)         # {id of a restriction for other works: cells of a road, a cable or a pad}
+    blind: np.ndarray = None                 # cells where a restriction cannot be judged: no ground height is held there
     no_build: np.ndarray = None
     cell_km2: float = 0.0                    # what one cell counts for: the cells of the project area add up to its size by its corners
 
@@ -106,6 +110,19 @@ class Land:
     def freed_by_stated(self, sid: str) -> np.ndarray:
         m = self.stated.get(sid)
         return np.zeros(self.grid.shape, bool) if m is None else m & self.inside & ~self.edge & (self.n_cats == 0) & (self.n_stated == 1)
+
+    def left_without(self, ids) -> np.ndarray:
+        """The land left when some of the restrictions are taken out together."""
+        n = self.n_stated - sum((self.stated[i].astype(np.int16) for i in ids if i in self.stated), np.zeros(self.grid.shape, np.int16))
+        return self.inside & ~self.edge & (self.n_cats == 0) & (n == 0)
+
+    def closed_to(self, ids) -> np.ndarray:
+        """Where other works may not go: ground on which nothing may be built, and the restrictions that hold for them."""
+        m = self.no_build.copy()
+        for i in ids:
+            if i in self.others:
+                m |= self.others[i]
+        return m & self.inside
 
     def freed_by_item(self, k: int) -> np.ndarray:
         return self.inside & ~self.edge & (self.n_stated == 0) & (self.n_items == 1) & (self.last == k)
@@ -131,7 +148,23 @@ def _place(s: dict) -> bl.Item:
     return bl.Item("stated", "", s.get("kind") or "point", s["coords"], "other", s.get("id") or "")
 
 
-def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: dict | None = None, stated: list | None = None) -> Land:
+def heights_on(grid: Grid, terrain: Grid | None) -> tuple:
+    """(the ground height of every cell of the plan, ground(x, y)) from the project's terrain, which may have another origin; a cell
+    beyond that terrain has no known height. (None, None) without a terrain."""
+    elev, ground = restr.heights_of(terrain)
+    if elev is None:
+        return None, None
+
+    def at(x, y):
+        X, Y = terrain.to_xy(*grid.to_latlon(x, y))
+        return np.where(terrain.inside(X, Y), terrain.sample(X, Y), np.nan)
+    return at(*np.meshgrid(grid.x, grid.y)), lambda x, y: float(at(x, y))
+
+
+def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: dict | None = None, stated: list | None = None, held: list | None = None, terrain: Grid | None = None,
+         foundation_m: float | None = None) -> Land:
+    """held: the entries of the restrictions register, as they stand on this baseline; stated: plain distances, in the form of the first
+    versions. terrain: a map with ground heights, for the height limits and the distances counted in three dimensions."""
     shape = grid.shape
     inside, edge = np.zeros(shape, bool), np.zeros(shape, bool)
     for p in b.project_area:
@@ -158,26 +191,23 @@ def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: di
                 L.no_build[own[0], own[1]] |= own[2]
     for m in L.cats.values():
         L.n_cats += m
-    for s in stated or []:
-        got = bl.window_mask(_place(s), grid, float(s["distance_m"]))
-        m = np.zeros(shape, bool)
-        if got is not None:
-            m[got[0], got[1]] = got[2]
-        L.stated[s["id"]] = m
-        L.n_stated += m
+    rows = [restr.from_stated(s) for s in stated or []] if held is None else held
+    size, high = restr.Turbine(tip_m, rotor_m, foundation_m), None
+    L.disputed = tuple(r["id"] for r in rows if r["status"] == "disputed")
+    for r in rows:
+        if restr.kept_by_layout(r):
+            if high is None:
+                high = (None, None) if restr.is_plain(r) else heights_on(grid, terrain)
+            elif high[0] is None and not restr.is_plain(r):
+                high = heights_on(grid, terrain)
+            m, blind = restr.cells(r, grid, size, *high)
+            L.stated[r["id"]] = m
+            L.n_stated += m
+            if blind.any():
+                L.blind = blind if L.blind is None else L.blind | blind
+        if any(restr.kept_by_layout(r, w) for w in restr.WORKS if w != "turbines"):
+            L.others[r["id"]] = restr.cells(r, grid, size, None, None, "roads")[0]
     return L
-
-
-def stated_layers(stated: list, grid: Grid) -> list:
-    """The stated distances as rules of the layout: one (label, cells ruled out) each (environment.constraints.buildable)."""
-    out = []
-    for s in stated:
-        m = np.zeros(grid.shape, bool)
-        got = bl.window_mask(_place(s), grid, float(s["distance_m"]))
-        if got is not None:
-            m[got[0], got[1]] = got[2]
-        out.append((f"Within {float(s['distance_m']):,.0f} m of {s['place']} (stated by {s['who'] or ROLES[s['role']]})", m))
-    return out
 
 
 # ---------- distances ----------
@@ -277,9 +307,9 @@ def check_edge(b: bl.Baseline, turbines: list, to_xy, rotor_m: float) -> list:
     return sorted(out, key=lambda r: (not r["outside"], -r["m"] if r["outside"] else r["m"], str(r["turbine"])))
 
 
-def where_they_stand(on: list, edge: list, stated: list, rotor_m: float) -> list:
+def where_they_stand(on: list, edge: list, stated: list, rotor_m: float, more: list = ()) -> list:
     """One line for each turbine that stands where the baseline does not want it, with every reason, for the page and the record:
-    [{"turbine", "text", "features"}]. on: check_turbines' rows; edge: check_edge's; stated: check_stated's."""
+    [{"turbine", "text", "features"}]. on: check_turbines' rows; edge: check_edge's; stated: check_stated's; more: the register's entries."""
     rows: dict = {}
     for r in edge:
         if r["outside"]:
@@ -287,6 +317,10 @@ def where_they_stand(on: list, edge: list, stated: list, rotor_m: float) -> list
     for s in stated:
         for t in s["too_near"]:
             rows.setdefault(t["id"], {"text": [], "features": []})["text"].append(f"{_km(t['m'], s['distance_m'])} from {s['place']} ({_km(s['distance_m'])} is stated)")
+    for r in more:
+        for q in [q for q in r["layouts"] if q["now"] and not r["plain"]]:
+            for t in q["too_near"]:
+                rows.setdefault(t["id"], {"text": [], "features": []})["text"].append(f"{restr.LIMITS[r['limit']][0].lower()} at {r['name']}: {r['rule']}" + ("" if q["need_m"] is None else f" ({_km(max(t['m'], 0.0))} here)"))
     by: dict = {}
     for r in on:
         by.setdefault(r["turbine"], []).append(r)
@@ -494,18 +528,22 @@ def _km(m: float, beside: float | None = None) -> str:
 
 def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrides: dict | None = None, basis: dict | None = None, stated: list | None = None,
            said: dict | None = None, asked: dict | None = None, areas: dict | None = None, layouts: list | None = None, origin: tuple | None = None, res: float | None = None,
-           other_counts: list | None = None, today: _dt.date | None = None) -> tuple:
+           other_counts: list | None = None, today: _dt.date | None = None, held: list | None = None, terrain: Grid | None = None, foundation_m: float | None = None,
+           soon_days: int | None = None) -> tuple:
     """(the assessment as figures and words, the Land it was counted on).
 
     said: {category: {"state": "absent" or "present", "by", "date", "note"}}; asked: {category: {"state", "who", "note"}};
     areas: {id of an outline of the project area: {"tenure", "agree", "asked"}}: what was entered in the program, which comes before
     what the file says. layouts: [{"name", "turbines": [{"id", "lat", "lon"}], "now": bool}]: the present layout first.
-    other_counts: [{"what", "n"}] of buildings in the study area by another source."""
+    other_counts: [{"what", "n"}] of buildings in the study area by another source.
+    held: the entries of the restrictions register; without it, stated: plain distances in the form of the first versions.
+    terrain, foundation_m: the ground heights and half the width of a foundation, for what is counted by them."""
     today = today or _dt.date.today()
     said, asked, areas = said or {}, asked or {}, areas or {}
-    stated = stated_now(stated or [], b)
+    held = [restr.from_stated(s, b) for s in stated_now(stated or [], b)] if held is None else restr.now(held, b)
+    stated = [restr.to_stated(r) for r in held if restr.is_plain(r)]
     grid = study_grid(b, *(origin or (None, None)), res=res)
-    L = land(b, grid, tip_m, rotor_m, overrides, stated)
+    L = land(b, grid, tip_m, rotor_m, overrides, held=held, terrain=terrain, foundation_m=foundation_m)
     left, area = L.km2(L.left), L.km2(L.inside)
     nm = b.name or bl.parse_name(b.path.name) or {}
     out = {"file": b.path.name, "name": nm, "notice": NOTICE, "cell_m": grid.res, "tip_m": round(float(tip_m), 1), "rotor_m": round(float(rotor_m), 1),
@@ -541,6 +579,8 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     out["stated"] = [{**{k: v for k, v in s.items() if k != "coords"}, "role_text": ROLES[s["role"]], "takes_km2": round(L.km2(L.stated[s["id"]] & L.inside), 4),
                       "alone_km2": round(L.km2(L.freed_by_stated(s["id"])), 4),
                       "layouts": [{"layout": k["layout"], "now": k["now"], **next(r for r in k["rows"] if r["id"] == s["id"])} for k in checks]} for s in stated]
+    out["restrictions"], out["register"] = entries(held, L, layouts, grid, restr.Turbine(tip_m, rotor_m, foundation_m), terrain, today, soon_days or restr.SOON_DAYS)
+    out["left_without_disputed_km2"] = round(L.km2(L.left_without(L.disputed)), 4) if any(i in L.stated for i in L.disputed) else None
     # what costs the most, by category and by feature
     ranked = sorted((r for r in rows if r["alone_km2"] > 0), key=lambda r: (-r["alone_km2"], -r["takes_km2"], r["label"]))
     out["costs_most"] = {k: ranked[0][k] for k in ("key", "label", "takes_km2", "alone_km2")} if ranked else None
@@ -560,13 +600,47 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     out["layout_turbines"] = len(now["turbines"]) if now else 0
     out["turbines_out"] = check_turbines(b, now["turbines"], grid.to_xy, tip_m, rotor_m, overrides) if now else []
     out["turbines_edge"] = check_edge(b, now["turbines"], grid.to_xy, rotor_m) if now else []
-    out["turbines_stand"] = where_they_stand(out["turbines_out"], out["turbines_edge"], next((k["rows"] for k in checks if k["now"]), []), rotor_m)
+    out["turbines_stand"] = where_they_stand(out["turbines_out"], out["turbines_edge"], next((k["rows"] for k in checks if k["now"]), []), rotor_m, out["restrictions"])
     out["stage"] = "field" if nm.get("n") == 2 or any(i.status in GROUND for i in b.items) else "desk"
     out["about"], out["joined"] = {k: v for k, v in b.about.items() if k != "gone"}, joined_text(_joined_now(b))
     out["gone"] = list(b.about.get("gone") or [])
     out["not_found"] = [{"id": i.id, "name": i.name, "label": bl.BY_KEY[i.category].label, "where": bl.whereabouts(b, i, centre)} for i in b.items if i.status == "Not found"]
     out["findings"], out["open"] = findings(b, out), open_points(b, out)
     return out, L
+
+
+def entries(held: list, L: Land, layouts: list, grid: Grid, T: "restr.Turbine", terrain: Grid | None, today: _dt.date, soon_days: int) -> tuple:
+    """(every entry of the register as a row of the page and the record, what the register holds in figures)."""
+    checks = []
+    for x in layouts or []:
+        if x.get("turbines"):
+            _, ground = restr.heights_of(terrain)
+            z = None
+            if ground is not None:
+                X, Y = terrain.to_xy(np.array([t["lat"] for t in x["turbines"]], dtype=float), np.array([t["lon"] for t in x["turbines"]], dtype=float))
+                z = np.array([ground(p, q) for p, q in zip(np.atleast_1d(X), np.atleast_1d(Y))])
+            flat = None if ground is None else (lambda p, q: ground(*(float(v) for v in terrain.to_xy(*grid.to_latlon(p, q)))))
+            checks.append((x["name"], bool(x.get("now")), restr.against(held, x["turbines"], grid.to_xy, T, z, flat)))
+    rows, free = [], L.inside & ~L.edge
+    for k, r in enumerate(held):
+        ok, why = restr.how(r)
+        when = restr.in_time(r, today, soon_days)
+        m, o = L.stated.get(r["id"]), L.others.get(r["id"])
+        by = [{"layout": name, "now": now, **{q: v for q, v in got[k].items() if q != "id"}} for name, now, got in checks]
+        bad = next((q for q in by if q["state"] == "not kept" and q["now"]), None) or next((q for q in by if q["state"] == "not kept"), None)
+        rows.append({**{q: r[q] for q in ("id", "name", "domain", "features", "limit", "form", "value", "known", "ask", "asked", "maturity", "status", "settled_by", "office", "set_by", "paper", "date", "clause", "link", "stage", "starts", "until",
+                                          "confidential", "species", "notes", "applies", "watched", "trigger", "follows")},
+                     "limit_text": restr.LIMITS[r["limit"]][0], "form_text": restr.FORMS[r["form"]][0], "rule": restr.rule_text(r), "applies_text": restr.applies_text(r), "who": restr.who_text(r), "paper_text": restr.paper_text(r),
+                     "maturity_text": restr.MATURITY[r["maturity"]], "status_text": restr.STATUS[r["status"]], "window": restr.window_text(r), "place": restr.place_text(r), "plain": restr.is_plain(r),
+                     "worked_out": ok, "why": why, "said": "" if ok or not r["known"] else restr.RECORDED, "time": when["state"], "days": when["days"],
+                     "adds": T.foundation is None and r["from"] == "foundation" and ok,
+                     "takes_km2": None if m is None else round(L.km2(m & L.inside), 4), "alone_km2": None if m is None else round(L.km2(L.freed_by_stated(r["id"])), 4),
+                     "works_km2": None if o is None else round(L.km2(o & L.inside), 4), "layouts": by,
+                     "not_kept": restr.not_kept_text(r, bad, "the present layout" if bad["now"] else f"the scenario “{bad['layout']}”") if bad else ""})
+    live = [r for r in rows if r["status"] != "superseded"]
+    return rows, {"n": len(rows), "active": sum(1 for r in rows if r["status"] == "active"), "disputed": sum(1 for r in rows if r["status"] == "disputed"), "superseded": sum(1 for r in rows if r["status"] == "superseded"),
+                  "not_known": sum(1 for r in live if not r["known"]), "recorded": sum(1 for r in live if r["said"]), "past": [r["id"] for r in live if r["time"] == "past its date"],
+                  "soon": [r["id"] for r in live if r["time"] == "ends soon"], "soon_days": soon_days, "blind_km2": round(L.km2(L.blind & free), 4) if L.blind is not None else 0.0}
 
 
 def receptors(b: bl.Baseline) -> dict:
@@ -687,6 +761,15 @@ def findings(b: bl.Baseline, a: dict) -> list:
         if more:
             text += " Not kept either in: " + "; ".join(f"“{x['layout']}” ({_names([str(t['id']) for t in x['too_near']], 8)})" for x in more) + "."
         out.append({"level": "act", "key": f"stated:{s['id']}", "now": bool(now), "text": text})
+    for r in a.get("restrictions") or []:                # the other entries of the register, in the same way
+        bad = [] if r["plain"] else [x for x in r["layouts"] if x["state"] == "not kept"]
+        if bad:
+            now = next((x for x in bad if x["now"]), None)
+            text = r["not_kept"]
+            rest = [x for x in bad if not x["now"]]
+            if now and rest:
+                text += " Not kept either in: " + "; ".join(f"“{x['layout']}” ({_names([str(t['id']) for t in x['too_near']], 8)})" for x in rest) + "."
+            out.append({"level": "act", "key": f"restriction:{r['id']}", "now": bool(now), "text": text})
     out.sort(key=lambda f: not f["now"])
     away, over = [r for r in a["turbines_edge"] if r["outside"]], [r for r in a["turbines_edge"] if not r["outside"]]
     if away:
@@ -771,6 +854,7 @@ def open_points(b: bl.Baseline, a: dict) -> list:
     quiet = [r for r in a["categories"] if r["asked"] == "not asked" and r["ask"]]
     if quiet:
         add("asked", "Nobody has been asked yet about: " + "; ".join(f"{bl.low(r['label'])} ({r['ask']})" for r in quiet[:8]) + (f"; and {len(quiet) - 8} more" if len(quiet) > 8 else "") + ".")
+    out += register_points(a)
     none = [bl.low(r["label"]) for r in a["empty"] if r["state"] == ev.NONE_MAPPED]
     if none:
         add("none_mapped", f"None mapped, which is not the same as none there: {'; '.join(none)}.")
@@ -780,16 +864,37 @@ def open_points(b: bl.Baseline, a: dict) -> list:
     return out
 
 
+def register_points(a: dict) -> list:
+    """What the register leaves open: distances not known, disputes, papers past their date or near it, entries the program does not check."""
+    rows, out = [r for r in a.get("restrictions") or [] if r["status"] != "superseded"], []
+
+    def add(key: str, its: list, text) -> None:
+        if its:
+            out.append({"key": key, "text": text(its) + "; ".join(f"{r['name']}" + (f" ({r['x']})" if r.get("x") else "") for r in its[:8]) + (f"; and {len(its) - 8} more" if len(its) > 8 else "") + "."})
+    add("restr_not_known", [{**r, "x": ", ".join(x for x in (r["ask"], r["asked"]) if x)} for r in rows if not r["known"]],
+        lambda q: f"{_plural(len(q), 'restriction')} whose value is not known: {'it takes' if len(q) == 1 else 'they take'} no land here, and {'it is' if len(q) == 1 else 'they are'} not clear either. To ask: ")
+    add("restr_disputed", [{**r, "x": r["who"]} for r in rows if r["status"] == "disputed"],
+        lambda q: f"{_plural(len(q), 'restriction')} disputed, and kept by the layout until a person settles {'it' if len(q) == 1 else 'them'} and names the paper: ")
+    add("restr_past", [{**r, "x": f"valid until {r['until']}"} for r in rows if r["time"] == "past its date"], lambda q: "Past its date: " if len(q) == 1 else "Past their date: ")
+    add("restr_soon", [{**r, "x": f"valid until {r['until']}, {r['days']} days"} for r in rows if r["time"] == "ends soon"], lambda q: f"Ends within {(a.get('register') or {}).get('soon_days', restr.SOON_DAYS)} days: ")
+    add("restr_not_asked", [{**r, "x": r["ask"]} for r in rows if r["asked"] == "not asked" and r["ask"] and r["known"]], lambda q: "In the register, and nobody has been asked yet: ")
+    blind = (a.get("register") or {}).get("blind_km2") or 0.0
+    if blind:
+        out.append({"key": "restr_blind", "text": f"On {bl.km2_text(blind)} km² the project holds no ground height: whether a height limit is kept there is not known."})
+    return out
+
+
 # ---------- desk against field ----------
 
-def visit_effect(b1: bl.Baseline, b2: bl.Baseline, tip_m: float, rotor_m: float, overrides: dict | None = None, stated: list | None = None, origin: tuple | None = None) -> dict:
+def visit_effect(b1: bl.Baseline, b2: bl.Baseline, tip_m: float, rotor_m: float, overrides: dict | None = None, stated: list | None = None, origin: tuple | None = None, held: list | None = None,
+                 terrain: Grid | None = None, foundation_m: float | None = None) -> dict:
     """The land left before and after a visit, counted as the assessment counts it (every distance, every stated distance, the edge),
     and what each feature that was added, changed or taken out gives or takes of it on its own."""
     from ..toolbox.baseline_compare import what_changed  # noqa: PLC0415
     both, centre = bl.Baseline(path=b2.path, project_area=[*b1.project_area, *b2.project_area], origin=b2.origin), bl.middle(b2)
     grid = study_grid(both, *(origin or b2.origin))
-    held = stated_now(stated or [], b2)
-    L1, L2 = land(b1, grid, tip_m, rotor_m, overrides, held), land(b2, grid, tip_m, rotor_m, overrides, held)
+    held = [restr.from_stated(s) for s in stated_now(stated or [], b2)] if held is None else restr.now(held, b2)
+    L1, L2 = (land(b, grid, tip_m, rotor_m, overrides, held=held, terrain=terrain, foundation_m=foundation_m) for b in (b1, b2))
     k1, k2 = ({i.id: k for k, i in enumerate(b.items) if i.id} for b in (b1, b2))
     rows = []
     for fid in sorted(set(k1) | set(k2)):
@@ -845,11 +950,11 @@ def take_out(a: dict, L: Land, b: bl.Baseline, key: str, density_mw_km2: float |
         it = b.items[ks[0]]
         what, where = bl.BY_KEY[it.category].label, bl.whereabouts(b, it)
         label = f"{what}: {it.name}" if it.name else f"{what}, {where}" if where else what
-    elif kind == "stated" and name:
-        s = next((s for s in a["stated"] if s["id"] == name), None)
+    elif kind in ("stated", "restriction") and name:
+        s = next((s for s in a["restrictions"] if s["id"] == name), None)
         if s is None:
-            raise StudyError("There is no such stated distance.")
-        m, label = L.freed_by_stated(name), f"The stated distance from {s['place']}"
+            raise StudyError(f"The register has no entry called {name}.")
+        m, label = L.freed_by_stated(name), f"The stated distance from {s['name']}" if s["plain"] else f"{s['limit_text']}: {s['name']}"
     elif key in bl.BY_KEY:
         if key not in L.cats:
             raise StudyError(f"The baseline holds no {bl.low(bl.BY_KEY[key].label)} that takes land.")

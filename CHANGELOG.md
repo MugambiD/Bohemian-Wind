@@ -6,6 +6,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **A restrictions register.** Every restriction the environmental and social process gives has one record: what is limited, by what rule, who set it, on which paper, how firm it is and until when. The layout keeps every active one it can work out. A value nobody knows yet is "not known", never 0. The register is a file of its own that QGIS opens, with a revision for each milestone and every change dated. The distances somebody has stated become records without loss, and an older project gives the same land. How it works: `docs/methods/restrictions-register.md`. Experimental.
+- **The tool *Restrictions register*,** and `bohemian-wind restrictions` on the command line: list it, check what is open in it, write it out.
+
 ## [0.7.0-dev] - 2026-12-25
 
 ### In short

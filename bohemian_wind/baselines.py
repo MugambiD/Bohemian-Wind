@@ -6,7 +6,11 @@ The file that came in is never written to, and the earlier revisions stay beside
 
 What is entered in the program and is not part of the map is kept with the project's settings, under "study":
 
-    stated     the distances somebody has stated for a named place: who, when, in which document. They always hold.
+    register   the file of the restrictions register in use (register.py), and a mark of it
+    stated     the entries of the register that are one plain distance, where an earlier version of the program looks for them
+    stage      where the project stands, one of the sixteen stages; nothing is managed by it
+    soon_days  a paper is marked when it ends within so many days
+    foundation_m  half the width of a foundation, where the user has given it
     said       what a person confirmed about a category: present or absent, by whom and when
     asked      whether a constraint was asked about or agreed in writing, and with whom
     areas      whose land each outline of the project area is, and who must agree
@@ -30,13 +34,14 @@ from pathlib import Path
 import numpy as np
 
 from . import assumptions as assume
-from . import jsonout
+from . import jsonout, register
 from .environment import baseline as bl
 from .environment import baseline_study as bs
 from .environment import desk_baseline as dk
+from .environment import restrictions as restr
 from .project import ProjectError
 
-KEPT = {"stated": [], "said": {}, "asked": {}, "areas": {}, "basis": {}, "study_km": None}
+KEPT = {"stated": [], "said": {}, "asked": {}, "areas": {}, "basis": {}, "study_km": None, "register": {}, "stage": None, "soon_days": None, "foundation_m": None}
 OUT = ("constraints", "assessment")
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff")
 MARKS = {"confirmed": "Verified", "changed": "Changed", "not visited": "Not visited"}
@@ -441,7 +446,7 @@ def visit(project) -> dict | None:
     if not b1.ok:
         return None
     tip, rotor = project._tip_rotor()                                      # noqa: SLF001
-    r = bs.visit_effect(b1, b2, tip, rotor, project.s["layout"].get("baseline_buffers") or None, settings(project)["stated"], _origin(project, b2))
+    r = bs.visit_effect(b1, b2, tip, rotor, project.s["layout"].get("baseline_buffers") or None, None, _origin(project, b2), project.restrictions(b2), _terrain(project), project.foundation_m())
     r1, r2 = bs.receptors(b1), bs.receptors(b2)
     status = [i.status for i in b2.items]
     gone = [g for g in b2.about.get("gone") or []]
@@ -453,30 +458,20 @@ def visit(project) -> dict | None:
 # ---------- what is entered beside the map ----------
 
 def add_stated(project, d: dict) -> dict:
+    """A distance somebody has stated for a named place: an entry of the register, no turbine within it, from the tower to the nearest point."""
     b = project.baseline()
     try:
         s = bs.read_stated(d, b)
     except bl.BaselineError as e:
         raise ProjectError(str(e)) from e
-    kept = settings(project)["stated"]
-    used = {x["id"] for x in kept}
-    if s["id"] and s["id"] in used:                        # the same entry, corrected
-        kept = [s if x["id"] == s["id"] else x for x in kept]
-    else:
-        k = 1
-        while f"S{k}" in used:
-            k += 1
-        s["id"] = f"S{k}"
-        kept.append(s)
-    _put(project, stated=kept)
-    return s
+    r = restr.from_stated(s, b)
+    return restr.to_stated(register.put(project, {k: v for k, v in r.items() if k != "id" or v}, prefix="S"))
 
 
 def drop_stated(project, sid: str) -> None:
-    kept = settings(project)["stated"]
-    if not any(x["id"] == sid for x in kept):
+    if not any(r["id"] == sid for r in register.register(project)["records"]):
         raise ProjectError("There is no such stated distance.")
-    _put(project, stated=[x for x in kept if x["id"] != sid])
+    register.drop(project, sid)
 
 
 def say(project, key: str, state: str, by: str = "", date: str = "", note: str = "") -> None:
@@ -618,7 +613,8 @@ def _fetched_inside(project, b: bl.Baseline) -> list:
 
 def _mark(project) -> str:
     L, lay = project.s["layout"], project.result("layout") or {}
-    files = [L.get("baseline_file"), L.get("buildings_file")]
+    reg = register._now_file(project)                                    # noqa: SLF001
+    files = [L.get("baseline_file"), L.get("buildings_file"), project.rel(reg) if reg is not None else None, "terrain/grid.npz"]
     stamps = []
     for rel in files:
         f = project.folder / rel if rel else None
@@ -626,6 +622,15 @@ def _mark(project) -> str:
     kept = project.folder / "layouts"
     sets = [[f.name, f.stat().st_mtime_ns] for f in sorted(kept.glob("*json"))] if kept.is_dir() else []      # the turbines of each scenario, and its name
     return json.dumps([stamps, L.get("baseline_buffers") or {}, project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
+
+
+def _terrain(project):
+    """The ground heights the project holds, or None."""
+    f = project.folder / "terrain" / "grid.npz"
+    if not f.is_file():
+        return None
+    from .terrain import Grid  # noqa: PLC0415
+    return Grid.load(f)
 
 
 def _origin(project, b: bl.Baseline) -> tuple:
@@ -661,9 +666,12 @@ def assessment(project) -> tuple:
         if hit and hit[0] == mark_:
             return hit[1:]
         b = _need(project)
-        S, (tip, rotor) = settings(project), project._tip_rotor()          # noqa: SLF001
-        a, land = bs.assess(b, tip, rotor, project.s["layout"].get("baseline_buffers") or {}, S["basis"], S["stated"], S["said"], S["asked"], S["areas"], layouts_of(project),
-                            _origin(project, b), other_counts=_fetched_inside(project, b))
+        register.refresh(project)
+        S, (tip, rotor), reg = settings(project), project._tip_rotor(), register.register(project)          # noqa: SLF001
+        a, land = bs.assess(b, tip, rotor, project.s["layout"].get("baseline_buffers") or {}, S["basis"], None, S["said"], S["asked"], S["areas"], layouts_of(project),
+                            _origin(project, b), other_counts=_fetched_inside(project, b), held=reg["records"], terrain=_terrain(project), foundation_m=project.foundation_m(), soon_days=S["soon_days"])
+        a["register"] = {**a["register"], "file": reg["file"].name if reg["file"] else "", "rev": reg["rev"], "history": register.history(project), "stage": S["stage"],
+                         "stage_text": restr.STAGES[S["stage"]] if S["stage"] is not None else ""}
         lay = project.result("layout") or {}
         a["layout"] = {"turbines": len(lay.get("positions") or []), "at": lay.get("at") or "", "p50_gwh": lay.get("p50_gwh"), "left_km2": (lay.get("constraints") or {}).get("buildable_km2"),
                        "stale": bool(lay) and bool(project.stale_reason("layout"))}
@@ -692,7 +700,7 @@ def _flat(project, b: bl.Baseline | None):
 def stated_by_layout(project) -> dict:
     """{a layout's name: the stated distances it does not keep, each with the turbines that stand too near}, for the table of
     layouts. {} when nobody has stated a distance: nothing is read then."""
-    if not settings(project)["stated"] or not project.s["layout"].get("baseline_file"):
+    if not project.s["layout"].get("baseline_file") or not any(restr.is_plain(r) for r in register.register(project)["records"]):
         return {}
 
     def work(mark_: str) -> dict:
@@ -731,12 +739,11 @@ def evidence_of(project, b: bl.Baseline | None = None) -> dict:
 def _views(project, b: bl.Baseline, lay: dict) -> list:
     if not any(i.category in bs.LOOKING for i in b.items):
         return []
-    f = project.folder / "terrain" / "grid.npz"
-    if not f.is_file():
+    ground = _terrain(project)
+    if ground is None:
         return []
-    from .terrain import Grid  # noqa: PLC0415
     t = lay.get("turbine") or {}
-    return bs.looked_at(b, Grid.load(f), lay.get("positions") or [], float(t.get("hub_m") or 0.0), float(t.get("rotor_m") or 0.0))
+    return bs.looked_at(b, ground, lay.get("positions") or [], float(t.get("hub_m") or 0.0), float(t.get("rotor_m") or 0.0))
 
 
 def features_of(b: bl.Baseline, text: str = "", category: str = "", status: str = "", start: int = 0, most: int = 100) -> dict:

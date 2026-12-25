@@ -149,7 +149,9 @@ def _tool_list(tools: list) -> str:
     seldom = lambda f: [{**t, "params": [f(q) if q.get("advanced") else q for q in t["params"]]} for t in tools]      # noqa: E731
     for make in (lambda: text(tools), lambda: text(seldom(lambda q: {k: v for k, v in q.items() if k != "help"}), "The help of the inputs seldom needed is left out."),
                  lambda: text(seldom(lambda q: {"key": q["key"], "advanced": True}), "The inputs seldom needed are given by name alone."),
-                 lambda: text([{**t, "params": [{"key": q["key"], **({"required": True} if q.get("required") else {})} for q in t["params"]]} for t in tools], "Inputs are given by name alone.")):
+                 lambda: text([{**t, "params": [{"key": q["key"], **({"required": True} if q.get("required") else {})} for q in t["params"]]} for t in tools], "Inputs are given by name alone."),
+                 lambda: text([{**{k: v for k, v in t.items() if k not in ("needs", "gives", "places", "file", "has_example")}, "params": [{"key": q["key"], **({"required": True} if q.get("required") else {})} for q in t["params"]]} for t in tools],
+                              "Inputs are given by name alone, and what a tool needs and gives is left out.")):
         out = make()
         if len(out) <= MAX_TEXT:
             break

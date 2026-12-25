@@ -18,6 +18,7 @@
     python -m bohemian_wind validate             run the validation cases with known answers and print the table
     python -m bohemian_wind bench                how long start-up, the demonstration's steps and the preview take here
     python -m bohemian_wind baseline ...         check a site baseline file, or make an empty one (see: baseline --help)
+    python -m bohemian_wind restrictions ...     list, check or write out a project's restrictions register (see: restrictions --help)
     python -m bohemian_wind check FOLDER         daily intake, once: re-run step 1 if new logger files arrived
     python -m bohemian_wind watch FOLDER         daily intake, continuously (every --minutes, default 60)
     python -m bohemian_wind qc DATA_FOLDER ...   the data checks alone, on a folder of logger files (see: qc --help)
@@ -32,7 +33,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports", "cfd")
+            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports", "cfd", "restrictions")
 
 
 def main(argv=None) -> int:
@@ -68,6 +69,9 @@ def main(argv=None) -> int:
     if argv[0] == "modules":
         from .modules import main as modules_main
         return modules_main(argv[1:])
+    if argv[0] == "restrictions":
+        from .register import main as register_main
+        return register_main(argv[1:])
     if argv[0] == "earlier":
         from .earlier import main as earlier_main
         return earlier_main(argv[1:])

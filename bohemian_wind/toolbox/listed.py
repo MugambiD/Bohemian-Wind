@@ -67,6 +67,7 @@ NEEDS = {
     "flicker_schedule": "Turbine positions and homes; neighbouring farms if there are any",
     "turbine_suitability": "A turbine, and the mast's time series or a project",
     "wildlife_stops": "An hourly output, the place, and the rules of an ecologist or an authority",
+    "restrictions_register": "A project with a restrictions register",
     "mast_cross_check": "A list of two masts or more with their time series",
     "turbine_library": "Nothing: public reference turbines are there, and your own once you bring them in",
     "turbine_compare": "Two turbines or more, and a project or a mean wind speed",

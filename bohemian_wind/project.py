@@ -116,7 +116,9 @@ FEEDS = {
     "map": _feed_map,
     "layout": lambda s: {**_without_unset(s["layout"], {"objective": ("energy", None, ""), "costs": ({}, None)}),
                          # the distances stated for a named place are rules of the layout as soon as there is one
-                         **({"stated": [{k: x.get(k) for k in ("id", "kind", "coords", "distance_m", "feature")} for x in s["study"]["stated"]]} if (s.get("study") or {}).get("stated") else {})},
+                         **({"stated": [{k: x.get(k) for k in ("id", "kind", "coords", "distance_m", "feature")} for x in s["study"]["stated"]]} if (s.get("study") or {}).get("stated") else {}),
+                         # and so are the other restrictions of the register that keep land clear
+                         **({"restrictions": s["study"]["register"]["others"]} if ((s.get("study") or {}).get("register") or {}).get("others") else {})},
     "environment": lambda s: _without_unset(s["environment"], {"sunshine_share": (None, "", []), "flicker_budget_hours": (None, ""),
                                                                "noise_modes": ([], None),
                                                                # off, the terrain settings leave earlier projects as they were
@@ -1933,9 +1935,10 @@ class Project:
 
     def land_rules(self, wf, turbine, log=print, without: str | None = None) -> dict:
         """Where turbines may stand by the settings of this project, on the cells of the wind map: the search radius, the project area
-        or the boundary, slope, height and wind, the site baseline or the zones, the distances stated for a named place, and the
-        homes. without: the same with one constraint of the baseline taken out (a category, "feature:<id>" or "stated:<id>"), to see
-        what it costs; nothing is written to the project then."""
+        or the boundary, slope, height and wind, the site baseline or the zones, the restrictions of the register, and the homes.
+        without: the same with one constraint taken out (a category, "feature:<id>" or "restriction:<id>"), to see what it costs;
+        nothing is written to the project then."""
+        from .environment import restrictions as restr  # noqa: PLC0415
         from .environment import constraints  # noqa: PLC0415
         L, grid = self.s["layout"], wf.grid
         R = L["rules"]
@@ -1949,7 +1952,8 @@ class Project:
             receptor_setback_m=_num(R.get("receptor_setback_m"), "Setback from homes", 0, 5000))
         bl, layers = self.baseline(), None
         kind, _, name = str(without or "").partition(":")
-        if bl is not None and without and kind != "stated":
+        entry = kind in ("stated", "restriction")
+        if bl is not None and without and not entry:
             bl.items = [i for i in bl.items if not (i.id == name if kind == "feature" else i.category == without)]
         if bl is not None:                      # the baseline takes the place of the zones, homes and boundary files
             from .environment import baseline  # noqa: PLC0415
@@ -1965,12 +1969,13 @@ class Project:
                 f"{len(layers)} categories with a buffer or no-build area; the rotor kept {rotor / 2.0:g} m inside the project area.")
         else:
             exclusions, boundary = self.features("exclusions"), self.features("boundary")
-        held = [s for s in self.stated_distances(bl) if not (kind == "stated" and s["id"] == name)]
-        if held:                                 # a distance somebody has stated for a named place always holds, on top of every other rule
-            from .environment import baseline_study  # noqa: PLC0415
-            layers = (layers or []) + baseline_study.stated_layers(held, grid)
-            log(f"{len(held)} stated distance{'s' if len(held) != 1 else ''} kept: " + "; ".join(f"{s['distance_m']:g} m from {s['place']}" for s in held[:5])
-                + (f"; and {len(held) - 5} more" if len(held) > 5 else "") + ".")
+        # what the register holds: every active restriction with a place that keeps turbines away, on top of every other rule
+        held = [r for r in self.restrictions(bl) if restr.kept_by_layout(r) and not (entry and r["id"] == name)]
+        if held:
+            size, (z, ground) = restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m()), restr.heights_of(grid)
+            layers = (layers or []) + restr.layers(held, grid, size, z, ground)
+            said = [f"{r['value']:g} m from {r['name']}" if restr.is_plain(r) else f"{r['name']} ({restr.rule_text(r)})" for r in held[:5]]
+            log(f"{len(held)} restriction{'s' if len(held) != 1 else ''} of the register kept: " + "; ".join(said) + (f"; and {len(held) - 5} more" if len(held) > 5 else "") + ".")
         outside: list = []
         receptors, origin = self.receptors(grid, outside)
         left = "" if bl is not None else constraints.no_homes(self.features("receptors"))
@@ -1991,16 +1996,22 @@ class Project:
                                           boundary=boundary, mean_ws=wf.mean_ws, layers=layers)
         log(f"Buildable area: {rep['buildable_km2']:.1f} km2 after {len(rep['steps']) - 1} rules.")
         return {"rules": rules, "baseline": bl, "left": left, "receptors": receptors, "origin": origin, "outside": outside, "setback_m": sb, "mask": mask, "report": rep,
-                "exclusions": exclusions, "boundary": boundary, "stated": held}
+                "exclusions": exclusions, "boundary": boundary, "restrictions": held}
+
+    def restrictions(self, bl=None) -> list:
+        """The entries of the restrictions register, each with the outline its features have in the baseline as it stands (register.py)."""
+        from . import register  # noqa: PLC0415
+        return register.records(self, bl)
 
     def stated_distances(self, bl=None) -> list:
-        """The distances somebody has stated for a named place (an authority, an expert, a neighbour, or the developer in public), each
-        with the outline its feature has in the baseline as it stands."""
-        kept = (self.s.get("study") or {}).get("stated") or []
-        if not kept:
-            return []
-        from .environment import baseline_study  # noqa: PLC0415
-        return baseline_study.stated_now(kept, bl if bl is not None else self.baseline())
+        """The entries that are one plain distance for turbines from a named place, in the form of the first versions of the baseline page."""
+        from .environment import restrictions as restr  # noqa: PLC0415
+        return [restr.to_stated(r) for r in self.restrictions(bl) if restr.is_plain(r)]
+
+    def foundation_m(self) -> float | None:
+        """Half the width of a foundation, where the user has given it; None otherwise."""
+        v = (self.s.get("study") or {}).get("foundation_m")
+        return float(v) if v not in (None, "") else None
 
     def run_layout(self, log=print) -> dict:
         from . import maps  # noqa: PLC0415
@@ -2017,7 +2028,7 @@ class Project:
         grid = wf.grid
         land = self.land_rules(wf, turbine, log)
         rules, bl, left, receptors, sb, mask, rep = (land[k] for k in ("rules", "baseline", "left", "receptors", "setback_m", "mask", "report"))
-        exclusions, boundary, origin, held = (land[k] for k in ("exclusions", "boundary", "origin", "stated"))
+        exclusions, boundary, origin, held = (land[k] for k in ("exclusions", "boundary", "origin", "restrictions"))
         elev = site.get("elevation_m") if site.get("elevation_m") is not None else float(grid.sample(0.0, 0.0))
         d = clim.get("density") or {}
         rho, rho_src = air_density(elev, turbine.hub_m, d.get("mean"), d.get("sensor_height_m"),
@@ -2152,10 +2163,18 @@ class Project:
         res["receptors_in_area"] = len(receptors)
         if left:
             res["warnings"].append(left)
-        if held:                                   # a given layout is taken as it is: said first where it does not keep a stated distance
+        if held:                                   # a given layout is taken as it is: said first where it does not keep a restriction
             from .environment import baseline_study  # noqa: PLC0415
-            res["stated"] = baseline_study.check_stated(held, res["positions"], grid.to_xy)
-            res["warnings"][:0] = baseline_study.not_kept(held, res["stated"])
+            from .environment import restrictions as restr  # noqa: PLC0415
+            plain, more = [restr.to_stated(r) for r in held if restr.is_plain(r)], [r for r in held if not restr.is_plain(r)]
+            if plain:
+                res["stated"] = baseline_study.check_stated(plain, res["positions"], grid.to_xy)
+            if more:
+                size = restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m())
+                res["restrictions"] = restr.check(more, res["positions"], grid, size)
+                res["warnings"][:0] = [restr.not_kept_text(r, q, "this layout") for r, q in zip(more, res["restrictions"]) if q["state"] == "not kept"]
+            if plain:
+                res["warnings"][:0] = baseline_study.not_kept(plain, res["stated"])
         res["receptor_origin"] = origin
         constraints.say_no_homes(res)
         if bl is not None:
