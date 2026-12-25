@@ -613,9 +613,11 @@ def leave_open(project, key: str) -> None:
     working distance the project had for it, of its own or of the earlier format, ends."""
     if key not in bl.ASK_FIRST:
         raise ProjectError("Only a category whose distance is asked can be left open.")
-    start = dict(project.s["layout"].get("baseline_start") or {})
+    L = project.s["layout"]
+    start = dict(L.get("baseline_start") or {})
     if start.pop(key, None) is not None:
-        project.s["layout"]["baseline_start"] = start
+        L["baseline_start"] = start
+    L["baseline_open"] = sorted({*(L.get("baseline_open") or []), key})      # for a baseline that is still one of format 1, and for the one that follows it
     set_distance(project, key, "")
 
 
@@ -727,7 +729,7 @@ def _mark(project) -> str:
         stamps.append([rel, f.stat().st_mtime_ns, f.stat().st_size] if f is not None and f.is_file() else [rel])
     kept = project.folder / "layouts"
     sets = [[f.name, f.stat().st_mtime_ns] for f in sorted(kept.glob("*json"))] if kept.is_dir() else []      # the turbines of each scenario, and its name
-    return json.dumps([stamps, runs, (project.result("environment") or {}).get("at"), L.get("baseline_buffers") or {}, L.get("baseline_start") or {}, project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
+    return json.dumps([stamps, runs, (project.result("environment") or {}).get("at"), L.get("baseline_buffers") or {}, L.get("baseline_start") or {}, L.get("baseline_open") or [], project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
 
 
 def _terrain(project):

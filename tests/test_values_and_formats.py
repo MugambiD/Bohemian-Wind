@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bohemian_wind import assumptions as assume  # noqa: E402
-from bohemian_wind import baselines, demo, libraries, register, sitecheck, terrain  # noqa: E402
+from bohemian_wind import baselines, demo, libraries, mapdata, register, sitecheck, terrain  # noqa: E402
 from bohemian_wind.environment import baseline as bl  # noqa: E402
 from bohemian_wind.environment import baseline_study as bs  # noqa: E402
 from bohemian_wind.environment import desk_baseline as dk  # noqa: E402
@@ -149,6 +149,30 @@ def test_a_project_made_before_keeps_every_distance_and_no_cell_comes_free(proje
     a, _, _ = baselines.assessment(p)
     row = next(r for r in a["categories"] if r["key"] == "heritage")
     assert row["distance_from"] == "not known" and row["not_known"] == row["n"] and bs.distance_text(row) == "Distance not known: ask"
+
+
+def test_an_older_file_keeps_its_distances_until_somebody_leaves_one_open(project, tmp_path):
+    """The three choices hold for a baseline of format 1 too: by the user's own word, one category at a time, and in the next revision."""
+    p = old_project(project, tmp_path)
+    p.run("layout", log=quiet)
+    a, before, _ = baselines.assessment(p)
+    left, areas = before.left.copy(), json.dumps(next(x for x in mapdata.project_map(p)["layers"] if x["key"] == "no_turbine"))
+    row = next(r for r in a["categories"] if r["key"] == "heritage")
+    assert row["distance_from"] == "default" and a["format"] == 1 and row["ask_first"] and row["distance_source"].startswith("working value of the earlier format")
+    assert not p.stale_reason("layout")
+    baselines.leave_open(p, "heritage")
+    p = Project.open(p.folder)
+    a, land, b = baselines.assessment(p)
+    row = next(r for r in a["categories"] if r["key"] == "heritage")
+    assert b.format == 1 and row["distance_from"] == "not known" and a["not_known"]["n"] == row["n"] and p.stale_reason("layout")
+    assert not (left & ~land.left).any() and not (land.left & ~left & ~before.cats["heritage"]).any()      # what comes free lay in its ring, and nowhere else
+    assert json.dumps(next(x for x in mapdata.project_map(p)["layers"] if x["key"] == "no_turbine")) != areas          # the map is drawn again
+    # the next revision, in format 2: it stays open, and the other eight stay as they were
+    was = land.left.copy()
+    baselines.start_field(p)
+    a, land, b = baselines.assessment(Project.open(p.folder))
+    assert b.format == 2 and p.s["layout"]["baseline_start"] == {k: v for k, v in NINE.items() if k != "heritage"} and (land.left == was).all()
+    assert next(r for r in a["categories"] if r["key"] == "heritage")["distance_from"] == "not known"
 
 
 # ---------- not known ----------

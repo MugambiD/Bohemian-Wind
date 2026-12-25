@@ -18,7 +18,7 @@ A published value stands beside the category or the restriction it could inform.
 
 Nine categories have no starting distance from format 2 on: protected areas, nests and other sensitive habitat, graves, sacred sites, heritage sites, airports, radar, military areas and quarries. Their distance is "not known: ask", with the body to ask. The feature's own ground stays ruled out where nothing may be built on it, and nothing is drawn round it. The number of distances not known stands beside the land left wherever that is shown. For each such category you ask and leave it open, hold a working distance of your own, or try a published value as a scenario.
 
-A file of the earlier format keeps its starting distances, and a project made before keeps every distance it had, as its own working value.
+A file of the earlier format keeps its starting distances, and a project made before keeps every distance it had, as its own working value. Only you end one: *Ask, and leave it open* does it for one category at a time, and the layout is then out of date until it runs again.
 
 ## How far something is asked about
 

@@ -766,7 +766,7 @@ class Project:
         they will stand once a baseline of that format is in use."""
         from .environment import baseline  # noqa: PLC0415
         L = self.s["layout"]
-        return baseline.Distances(L.get("baseline_buffers"), L.get("baseline_start") or self._start_of_format_1(new_format))
+        return baseline.Distances(L.get("baseline_buffers"), L.get("baseline_start") or self._start_of_format_1(new_format), L.get("baseline_open"))
 
     def _start_of_format_1(self, new_format: int) -> dict | None:
         from .environment import baseline  # noqa: PLC0415
@@ -774,7 +774,7 @@ class Project:
         nm = baseline.parse_name(Path(rel).name) if rel else None
         if new_format < 2 or not rel or (nm or {}).get("format") == 2 or (nm is None and self.baseline().format == 2):
             return None
-        return {k: baseline.buffer_rule_m(baseline.BY_KEY[k].buffer, 0.0, 0.0) for k in baseline.ASK_FIRST}
+        return {k: baseline.buffer_rule_m(baseline.BY_KEY[k].buffer, 0.0, 0.0) for k in baseline.ASK_FIRST if k not in (self.s["layout"].get("baseline_open") or [])}
 
     def keep_start(self, new_format: int) -> None:
         """Before a baseline of format 2 takes the place of one of format 1: the starting distances the project had for the nine categories

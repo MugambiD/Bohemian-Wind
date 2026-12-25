@@ -343,14 +343,20 @@ def start_text(key: str, fmt: int = 2) -> str:
 
 class Distances(dict):
     """A project's own distances by category. start: what it keeps of the starting distances of format 1, where a feature gives none of
-    its own: a project made before format 2 loses no distance when its baseline is written again."""
+    its own: a project made before format 2 loses no distance when its baseline is written again. open: the categories somebody has
+    chosen to ask about and leave open, where the baseline in use is still one of format 1."""
 
-    def __init__(self, values=None, start: dict | None = None):
+    def __init__(self, values=None, start: dict | None = None, open_=()):
         super().__init__(values or {})
         self.start = {k: float(v) for k, v in (start or {}).items() if v not in (None, "")}
+        self.open = {k for k in open_ or () if k in ASK_FIRST}
 
     def __bool__(self) -> bool:
-        return bool(len(self)) or bool(self.start)
+        return bool(len(self)) or bool(self.start) or bool(self.open)
+
+    def all(self) -> list:
+        """Everything a distance can depend on here, for the mark of a picture or a figure that is kept."""
+        return [dict(self), self.start, sorted(self.open)]
 
 
 # ---------- fields ----------
@@ -1195,6 +1201,8 @@ def buffer_of(it: Item, overrides: dict | None, tip_m: float, rotor_m: float) ->
     if it.fmt >= 2 and it.category in ASK_FIRST:
         kept = getattr(overrides, "start", {}).get(it.category)
         return (0.0, "not known") if kept is None else (float(kept), "kept")
+    if it.category in getattr(overrides, "open", ()):
+        return 0.0, "not known"
     return float(buffer_rule_m(BY_KEY[it.category].buffer, tip_m, rotor_m) or 0.0), "default"
 
 

@@ -471,7 +471,7 @@ def _baseline_areas(project, b, out_=None) -> list:
     t = project.turbine()
     tip, rotor, over = t.hub_m + t.rotor_m / 2.0, t.rotor_m, project.distances()
     f = kept(project) / ("baseline_areas.json" if out_ is None else "baseline_areas_out.json")
-    mark = _mark([] if out_ is None else sorted(out_.veil.of_feature), L.get("baseline_file"), Path(b.path).stat().st_mtime_ns if Path(b.path).is_file() else "", json.dumps(over, sort_keys=True), tip, rotor)
+    mark = _mark([] if out_ is None else sorted(out_.veil.of_feature), L.get("baseline_file"), Path(b.path).stat().st_mtime_ns if Path(b.path).is_file() else "", json.dumps(over.all(), sort_keys=True), tip, rotor)
     with _LOCK:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))

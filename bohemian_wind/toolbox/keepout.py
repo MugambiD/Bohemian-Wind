@@ -28,7 +28,8 @@ def kept_clear(a: dict, base=None) -> tuple:
     over, rows = None, []
     try:
         if a.get("project"):
-            over = bl.Distances({}, Project.open(a["project"]).distances().start)
+            mine = Project.open(a["project"]).distances()
+            over = bl.Distances({}, mine.start, mine.open)
         if a.get("restrictions"):
             rows = restr.now(reg.load_file(a["restrictions"])["records"], base)
             home = Path(a["restrictions"]).resolve().parents[1]

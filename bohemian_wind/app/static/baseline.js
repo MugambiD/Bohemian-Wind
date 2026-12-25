@@ -154,7 +154,7 @@ window.BWBaseline = (kit => {
     <button class="btn quiet small" type="button" data-base="draw-type">Type the coordinates</button></div></div>`;
 
   // ---------- by category ----------
-  const why = r => r.distance_from === 'not known' ? 'only its own ground is ruled out' : r.distance_from === 'kept' ? 'working value of the earlier format' : r.distance_from === 'default' ? 'starting value, provisional' : r.distance_from === 'yours' ? `yours: ${esc(r.distance_kind)}` : r.distance_from === 'file' ? 'given in the baseline' : 'some given, some starting values';
+  const why = r => r.distance_from === 'not known' ? 'only its own ground is ruled out' : r.distance_from === 'kept' || (r.distance_from === 'default' && r.ask_first && B.data.assessment.format === 1) ? 'working value of the earlier format' : r.distance_from === 'default' ? 'starting value, provisional' : r.distance_from === 'yours' ? `yours: ${esc(r.distance_kind)}` : r.distance_from === 'file' ? 'given in the baseline' : 'some given, some starting values';
   const PLAIN = 'In the baseline, and nobody has checked it on the ground.';
   function byCategory(D, A) {
     const one = r => {
