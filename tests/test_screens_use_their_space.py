@@ -143,10 +143,10 @@ def test_a_settings_card_that_stands_alone_uses_the_whole_width(running, width):
     for view in ("data", "longterm", "map", "layout", "environment"):
         on_screen.go(page, view)
         page.wait_for_selector("#main details.settings")
-        page.evaluate("() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })")
-        for r in page.evaluate("""() => [...document.querySelectorAll('#main .settings-grid')].filter(g => g.checkVisibility()).map(g => { const W = g.getBoundingClientRect().width, cards = [...g.children].filter(c => c.getBoundingClientRect().height);
+        # opened and measured in one go: the page may be drawn again in between, when its map is there
+        for r in page.evaluate("""() => { document.querySelectorAll('#main details').forEach(d => { d.open = true; }); return [...document.querySelectorAll('#main .settings-grid')].filter(g => g.checkVisibility()).map(g => { const W = g.getBoundingClientRect().width, cards = [...g.children].filter(c => c.getBoundingClientRect().height);
               const c = cards[0].getBoundingClientRect(), pad = parseFloat(getComputedStyle(cards[0]).paddingLeft), f = [...cards[0].querySelectorAll('input, select, .choice, .with-btn')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect());
-              return { n: cards.length, card: c.width / W, fields: (Math.max(...f.map(x => x.right)) - Math.min(...f.map(x => x.left))) / (c.width - 2 * pad) }; })"""):
+              return { n: cards.length, card: c.width / W, fields: (Math.max(...f.map(x => x.right)) - Math.min(...f.map(x => x.left))) / (c.width - 2 * pad) }; }); }"""):
             if r["n"] == 1:
                 alone.append(view)
                 assert r["card"] > 0.98 and r["fields"] > 0.9, (width, view, r)

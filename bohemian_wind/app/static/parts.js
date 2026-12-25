@@ -39,7 +39,7 @@ window.BWParts = (kit, B, h) => {
         <td class="acts"><button class="btn quiet small" type="button" data-base="edit" data-key="${esc(r.key)}" aria-expanded="${B.edit === r.key}">My own distance</button>${r.distance_from === 'yours' || earlier(r) ? `<button class="btn quiet small" type="button" data-base="leave-open" data-key="${esc(r.key)}">Ask, and leave it open</button>` : ''}</td></tr>${B.edit === r.key ? h.editRow(D, r) : ''}`;
     }).join('');
     const loose = A.not_known.rows.filter(r => !r.category);
-    const first = card(`Distances to ask for <small>${esc(A.not_known.n ? A.not_known.text : 'none is open')}</small>`, `${rows ? tab('asks', ['17%', '14%', '21%', '26%', '22%'], ['What', 'Distance', 'Whom to ask', 'What has been published', ''], rows) : '<p class="note">Nothing in the baseline has a distance that must be asked for.</p>'}
+    const first = card(`Distances to ask for <small>${esc(A.not_known.n ? A.not_known.text : 'none is open')}</small>`, `${rows ? tab('asks', ['20%', '13%', '21%', '26%', '20%'], ['What', 'Distance', 'Whom to ask', 'What has been published', ''], rows) : '<p class="note">Nothing in the baseline has a distance that must be asked for.</p>'}
       ${loose.length ? `<p class="note">In the register without a value: ${loose.map(r => `${esc(r.name)} (${esc(r.id)})${r.ask ? `, ask ${esc(r.ask)}` : ''}`).join('; ')}.</p>` : ''}
       <p class="hint">Where no distance is known, only the feature's own ground is ruled out, and nothing is drawn round it. Three choices: ask and leave it open, hold a working distance of your own, or try a published value and look at what it would take.</p>`);
     // the fifteen domains: what to look for, what a study covers, whom to ask
