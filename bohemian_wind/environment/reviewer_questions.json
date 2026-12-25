@@ -1,0 +1,344 @@
+{
+ "about": "What a reviewer who works by the IFC Performance Standards of 2012 may ask. The topics were found in the standards at the paragraphs named; the questions are written by the project in its own words. They are examples and not the standard. No answer says that a requirement is met.",
+ "source": "IFC Performance Standards on Environmental and Social Sustainability",
+ "by": "International Finance Corporation",
+ "edition": "1 January 2012",
+ "link": "https://www.ifc.org/content/dam/ifc/doc/mgrt/ifc-performance-standards.pdf",
+ "read_on": "2026-12-25",
+ "standards": [
+  {
+   "key": "1",
+   "title": "Assessment and management",
+   "domains": [
+    "15"
+   ],
+   "questions": [
+    {
+     "key": "1.line",
+     "text": "Does the study of the impacts cover the power line, the roads and the other works that the wind farm needs?",
+     "where": "paragraph 8"
+    },
+    {
+     "key": "1.others",
+     "text": "Were other projects nearby, built or planned, counted in?",
+     "where": "paragraph 8"
+    },
+    {
+     "key": "1.plan",
+     "text": "Is there a plan that says what is done about each impact, by whom and by when?",
+     "where": "paragraphs 13 to 16"
+    },
+    {
+     "key": "1.emergency",
+     "text": "Is there a plan for emergencies?",
+     "where": "paragraphs 20 and 21"
+    },
+    {
+     "key": "1.watch",
+     "text": "Is it written down who measures what, and how often?",
+     "where": "paragraphs 22 to 24"
+    },
+    {
+     "key": "1.consulted",
+     "text": "Is there a record of who was consulted, when, and what they said?",
+     "where": "paragraphs 25 to 33"
+    },
+    {
+     "key": "1.complain",
+     "text": "Can people complain, do they know how, and do they get an answer?",
+     "where": "paragraphs 34 and 35"
+    }
+   ]
+  },
+  {
+   "key": "2",
+   "title": "Labour and working conditions",
+   "domains": [],
+   "questions": [
+    {
+     "key": "2.terms",
+     "text": "Does every worker get the terms of the work in writing?",
+     "where": "paragraphs 9 and 10"
+    },
+    {
+     "key": "2.camps",
+     "text": "If workers live on the site, who sees to it that the housing is decent?",
+     "where": "paragraph 12"
+    },
+    {
+     "key": "2.join",
+     "text": "Are workers free to join or form an organisation of their own?",
+     "where": "paragraphs 13 and 14"
+    },
+    {
+     "key": "2.equal",
+     "text": "Are people hired and paid by the work they do, and treated alike?",
+     "where": "paragraphs 15 to 17"
+    },
+    {
+     "key": "2.voice",
+     "text": "Do workers have a way of their own to complain?",
+     "where": "paragraph 20"
+    },
+    {
+     "key": "2.children",
+     "text": "How is it made sure that no child and nobody under force works here?",
+     "where": "paragraphs 21 and 22"
+    },
+    {
+     "key": "2.safety",
+     "text": "Who looks after health and safety at work, and are accidents written down?",
+     "where": "paragraph 23"
+    },
+    {
+     "key": "2.contractors",
+     "text": "Does the same hold for the workers of contractors and suppliers?",
+     "where": "paragraphs 24 to 29"
+    }
+   ]
+  },
+  {
+   "key": "3",
+   "title": "Resource efficiency and pollution prevention",
+   "domains": [
+    "13"
+   ],
+   "questions": [
+    {
+     "key": "3.sparing",
+     "text": "Is energy, water and material saved where it can be?",
+     "where": "paragraph 6"
+    },
+    {
+     "key": "3.water",
+     "text": "How much water does building take, from where, and who else uses it?",
+     "where": "paragraph 9"
+    },
+    {
+     "key": "3.noise",
+     "text": "What is done about noise, dust and spills, while building and after?",
+     "where": "paragraphs 10 and 11"
+    },
+    {
+     "key": "3.waste",
+     "text": "Where does the waste go?",
+     "where": "paragraph 12"
+    },
+    {
+     "key": "3.dangerous",
+     "text": "How are fuel, oil and other dangerous substances kept and handled?",
+     "where": "paragraph 13"
+    }
+   ]
+  },
+  {
+   "key": "4",
+   "title": "Community health, safety and security",
+   "domains": [
+    "01",
+    "14"
+   ],
+   "questions": [
+    {
+     "key": "4.near",
+     "text": "What keeps people who live or walk near the works and the turbines safe?",
+     "where": "paragraph 5"
+    },
+    {
+     "key": "4.failure",
+     "text": "Was it looked at what a failure, such as a blade that breaks, could do to people nearby?",
+     "where": "paragraph 6"
+    },
+    {
+     "key": "4.transport",
+     "text": "How are dangerous substances brought to the site and kept away from people?",
+     "where": "paragraph 7"
+    },
+    {
+     "key": "4.depend",
+     "text": "Does the project change water, ground or other things that people near it depend on?",
+     "where": "paragraph 8"
+    },
+    {
+     "key": "4.illness",
+     "text": "Was it thought of that many newcomers can bring illness?",
+     "where": "paragraphs 9 and 10"
+    },
+    {
+     "key": "4.alarm",
+     "text": "Do the authorities and the people nearby know what to do in an emergency?",
+     "where": "paragraph 11"
+    },
+    {
+     "key": "4.guards",
+     "text": "If there are guards, how are they chosen, trained and watched?",
+     "where": "paragraphs 12 to 14"
+    }
+   ]
+  },
+  {
+   "key": "5",
+   "title": "Land acquisition and involuntary resettlement",
+   "domains": [
+    "09"
+   ],
+   "questions": [
+    {
+     "key": "5.loses",
+     "text": "Does anybody lose a home, land or income from land, people without a title included?",
+     "where": "paragraphs 4 to 7"
+    },
+    {
+     "key": "5.avoid",
+     "text": "Was another layout looked at so that nobody has to move?",
+     "where": "paragraph 8"
+    },
+    {
+     "key": "5.paid",
+     "text": "What is given for what is lost, and is it the same for everybody alike?",
+     "where": "paragraph 9"
+    },
+    {
+     "key": "5.asked",
+     "text": "Did the people concerned take part, and can they complain?",
+     "where": "paragraphs 10 and 11"
+    },
+    {
+     "key": "5.counted",
+     "text": "Is there a list of everybody concerned, with a day on which it was closed?",
+     "where": "paragraphs 12 and 13"
+    },
+    {
+     "key": "5.income",
+     "text": "How do people who lose income get back to where they were?",
+     "where": "paragraphs 25 to 29"
+    }
+   ]
+  },
+  {
+   "key": "6",
+   "title": "Biodiversity",
+   "domains": [
+    "03",
+    "04",
+    "05",
+    "06"
+   ],
+   "questions": [
+    {
+     "key": "6.habitat",
+     "text": "Is any of the land natural habitat?",
+     "where": "paragraphs 13 to 15"
+    },
+    {
+     "key": "6.critical",
+     "text": "Is any of it critical habitat, looked at by every criterion?",
+     "where": "paragraphs 16 to 19"
+    },
+    {
+     "key": "6.order",
+     "text": "Was harm avoided first, then reduced, then made good, and offset only at the end?",
+     "where": "paragraphs 10, 14 and 15"
+    },
+    {
+     "key": "6.watched",
+     "text": "Is there a programme to watch birds, bats and other wildlife after building?",
+     "where": "paragraph 17"
+    },
+    {
+     "key": "6.protected",
+     "text": "Does the project touch an area that is protected or known around the world for its nature?",
+     "where": "paragraph 20"
+    },
+    {
+     "key": "6.foreign",
+     "text": "What keeps foreign plants and animals out?",
+     "where": "paragraphs 21 to 23"
+    },
+    {
+     "key": "6.uses",
+     "text": "Does it touch what people take from nature here, such as water, grazing or plants?",
+     "where": "paragraphs 24 and 25"
+    }
+   ]
+  },
+  {
+   "key": "7",
+   "title": "Indigenous Peoples",
+   "domains": [
+    "09"
+   ],
+   "questions": [
+    {
+     "key": "7.who",
+     "text": "Has somebody competent looked at whether Indigenous Peoples live here or use the land?",
+     "where": "paragraphs 4 to 7"
+    },
+    {
+     "key": "7.harm",
+     "text": "If yes: was harm to them avoided, and with them?",
+     "where": "paragraphs 8 and 9"
+    },
+    {
+     "key": "7.part",
+     "text": "If yes: did they take part in good time and in their own way?",
+     "where": "paragraphs 10 to 12"
+    },
+    {
+     "key": "7.consent",
+     "text": "If yes: is one of the cases there in which their free, prior and informed consent is needed, and is it given?",
+     "where": "paragraphs 13 to 17"
+    },
+    {
+     "key": "7.gain",
+     "text": "If yes: what do they gain?",
+     "where": "paragraphs 18 to 20"
+    }
+   ]
+  },
+  {
+   "key": "8",
+   "title": "Cultural heritage",
+   "domains": [
+    "02"
+   ],
+   "questions": [
+    {
+     "key": "8.study",
+     "text": "Did somebody competent look for heritage on the ground?",
+     "where": "paragraphs 6 and 7"
+    },
+    {
+     "key": "8.chance",
+     "text": "Is it written down what happens when something is found during the works?",
+     "where": "paragraph 8"
+    },
+    {
+     "key": "8.users",
+     "text": "Were the people who use or remember the places asked?",
+     "where": "paragraph 9"
+    },
+    {
+     "key": "8.reach",
+     "text": "Can people still get to the places they use?",
+     "where": "paragraph 10"
+    },
+    {
+     "key": "8.moved",
+     "text": "Would anything be moved, and was it looked at whether it can stay?",
+     "where": "paragraphs 11 and 12"
+    },
+    {
+     "key": "8.great",
+     "text": "Is a place of great value touched, or a protected heritage area and the zone round it?",
+     "where": "paragraphs 13 to 15"
+    },
+    {
+     "key": "8.songs",
+     "text": "Would knowledge, songs or ways of a community be used to earn money?",
+     "where": "paragraph 16"
+    }
+   ]
+  }
+ ]
+}

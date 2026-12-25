@@ -23,6 +23,7 @@ professional or financing requirement is met.
 from __future__ import annotations
 
 import copy
+import csv
 import datetime as _dt
 import hashlib
 import json
@@ -651,4 +652,12 @@ def write_out(project, folder=None) -> dict:
     (out / "restrictions.csv").write_text(table(rows), encoding="utf-8-sig")
     d = {"type": "FeatureCollection", "name": "restrictions", "notice": NOTICE, "features": [feature_of(r) for r in rows]}
     (out / "restrictions.geojson").write_text(jsonout.dumps(d, indent=1), encoding="utf-8")
-    return {"folder": str(out), "files": [{"file": "restrictions.csv", "what": "Every restriction with every field, for a spreadsheet"}, {"file": "restrictions.geojson", "what": "The same with the outlines, for QGIS"}], "said": []}
+    files_ = [{"file": "restrictions.csv", "what": "Every restriction with every field, for a spreadsheet"}, {"file": "restrictions.geojson", "what": "The same with the outlines, for QGIS"}]
+    from . import standards  # noqa: PLC0415
+    what = {"four_numbers.csv": "Four published numbers beside the layout", "reviewer_questions.csv": "What a reviewer asks, with the answers and their papers", "conditions_and_promises.csv": "Conditions and promises with their dates"}
+    for name, (head, lines) in standards.tables(standards.page(project, rows)).items():
+        with open(out / name, "w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerows([[NOTICE if name != "reviewer_questions.csv" else f"{standards.EXAMPLES} {standards.NOTICE}"], head, *lines])
+        files_.append({"file": name, "what": what[name]})
+    return {"folder": str(out), "files": files_, "said": []}

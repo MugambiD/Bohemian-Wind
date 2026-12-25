@@ -42,7 +42,7 @@ from .environment import desk_baseline as dk
 from .environment import restrictions as restr
 from .project import ProjectError
 
-KEPT = {"stated": [], "said": {}, "asked": {}, "areas": {}, "basis": {}, "study_km": None, "register": {}, "stage": None, "soon_days": None, "foundation_m": None, "reach": {}}
+KEPT = {"stated": [], "said": {}, "asked": {}, "areas": {}, "basis": {}, "study_km": None, "register": {}, "stage": None, "soon_days": None, "foundation_m": None, "reach": {}, "standards": {}, "confidential": {}}
 OUT = ("constraints", "assessment")
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff")
 MARKS = {"confirmed": "Verified", "changed": "Changed", "not visited": "Not visited"}

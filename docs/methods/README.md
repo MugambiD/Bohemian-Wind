@@ -41,6 +41,7 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 - [Baseline assessment: what is there, and what it rules out](baseline-assessment.md)
 - [Restrictions register: who set what, on which paper](restrictions-register.md)
 - [Values: what is offered, what is asked, and what the program never states](values.md)
+- [Standards, conditions and promises](standards.md)
 - [Land parcels and owners](land-parcels.md)
 - [An owner leaves or joins, and layouts on signed land](owner-change.md)
 - [Noise at homes in octave bands](noise-bands.md)
