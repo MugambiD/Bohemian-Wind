@@ -48,6 +48,7 @@ class Rule:
     temp_above: float | None = None                      # degrees C
     rain_below: float | None = None                      # mm an hour
     turbines_pct: float = 100.0
+    dates: tuple | None = None                           # ((4, 15), (10, 31)): from and to these days of the year, both included
 
 
 def moment(text) -> tuple | None:
@@ -177,11 +178,16 @@ def share(r: Rule, start_utc: np.ndarray, step_h: float, lat: float, lon: float,
         i = np.searchsorted(a, mid.ravel(), side="right") - 1
         on = (i >= 0) & (mid.ravel() < b[np.maximum(i, 0)])
         month = begins[np.maximum(i, 0)].astype("datetime64[M]").astype("int64") % 12 + 1                # a night belongs to the month it begins in
-        on, month = on.reshape(mid.shape), month.reshape(mid.shape)
+        on, month, day = on.reshape(mid.shape), month.reshape(mid.shape), begins[np.maximum(i, 0)].reshape(mid.shape)
     else:
-        on, month = np.ones(mid.shape, bool), (mid + off).astype("datetime64[M]").astype("int64") % 12 + 1
+        on, month, day = np.ones(mid.shape, bool), (mid + off).astype("datetime64[M]").astype("int64") % 12 + 1, (mid + off).astype("datetime64[D]")
     if r.months:
         on = on & np.isin(month, r.months)
+    if r.dates:                                          # a night belongs to the date it begins on
+        (m1, d1), (m2, d2) = r.dates
+        v = month * 100 + (day - day.astype("datetime64[M]")).astype(int) + 1
+        a, b = m1 * 100 + d1, m2 * 100 + d2
+        on = on & ((v >= a) & (v <= b) if a <= b else (v >= a) | (v <= b))
     out, blind = on.mean(axis=1), np.zeros(n, bool)
     for v, limit, holds, what in ((ws, r.wind_below, np.less, "wind speed"), (temp, r.temp_above, np.greater, "air temperature"), (rain, r.rain_below, np.less, "rain")):
         if limit is None:

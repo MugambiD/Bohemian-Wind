@@ -8,7 +8,7 @@ What Bohemian Wind holds today, module by module: how it is done, what it rests 
 
 **Where to see tests against measurements:** [flow models](validation/flow-models.md), [wake models on operating farms](validation/wakes-operating-farms.md), [the whole chain on operating farms](validation/farm-energy.md), [public masts](validation/public-masts.md), [ways of carrying wind upwards](validation/extrapolation-methods.md), [ways of working out energy](validation/energy-methods.md), [long-term methods](validation/long-term-methods.md), [Zambia](validation/zambia-esmap.md), [all validation](validation.md).
 
-**In all:** 71 tools and 54 models in 12 modules.
+**In all:** 72 tools and 54 models in 12 modules.
 
 ## Wind site prospecting
 
@@ -187,6 +187,7 @@ Who would hear or see the turbines?
 | [Shadow flicker stops and neighbours](methods/flicker-schedule.md) | Shadow flicker with neighbouring farms added and windows that face one way, the hours to expect, and a calendar of stops, by turbine, date and clock time, that keeps every home within your limits. | Experimental |
 | [Where the turbines can be seen](methods/visibility.md) | A map of how many hubs and blade tips are in view from every place round the farm, on the terrain and the curve of the earth, with neighbouring farms, and what is seen from the viewpoints you name. | Experimental |
 | [Stops for wildlife: time and energy](methods/wildlife-stops.md) | A timetable of stops from rules you type (months, hours round sunset and sunrise, low wind, warm air, no rain) and the share of the time and energy it takes, hour by hour. | Experimental |
+| [All stops and quiet modes on one clock](methods/stops-on-one-clock.md) | The stops for wildlife, the calendar of flicker stops, the plan of quiet modes and the operating rules of the register together, in steps of minutes, each step counted once. | Experimental |
 | [Restrictions register](methods/restrictions-register.md) | Every restriction the project has recorded, by domain: what is limited, by what rule, who set it and on which paper, with what is not known, disputed or past its date. | Experimental |
 
 | Model | Method and basis | Assumes or leaves out | Computing | Evidence | Label |

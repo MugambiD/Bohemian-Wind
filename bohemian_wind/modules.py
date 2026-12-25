@@ -59,7 +59,7 @@ MODULES = (
      "outside": "Loads and the maker's own site suitability check. No maker's curve comes with the program: you bring in your own."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
      "question": "Who would hear or see the turbines?",
-     "items": ("baseline", "environment", "tool:baseline_assessment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker", "tool:flicker_schedule", "tool:visibility", "tool:wildlife_stops", "tool:restrictions_register"), "reports": ("site_baseline", "environment"),
+     "items": ("baseline", "environment", "tool:baseline_assessment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker", "tool:flicker_schedule", "tool:visibility", "tool:wildlife_stops", "tool:stops_one_clock", "tool:restrictions_register"), "reports": ("site_baseline", "environment"),
      "outside": "The environmental and social studies a permit asks for."},
     {"key": "infrastructure", "title": "Preliminary civil and electrical works", "short": "Roads and cables", "workspace": "Design",
      "question": "How much road, cable and line would it take?",

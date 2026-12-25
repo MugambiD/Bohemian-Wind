@@ -28,6 +28,8 @@ Neighbours are never told anything. A home that the neighbours alone bring over 
 
 **Energy.** With a Weibull wind, each wind speed of the table stands for the time half way to its neighbours, and the last one for all wind up to 25 m/s. The same wind is taken by day and by night.
 
+The energy of this plan is counted here for itself. [All stops and quiet modes on one clock](stops-on-one-clock.md) counts it together with the other stops, each step of time once.
+
 ## Inputs
 
 | Table | Columns |

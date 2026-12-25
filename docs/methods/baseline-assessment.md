@@ -106,9 +106,22 @@ No category ever shows a bare 0. A desk baseline says first that nobody has chec
 
 On a visit each feature is confirmed, changed, new or gone, with a note and a photo. The result is the field baseline, and the desk baseline stays beside it. The page shows what the visit changed in the land left and in the homes. A feature that is gone takes no land any more and stays in the record. Photos are copied into the project. In the Word record they stand without what the camera wrote into the file (place, time, device). Photograph places, not people.
 
-## One constraint taken out
+## One constraint, both ways
 
-*Without it* shows the land that comes free when one category, one feature or one stated distance is taken out. The energy is the difference between two quick layouts of the same number of turbines by the same rules, without fine-tuning, plus what the freed land could hold at 5 MW per km², a rule of thumb. It says whether a constraint is worth a conversation. It is not the energy of a layout, and nothing in the project changes.
+For one category, one feature, one restriction or one domain the page shows the land it takes by itself and the land that comes free when it alone is taken out. When you ask for the energy, four quick layouts of the same number of turbines are placed by the same rules, without fine-tuning:
+
+| Figure | From |
+|---|---|
+| Only this one | Everything in place, against everything but this one |
+| By itself | No constraint of the baseline and the register, against this one alone. Homes, slope, wind and the edge of the project area hold in both |
+
+Beside them stands what the land could hold at 5 MW per km², a rule of thumb. The figures are rough and say whether a constraint is worth a conversation. They are never the energy of a layout, and nothing in the project changes. There is no money on this page.
+
+## By domain and by kind of works
+
+The fifteen domains of the page each have the same three figures. What stands twice on the same ground within a domain counts once in it.
+
+Turbines, roads, cables, the overhead line, the substation, storage and temporary works each have their own land left. For the turbines every distance counts. For the others it is the ground on which nothing may be built, and the entries of the [restrictions register](restrictions-register.md) that hold for them.
 
 ## Homes and viewpoints, handed on
 

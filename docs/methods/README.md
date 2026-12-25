@@ -48,6 +48,7 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 - [Shadow flicker stops and neighbours](flicker-schedule.md)
 - [Where the turbines can be seen](visibility.md)
 - [Stops for wildlife: time and energy](wildlife-stops.md)
+- [All stops and quiet modes on one clock](stops-on-one-clock.md)
 
 ## Roads, foundations and cables
 

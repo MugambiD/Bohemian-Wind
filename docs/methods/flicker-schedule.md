@@ -33,6 +33,8 @@ It is a good calendar, not a proven smallest one. Where a neighbour alone brings
 
 **The clock.** Give the hours from UTC, or the name of a time zone where the clock changes in summer. Without either, the zone of the site's longitude is used, and the result says so: it may not be the clock of the country.
 
+The energy of these stops is counted here for itself. [All stops and quiet modes on one clock](stops-on-one-clock.md) counts it together with the other stops, each step of time once.
+
 ## Inputs
 
 - Turbines, neighbours (`farm`, `hub_m`, `rotor_m` if they differ), homes (`facing` in degrees and `window_m` above the ground, if known).

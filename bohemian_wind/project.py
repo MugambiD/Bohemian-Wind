@@ -1957,11 +1957,12 @@ class Project:
 
     # ---------- step 4: constraints, layout, energy ----------
 
-    def land_rules(self, wf, turbine, log=print, without: str | None = None) -> dict:
+    def land_rules(self, wf, turbine, log=print, without: str | None = None, only: str | None = None) -> dict:
         """Where turbines may stand by the settings of this project, on the cells of the wind map: the search radius, the project area
         or the boundary, slope, height and wind, the site baseline or the zones, the restrictions of the register, and the homes.
-        without: the same with one constraint taken out (a category, "feature:<id>" or "restriction:<id>"), to see what it costs;
-        nothing is written to the project then."""
+        without: the same with one constraint taken out (a category, "feature:<id>", "restriction:<id>" or "domain:<number>"), to see
+        what it costs. only: with no other constraint of the baseline and the register than this one, "" for none at all. Nothing is
+        written to the project then."""
         from .environment import restrictions as restr  # noqa: PLC0415
         from .environment import constraints  # noqa: PLC0415
         L, grid = self.s["layout"], wf.grid
@@ -1975,10 +1976,16 @@ class Project:
             line_buffer_m=_num(R.get("line_buffer_m"), "Buffer along roads and lines", 0, 5000),
             receptor_setback_m=_num(R.get("receptor_setback_m"), "Setback from homes", 0, 5000))
         bl, layers = self.baseline(), None
-        kind, _, name = str(without or "").partition(":")
-        entry = kind in ("stated", "restriction")
-        if bl is not None and without and not entry:
-            bl.items = [i for i in bl.items if not (i.id == name if kind == "feature" else i.category == without)]
+        kind, _, name = str(without or only or "").partition(":")
+        tried = without is not None or only is not None
+
+        def named(i=None, r=None) -> bool:
+            """Whether the constraint in question is this feature, or this entry of the register."""
+            if r is not None:
+                return r["id"] == name if kind in ("stated", "restriction") else kind == "domain" and r["domain"] == name
+            return i.id == name if kind == "feature" else restr.DOMAIN_OF.get(i.category) == name if kind == "domain" else i.category == (without or only) if kind not in ("stated", "restriction") else False
+        if bl is not None and tried:
+            bl.items = [i for i in bl.items if named(i) == (without is None)]
         if bl is not None:                      # the baseline takes the place of the zones, homes and boundary files
             from .environment import baseline  # noqa: PLC0415
             tip, rotor = turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m
@@ -1987,7 +1994,7 @@ class Project:
             boundary = [constraints.Feature("polygon", p, "project area") for p in bl.project_area]
             rules.boundary_label, rules.boundary_setback_m = "the project area", rotor / 2.0
             layers = baseline.siting_layers(bl, grid, tip, rotor, overrides)
-            if without is None:
+            if not tried:
                 self.s["results"]["baseline"] = baseline.summary(bl, overrides, tip, rotor)
             log(f"Site baseline {Path(L['baseline_file']).name}: {len(bl.items)} features in "
                 f"{len(layers)} categories with a buffer or no-build area; the rotor kept {rotor / 2.0:g} m inside the project area.")
@@ -1995,7 +2002,7 @@ class Project:
             exclusions, boundary = self.features("exclusions"), self.features("boundary")
         # what the register holds: every active restriction with a place that keeps turbines away, on top of every other rule
         book = self.restrictions(bl)
-        held = [r for r in book if restr.kept_by_layout(r) and not (entry and r["id"] == name)]
+        held = [r for r in book if restr.kept_by_layout(r) and (not tried or named(r=r) == (without is None))]
         if held:
             size, (z, ground) = restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m()), restr.heights_of(grid)
             layers = (layers or []) + restr.layers(held, grid, size, z, ground)

@@ -19,7 +19,7 @@
 
 **Shares of an hour.** Each record is cut into pieces of five minutes. An hour in which the sun sets counts for the part after sunset.
 
-**What it takes.** Energy lost = output × share stopped × share of the turbines told. Where two rules hold at once, the one that stops more counts, so nothing is taken twice.
+**What it takes.** Energy lost = output × share stopped × share of the turbines told. Where two rules hold at once, the one that stops more counts, so nothing is taken twice. Each rule has two figures: by itself, and only this one, which is what comes back when it alone is taken out. [All stops and quiet modes on one clock](stops-on-one-clock.md) counts these stops together with those for shadow flicker and the quiet modes for noise.
 
 **What is not known** counts against the output. A missing wind speed or temperature is taken as meeting the condition, and the number of such records is given. A condition on rain is left out when the file has no rain.
 

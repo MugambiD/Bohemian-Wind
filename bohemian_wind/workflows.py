@@ -17,6 +17,7 @@ not for financing decisions.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from . import modules
@@ -396,6 +397,10 @@ def from_project(project) -> dict:
     from . import register  # noqa: PLC0415
     book = register.file_now(project)
     found["restrictions"] = str(book) if book else None
+    for key, tool in (("wildlife_run", "wildlife_stops"), ("flicker_run", "flicker_schedule"), ("noise_run", "noise_receptors")):
+        rec = latest_tool_run(project, tool)                     # its record, in the project's folder wherever that stands now
+        p = f / "tools" / re.split(r"[\\/]", str(rec["folder"]).rstrip("\\/"))[-1] / "run.json" if rec and rec.get("folder") else None
+        found[key] = str(p) if p is not None and p.is_file() else None
     L, E = s.get("layout") or {}, s.get("environment") or {}
     found.update({"hub_m": L.get("hub_m"), "rotor_m": L.get("rotor_m"), "sound_power_dba": E.get("sound_power_dba"),
                   "limit_dba": E.get("noise_limit_dba"), "limit_hours_year": E.get("flicker_hours_limit"),

@@ -10,6 +10,7 @@ import pandas as pd
 from . import Param, Tool, ToolError, common, register, remark
 from .demand import MONTHS
 from .. import tables
+from ..environment import baseline_study as bs
 
 NAMES = {"mw": ("after_wake_mw", "net_mw", "gross_mw", "generation_mw", "mw"), "ws": ("wind_speed_hub_ms", "wind_speed_ms", "wind_speed", "ws"), "temp": ("temperature_c", "temp_c", "temperature"),
          "rain": ("rain_mm", "rain_mm_h", "precipitation_mm", "rain"), "time": ("time_logger", "time", "timestamp", "datetime", "time_utc")}
@@ -103,6 +104,7 @@ def run(a: dict, out: Path, log) -> dict:
     a_year = 8766.0 / (len(s["t"]) * step)
     month = s["t"].astype("datetime64[M]").astype("int64") % 12
     total, h_all = lost(both), hours(both)
+    only = [total - (lost(wl.together(shares[:k] + shares[k + 1:])) if len(shares) > 1 else 0.0) for k in range(len(shares))]
     # the clock of each rule, on the 15th of every month
     clock = []
     show = lambda v: "–" if np.isnat(v) else str((v + np.timedelta64(int(round(off * 3600)) + 30, "s")).astype("datetime64[m]"))[11:16]      # noqa: E731
@@ -137,9 +139,10 @@ def run(a: dict, out: Path, log) -> dict:
         "headline": f"The rules stop the farm for {h_all * a_year:,.0f} hours a year ({100 * h_all / (len(s['t']) * step):.1f} % of the time) and take {100 * total / whole:.2f} % of its energy.",
         "tiles": [{"k": "Energy lost", "v": f"{100 * total / whole:.2f} %", "s": f"{total * a_year:,.0f} MWh a year"}, {"k": "Time stopped", "v": f"{h_all * a_year:,.0f} h", "s": f"{100 * h_all / (len(s['t']) * step):.1f} % of the time"},
                   {"k": "Rules", "v": str(len(rules)), "s": "yours"}],
-        "tables": [{"title": "What each rule takes", "head": ["Rule", "When it holds", "Hours", "Energy alone, MWh", "%"], "rows": [[r.name, words(r), f"{hours(x):,.0f}", f"{lost(x):,.0f}", f"{100 * lost(x) / whole:.2f}"] for r, x in zip(rules, shares)]
-                    + ([["All together", "where two hold, the one that stops more", f"{h_all:,.0f}", f"{total:,.0f}", f"{100 * total / whole:.2f}"]] if len(rules) > 1 else []),
-                    "note": "Hours are farm hours: an hour with 40 % of the turbines stopped counts 0.4."},
+        "tables": [{"title": "What each rule takes", "head": ["Rule", "When it holds", "Hours", f"{bs.BY}, MWh", "%", f"{bs.ONLY}, MWh", "%"],
+                    "rows": [[r.name, words(r), f"{hours(x):,.0f}", f"{lost(x):,.0f}", f"{100 * lost(x) / whole:.2f}", f"{y:,.0f}", f"{100 * y / whole:.2f}"] for r, x, y in zip(rules, shares, only)]
+                    + ([[bs.ALL, "where two hold, the one that stops more", f"{h_all:,.0f}", f"{total:,.0f}", f"{100 * total / whole:.2f}", "", ""]] if len(rules) > 1 else []),
+                    "note": "Hours are farm hours: an hour with 40 % of the turbines stopped counts 0.4." + (" " + THREE if len(rules) > 1 else "")},
                    {"title": f"The clock on the 15th of each month (UTC{off:+g} h)", "head": ["Month", "Sunrise", "Sunset"] + [r.name for r in rules], "rows": clock},
                    {"title": "By month", "head": ["Month", "Hours stopped", "Energy lost, MWh", "% of the month"], "rows": by_month}],
         "cautions": cautions,
@@ -149,6 +152,10 @@ def run(a: dict, out: Path, log) -> dict:
         "files": [{"file": "stops_by_record.csv", "what": "Every record with the share stopped and the output left"}, {"file": "curtailment_orders_by_clock_hour.csv", "what": "The rules by month and clock hour, for a loss table"}],
         "data": {"lost_pct": 100 * total / whole, "lost_mwh_a_year": total * a_year, "hours_a_year": h_all * a_year, "rules": [{"name": r.name, "hours": hours(x), "lost_mwh": lost(x), "lost_pct": 100 * lost(x) / whole, "records_with_a_value_missing": b} for r, x, b in zip(rules, shares, blind)]},
         "models_used": []}
+
+
+THREE = (f"“{bs.BY}” is what a rule would take if it were the only one. “{bs.ONLY}” is what comes back when it alone is taken out. Where two rules hold in the same hour, the figures “{bs.BY}” add up to more than "
+         f"“{bs.ALL}” and the figures “{bs.ONLY}” to less.")
 
 
 def say(m: tuple) -> str:

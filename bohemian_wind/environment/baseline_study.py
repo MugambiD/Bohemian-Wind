@@ -88,6 +88,8 @@ class Land:
     stated: dict = field(default_factory=dict)         # {id of a restriction that keeps turbines away: cells}
     n_stated: np.ndarray = None
     disputed: tuple = ()                     # the IDs of those that are disputed
+    domain_of: dict = field(default_factory=dict)      # {id of a restriction: its domain}
+    reach_of: object = None                  # the cells one feature rules out with its distance
     others: dict = field(default_factory=dict)         # {id of a restriction for other works: cells of a road, a cable or a pad}
     blind: np.ndarray = None                 # cells where a restriction cannot be judged: no ground height is held there
     no_build: np.ndarray = None
@@ -117,6 +119,21 @@ class Land:
         """The land left when some of the restrictions are taken out together."""
         n = self.n_stated - sum((self.stated[i].astype(np.int16) for i in ids if i in self.stated), np.zeros(self.grid.shape, np.int16))
         return self.inside & ~self.edge & (self.n_cats == 0) & (n == 0)
+
+    def group(self, cats, ids) -> tuple:
+        """(what some categories and restrictions rule out by themselves, what comes free when all of them are taken out): exact, cell by cell."""
+        shape = self.grid.shape
+        some, nc, ns = np.zeros(shape, bool), np.zeros(shape, np.int16), np.zeros(shape, np.int16)
+        for c in cats:
+            if c in self.cats:
+                some |= self.cats[c]
+                nc += self.cats[c]
+        for i in ids:
+            if i in self.stated:
+                some |= self.stated[i]
+                ns += self.stated[i]
+        some &= self.inside
+        return some, some & ~self.edge & (self.n_cats == nc) & (self.n_stated == ns)
 
     def closed_to(self, ids) -> np.ndarray:
         """Where other works may not go: ground on which nothing may be built, and the restrictions that hold for them."""
@@ -196,6 +213,14 @@ def land(b: bl.Baseline, grid: Grid, tip_m: float, rotor_m: float, overrides: di
     rows = [restr.from_stated(s) for s in stated or []] if held is None else held
     size, high = restr.Turbine(tip_m, rotor_m, foundation_m), None
     L.disputed = tuple(r["id"] for r in rows if r["status"] == "disputed")
+    L.domain_of = {r["id"]: r["domain"] for r in rows if r["status"] != "superseded"}
+
+    def reach_of(it) -> np.ndarray:
+        m, got = np.zeros(shape, bool), bl.window_mask(it, grid, bl.buffer_of(it, overrides, tip_m, rotor_m)[0])
+        if got is not None:
+            m[got[0], got[1]] |= got[2]
+        return m
+    L.reach_of = reach_of
     for r in rows:
         if restr.kept_by_layout(r):
             if high is None:
@@ -592,6 +617,7 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
                       "alone_km2": round(L.km2(L.freed_by_stated(s["id"])), 4),
                       "layouts": [{"layout": k["layout"], "now": k["now"], **next(r for r in k["rows"] if r["id"] == s["id"])} for k in checks]} for s in stated]
     out["restrictions"], out["register"] = entries(held, L, layouts, grid, restr.Turbine(tip_m, rotor_m, foundation_m), terrain, today, soon_days or restr.SOON_DAYS)
+    out["domains"], out["by_works"] = by_domain(rows, held, L), by_works(held, L)
     out["left_without_disputed_km2"] = round(L.km2(L.left_without(L.disputed)), 4) if any(i in L.stated for i in L.disputed) else None
     unknown = distances_not_known(b, overrides, tip_m, rotor_m, held)
     out["not_known"] = {"n": len(unknown), "text": not_known_text(len(unknown)), "rows": unknown}
@@ -701,6 +727,39 @@ def entries(held: list, L: Land, layouts: list, grid: Grid, T: "restr.Turbine", 
     return rows, {"n": len(rows), "active": sum(1 for r in rows if r["status"] == "active"), "disputed": sum(1 for r in rows if r["status"] == "disputed"), "superseded": sum(1 for r in rows if r["status"] == "superseded"),
                   "not_known": sum(1 for r in live if not r["known"]), "recorded": sum(1 for r in live if r["said"]), "past": [r["id"] for r in live if r["time"] == "past its date"],
                   "soon": [r["id"] for r in live if r["time"] == "ends soon"], "soon_days": soon_days, "blind_km2": round(L.km2(L.blind & free), 4) if L.blind is not None else 0.0}
+
+
+def by_domain(rows: list, held: list, L: Land) -> list:
+    """The fifteen domains in their order, each with its categories, its entries of the register and the three figures of the land."""
+    out = []
+    for d, label in restr.DOMAINS.items():
+        cats = [r["key"] for r in rows if restr.DOMAIN_OF.get(r["key"]) == d]
+        ids = [r["id"] for r in held if r["domain"] == d and r["status"] != "superseded"]
+        some, free = L.group(cats, ids)
+        out.append({"key": d, "label": label, "categories": cats, "restrictions": ids, "takes_km2": round(L.km2(some), 4), "alone_km2": round(L.km2(free), 4)})
+    loose = [r["id"] for r in held if r["domain"] not in restr.DOMAINS and r["status"] != "superseded"]
+    if loose:
+        some, free = L.group([], loose)
+        out.append({"key": "", "label": "No domain given", "categories": [], "restrictions": loose, "takes_km2": round(L.km2(some), 4), "alone_km2": round(L.km2(free), 4)})
+    return out
+
+
+def by_works(held: list, L: Land) -> list:
+    """The land that each kind of works may not use: ground on which nothing may be built, and the entries of the register that hold for it.
+    The turbines come first, with every distance and the rim of the project area."""
+    out = [{"works": "turbines", "label": restr.WORKS["turbines"], "closed_km2": round(L.km2(L.inside & (L.no_turbine | L.edge)), 4), "left_km2": round(L.km2(L.left), 4),
+            "restrictions": [{"id": r["id"], "takes_km2": round(L.km2(L.stated[r["id"]] & L.inside), 4), "alone_km2": round(L.km2(L.freed_by_stated(r["id"])), 4)} for r in held if r["id"] in L.stated]}]
+    for w, label in restr.WORKS.items():
+        if w == "turbines":
+            continue
+        ids = [r["id"] for r in held if r["id"] in L.others and restr.kept_by_layout(r, w)]
+        n = np.zeros(L.grid.shape, np.int16)
+        for i in ids:
+            n += L.others[i]
+        shut = L.closed_to(ids)
+        out.append({"works": w, "label": label, "closed_km2": round(L.km2(shut), 4), "left_km2": round(L.km2(L.inside & ~shut), 4),
+                    "restrictions": [{"id": i, "takes_km2": round(L.km2(L.others[i] & L.inside), 4), "alone_km2": round(L.km2(L.others[i] & L.inside & ~L.no_build & (n == 1)), 4)} for i in ids]})
+    return out
 
 
 def receptors(b: bl.Baseline) -> dict:
@@ -1038,15 +1097,34 @@ def take_out(a: dict, L: Land, b: bl.Baseline, key: str, density_mw_km2: float |
         if key not in L.cats:
             raise StudyError(f"The baseline holds no {bl.low(bl.BY_KEY[key].label)} that takes land.")
         m, label = L.freed_by(key), bl.BY_KEY[key].label
+    elif kind == "domain" and any(d["key"] == name for d in a["domains"]):
+        d = next(d for d in a["domains"] if d["key"] == name)
+        m, label = L.group(d["categories"], d["restrictions"])[1], f"Everything under {bl.low(d['label'])}"
     else:
         raise StudyError(f"Unknown constraint {key!r}.")
-    km2 = L.km2(m)
-    out = {"key": key, "label": label, "freed_km2": round(km2, 4), "left_km2": a["left_km2"], "left_without_km2": round(a["left_km2"] + km2, 4)}
+    km2, own = L.km2(m), L.km2(L.inside & ~L.edge & _alone(L, b, key))
+    out = {"key": key, "label": label, "freed_km2": round(km2, 4), "left_km2": a["left_km2"], "left_without_km2": round(a["left_km2"] + km2, 4),
+           "by_itself_km2": round(own, 4), "left_of_nothing_km2": round(L.km2(L.inside & ~L.edge), 4)}
     if density_mw_km2:
-        out["freed_mw"], out["density_mw_km2"] = round(km2 * density_mw_km2, 1), density_mw_km2
+        out["freed_mw"], out["density_mw_km2"], out["by_itself_mw"] = round(km2 * density_mw_km2, 1), density_mw_km2, round(own * density_mw_km2, 1)
     if shape:
         out["shape"] = outlines(m, L.grid)
     return out
+
+
+def _alone(L: Land, b: bl.Baseline, key: str) -> np.ndarray:
+    """The cells one constraint rules out by itself, inside the rim that every layout keeps."""
+    kind, _, name = key.partition(":")
+    if kind == "feature":
+        m = np.zeros(L.grid.shape, bool)
+        for it in b.items:
+            if it.id == name and it.category in L.cats:
+                m |= L.cats[it.category] if sum(i.category == it.category for i in b.items) == 1 else L.reach_of(it)
+        return m
+    if kind == "domain":
+        return L.group([c for c in L.cats if restr.DOMAIN_OF.get(c) == name], [i for i, d in L.domain_of.items() if d == name])[0]
+    m = L.stated.get(name) if kind in ("stated", "restriction") else L.cats.get(key)
+    return np.zeros(L.grid.shape, bool) if m is None else m
 
 
 # ---------- places that look at the site ----------

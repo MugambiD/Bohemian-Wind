@@ -878,8 +878,9 @@ def set_study_km(project, km) -> None:
 
 
 def energy_without(project, key: str, log=print) -> dict:
-    """What one constraint costs in energy: the same number of turbines placed twice by the same rules, with everything in place and
-    without this one constraint, by the layout's own calculation without fine-tuning. Nothing of it is kept as a result.
+    """What one constraint costs in energy, two ways. Only this one: the same number of turbines placed twice by the same rules, with
+    everything in place and without this one constraint. By itself: with no constraint of the baseline and the register, and with this one
+    alone. By the layout's own calculation without fine-tuning. Nothing of it is kept as a result.
 
     It is a difference between two quick layouts, to say whether a constraint is worth a conversation. It is not the energy of a
     layout: run Layout and energy for that."""
@@ -893,7 +894,7 @@ def energy_without(project, key: str, log=print) -> dict:
     wf = project.wind_field(turbine.hub_m, log)
     grid = wf.grid
     quiet = lambda m: None                                                  # noqa: E731, ARG005
-    base, free = project.land_rules(wf, turbine, quiet), project.land_rules(wf, turbine, quiet, without=key)
+    base, free = (project.land_rules(wf, turbine, quiet, without=k) for k in ("", key))      # "": with everything in place
     elev = site.get("elevation_m") if site.get("elevation_m") is not None else float(grid.sample(0.0, 0.0))
     d = clim.get("density") or {}
     rho, _ = air_density(elev, turbine.hub_m, d.get("mean"), d.get("sensor_height_m"), reference=(project.result("longterm") or {}).get("reference_air"))
@@ -915,6 +916,13 @@ def energy_without(project, key: str, log=print) -> dict:
     log(f"... and without this: {bl.low(out['label'])} ...")
     now = place(free["mask"])
     e = {"with": was, "without": now, "n_asked": n, "left_km2": round(base["report"]["buildable_km2"], 3), "left_without_km2": round(free["report"]["buildable_km2"], 3)}
+    log("... with none of the constraints, and with this one alone ...")
+    bare, lone = (project.land_rules(wf, turbine, quiet, only=k) for k in ("", key))
+    nothing, alone = place(bare["mask"]), place(lone["mask"])
+    e["bare"], e["alone"] = nothing, alone
+    if nothing and alone:
+        e["by_itself_gwh"], e["by_itself_turbines"] = round(nothing["gwh"] - alone["gwh"], 2), nothing["turbines"] - alone["turbines"]
+        e["by_itself_pct"] = round(100.0 * (1.0 - alone["gwh"] / nothing["gwh"]), 2) if nothing["gwh"] else None
     if was and now:
         e["gwh"], e["pct"] = round(now["gwh"] - was["gwh"], 2), round(100.0 * (now["gwh"] / was["gwh"] - 1.0), 2) if was["gwh"] else None
         e["turbines"] = now["turbines"] - was["turbines"]
