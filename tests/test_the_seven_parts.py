@@ -230,6 +230,9 @@ def test_stops_and_standards_say_what_is_known_and_give_no_verdict(ridge, chrome
             q.locator("input").fill("Study (invented), p. 4")
             q.locator("input").press("Tab")
         assert "1 yes" in page.inner_text('details[data-standard="1"] > summary')
+        # one click writes everything there is to take away, the register with it
+        page.click('[data-base="write"]')
+        on_screen.appears(page, app, "() => /assessment\\.csv[^]*restrictions\\.geojson[^]*conditions_and_promises\\.csv/.test((document.querySelector('.basefiles') || {}).innerText || '')", 60, ".basefiles")
         # the Restrictions record from the page
         page.click('[data-base="record"][data-key="restrictions_record"]')
         on_screen.appears(page, app, "() => /Restrictions_Record.*docx/.test((document.querySelector('.basefiles') || {}).innerText || '')", 120, ".basefiles")

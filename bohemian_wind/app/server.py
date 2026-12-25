@@ -867,7 +867,7 @@ class App:
 
     def study_action(self, body: dict) -> dict:
         """A change to the baseline or to what is kept beside it: the state of the program, and a word on what was done."""
-        from .. import baselines as B  # noqa: PLC0415
+        from .. import baselines as B, environment_page  # noqa: PLC0415
         what, said = str(body.get("action") or ""), {}
         d = body.get("values") if isinstance(body.get("values"), dict) else {}
         does = {
@@ -879,9 +879,8 @@ class App:
             "tenure": lambda p: B.tenure(p, str(d.get("id") or ""), str(d.get("tenure") or ""), str(d.get("agree") or ""), str(d.get("asked") or "not asked")),
             "distance": lambda p: B.set_distance(p, str(d.get("key") or ""), d.get("value"), str(d.get("kind") or ""), str(d.get("source") or "")),
             "profile": lambda p: B.use_profile(p, str(d.get("key") or "")), "profile-keep": lambda p: B.keep_profile(p, str(d.get("name") or ""), str(d.get("country") or "")),
-            "study-km": lambda p: B.set_study_km(p, d.get("km")), "write": B.write,
+            "study-km": lambda p: B.set_study_km(p, d.get("km")), "write": environment_page.write_all,
         }
-        from .. import environment_page  # noqa: PLC0415
 
         def do(p):
             if what in does:

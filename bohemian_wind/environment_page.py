@@ -130,6 +130,13 @@ def _table(project, example: bool) -> dict:
     return {"folder": project.rel(f.parent), "files": [{"file": f.name, "what": "The entries of an invented site: one for each kind of limit and each form of rule" if example else "An empty table with every column, to be filled in and brought"}], "said": []}
 
 
+def write_all(project) -> dict:
+    """The baseline as it was assessed, and with it the register, the four numbers and the lists of the last part: one folder to take away."""
+    from . import baselines as B  # noqa: PLC0415
+    got = B.write(project)
+    return {**got, "files": [*got["files"], *(_written(project)["files"] if register.records(project) else [])]}
+
+
 def _written(project) -> dict:
     got = register.write_out(project)
     return {**got, "folder": project.rel(Path(got["folder"]))}
