@@ -232,7 +232,7 @@ window.BWParts = (kit, B, h) => {
     if (what === 'rule-drop') { send('rule-drop', { id }, 'Taken out.', () => { B.stamp = ''; }); return true; }
     if (what === 'rule-new' || what === 'rule-edit') { kit.forget('rr-'); B.geo = null; B.typed = null; B.part = 'rules'; B.rule = what === 'rule-new' ? { limit: 'no_turbine', form: 'distance', set_by: 'authority' } : { ...P().records[id] }; B.works = (B.rule.applies || []).slice(); kit.render(true); const x = document.getElementById('rule-form'); if (x) x.scrollIntoView({ block: 'start' }); return true; }
     if (what === 'rule-close') { done(); h.sketch(); kit.render(true); return true; }
-    if (what === 'rule-put') { send('restriction', { fields: read() }, d => `${d.id} is in the register: ${d.name}.`, done); return true; }
+    if (what === 'rule-put') { send('restriction', { fields: read() }, d => `${d.id} is in the register: ${d.name}.`, d => { done(); B.show = d.id; }); return true; }
     if (what === 'rule-out') { send('restriction-drop', { id }, 'Taken out. It stays in the list of changes.'); return true; }
     if (what === 'settle') { B.settle = B.settle === id ? null : id; kit.forget('se-'); kit.render(true); return true; }
     if (what === 'settle-save') { send('settle', { id, status: val('se-status'), paper: val('se-paper'), note: val('se-note') }, 'Settled.', () => { B.settle = null; kit.forget('se-'); }); return true; }

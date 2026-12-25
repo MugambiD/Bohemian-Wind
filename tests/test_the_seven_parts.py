@@ -126,6 +126,7 @@ def test_a_restriction_is_entered_drawn_changed_and_settled(ridge, chrome, tmp_p
         with change(page):
             page.click('[data-base="rule-put"]')
         row = page.locator("tr[data-rule]", has_text="Approach surface (invented)")
+        on_screen.until(lambda: row.evaluate("e => { const m = document.getElementById('main').getBoundingClientRect(), r = e.getBoundingClientRect(); return r.top >= m.top && r.top < m.bottom; }"), 10, "the new entry in view")
         text = row.inner_text()
         assert page.locator("tr[data-rule]").count() == n + 1 and "nothing higher than 1,450 m above sea level" in text and "Letter 5" in text and first["id"] in text and "Not kept" in text
         # on the map it is a layer of its own

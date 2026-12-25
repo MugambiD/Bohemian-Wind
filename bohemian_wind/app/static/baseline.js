@@ -37,7 +37,7 @@ window.BWBaseline = (kit => {
     try { const d = await api('/api/study'); if (at === stamp()) { B.data = d; B.folder = folder; B.stamp = at; B.trouble = d.why || ''; B.out = null; B.trial = null; free(); } }
     catch (e) { if (at === stamp()) { B.data = null; B.stamp = at; B.trouble = e.message; } }
     finally { B.asking = ''; }
-    if (kit.view() === 'baseline' && at === stamp()) kit.render(true);
+    if (kit.view() === 'baseline' && at === stamp()) { kit.render(true); if (B.show) { see(document.querySelector(`tr[data-rule="${CSS.escape(B.show)}"]`)); B.show = ''; } }      // the entry just kept, not what stood below the form
   }
 
   // ---------- the page ----------
