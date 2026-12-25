@@ -103,7 +103,7 @@ def actions(project, what: str, d: dict):
     does = {
         "restriction": lambda: _told(register.put(project, d.get("fields") or {}, t("note"))), "restriction-drop": lambda: _told(register.drop(project, t("id"), t("note"))),
         "settle": lambda: _told(register.settle(project, t("id"), t("status"), t("paper"), t("note"))), "milestone": lambda: register.close_milestone(project, t("name"), t("stage") or None),
-        "restriction-file": lambda: register.bring(project, t("file")), "restriction-write": lambda: _written(project), "stage": lambda: B.set_stage(project, t("stage")), "soon-days": lambda: B.set_soon_days(project, t("days")),
+        "restriction-file": lambda: register.bring(project, t("file")), "restriction-write": lambda: _written(project), "restriction-table": lambda: _table(project, bool(d.get("example"))), "stage": lambda: B.set_stage(project, t("stage")), "soon-days": lambda: B.set_soon_days(project, t("days")),
         "foundation": lambda: B.set_foundation(project, t("m")), "leave-open": lambda: B.leave_open(project, t("key")), "take-value": lambda: B.take_value(project, t("key"), t("value")), "reach": lambda: B.set_reach(project, t("key"), t("km")),
         "rule-save": lambda: libraries.save_rule(d.get("fields") or {}), "rule-drop": lambda: libraries.drop_rule(t("id")), "secret": lambda: confidential.set_feature(project, t("id"), t("way")), "secret-cell": lambda: confidential.set_cell(project, t("m")),
         "applies": lambda: standards.set_applies(project, t("key"), t("state"), t("paper")), "answer": lambda: standards.set_answer(project, t("key"), t("state"), t("paper"), t("note")),
@@ -121,6 +121,13 @@ def actions(project, what: str, d: dict):
 
 def _told(r: dict) -> dict:
     return {"id": r["id"], "name": r["name"], "rule": R.rule_text(r)}
+
+
+def _table(project, example: bool) -> dict:
+    """An empty table with every column, or one with the entries of an invented site, beside the files the page writes."""
+    f = project.path("constraints", "assessment", "restrictions_example.csv" if example else "restrictions_empty.csv")
+    f.write_text(register.template_csv(example), encoding="utf-8-sig")
+    return {"folder": project.rel(f.parent), "files": [{"file": f.name, "what": "The entries of an invented site: one for each kind of limit and each form of rule" if example else "An empty table with every column, to be filled in and brought"}], "said": []}
 
 
 def _written(project) -> dict:

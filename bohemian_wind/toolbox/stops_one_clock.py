@@ -76,8 +76,9 @@ def _say(m: tuple | None) -> str:
 
 
 def _when(r) -> str:
+    from ..environment import wildlife as wl  # noqa: PLC0415
     return ", ".join(x for x in (
-        f"months {' '.join(map(str, r.months))}" if r.months else "", f"{r.dates[0][1]}.{r.dates[0][0]}. to {r.dates[1][1]}.{r.dates[1][0]}." if r.dates else "", "" if r.start is None else f"{_say(r.start)} to {_say(r.end)}",
+        wl.months_text(r.months) if r.months else "", f"{r.dates[0][1]}.{r.dates[0][0]}. to {r.dates[1][1]}.{r.dates[1][0]}." if r.dates else "", "" if r.start is None else f"{_say(r.start)} to {_say(r.end)}",
         "" if r.wind_below is None else f"wind below {r.wind_below:g} m/s", "" if r.temp_above is None else f"warmer than {r.temp_above:g} °C", "" if r.rain_below is None else f"rain below {r.rain_below:g} mm an hour",
         "" if r.turbines_pct == 100 else f"{r.turbines_pct:g} % of the turbines") if x)
 

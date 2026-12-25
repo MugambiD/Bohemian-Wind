@@ -175,6 +175,16 @@ def test_the_site_baseline_record_names_its_format_and_the_distances_not_known(r
     assert "Format | 2: " in text and f"{a['not_known']['n']} distances not known" in text and "Airport or airstrip: distance not known, ask the civil aviation authority" in text
 
 
+def test_a_home_is_named_in_words_beside_the_four_numbers(ridge):
+    """As everywhere on the page: what it is called or what it is, where it is, and its ID."""
+    from bohemian_wind import standards
+    ridge.run("layout", log=quiet)
+    ridge.run("environment", log=quiet)
+    rows = {q["key"]: q for q in standards.numbers(ridge)}
+    assert re.search(r"The nearest of \d+ mapped places is .+ of the middle of the site \(\w+\), [\d,]+ m from T\d+", rows["setback"]["why"])
+    assert rows["flicker_year"]["named"] and all(re.search(r" of the middle of the site \(\w+\)$", n["place"]) and n["turbines"] for n in rows["flicker_year"]["named"])
+
+
 def test_the_stage_the_marks_and_the_foundation_are_settings_and_no_plan(ridge):
     baselines.set_stage(ridge, "5")
     baselines.set_soon_days(ridge, "30")

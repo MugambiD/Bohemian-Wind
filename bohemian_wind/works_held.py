@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .environment import baseline as bl
 from .environment import restrictions as R
 
 STEP_M = 10.0                                         # a line is looked at every so many metres
@@ -204,7 +205,7 @@ def levels(project, outward: bool = False) -> dict:
             if q.get(k) not in (None, ""):
                 return float(q[k])
         return None
-    name = lambda q: str(q.get("name") or q.get("home") or q.get("receptor") or "")      # noqa: E731
+    name = lambda q: bl.told(str(q.get("name") or q.get("home") or q.get("receptor") or ""), str(q.get("called") or q.get("what") or q.get("what_it_is") or ""), str(q.get("where") or ""))      # noqa: E731
     return {"noise": rows(nz, e.get("noise_csv"), lambda q: {"name": name(q), "id": str(q.get("id") or ""), "lat": num(q, "lat", "latitude"), "lon": num(q, "lon", "longitude"), "db": num(q, "level_dba_precise", "level_dba"), "nearest": str(q.get("nearest_turbine") or ""),
                                                              "m": num(q, "distance_m")}),
             "flicker": rows(fl, e.get("flicker_csv"), lambda q: {"name": name(q), "id": str(q.get("id") or ""), "lat": num(q, "lat", "latitude"), "lon": num(q, "lon", "longitude"), "h_year": num(q, "hours_per_year"), "min_day": num(q, "max_minutes_per_day"),

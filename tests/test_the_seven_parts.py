@@ -153,6 +153,11 @@ def test_a_restriction_is_entered_drawn_changed_and_settled(ridge, chrome, tmp_p
             page.click('[data-base="settle-save"]')
         text = page.locator("tr[data-rule]", has_text="Approach surface (invented)").inner_text()
         assert "Superseded" in text and "takes nothing" in text
+        # an empty table to fill in, from the page itself
+        page.click('[data-base="rule-table"]:not([data-key])')
+        page.wait_for_selector(".baseways .basefiles a")
+        got = page.evaluate("u => fetch(u).then(r => r.text())", page.locator(".baseways .basefiles a").get_attribute("href"))
+        assert {"name", "limited", "form", "paper"} <= set(got.lstrip("\ufeff").splitlines()[0].split(","))
         assert (folder / Project.open(folder).s["layout"]["baseline_file"]).read_bytes() == baseline      # the baseline is never written to
         assert not [f for f in page.faults if "400" not in f]
         page.context.close()

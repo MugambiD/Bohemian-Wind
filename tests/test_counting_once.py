@@ -275,3 +275,9 @@ def test_the_energy_of_one_restriction_both_ways(ridge, tmp_path):
     assert not (everything & ~only).any() and not (only & ~none).any() and only.sum() < none.sum()
     d = land(without="domain:05")
     assert (d == land(without=f"restriction:{r['id']}")).all() or d.sum() > land(without=f"restriction:{r['id']}").sum()
+
+
+def test_the_months_of_a_rule_are_said_as_a_person_says_them():
+    from bohemian_wind.environment.wildlife import months, months_text
+    said = lambda t: months_text(months(t))  # noqa: E731
+    assert [said(t) for t in ("4-10", "11-2", "6", "3;5;9", "1-12", "12-1")] == ["months 4 to 10", "months 11 to 2", "month 6", "months 3, 5 and 9", "every month", "months 12 to 1"]

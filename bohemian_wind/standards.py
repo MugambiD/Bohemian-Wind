@@ -171,7 +171,7 @@ def places(project, outward: bool = False) -> list:
         if outward and confidential.is_dark(r):
             out.append({"name": DARK, "m": float(d[k]), "turbine": "a turbine", "all": [""] * len(d), "d": np.sort(d), "dark": True})
             continue
-        out.append({"name": str(r.get("name") or r.get("id") or "a home"), "m": float(d[k]), "turbine": str(turbines[k].get("id") or turbines[k].get("name") or f"T{k + 1}"),
+        out.append({"name": bl.told(str(r.get("name") or r.get("id") or "a home"), str(r.get("called") or r.get("category") or ""), str(r.get("where") or "")), "m": float(d[k]), "turbine": str(turbines[k].get("id") or turbines[k].get("name") or f"T{k + 1}"),
                     "all": [str(turbines[j].get("id") or "") for j in np.argsort(d)], "d": np.sort(d)})
     return out
 

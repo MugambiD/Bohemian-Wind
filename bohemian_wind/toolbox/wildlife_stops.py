@@ -128,7 +128,7 @@ def run(a: dict, out: Path, log) -> dict:
     common.write_csv(out / "curtailment_orders_by_clock_hour.csv", list(orders[0]) if orders else ["name"], [list(o.values()) for o in orders])
     by_month = [[MONTHS[m], f"{hours(both[month == m]):,.0f}", f"{lost(np.where(month == m, both, 0)):,.1f}", f"{100 * lost(np.where(month == m, both, 0)) / max(float(mw[month == m].sum() * step), 1e-9):.2f}"] for m in range(12) if (month == m).any()]
     words = lambda r: ", ".join(x for x in (  # noqa: E731
-        f"months {' '.join(map(str, r.months))}" if r.months else "", "" if r.start is None else f"{say(r.start)} to {say(r.end)}", "" if r.wind_below is None else f"wind below {r.wind_below:g} m/s",
+        wl.months_text(r.months) if r.months else "", "" if r.start is None else f"{say(r.start)} to {say(r.end)}", "" if r.wind_below is None else f"wind below {r.wind_below:g} m/s",
         "" if r.temp_above is None else f"warmer than {r.temp_above:g} °C", "" if r.rain_below is None else f"rain below {r.rain_below:g} mm an hour", "" if r.turbines_pct == 100 else f"{r.turbines_pct:g} % of the turbines") if x)
     cautions = [c for c in (
         "The file has no rain: the condition on rain was left out, so the turbines stand more often than the rule asks." if s["rain"] is None and any(r.rain_below is not None for r in rules) else "",

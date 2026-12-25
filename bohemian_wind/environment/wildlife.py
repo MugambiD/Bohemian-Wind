@@ -83,6 +83,17 @@ def months(text) -> tuple | None:
     return tuple(sorted(set(out)))
 
 
+def months_text(m) -> str:
+    """Months as a person writes them: "months 4 to 10", "months 11 to 2", "month 6", "months 3, 5 and 9"."""
+    m = sorted(m)
+    if len(m) == 1:
+        return f"month {m[0]}"
+    gaps = [k for k in range(len(m)) if m[k] % 12 + 1 != m[(k + 1) % len(m)]]            # where a run of months ends, over the new year too
+    if len(m) < 12 and len(gaps) == 1:
+        return f"months {m[(gaps[0] + 1) % len(m)]} to {m[gaps[0]]}"
+    return "every month" if len(m) == 12 else f"months {', '.join(map(str, m[:-1]))} and {m[-1]}"
+
+
 def rule(name="", months_=None, start=None, end=None, wind_below=None, temp_above=None, rain_below=None, turbines_pct=100.0) -> Rule:
     """A rule, checked. Numbers may come as text."""
     def num(v, what, lo, hi, default=None):

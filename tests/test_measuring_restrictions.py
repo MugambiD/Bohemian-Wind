@@ -233,7 +233,7 @@ def test_thresholds_and_allowances_against_what_the_project_holds(project):
         project.run("environment", log=quiet)
         top = project.result("environment")["noise"]["receptors"][0]
         rows = {r["id"]: r["value_check"] for r in baselines.assessment(project)[0]["restrictions"]}
-    assert rows[low]["state"] == "not kept" and rows[low]["named"][0]["name"] == top["name"] and rows[low]["named"][0]["turbines"]
+    assert rows[low]["state"] == "not kept" and rows[low]["named"][0]["name"].endswith(f"({top['name']})") and rows[low]["named"][0]["turbines"]
     assert rows[high]["state"] == "kept" and rows[hours]["state"] == "kept"
     assert rows[ground]["state"] == "not known" and "no footprint" in rows[ground]["why"]
     r = next(r for r in register.records(project) if r["id"] == ground)

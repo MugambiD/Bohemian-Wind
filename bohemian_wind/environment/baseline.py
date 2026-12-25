@@ -694,6 +694,11 @@ def middle(b: "Baseline") -> tuple | None:
     return (float(sums[0] / sums[2]), float(sums[1] / sums[2])) if sums[2] > 0 else None
 
 
+def told(name: str, called: str, where: str) -> str:
+    """A place in a sentence: what it is called or what it is, where it is, and its ID; the name alone where nothing more is known."""
+    return f"{called}, {where} ({name})" if called and where else name
+
+
 def whereabouts(b: "Baseline", it: "Item", centre: tuple | None = None) -> str:
     """Where a feature is, in words, from the middle of the project area: "1.2 km north-east of the middle of the site". A line is told
     by the point where it passes nearest, a large area by its near edge, and a small one, such as a house, by its own middle."""
