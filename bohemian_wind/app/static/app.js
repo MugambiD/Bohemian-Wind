@@ -702,46 +702,53 @@
     const n = r && r.noise.receptors.find(x => x.name === SEL.id), f = r && r.flicker.receptors.find(x => x.name === SEL.id);
     return n || f ? { st, r, n, f } : null;
   }
-  // The guided workflow (doc 61): what the user wants to do is the path. The project's workflow with a switch to
-  // change it; each item with where it stands, a calculation it needs listed first; "Run workflow" runs only what is
-  // missing or out of date and never a report; "Create a report" last, optional, never a step; then the next workflow.
-  const WF_WORD = { done: 'Up to date', stale: 'Out of date', ready: 'Not run', blocked: 'Needs an earlier calculation', running: 'Calculating', skipped: 'Passed over: no mast to correct' };
-  function itemWord(it) {
-    if (it.kind === 'tool') return it.ran_at ? `Run ${when(it.ran_at)}` : 'Not run';
-    if (it.key === 'scenarios') return it.kept ? `${it.kept} kept` : it.status === 'blocked' ? 'Needs a layout' : 'None kept yet';
-    if (it.key === 'compare' && it.status === 'blocked') return 'Needs a wind map';
-    const running = job && job.status === 'running' && (job.current || job.steps[0]) === it.key;
-    return WF_WORD[running ? 'running' : it.status] || it.status;
+  // The guided workflow: the modules the goal touches, under Explore, Measure, Design and Decide, each with its question,
+  // where the project stands in it (the same words as the left panel and the overview) and what it holds for this goal.
+  // Nothing is numbered and nothing has to come first; a calculation that cannot run yet names the one it waits for.
+  // "Run workflow" runs only what is missing or out of date and never a report. With nothing missing, the guide points to
+  // the first open question of the project, by the decision record's own list.
+  const GWO = {};                                    // which modules the user opened or folded, by workflow
+  const runningNow = k => !!(job && job.status === 'running' && (job.current || job.steps[0]) === k);
+  function guideItem(it) {
+    const st = runningNow(it.key) ? 'running' : it.status;
+    const word = st === 'running' ? 'Calculating' : it.kind === 'tool' && it.ran_at ? `Run ${when(it.ran_at)}` : it.word;
+    const go = it.key === 'still_open' ? 'data-go="home" data-then="still-open"' : `data-go="${esc(it.opens)}"`;
+    return `<li><button type="button" ${go}${view === it.opens && it.key !== 'still_open' ? ' aria-current="true"' : ''}><span class="dot ${it.waits_for || st === 'skipped' ? 'none' : st}" aria-hidden="true"></span><span class="gt"><b>${esc(it.title)}</b><small>${esc(word)}</small></span></button></li>`;
   }
   function guidePanel() {
     const g = S.project && S.project.workflow;
     if (!g) return '<p class="gw-intro">Open a project to follow a workflow.</p>';
-    const busy = !!(job && job.status === 'running');
-    const W = S.app.workflows || [];
-    const pick = `<div class="gw-pick"><label for="gw-pick">Workflow</label><select id="gw-pick"${busy ? ' disabled' : ''}>${W.map(w => `<option value="${esc(w.key)}"${w.key === g.key ? ' selected' : ''}>${esc(w.title)}</option>`).join('')}</select></div>`;
-    const own = g.key === 'own' ? `<details class="gw-own"${(g.own_steps || []).length ? '' : ' open'}><summary>Choose the steps</summary>${(S.app.workflow_items || []).map(x => `<label class="check"><input type="checkbox" data-own="${esc(x.key)}"${(g.own_steps || []).includes(x.key) ? ' checked' : ''}> ${esc(x.title)}</label>`).join('')}</details>` : '';
-    const rows = g.items.map((it, i) => {
-      const running = job && job.status === 'running' && (job.current || job.steps[0]) === it.key;
-      const st = running ? 'running' : it.status, mark = st === 'done' ? ICON.check : st === 'stale' ? '!' : running ? '' : i + 1;
-      const tags = [it.first ? 'needed first' : '', it.optional ? 'optional' : ''].filter(Boolean).join(' · ');
-      return `<li class="${st}${it.optional ? ' opt' : ''}"><button type="button" data-go="${esc(it.opens)}"${view === it.opens ? ' aria-current="step"' : ''}><span class="gn" aria-hidden="true">${mark}</span><span class="gt"><b>${esc(it.title)}</b><small>${esc(itemWord(it))}${tags ? ' · ' + esc(tags) : ''}</small></span></button></li>`;
-    }).join('');
-    const nx = g.items.find(it => !it.optional && !['done', 'skipped'].includes(it.status) && !(it.kind === 'tool' && it.ran_at) && !(it.key === 'scenarios' && it.kept));
-    let next = '';
-    if (nx) {
-      const st = nx.kind === 'calc' ? stepOf(nx.key) : null;
-      const why = st && st.status === 'stale' ? (st.why || 'Its inputs changed since it ran.') : st ? STEP[nx.key].why : nx.kind === 'tool' ? 'Opens the tool with this project\'s files filled in.' : nx.key === 'compare' ? 'Every wind map and wake model that can run here, side by side.' : 'Keep layouts, try changes and restore any of them without running it again.';
-      next = `<section class="gw-next"><h3>Next</h3><p><b>${esc(nx.title)}</b></p><p class="note">${esc(why)}</p><div class="links"><button class="btn quiet" type="button" data-go="${esc(nx.opens)}">Open</button></div></section>`;
-    }
+    const busy = !!(job && job.status === 'running'), W = S.app.workflows || [], items = Object.fromEntries(g.items.map(i => [i.key, i]));
+    const pick = `<div class="gw-pick"><label for="gw-pick">What you want to do</label><select id="gw-pick"${busy ? ' disabled' : ''}>${W.map(w => `<option value="${esc(w.key)}"${w.key === g.key ? ' selected' : ''}>${esc(w.title)}</option>`).join('')}</select></div>`;
+    const all = S.app.workflow_items || [];
+    const own = g.key === 'own' ? `<details class="gw-own"${(g.own_steps || []).length ? '' : ' open'}><summary>Choose what is in it</summary>${MODS().map(m => { const mine = all.filter(x => x.module === m.key);
+      return mine.length ? `<fieldset><legend>${esc(m.title)}</legend>${mine.map(x => `<label class="check"><input type="checkbox" data-own="${esc(x.key)}"${(g.own_steps || []).includes(x.key) ? ' checked' : ''}> ${esc(x.title)}</label>`).join('')}</fieldset>` : ''; }).join('')}</details>` : '';
+    // the calculation that is missing or out of date, or else the first open question
+    const nx = g.todo.length ? items[g.todo[0]] : null, inv = !nx && OV.stamp === ovStamp() && OV.data ? OV.data.next : null;
+    if (!busy && OV.stamp !== ovStamp()) loadOverview();
+    const why = nx && nx.kind === 'calc' ? (stepOf(nx.key).status === 'stale' ? stepOf(nx.key).why || 'Its inputs changed since it ran.' : STEP[nx.key].why) : 'Every wind map and wake model that can run here, side by side.';
+    const look = nx ? `<section class="gw-next"><h3>${nx.status === 'stale' ? 'Out of date' : 'Not there yet'}</h3><p><b>${esc(nx.title)}</b></p><p class="note">${esc(why)}</p><div class="links"><button class="btn quiet" type="button" data-go="${esc(nx.opens)}">Open</button></div></section>`
+      : inv ? `<section class="gw-next"><h3>Worth looking into</h3><p><b>${esc(inv.what)}</b></p><p class="note">${esc(inv.why)}</p><div class="links"><button class="btn quiet" type="button" data-go="home" data-then="still-open">See what is still open</button></div></section>` : '';
     const main = g.todo.length
       ? `<button class="btn primary wide" type="button" data-act="run-workflow"${busy ? ' disabled' : ''}>Run workflow</button>
-         <p class="hint">Runs ${esc(g.todo.map(stepTitle).join(', '))}: what is missing or out of date, in order. It never builds a report.</p>
-         <p class="gw-report"><button class="btn quiet small" type="button" data-act="create-report">Create a report</button> <small>${esc(g.report.title)}. Optional, never a step.</small></p>`
-      : busy ? `<button class="btn primary wide" type="button" disabled>Finishing the run ...</button><p class="hint">Then: ${esc(g.report.title)}. Optional, never a step.</p>`
-      : `<button class="btn primary wide" type="button" data-act="create-report">Create a report</button><p class="hint">${esc(g.report.title)}. Optional, never a step.</p>
-         <details class="gw-more"><summary>More</summary><button class="btn quiet small" type="button" data-act="run-workflow-again"${busy ? ' disabled' : ''}>Run again</button></details>`;
-    const then = g.next ? `<p class="gw-then">After this: <button class="btn quiet small" type="button" data-wf="${esc(g.next.key)}">${esc(g.next.title)}</button></p>` : '';
-    return `${pick}<p class="gw-intro">${esc(g.text)}. Close this panel at any time and carry on from the menus.</p>${own}<ol class="gw">${rows}</ol>${next}${main}${then}`;
+         <p class="hint">Runs ${esc(g.todo.map(stepTitle).join(', '))}: what is missing or out of date. It never builds a report.</p>`
+      : busy ? '<button class="btn primary wide" type="button" disabled>Finishing the run ...</button>' : '';
+    // the modules: the one with something missing and the one of the present page are open, until the user opens or folds one
+    const here = (inModule(view) || {}).key, kept = GWO[g.key] || {};
+    const mods = WSS.map(w => { const ms = g.modules.filter(m => m.workspace === w); return !ms.length ? '' : `<h3 class="gw-ws">${w}</h3>` + ms.map(m => {
+      const st = modState(m), mine = m.items.map(k => items[k]), run = mine.some(i => runningNow(i.key)), full = modOf(m.key);
+      const open = m.key in kept ? kept[m.key] : m.key === here || (nx && m.items.includes(nx.key)) || g.modules.length < 3;
+      const dot = run ? 'running' : st.state === 'part' ? 'ready' : st.state, more = itemsOf(full).length;
+      // a module nobody has touched asks its question; one with work in it says what came out
+      const points = m.key === 'reviews' && OV.data && OV.stamp === ovStamp() ? OV.data.open_count : 0;
+      const says = run ? 'Calculating' : points ? `${points} point${points === 1 ? '' : 's'} still open` : st.fact ? (st.state === 'stale' ? 'Out of date: ' : '') + st.fact : st.state === 'none' ? m.question : st.text;
+      return `<details class="gm" data-gm="${m.key}"${open ? ' open' : ''}><summary><span class="dot ${dot}" aria-hidden="true"></span><span class="gt"><b>${esc(m.title)}</b><small>${esc(says)}</small>${says === m.question ? `<span class="sr">${esc(st.text)}</span>` : ''}</span></summary>
+        ${says === m.question ? '' : `<p class="gm-q">${esc(m.question)}</p>`}<ul>${mine.map(guideItem).join('')}</ul>
+        <button type="button" class="linkish" data-go="${modGo(full)}">${more > mine.length ? `Everything in this module (${more})` : 'Open this module'}</button></details>`; }).join(''); }).join('');
+    const report = `<p class="gw-report"><button class="btn ${g.todo.length || busy ? 'quiet small' : 'primary wide'}" type="button" data-act="create-report"${busy ? ' disabled' : ''}>Create a report</button> <small>${esc(g.report.title)}. Write it when you want one.</small></p>`;
+    const again = !g.todo.length && !busy && g.progress.total ? `<details class="gw-more"><summary>More</summary><button class="btn quiet small" type="button" data-act="run-workflow-again">Run again</button></details>` : '';
+    const then = g.next ? `<p class="gw-then">From here: <button class="btn quiet small" type="button" data-wf="${esc(g.next.key)}">${esc(g.next.title)}</button></p>` : '';
+    return `${pick}<p class="gw-intro">${esc(g.text)}. Open any module, in any order: none has to come before another.</p>${own}${main}${look}<div class="gw">${mods}</div>${report}${again}${then}`;
   }
   // a place chosen on a map that no calculation of the project lists: what the map knows of it
   function placePanel() {
@@ -1264,7 +1271,7 @@
   async function loadOverview() {
     const stamp = ovStamp();
     if (OV.stamp === stamp && OV.data) return;
-    try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (['home', 'mod:land'].includes(view) && S.project) renderMain(true); } catch (e) { OV.data = null; }
+    try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (['home', 'mod:land'].includes(view) && S.project) renderMain(true); if (S.project && UI.right && UI.tab === 'guide') renderInspector(); } catch (e) { OV.data = null; }
   }
   const ASM = { rows: null, open: false };
   async function loadAssumptions(box) {
@@ -2632,6 +2639,8 @@
     if (pickSel) { const [k, ...id] = pickSel.dataset.pickSel.split(':'); select(k, id.join(':'), 'panel'); return; }
     const selEl = e.target.closest('[data-sel]');
     if (selEl && !e.target.closest('a, button, input, select')) { const [k, ...id] = selEl.dataset.sel.split(':'); select(k, id.join(':'), selEl.tagName === 'TR' ? 'table' : 'chart'); return; }
+    const gm = e.target.closest('.gm > summary');
+    if (gm) { const k = S.project.workflow.key, d = gm.parentElement; (GWO[k] = GWO[k] || {})[d.dataset.gm] = !d.open; return; }
     const uf = e.target.closest('[data-unfold]');
     if (uf) { const k = uf.dataset.unfold; if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); render(true); const b = main.querySelector(`[data-unfold="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }
     const cv = e.target.closest('[data-canvas]');
@@ -2839,7 +2848,7 @@
     else if (what === 'detach') act(async () => { S = await api('/api/settings', { section: 'layout', values: { [a.dataset.kind + '_file']: '' } }); render(true); });
   });
 
-  // the guided workflow: choose it, tick your own steps, or move on to the next one. Nothing is run and nothing goes out of date.
+  // the guided workflow: choose it, tick what is in your own, or move on to another one. Nothing is run and nothing goes out of date.
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.id === 'gw-pick') act(async () => { S = await api('/api/workflow', { workflow: el.value }); render(true); });

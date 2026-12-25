@@ -1,7 +1,7 @@
 """Workflows by goal: one list, read by the screen, the command line and the assistant.
 
 Reference cases: every item of every workflow opens a calculation, a screen or a tool that exists; the workflows have
-the keys and names of the six home cards; a calculation an item needs is listed before it when it has not run; "Run
+the keys and names of the six home cards; a calculation an item needs is listed too when it has not run; "Run
 workflow" runs only what is missing or out of date, in order, and never a report; choosing a workflow puts nothing out
 of date; a tool opened from a project starts with the project's files, which exist.
 Run: python -m pytest tests/test_workflows.py -q"""
@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bohemian_wind import baselines, demos, toolbox, workflows  # noqa: E402
+from bohemian_wind import baselines, demos, modules, toolbox, workflows  # noqa: E402
 from bohemian_wind.project import STEPS  # noqa: E402
 
 JS = (Path(__file__).resolve().parents[1] / "bohemian_wind" / "app" / "static" / "app.js").read_text(encoding="utf-8")
@@ -51,8 +51,8 @@ def test_every_item_of_every_workflow_opens_something_real():
         for it in w["items"]:
             if it["kind"] == "calc":
                 assert it["key"] in STEPS and it["opens"] in JS                     # a step of the project, with its screen
-            elif it["kind"] == "screen":
-                assert it["opens"] in views, it                                      # a screen the program draws
+            elif it["kind"] == "screen":                                              # a screen the program draws, or a module's page
+                assert it["opens"] in views | {"home"} or it["opens"][4:] in modules.KEYS and it["opens"].startswith("mod:"), it
             else:
                 assert it["opens"].startswith("tool:") and toolbox.get(it["opens"][5:])   # a tool in the toolbox
             for n in it["needs"]:
@@ -163,7 +163,7 @@ def test_the_application_keeps_the_workflow_and_runs_only_what_it_needs(tmp_path
     assert app.run_workflow({"workflow": "measure", "again": True})["steps"] == ["data", "longterm"]
     guide = JS[JS.index("function guidePanel"):JS.index("function renderInspector")]
     home = JS[JS.index("function viewHome"):JS.index("const OV = ")]
-    for part in ('data-act="run-workflow"', 'data-act="create-report"', 'data-act="run-workflow-again"', "Optional, never a step", "It never builds a report"):
+    for part in ('data-act="run-workflow"', 'data-act="create-report"', 'data-act="run-workflow-again"', "Write it when you want one", "It never builds a report"):
         assert part in guide
     assert "Run all six steps" not in JS and "Run workflow" in home and "prog.up_to_date} of ${prog.total} calculation" in home
 

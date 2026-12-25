@@ -310,7 +310,7 @@ class App:
         from ..flow.solvers import from_outside  # noqa: PLC0415
         out = {"app": dict(describe(), projects_home=str(projects_home()), stop_outside=from_outside(), asks_on_close=self.asks, background=self.background.short(), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
                            reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), modules=modules.listing(), workflows=workflows.listing(),
-                           workflow_items=[{"key": k, "title": v[0], "kind": v[1]} for k, v in workflows.ITEMS.items()]),
+                           workflow_items=[{"key": k, "title": v[0], "kind": v[1], "module": modules.of(k)} for k, v in workflows.ITEMS.items()]),
                "recent": self.recent(),
                "project": None, "job": running, "left": self.left}
         if self.project:

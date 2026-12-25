@@ -4,9 +4,11 @@ The six tasks of the home screen are the workflows, with the same keys and names
 workflow they get. A seventh is the user's own choice of steps. One list, read by the screen, the command line
 (`bohemian-wind workflows`, `bohemian-wind run FOLDER --workflow NAME`) and the assistant interface.
 
-A workflow is a list of things to open: a calculation of the project, a screen of the project, or a tool. Every item
-opens a screen or a tool that exists. A calculation an item needs that has not run is listed before it. A workflow
-ends with an optional report, which is never a step. The choice is kept in the project file; no calculation reads it,
+A workflow is the modules a goal touches, each with what it holds for that goal: a calculation of the project, a
+screen of the project, or a tool. The modules and their order come from modules.py, the one list the menus, the
+project panel and the overview read. A module is a question, not a step: none has to come before another, and nothing
+is numbered. A calculation that cannot run yet names the one it waits for. Every item opens a screen or a tool that
+exists. A report can be written at the end; it is never asked for. The choice is kept in the project file; no calculation reads it,
 so changing it puts nothing out of date. Every workflow uses the same engines, project files and evidence labels.
 
 [COMPLIANCE] Every result is a developer-prepared screening estimate: not an accredited or bankable assessment, and
@@ -17,56 +19,81 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import modules
 from .reporting import REPORTS
 
 CALCS = ("data", "longterm", "map", "layout", "environment")     # the project's calculations, in order
 
 # key: (title, kind, what it opens, the calculations it needs). kind: "calc" (a calculation of the project),
 # "screen" (a screen of the project) or "tool" (a tool of the toolbox, opened with the project's files filled in).
+# In the order of the twelve modules (a test holds this).
 ITEMS = {
+    "sitemap": ("Site map", "screen", "sitemap", ()),
+    "tool:site_check": ("Site check from a boundary", "tool", "tool:site_check", ()),
+    "tool:compare_sites": ("Several sites side by side", "tool", "tool:compare_sites", ()),
+    "tool:wind_climate": ("Wind at a place without a mast", "tool", "tool:wind_climate", ()),
+    "land": ("Land rules of this project", "screen", "mod:land", ()),
+    "tool:parcels": ("Land parcels and owners", "tool", "tool:parcels", ()),
+    "tool:scenarios": ("Layouts and land side by side", "tool", "tool:scenarios", ("layout",)),
+    "tool:mast_position": ("Where to put the mast", "tool", "tool:mast_position", ()),
     "data": ("Mast data", "calc", "data", ()),
     "longterm": ("Long-term correction", "calc", "longterm", ("data",)),
-    "map": ("Wind map", "calc", "map", ("data",)),
-    "layout": ("Layout and energy", "calc", "layout", ("map",)),
-    "environment": ("Noise and shadow flicker", "calc", "environment", ("layout",)),
-    "compare": ("Model comparison", "screen", "compare", ("map",)),
-    "scenarios": ("Scenarios", "screen", "scenarios", ("layout",)),
-    "tool:site_check": ("Site check from a boundary", "tool", "tool:site_check", ()),
-    "tool:wind_climate": ("Wind at a place without a mast", "tool", "tool:wind_climate", ()),
-    "tool:mast_position": ("Where to put the mast", "tool", "tool:mast_position", ()),
     "tool:instrument_diagnostics": ("Instrument diagnostics", "tool", "tool:instrument_diagnostics", ("data",)),
+    "tool:sensor_health": ("Sensor health", "tool", "tool:sensor_health", ()),
+    "map": ("Wind map", "calc", "map", ("data",)),
+    "compare": ("Model comparison", "screen", "compare", ("map",)),
+    "tool:mast_cross_check": ("Test the flow models on your masts", "tool", "tool:mast_cross_check", ()),
+    "tool:map_confidence": ("Where the wind map can be trusted", "tool", "tool:map_confidence", ("map",)),
     "tool:map_correction": ("Correct a wind map with masts", "tool", "tool:map_correction", ()),
+    "layout": ("Layout and energy", "calc", "layout", ("map",)),
+    "scenarios": ("Scenarios", "screen", "scenarios", ("layout",)),
+    "tool:layout_search": ("Search for a better layout", "tool", "tool:layout_search", ("layout",)),
+    "baseline": ("Baseline assessment", "screen", "baseline", ()),
+    "environment": ("Noise and shadow flicker", "calc", "environment", ("layout",)),
+    "tool:visibility": ("Where the turbines can be seen", "tool", "tool:visibility", ("layout",)),
+    "tool:design_chain": ("From the layout to its cost in one go", "tool", "tool:design_chain", ("layout",)),
     "tool:lengths": ("Road, cable and grid line lengths", "tool", "tool:lengths", ("layout",)),
     "tool:generation_vs_demand": ("Generation against demand", "tool", "tool:generation_vs_demand", ("layout",)),
+    "tool:grid_connection": ("Substation and line to the grid", "tool", "tool:grid_connection", ("layout",)),
+    "costs": ("Costs of this project", "screen", "mod:economics", ()),
+    "tool:project_economics": ("Cost of energy and break-even tariff", "tool", "tool:project_economics", ("layout",)),
+    "tool:compare_projects": ("Alternatives side by side, with their costs", "tool", "tool:compare_projects", ()),
+    "still_open": ("What is still open", "screen", "home", ()),
     "tool:decision_record": ("Decision record", "tool", "tool:decision_record", ()),
+    "reports": ("Reports", "screen", "reports", ()),
 }
 
 # The report each workflow ends with (the Reports screen writes them; a report is never a step)
 REPORT_TITLES = {r[0]: r[1] for r in REPORTS}       # the one list of reports, in reporting.py
 
-# (item, optional). The order is the order of work.
+# (item, optional), in the order of the modules. An optional item adds nothing to what "Run workflow" runs.
 WORKFLOWS = (
     {"key": "explore", "title": "Explore a site", "text": "Screen land, slopes and access",
-     "items": (("tool:site_check", False), ("tool:wind_climate", False), ("tool:mast_position", True)),
+     "items": (("sitemap", False), ("tool:site_check", False), ("tool:compare_sites", True), ("tool:wind_climate", False), ("land", False),
+               ("tool:parcels", True), ("tool:mast_position", True), ("baseline", False)),
      "report": "site_check", "next": "measure"},
     {"key": "measure", "title": "Analyse wind data", "text": "Import logger data and assess measurement quality",
-     "items": (("data", False), ("tool:instrument_diagnostics", True), ("longterm", False)),
+     "items": (("data", False), ("longterm", False), ("tool:instrument_diagnostics", True), ("tool:sensor_health", True)),
      "report": "wind_resource", "next": "farm"},
     {"key": "flow", "title": "Compare wind flow", "text": "Compare wind maps and modelling methods",
-     "items": (("data", False), ("longterm", False), ("map", False), ("compare", False), ("tool:map_correction", True)),
+     "items": (("data", False), ("longterm", False), ("map", False), ("compare", False), ("tool:mast_cross_check", True),
+               ("tool:map_confidence", True), ("tool:map_correction", True)),
      "report": "flow", "next": "farm"},
     {"key": "farm", "title": "Design a wind farm", "text": "Start or open a complete wind project",
-     "items": (("data", False), ("longterm", False), ("map", False), ("layout", False), ("environment", False),
-               ("scenarios", False)),
+     "items": (("sitemap", False), ("tool:site_check", True), ("land", False), ("tool:parcels", True), ("tool:mast_position", True),
+               ("data", False), ("longterm", False), ("tool:sensor_health", True), ("map", False), ("compare", True),
+               ("layout", False), ("scenarios", False), ("tool:layout_search", True), ("baseline", False), ("environment", False),
+               ("tool:design_chain", True), ("tool:generation_vs_demand", True), ("tool:grid_connection", True), ("costs", False),
+               ("tool:project_economics", True), ("still_open", False), ("tool:decision_record", True), ("reports", False)),
      "report": "layout_energy", "next": "compare"},
     {"key": "impact", "title": "Noise and flicker", "text": "Check noise and shadow flicker at every home",
-     "items": (("layout", False), ("environment", False), ("scenarios", False)),
+     "items": (("layout", False), ("scenarios", False), ("baseline", False), ("environment", False), ("tool:visibility", True)),
      "report": "environment", "next": "compare"},
     {"key": "compare", "title": "Compare scenarios", "text": "Compare layouts by energy, homes, land and cost",
-     "items": (("scenarios", False), ("tool:lengths", False), ("tool:generation_vs_demand", False),
-               ("tool:decision_record", False)),
+     "items": (("tool:scenarios", True), ("scenarios", False), ("tool:lengths", False), ("tool:generation_vs_demand", False),
+               ("tool:compare_projects", True), ("still_open", False), ("tool:decision_record", False)),
      "report": "full", "next": None},
-    {"key": "own", "title": "Choose my own steps", "text": "Only the steps you tick, in the program's order",
+    {"key": "own", "title": "My own choice", "text": "Only what you tick, module by module",
      "items": (), "report": "full", "next": None},
 )
 KEYS = tuple(w["key"] for w in WORKFLOWS)
@@ -75,7 +102,7 @@ JOURNEY = ("explore", "measure", "farm", "compare")       # the full developer's
 
 
 class WorkflowError(ValueError):
-    """An unknown workflow or step; the message says which exist."""
+    """An unknown workflow or part of one; the message says which exist."""
 
 
 def get(key: str) -> dict:
@@ -87,7 +114,7 @@ def get(key: str) -> dict:
 
 def _item(key: str, optional: bool = False) -> dict:
     title, kind, opens, needs = ITEMS[key]
-    return {"key": key, "title": title, "kind": kind, "opens": opens, "needs": list(needs), "optional": optional}
+    return {"key": key, "title": title, "kind": kind, "opens": opens, "needs": list(needs), "optional": optional, "module": modules.of(key)}
 
 
 def listing() -> list:
@@ -107,7 +134,7 @@ def chosen(project) -> str:
 
 
 def own_steps(project) -> list:
-    """The steps ticked for "Choose my own steps", in the program's order (by default the five calculations)."""
+    """What is ticked for "My own choice", in the order of the modules (by default the five calculations)."""
     picked = [k for k in project.s.get("workflow_steps") or [] if k in ITEMS]
     return [k for k in ITEMS if k in picked] or list(CALCS)
 
@@ -119,13 +146,13 @@ def items(project, key: str | None = None) -> list:
 
 
 def choose(project, key: str, steps: list | None = None) -> dict:
-    """Keep the project's workflow (and, for "own", its steps). Nothing is run and nothing goes out of date."""
+    """Keep the project's workflow (and, for "own", what is ticked). Nothing is run and nothing goes out of date."""
     get(key)
     project.s["workflow"] = key
     if steps is not None:
         bad = [s for s in steps if s not in ITEMS]
         if bad:
-            raise WorkflowError(f"Unknown step {bad[0]!r}. The steps are: {', '.join(ITEMS)}.")
+            raise WorkflowError(f"Unknown item {bad[0]!r}. A workflow can hold: {', '.join(ITEMS)}.")
         project.s["workflow_steps"] = [k for k in ITEMS if k in steps]
     project.save()
     return guide(project)
@@ -163,7 +190,7 @@ def lineup_state(project) -> str:
 
 
 def _skipped(project, calc: str) -> bool:
-    """A site without a mast has nothing to correct to the long term: the step is passed over."""
+    """A site without a mast has nothing to correct to the long term: that calculation is passed over."""
     return calc == "longterm" and project.source() != "mast"
 
 
@@ -178,13 +205,13 @@ def calculations(project, key: str | None = None) -> list:
             add(n)
         want.add(c)
     lineup = False
-    for k, _ in items(project, key):
+    for k, optional in items(project, key):
         title, kind, opens, needs = ITEMS[k]
         if kind == "calc":
             add(k)
-        for n in needs:
+        for n in () if optional else needs:        # what an optional item needs is run when somebody wants that item
             add(n)
-        lineup = lineup or k == "compare"
+        lineup = lineup or (k == "compare" and not optional)
     out = [c for c in CALCS if c in want and not _skipped(project, c)]
     return out + (["compare"] if lineup else [])
 
@@ -244,9 +271,25 @@ def _tool_state(project, tool_key: str) -> dict:
     return {"status": "done" if rec else "ready", "ran_at": (rec or {}).get("at")}
 
 
+def _screen_state(project, k: str) -> dict:
+    """What a screen without a calculation of its own has to say, in a few words. "open": there is nothing to finish."""
+    L = project.s.get("layout") or {}
+    if k == "land":
+        return {"status": "done", "says": "The project area is set"} if L.get("boundary_file") else {"status": "ready", "says": "No project area yet"}
+    if k == "baseline":
+        return {"status": "done", "says": "In use"} if L.get("baseline_file") else {"status": "ready", "says": "Not started"}
+    if k == "costs":
+        given = any(v not in (None, "", 0) for f, v in (L.get("costs") or {}).items() if f in ("capex_per_mw", "opex_per_mw_year"))
+        return {"status": "done", "says": "Your costs are entered"} if given else {"status": "ready", "says": "No costs entered"}
+    return {"status": "open", "says": {"sitemap": "Terrain, wind, homes and turbines on one map", "still_open": "What no calculation has settled",
+                                       "reports": "Each with its open points"}[k]}
+
+
 def guide(project, key: str | None = None) -> dict:
-    """The guided workflow as the screen shows it: each item with where it stands, a calculation it needs listed before
-    it when it has not run, what "Run workflow" would run, the report it ends with and the workflow after it."""
+    """The guided workflow as the screen shows it: the modules the goal touches, each with its question and its items;
+    each item with where it stands and, when it cannot run yet, the calculation it waits for; what "Run workflow" would
+    run, the report it can end with and the workflow after it. A calculation an item needs that has not run is listed
+    too, under its own module."""
     key = key or chosen(project)
     w = get(key)
     memo: dict = {}
@@ -260,7 +303,14 @@ def guide(project, key: str | None = None) -> dict:
             from . import layouts  # noqa: PLC0415
             n = len(layouts.table(project)["scenarios"])
             return {"status": "done" if n else ("ready" if project.result("layout") else "blocked"), "kept": n}
-        return _tool_state(project, k[5:])
+        return _tool_state(project, k[5:]) if kind == "tool" else _screen_state(project, k)
+
+    def waits_for(k, status):
+        """The first calculation that has to run before this one can: its name, or None when nothing holds it."""
+        if status in ("done", "stale", "skipped", "open") or (ITEMS[k][1] == "screen" and not ITEMS[k][3]):
+            return None
+        first = _needs_all(k) if ITEMS[k][1] == "calc" else set().union(*(_needs_all(n) | {n} for n in ITEMS[k][3]))
+        return next((ITEMS[c][0] for c in CALCS if c in first and not project.result(c) and not _skipped(project, c)), None)
 
     def put(k, optional=False, first=False):
         if k in listed:
@@ -269,18 +319,37 @@ def guide(project, key: str | None = None) -> dict:
         pre = _needs_all(k) if kind == "calc" else set()
         for n in needs:
             pre |= _needs_all(n) | {n}
-        for m in CALCS:                    # a calculation it needs that has not run comes first, in order
+        for m in CALCS if not optional else ():     # a calculation it needs that has not run is listed too, in order
             if m in pre and m not in listed and project.status(m, memo) != "done" and not _skipped(project, m):
                 put(m, first=True)
         listed.add(k)
-        rows.append(dict(_item(k, optional), **state_of(k), first=first))
+        at = state_of(k)
+        rows.append(dict(_item(k, optional), **at, first=first, waits_for=waits_for(k, at["status"])))
+        rows[-1]["word"] = said(rows[-1])
     for k, o in items(project, key):
         put(k, o)
     prog = progress(project, key)
-    return {"key": key, "title": w["title"], "text": w["text"], "items": rows, "todo": todo(project, key),
+    mods = [{**{f: m[f] for f in ("key", "title", "short", "workspace", "question")}, "items": [r["key"] for r in rows if r["module"] == m["key"]]} for m in modules.MODULES]
+    return {"key": key, "title": w["title"], "text": w["text"], "items": rows, "modules": [m for m in mods if m["items"]], "todo": todo(project, key),
             "progress": prog, "report": {"key": w["report"], "title": REPORT_TITLES[w["report"]]},
             "next": None if not w["next"] else {"key": w["next"], "title": get(w["next"])["title"]},
             "own_steps": own_steps(project) if key == "own" else None}
+
+
+SAID = {"done": "Up to date", "stale": "Out of date", "ready": "Not run", "blocked": "Not run", "skipped": "Passed over: no mast to correct"}
+
+
+def said(it: dict) -> str:
+    """Where an item of the guide stands, in words: the same on the screen and on the command line."""
+    if it.get("says"):
+        return it["says"]
+    if it["waits_for"]:
+        return f"Needs: {it['waits_for']}"
+    if it["kind"] == "tool":
+        return f"Run {it['ran_at'][:16]}" if it.get("ran_at") else "Not run"
+    if it["key"] == "scenarios":
+        return f"{it['kept']} kept" if it.get("kept") else "None kept yet"
+    return SAID[it["status"]]
 
 
 def _needs_all(calc: str) -> set:
@@ -349,8 +418,8 @@ def main(argv, say=print) -> int:
     """bohemian-wind workflows [FOLDER]: the workflows, or the guide of a project's workflow."""
     if not argv:
         for w in listing():
-            say(f"{w['key']:<8} {w['title']}: " + " · ".join(i["title"] + (" (optional)" if i["optional"] else "") for i in w["items"])
-                + (f"  [report: {w['report']['title']}]" if w["items"] else "  [the steps you tick]"))
+            say(f"{w['key']:<8} {w['title']}: " + " · ".join(dict.fromkeys(modules.get(i["module"])["title"] for i in w["items"]))
+                + (f"  [report: {w['report']['title']}]" if w["items"] else "what you tick, from any of the twelve modules"))
         return 0
     from .project import Project, ProjectError  # noqa: PLC0415
     try:
@@ -359,7 +428,13 @@ def main(argv, say=print) -> int:
         say(f"ERROR: {e}")
         return 2
     say(f"{g['title']}: {g['progress']['up_to_date']} of {g['progress']['total']} calculations up to date")
-    for it in g["items"]:
-        say(f"  {it['title']}{' (optional)' if it['optional'] else ''}{' (needed first)' if it['first'] else ''}: {it['status']}")
+    rows, ws = {i["key"]: i for i in g["items"]}, None
+    for m in g["modules"]:
+        if m["workspace"] != ws:
+            ws = m["workspace"]
+            say(ws)
+        say(f"  {m['title']}: {m['question']}")
+        for it in (rows[k] for k in m["items"]):
+            say(f"    {it['title']}: {said(it)}")
     say("Run workflow would run: " + (", ".join(ITEMS[c][0] for c in g["todo"]) or "nothing, all up to date"))
     return 0
