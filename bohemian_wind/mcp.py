@@ -91,9 +91,9 @@ TOOLS = [
                     "project stands in each. No module has to come before another, and none gives a site score.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}}},
     {"name": "list_workflows",
-     "description": "The workflows by goal (the six tasks of the home screen, and the user's own steps): what each opens, "
-                    "in order, and the report it ends with. With a project folder: the project's workflow, where each "
-                    "item stands, and what 'Run workflow' would run.",
+     "description": "The workflows by goal (the six tasks of the home screen, and the user's own choice): the modules each "
+                    "touches, what it opens in them, and the report it ends with. With a project folder: the project's "
+                    "workflow, where each item stands, and what 'Run workflow' would run.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}}},
     {"name": "reports",
      "description": "The reports a project can have (site check record, wind resource analysis, measurements and data quality, "
