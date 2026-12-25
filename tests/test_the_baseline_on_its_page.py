@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import on_screen
+import ridge_register
 from bohemian_wind import demo
 from test_one_map_on_every_page import CUT, HOOK, drawn
 from test_screens_use_their_space import FAULTS, FILLED, HEIGHT, WIDTHS, keys
@@ -37,11 +38,17 @@ def new_figures(page, what: str = "") -> None:
     """Waits until the page shows the figures of the state the project is in now. When it does not, the failure tells what the page
     showed instead and every message it gave."""
     try:
-        page.wait_for_function("t => { const b = document.querySelector('.basepage'); return !!b && !b.classList.contains('late') && !!b.querySelector('.basetab') && b.querySelector('.basestate').textContent.includes(t); }", arg=what, timeout=60_000)
+        page.wait_for_function("t => { const b = document.querySelector('.basepage'); return !!b && !b.classList.contains('late') && !!b.querySelector('.bparts') && b.querySelector('.basestate').textContent.includes(t); }", arg=what, timeout=60_000)
     except Exception as e:
         shown = page.evaluate("""() => { const b = document.querySelector('.basepage'), t = q => ((document.querySelector(q) || {}).innerText || '').slice(0, 500);
             return { page: b ? b.className : 'not there', state: t('.basestate'), work: t('.workcard'), wrong: t('[role=alert]'), button: t('[data-base="mark"]'), said: window.__said || [] }; }""")
         raise AssertionError(f"no new figures ({what!r}) after 60 s: {shown}; faults: {page.faults}") from e
+
+
+def part(page, key: str) -> None:
+    """One of the seven parts of the page. The page remembers the last one."""
+    page.click(f'.bparts [data-key="{key}"]')
+    page.wait_for_selector(f".basepage.part-{key}")
 
 
 def begin(page) -> None:
@@ -86,6 +93,7 @@ def test_from_nothing_to_a_layout_that_keeps_every_distance(ridge, chrome, tmp_p
         page.select_option("#ba-source", index=1)
         page.click('[data-base="add"]')
         new_figures(page, "revision 2")
+        part(page, "rules")
         if not page.locator("#bt-m").is_visible():
             page.click('details[data-fold="base-stated"] > summary')
         page.fill("#bt-feature", "A01")
@@ -95,6 +103,7 @@ def test_from_nothing_to_a_layout_that_keeps_every_distance(ridge, chrome, tmp_p
         page.click('[data-base="stated"]')
         page.wait_for_selector("tr[data-stated]", timeout=60_000)
         new_figures(page)
+        part(page, "there")
         one = page.locator(".basefind li").first
         assert one.get_attribute("data-finding").startswith("stated:") and "act" in one.get_attribute("class")
         words = one.inner_text()
@@ -109,6 +118,7 @@ def test_from_nothing_to_a_layout_that_keeps_every_distance(ridge, chrome, tmp_p
         new_figures(page, "revision 2")
         said = page.inner_text(".basepage")
         assert "In the present layout the nearest turbine" not in said and page.locator('.basefind li[data-finding="turbines_out"]').count() == 0
+        part(page, "rules")
         assert "Not kept in a scenario" in page.inner_text("tr[data-stated]")                 # the two scenarios kept before it still do not
         on_screen.go(page, "scenarios")
         page.wait_for_selector("#main table", timeout=30_000)
@@ -163,6 +173,7 @@ def test_a_project_without_a_boundary_begins_by_drawing_its_area(ridge, chrome, 
         page.click('[data-base="desk"]')
         new_figures(page, "revision 1")
         # a stated distance from a point that is typed
+        part(page, "rules")
         if not page.locator("#bt-m").is_visible():
             page.click('details[data-fold="base-stated"] > summary')
         page.click('[data-base="draw"][data-for="stated"]')
@@ -188,12 +199,13 @@ def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_ba
         page.evaluate(HOOK)
         begin(page)
         drawn(page, "baseline")
+        part(page, "rules")
         page.click('details[data-fold="base-stated"] > summary')
-        page.locator('[data-base="stated"]').scroll_into_view_if_needed()
+        page.evaluate("() => { const m = document.querySelector('#main'); m.scrollTop = m.scrollHeight; }")
         assert not page.evaluate(inside, "#sitemap")                        # as far down as this the map is out of sight
-        page.click('details[data-fold="base-stated"] [data-base="draw"]')
+        page.evaluate("() => document.querySelector('details[data-fold=\"base-stated\"] [data-base=\"draw\"]').click()")
         on_screen.until(lambda: page.evaluate(inside, "#sitemap"), 10, "the map in view")
-        assert not page.evaluate("document.querySelector('details[data-fold=\"base-add\"]').open")
+        assert page.locator('details[data-fold="base-add"]').count() == 0       # no other form opened above
         box = page.query_selector("#sitemap").bounding_box()
         page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.45)
         page.wait_for_selector("#bt-at")
@@ -203,7 +215,9 @@ def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_ba
         page.fill("#bt-m", "5000")
         page.fill("#bt-who", "Tourism board (invented)")
         page.click('[data-base="stated"]')
-        on_screen.appears(page, app, "() => !!document.querySelector('tr[data-stated]')", 60, ".basefind")
+        on_screen.appears(page, app, "() => !!document.querySelector('tr[data-stated]')", 60, ".basepage")
+        new_figures(page)
+        part(page, "there")
         assert "5.0 km from Look-out (invented)" in page.inner_text(".basefind li") and page.faults == []
         # every scenario is checked against it: one that has another name since then is called by that name
         name = app.ask("state")["project"]["layouts"]["sets"][0]["name"]
@@ -399,13 +413,20 @@ def test_what_somebody_saw_becomes_the_field_baseline_and_its_record(ridge, chro
         page.context.close()
 
 
+PARTS = ("there", "ask", "studies", "rules", "layout", "stops", "standards")
+
+
 def test_the_page_uses_its_space_at_every_width(ridge, chrome, tmp_path):
-    from bohemian_wind import baselines
+    """The seven parts at every width, light and dark, with a register of nine entries and every fold open: nothing cut, no sideways
+    scroll, no internal name."""
+    from bohemian_wind import baselines, confidential
     from bohemian_wind.project import Project
     folder = shutil.copytree(ridge, tmp_path / "projects" / "ridge")
     p = Project.open(folder)
     baselines.start_desk(p, demo.map_answer(), log=lambda m: None)
     baselines.add_stated(p, {"feature": "n315", "distance_m": 5000, "who": "Heritage office (invented)", "role": "authority", "date": "2026-10-05", "document": "Letter 12"})
+    ridge_register.fill(p)
+    confidential.set_feature(p, "n315", "area")
     wrong = []
     with on_screen.Program(tmp_path, folder, **CUT) as app:
         for width in WIDTHS:
@@ -414,16 +435,24 @@ def test_the_page_uses_its_space_at_every_width(ridge, chrome, tmp_path):
                 on_screen.go(page, "baseline")
                 new_figures(page)
                 page.wait_for_selector("tr[data-feature]", timeout=30_000)
-                at = f"{width} px, {theme}"
-                if page.evaluate(FILLED) < 0.5:
-                    wrong.append(f"{at}: the page is more than half empty")
-                for fold in ("base-add", "base-profile", "base-stated", "base-absent", "base-history"):
-                    page.click(f'details[data-fold="{fold}"] > summary')
-                page.click('tr[data-cat="stream"] [data-base="edit"]')
-                page.click('tr[data-empty="military"] [data-base="say"]')
-                page.locator('[data-base="out"]').first.click()
-                page.wait_for_selector(".basewithout")
-                page.wait_for_timeout(200)
-                wrong += [f"{at}: {f}" for f in page.evaluate(FAULTS, keys())] + [f"{at}: {f}" for f in page.faults]
+                for key in PARTS:
+                    part(page, key)
+                    at = f"{key}, {width} px, {theme}"
+                    if page.evaluate(FILLED) < 0.5:
+                        wrong.append(f"{at}: the page is more than half empty")
+                    if key == "there":
+                        page.click('tr[data-cat="stream"] [data-base="edit"]')
+                        page.evaluate("() => document.querySelector('details[data-fold=\"base-absent\"] > summary').click()")
+                        page.click('tr[data-empty="military"] [data-base="say"]')
+                        page.locator('[data-base="out"]').first.click()
+                        page.wait_for_selector(".basewithout")
+                    if key == "rules":
+                        page.click('[data-base="rule-new"]')
+                        page.select_option("#rr-limit", "operating")
+                        page.wait_for_selector("#rr-months")
+                        page.locator('[data-base="settle"]').first.click()
+                    page.evaluate("() => document.querySelectorAll('.basepage details:not([open]) > summary').forEach(s => s.click())")
+                    page.wait_for_timeout(200)
+                    wrong += [f"{at}: {f}" for f in page.evaluate(FAULTS, keys())] + [f"{at}: {f}" for f in page.faults]
                 page.context.close()
     assert not wrong, f"{len(wrong)} faults:\n" + "\n".join(wrong[:60])

@@ -157,6 +157,28 @@ def flow_points(project) -> list:
     return out
 
 
+def restriction_points(project) -> list:
+    """What the baseline and the restrictions register leave open, for the first stage: distances not known, questions nobody has asked,
+    restrictions in dispute, and papers past their end or near it. As it may leave the project: a review goes into reports."""
+    if not project.s["layout"].get("baseline_file"):
+        return []
+    from . import confidential  # noqa: PLC0415
+    from .environment import baseline as bl  # noqa: PLC0415
+    from .project import ProjectError  # noqa: PLC0415
+    try:
+        a = confidential.outward(project).a
+    except ProjectError:                                            # the baseline cannot be read: its own page says why
+        return []
+    out, by = [], {}
+    for r in a["not_known"]["rows"]:
+        k = bl.low(bl.BY_KEY[r["category"]].label) if r.get("category") else r["name"]
+        by.setdefault((k, r.get("ask") or "whoever is responsible"), []).append(r)
+    if by:
+        n = a["not_known"]["n"]
+        out.append(f"{n} distance{'' if n == 1 else 's'} not known: " + "; ".join(f"{k}{f' ({len(v)})' if len(v) > 1 else ''}, ask {who}" for (k, who), v in by.items()) + ".")
+    return out + [o["text"] for o in a["open"] if o["key"] in ("asked", "restr_disputed", "restr_past", "restr_soon", "restr_not_asked", "restr_blind")]
+
+
 def stages(project, lines: list | None = None, figs: list | None = None) -> list:
     from .project import STEP_NAMES  # noqa: PLC0415
     lines = decide.lines(project) if lines is None else lines
@@ -173,7 +195,7 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
         if key == "explore":
             mine = [x for x in lines if x["key"] != "wind"]
             started = any(x["state"] != ev.UNKNOWN for x in mine)
-            opens += [f"{x['topic']}: {x['state']}." for x in ev.weakest(mine)]
+            opens += [f"{x['topic']}: {x['state']}." for x in ev.weakest(mine)] + restriction_points(project)
             state = NOT_STARTED if not started else POINTS_OPEN if opens else UP_TO_DATE
         elif key == "decide":                      # a report is never a step: no permitting pack is asked for here
             rec = (project.folder / "decision" / "decision_record.html").is_file()

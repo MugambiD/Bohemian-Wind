@@ -58,7 +58,7 @@ include = ["bohemian_wind*"]
 "bohemian_wind.app" = ["static/*", "static/img/*", "static/fonts/*", "static/vendor/leaflet/*", "static/vendor/leaflet/images/*", "static/vendor/maplibre/*"]
 "bohemian_wind.reports" = ["template.docx"]
 "bohemian_wind.toolbox" = ["tools.json"]
-"bohemian_wind.environment" = ["reference_values.json", "country_rules.json", "reviewer_questions.json"]
+"bohemian_wind.environment" = ["reference_values.json", "country_rules.json", "reviewer_questions.json", "domains.json"]
 "bohemian_wind.turbines" = ["schema.json", "shipped/*"]
 
 [tool.pytest.ini_options]

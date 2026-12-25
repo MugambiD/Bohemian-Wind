@@ -95,6 +95,7 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
     about = a.get("about") or {}
     given = sorted({i.given or i.source for i in b.items if i.given or i.source})
     doc.control(basis=[("Baseline", f"{a['file']}: {len(b.items):,} features in {len(a['categories'])} categories"),
+                       ("Format", "2: nature, heritage, aviation, defence and mining have no starting distance, the distance is asked" if a["format"] == 2 else "1, the earlier one: it brings a starting distance for each of nine categories whose distance the program now asks; each is a working value"),
                        ("Checked on the ground", "Nobody has checked it on the ground." if a["stage"] == "desk" else
                         (f"{visit['confirmed'] + visit['changed'] + visit['new']} features seen, {visit['not_visited']} not visited, {visit['gone']} gone" if visit else "Partly: see the chapter on the visit.")),
                        ("Known from", "; ".join(given[:6]) or "not said"),
@@ -244,7 +245,7 @@ def site_baseline(project, path, date: datetime | None = None) -> Path:
     """The record of the open project's baseline."""
     import tempfile  # noqa: PLC0415
 
-    from .. import confidential, issuer  # noqa: PLC0415
+    from .. import baselines, confidential, issuer  # noqa: PLC0415
     from ..environment import restrictions as restr  # noqa: PLC0415
     from ..environment import baseline_picture  # noqa: PLC0415
     from .build import _slug  # noqa: PLC0415
@@ -257,7 +258,7 @@ def site_baseline(project, path, date: datetime | None = None) -> Path:
     with tempfile.TemporaryDirectory(prefix="bw_record_") as tmp:
         pic = Path(tmp) / "baseline.png"
         baseline_picture.draw(pic, b, land, a, f"Baseline assessment: {name}", f"{'Field' if a['stage'] == 'field' else 'Desk'} baseline, revision {nm.get('rev', '?')}, {_day(nm)}", turbines, [restr.to_stated(r) for r in o.rows if restr.is_plain(r)],
-                              dk.credit_line(b))
+                              dk.credit_line(b), entries_=baselines.register_shapes(project, a, land, o.rows))
         return write(path, a, b, pic, name=name, doc_id=f"BAS-{_slug(name)}-{date:%Y%m%d}", date=date, by=issuer.details(project), photos=project.folder / "constraints" / "photos",
                      visit=a.get("visit"), views=a.get("views"), history=a.get("history"),
                      layout=(f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW, of {lay.get('at', '')}" + (", out of date" if project.stale_reason("layout") else "")) if turbines else "")

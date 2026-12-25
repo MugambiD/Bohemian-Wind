@@ -100,9 +100,19 @@ A file that cannot be read stops the calculation of the land. It is never taken 
 
 ## Three ways in
 
-- a form on the page,
-- a point, a line or an area drawn on the map,
+- a form on the page, under *Environmental studies: what they rule out*: what is limited and the form of the rule come first, and the form then asks only for what that rule needs,
+- a point, a line or an area drawn on the map, or a feature of the baseline chosen by its name,
 - a table brought as a file: CSV or Excel, GeoJSON, a zip of shapefiles, a GeoPackage or a KMZ. `bohemian-wind restrictions template` writes an empty table with every column, and `--example` the same with the entries of an invented site. A table is taken whole or not at all, and every row that is wrong is named.
+
+## What you see of it
+
+**On the page** each entry stands under its domain with what it asks, who set it, how firm it is, its paper, its land by itself and only this one, and how the present layout, each scenario and the works stand to it: kept, not kept, not known, or not checked. *Without it* shows the land that comes free, and the energy both ways when you ask for it. *Settle* changes where an entry stands, with the paper that settles it.
+
+**On the map** the ground an entry rules out is a layer of its own, in red where the present layout does not keep it. An entry whose value is not known, or that is only recorded, is drawn as its own place with a dotted line: it takes no land.
+
+**In Word,** the *Restrictions record* holds the register by domain with every paper, the three figures, the distances not known with whom to ask, the works, the stops, the four published numbers, the reviewer's questions with their answers, the conditions and promises with their dates, and the revisions. It is written as it may leave the project: what is confidential stands in it the way you chose.
+
+**Where the project stands,** one of sixteen stages from site screening to repowering, is one line of the project, and a field of each entry. They are milestones as practised, not the legal order of any country. Nothing is managed by them.
 
 ## Projects of an earlier version
 
@@ -121,6 +131,8 @@ The distances somebody has stated become records without loss: no turbine, that 
 `tests/test_measuring_restrictions.py`: the distances above worked out by hand; a height limit of 1,450 m above the sea with tips of 149 and 151 m on ground at 1,300 m, and with no ground height; a volume, a link and a range of bearings; the cells of the land against the exact position of a tower, for every kind of rule; a road through an area without turbines and through one without any works.
 
 `tests/test_confidential.py`: a nest, a home, a restriction that belongs to the nest and one of its own, each way, in an invented project. Every kind of file the program writes is opened, zipped parts included, and searched for the names, the sources and the notes. For the two stricter ways the search is also for the coordinates. The land with and without the marks is the same, cell by cell.
+
+`tests/test_the_seven_parts.py` and `tests/test_restrictions_record.py`: an entry typed, drawn, changed and settled in the browser; the three choices for a distance not known; the Word record against the figures of the page, entry by entry; the same record with an entry marked confidential in each of the three ways.
 
 All on invented sites, most of them in the open ocean.
 

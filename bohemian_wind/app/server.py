@@ -837,7 +837,7 @@ class App:
 
     def study(self) -> dict:
         """The page of the baseline assessment: what there is to start from, the assessment as it stands, and the lists its forms need."""
-        from .. import assumptions, baselines  # noqa: PLC0415
+        from .. import assumptions, baselines, environment_page  # noqa: PLC0415
         from ..environment import baseline, baseline_study  # noqa: PLC0415
         p = self.need_project()
         out = {"stamp": self.study_stamp(), "has": bool(p.s["layout"].get("baseline_file")), "boundary": bool(p.s["layout"].get("boundary_file")), "kept": baselines.settings(p),
@@ -852,6 +852,7 @@ class App:
         if out["has"]:
             try:
                 out["assessment"], _, b = baselines.assessment(p)
+                out["page"] = environment_page.build(p, out["assessment"], b)
                 # what a stated distance can be tied to: everything but the thousands of single buildings that have no name
                 centre = baseline.middle(b)
                 out["places"] = [{"id": i.id, "name": i.name, "label": baseline.BY_KEY[i.category].label, "where": baseline.whereabouts(b, i, centre)}
@@ -880,11 +881,15 @@ class App:
             "profile": lambda p: B.use_profile(p, str(d.get("key") or "")), "profile-keep": lambda p: B.keep_profile(p, str(d.get("name") or ""), str(d.get("country") or "")),
             "study-km": lambda p: B.set_study_km(p, d.get("km")), "write": B.write,
         }
-        if what not in does:
-            raise ProjectError(f"The page sent something the program does not know: {what or 'nothing'}.")
+        from .. import environment_page  # noqa: PLC0415
 
         def do(p):
-            said["did"] = does[what](p)
+            if what in does:
+                said["did"] = does[what](p)
+                return
+            known, said["did"] = environment_page.actions(p, what, d)
+            if not known:
+                raise ProjectError(f"The page sent something the program does not know: {what or 'nothing'}.")
         state = self.change(do)
         return {"state": state, "did": said.get("did")}
 
@@ -894,6 +899,8 @@ class App:
         p, what = self.need_project(), str(body.get("what") or "")
         if what == "take-out":
             return B.take_out(p, str(body.get("key") or ""), shape=True)
+        if what == "try":
+            return B.try_value(p, str(body.get("key") or ""), str(body.get("value") or ""), shape=True)
         if what == "energy":
             return B.energy_without(p, str(body.get("key") or ""), log=lambda m: None)
         if what == "features":

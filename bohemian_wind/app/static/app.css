@@ -1168,7 +1168,45 @@ details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px,
 .baseopen li { margin-bottom: 7px; }
 .baseopen li:last-child { margin-bottom: 0; }
 .basefilter { margin-top: 12px; }
+/* the seven parts: no steps, so no numbers and no arrows; the names wrap rather than being cut */
+.bparts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; border-bottom: 1px solid var(--line); }
+.bparts button { border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 550; padding: 8px 11px; min-height: 34px; border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; text-align: left; }
+.bparts button:hover { background: var(--tint); color: var(--ink); }
+.bparts button[aria-current] { color: var(--ink); font-weight: 650; border-bottom-color: var(--signal); }
+.partline { margin-top: 10px; font-size: 13.5px; color: var(--ink-2); max-width: 95ch; }
+.mpart + .mpart { margin-top: 18px; }
+.mpart > .note { margin: 0 0 8px; }
+.mpart h2 button { border: 0; background: none; font: inherit; color: inherit; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+.mpart h2 button:hover { text-decoration-color: currentColor; }
+.basetab .domrow td { background: var(--raised); padding-top: 7px; padding-bottom: 7px; }
+.basetab .domrow small { color: var(--muted); font-weight: 400; }
+.basetab tr.gone td { opacity: 0.6; }
+.basetab td .links { margin-top: 6px; }
+.basetab td details.more { margin-top: 6px; } .basetab td details.more ul { margin: 6px 0 0; }
+.basetab.asks, .basetab.rules, .basetab.kept, .basetab.works, .basetab.nums, .basetab.quest, .basetab.proms, .basetab.doms, .basetab.stops { table-layout: fixed; }
+.basepage .dom { border-top: 1px solid var(--line); padding: 9px 0; margin: 0; }
+.basepage .dom > summary { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+.basepage .dom > summary::before { content: ""; align-self: center; flex: none; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); }
+.basepage .dom[open] > summary::before { transform: rotate(45deg); }
+.basetab .acts .btn { white-space: nowrap; }
+.baseopen { columns: 2 340px; column-gap: 30px; } .baseopen li { break-inside: avoid; }
+.basepage .dom > summary small { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.basepage .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 26px; }
+.basepage .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; align-items: end; }
+.baserule .row2 { align-items: start; }
+.basepage h4 { font-size: 13px; font-weight: 650; margin: 10px 0 4px; }
+.basepage .reaches { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 14px; }
+.basepage fieldset.works { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
+.basepage fieldset.works legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; padding: 0; }
+.basepage fieldset.works small { flex-basis: 100%; color: var(--muted); font-size: 12.5px; }
+.basepage .card > .tiles { margin-top: 12px; }
+.basepage .card > .tiles .tile { box-shadow: none; background: var(--raised); padding: 12px 14px; }
+.basepage .card > .tiles .tile .v { font-size: 21px; }
+.basepage .card > .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.mside .row3 { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
 @container modpage (max-width: 700px) {
+  .basepage .two, .basepage .three { grid-template-columns: minmax(0, 1fr); }
+  .basetab .domrow { background: var(--raised); padding: 8px 10px; } .basetab .domrow td { background: none; }
   .basetab .editrow .row3, .basefilter, .baseways .row2, .baseways .row3, .basepage .row3 { grid-template-columns: minmax(0, 1fr); }
   /* a narrow window shows each row as a block: nothing is cut and nothing scrolls sideways */
   .basetab, .basetab.cats, .basetab.none { display: block; min-width: 0; }

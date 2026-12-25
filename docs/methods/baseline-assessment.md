@@ -2,9 +2,25 @@
 
 > **[COMPLIANCE]** A screening record prepared by its user. It is not an environmental impact assessment, and nothing in it says that a legal requirement is met. The distances the program proposes are provisional working values. Local law, the authorities and the specialists of the site come first.
 
-What stands on the land and round it, the distance kept from each thing, the land that is left, and what nobody has looked at. It is the first item of *Environmental and social screening*, and *Land and constraints* leads to the same page. The tool *Baseline assessment* does the same on a boundary file without a project.
+What stands on the land and round it, the distance kept from each thing, the land that is left, and what nobody has looked at. It is the first part of the page *Environmental and social screening*, and *Land and constraints* leads to the same page. The tool *Baseline assessment* does the same on a boundary file without a project.
 
 How the baseline file itself is made, layer by layer, is in the [site baseline guide](../site-baseline.md).
+
+## The page in seven parts
+
+The parts are not steps. None has to come first, and a paper from outside can enter at any of them. The page opens at the part you used last.
+
+| Part | What it holds |
+|---|---|
+| Baseline studies: what is there | This assessment: the features by domain, the distance kept from each, the land left, what a visit saw, whose land it is |
+| Whom to ask, and what to study | The distances not known, with whom to ask and what has been published; how far out to ask; fifteen domains with things to look for in each; rules you have checked for a country |
+| Studies | The program's own screenings of noise, shadow flicker and views. A specialist's finding enters as an entry of the register |
+| Environmental studies: what they rule out | The [restrictions register](restrictions-register.md): every restriction by domain, with who set it and on which paper |
+| The layout against them | Each turbine, road and cable that stands where it is not wanted; the land, megawatts and energy that are left; the land for each kind of works |
+| Stops and quiet modes | The operating rules, the three tools, and [all stops on one clock](stops-on-one-clock.md) |
+| Standards, conditions and promises | [Four published numbers, what a reviewer will ask, and conditions with their dates](standards.md). No verdict in any of them |
+
+**Fifteen domains** are the order of the page, of the Word records and of the guide's table: from settlements over heritage, nature, water and aviation to effects of several projects together. Each category of the baseline belongs to one of them. Under each domain stand things to look for and what a study covers, in our own words from public sources. A thing to look for is not a restriction and has no distance.
 
 ## Three ways in
 
@@ -80,6 +96,8 @@ Your value for a category replaces the features' own, larger ones included. This
 
 Each value shows where it comes from and what kind it is: engineering assumption, regulatory requirement, user-defined, or measurement-validated. A regulatory value needs the rule and its clause.
 
+**The three choices for a distance not known** are under *Whom to ask, and what to study*: ask, and leave it open; hold a working distance of your own; or try a published value. A value that is tried shows the land it would take and the turbines that stand nearer, and changes nothing in the project.
+
 ## Distances somebody has stated
 
 A distance that an authority, an expert or a neighbour has stated for one named place, or that the developer has promised in public, is entered once: the place, the distance, who stated it, when, and in which document. From then on
@@ -138,7 +156,7 @@ One receptor a home goes on to *Noise and shadow flicker*, at its point nearest 
 
 ## What you can take with you
 
-*Save as map files and a table* writes, in the project's `constraints/assessment` folder: the baseline with its categories, distances, sources and dates and the no-build and no-turbine areas (shapefiles and KMZ), the areas of the stated distances, the table by category (CSV), and everything the assessment found (JSON). *Site baseline record* under Reports is the same in Word: the map, the tables, the open points and the photos.
+*Save as map files and a table* writes, in the project's `constraints/assessment` folder: the baseline with its categories, distances, sources and dates and the no-build and no-turbine areas (shapefiles and KMZ), the areas of the stated distances, the table by category (CSV), and everything the assessment found (JSON). *Site baseline record* under Reports is the same in Word: the map, the tables, the open points and the photos. It names the format of the baseline and the distances not known. The *Restrictions record* holds the register by domain, with every paper. *Development stage reviews* lists the distances not known, the questions nobody has asked, what is disputed and the papers near their end.
 
 Where features come from OpenStreetMap, the files carry the credit "© OpenStreetMap contributors" and are under its Open Database Licence when you pass them on. Buildings from Microsoft's footprints carry the notice of their own licence, the Community Data License Agreement, Permissive 2.0.
 

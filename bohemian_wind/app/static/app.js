@@ -833,7 +833,7 @@
     return (head + tail).length <= n + 8 ? head + tail : '…' + p.slice(-(n - 1));
   };
   const opened = t => { if (!t) return ''; const d = new Date(t.replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + t.slice(11, 16); };
-  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'baseline' ? 'Baseline assessment' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : v === 'reports' ? 'Reports' : STEP[v] ? STEP[v].title : (modOf(String(v).slice(4)) || {}).title || 'Overview';      // every place a project can be left at
+  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'baseline' ? 'Environmental and social screening' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : v === 'reports' ? 'Reports' : STEP[v] ? STEP[v].title : (modOf(String(v).slice(4)) || {}).title || 'Overview';      // every place a project can be left at
   function startPanelHtml() {
     if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
         <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
@@ -936,7 +936,10 @@
     const tools = m.items.filter(i => i.kind === 'tool'), main_ = tools.filter(i => !i.alone), alone = tools.filter(i => i.alone);
     const reports = p && m.key !== 'reporting' && m.reports.length ? `<h2>Reports</h2><div class="links">${m.reports.map(r => `<button class="btn" type="button" data-go="reports">${esc(r.title)}</button>`).join('')}</div>` : '';
     const panel = !p ? null : k === 'land' ? landPanel() : k === 'economics' ? costsPanel() : null;
-    const lists = `${itemList(p ? 'In this project' : '', m, own)}${itemList(p && (own.length || panel) ? 'Tools' : '', m, p ? main_ : tools)}${p ? itemList('On its own, with files of your own', m, alone) : ''}`;
+    // Environmental and social screening: its seven parts, each with the tools reached from it. With a project, a part's name opens it
+    const byPart = m.parts ? m.parts.map(q => { const it = q.items.map(x => m.items.find(i => i.key === x)).filter(i => i && (p ? !i.alone && i.key !== 'baseline' : i.kind === 'tool'));
+      return !p && !it.length ? '' : `<section class="mpart"><h2>${p ? `<button type="button" data-go="baseline" data-part="${q.key}">${esc(q.title)}</button>` : esc(q.title)}</h2><p class="note">${esc(q.text)}</p>${it.length ? `<ul class="mlist">${it.map(i => itemRow(m, i)).join('')}</ul>` : ''}</section>`; }).join('') : '';
+    const lists = m.parts ? `${byPart}${p ? itemList('On its own, with files of your own', m, alone) : ''}` : `${itemList(p ? 'In this project' : '', m, own)}${itemList(p && (own.length || panel) ? 'Tools' : '', m, p ? main_ : tools)}${p ? itemList('On its own, with files of your own', m, alone) : ''}`;
     const C = m.card, more = C ? card(esc(C.title), `<ul class="plain said-list">${C.lines.map(t => { const [a, ...r] = t.split(': '); return `<li><b>${esc(a)}.</b> ${esc(r.join(': ').replace(/^./, x => x.toUpperCase()))}</li>`; }).join('')}</ul><p class="hint">${esc(C.note)}</p>`) : '';
     return `<div class="page modpage"><header><div class="step"><a href="#" data-ws="${m.workspace}">${esc(m.workspace)}</a></div><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>
       ${p ? '' : `<p class="note">No project is open. ${tools.length ? 'These tools run on their own files.' : 'This module opens with a project.'} <a href="#" data-go="home">Open or create a project</a></p>`}
@@ -1472,6 +1475,7 @@
   // the page of the baseline assessment (baseline.js), with what it needs of this one
   const BASE = BWBaseline({ esc, num, km2, ok, card, tile, state, ICON, day, api, toast, table, fileUrl, crumb: v => crumb(v), labelChip: l => labelChip(l), mapSide: k => mapSide(k), S: () => S, setState: x => { S = x; }, job: () => job,
     view: () => view, lastError: () => lastError, workingPanel: () => workingPanel(), errorPanel: () => errorPanel(), render: keep => render(keep), run: steps => runSteps(steps), map: () => SM.m, open: k => !!settingsOpen[k],
+    items: list => { const m = modOf('environment'); return `<ul class="mlist">${m.items.filter(i => list.includes(i.key)).map(i => itemRow(m, i)).join('')}</ul>`; },
     forget: start => { const d = DRAFT.baseline; if (d) Object.keys(d).forEach(k => { if (!start || k.startsWith('#' + start)) delete d[k]; }); } });
   function channelsEditor() {
     const ch = S.project.data.channels || {};
@@ -2658,6 +2662,7 @@
       e.preventDefault();
       if (go.getAttribute('aria-disabled') === 'true') { toast('Open or create a project first.'); return; }
       view = go.dataset.go; need = null; menuOpen = null;
+      if (view === 'baseline' && (go.dataset.part || !go.closest('#main'))) BASE.state.part = go.dataset.part || 'there';
       if (view.startsWith('tool:') && !TB) { render(); loadToolbox(); return; }
       if (view.startsWith('tool:')) toolResult = (toolResult && toolResult.tool === view.slice(5)) ? toolResult : null;
       render();

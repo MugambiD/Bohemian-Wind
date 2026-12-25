@@ -43,6 +43,7 @@
     no_turbine: { line: '#c2700f', width: 1, fill: 0.2 }, no_build: { line: '#8b1e1e', width: 1, fill: 0.3 }, hard: { line: '#6b7280', width: 1, fill: 0.25 },
     land_free: { line: '#007a74', width: 0.8, fill: 0.3 }, land_freed: { line: '#146c2e', width: 1.6, fill: 0.55 },
     stated: { line: '#8a1f7a', width: 2, dash: [9, 5], fill: 0.02 }, stated_not_kept: { line: '#b3261e', width: 3, dash: [9, 4], fill: 0.05 },
+    restrictions: { line: '#8a1f7a', width: 1.6, fill: 0.14 }, restrictions_not_kept: { line: '#b3261e', width: 2.4, fill: 0.14 }, restrictions_open: { line: '#8a1f7a', width: 1.8, dash: [3, 4], fill: 0.04, dot: '#8a1f7a', r: 6, shape: 'diamond', hollow: true },
     parcels: { line: '#4b5563', width: 1.2, fill: 0.1 }, streams: { line: '#1d6fb8', width: 1.6 }, roads: { line: '#7a4a1e', width: 2.6 }, roads_given: { line: '#7a4a1e', width: 1.8 },
     cables: { line: '#6d28d9', width: 2, dash: [6, 4] }, line: { line: '#111111', width: 2, dash: [10, 4, 2, 4] }, flicker_reach: { line: '#7a3db8', width: 1.6, dash: [5, 5] },
     homes: { dot: '#1f5fbf', r: 3.2 }, candidates: { dot: '#c2410c', r: 7, shape: 'triangle', hollow: true, names: true }, masts: { dot: '#c2410c', r: 7, shape: 'triangle', names: true },

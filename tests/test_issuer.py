@@ -126,7 +126,7 @@ def test_no_output_of_a_demonstration_names_the_company_and_the_users_name_is_wh
                 body = z.read("word/document.xml").decode("utf-8")
             assert body.count(NAME) >= 2 and "Prepared by" in body                             # the cover and the document control
             if k != "wind_resource":
-                about = {"works_costs": "access roads", "site_baseline": "land left"}.get(k, "wind")
+                about = {"works_costs": "access roads", "site_baseline": "land left", "restrictions_record": "the land left"}.get(k, "wind")
                 assert re.search(rf"{about}[^<]*\. Prepared by {NAME}", body), k               # under a map
         else:
             html = f.read_text(encoding="utf-8")

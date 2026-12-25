@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import json
 from pathlib import Path
 
 import numpy as np
@@ -332,10 +333,25 @@ class Outward:
     places: dict
 
 
+_LAST: list = []                         # the last one made: (the assessment it was made from, what was marked then, itself)
+
+
 def outward(project) -> Outward:
-    from . import baselines, register  # noqa: PLC0415
+    """Made once for an assessment and its marks: the stage reviews, the map and the files ask for the same one."""
+    from . import baselines  # noqa: PLC0415
     a, land, b = baselines.assessment(project)
     rows = project.restrictions(b)
+    marks = json.dumps([str(project.folder), settings(project), [(r["id"], r["confidential"], r["features"]) for r in rows]], sort_keys=True, default=str)
+    was = _LAST[0] if _LAST else None
+    if was is None or was[0] is not a or was[1] != marks:
+        was = (a, marks, _outward(project, a, land, b, rows))
+        _LAST[:] = [was]
+    o = was[2]
+    return dataclasses.replace(o, a={**o.a})
+
+
+def _outward(project, a: dict, land, b: bl.Baseline, rows: list) -> Outward:
+    from . import baselines, register  # noqa: PLC0415
     v = veil(project, b, rows)
     none = {"areas": [], "cells": [], "squares": [], "origin": (land.grid.lat0, land.grid.lon0)}
     if not v.entries:

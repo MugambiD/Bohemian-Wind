@@ -16,7 +16,7 @@ LINE = {"highway": (2.4, "-"), "main_road": (1.9, "-"), "minor_road": (1.4, "-")
 MARK = {"house": "o", "building_unknown": "o", "school": "p", "health": "P", "worship": "h", "lodge": "D", "tower": "^", "substation": "s", "heritage": "d", "biodiversity": "*", "airfield": "X", "viewpoint": "v"}
 
 
-def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = "", turbines: list | None = None, stated: list | None = None, credit: str = "", dpi: int = 150):
+def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = "", turbines: list | None = None, stated: list | None = None, credit: str = "", dpi: int = 150, entries_: list | None = None):
     """Write the picture (PNG). Drawn to the project area and a little round it: what lies beyond is cut at the frame, not left out."""
     import matplotlib  # noqa: PLC0415
     matplotlib.use("Agg")
@@ -75,6 +75,13 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
             rings = [q[0] for q in bl.area_polygons(tmp, None, 0.0, 0.0, res=max(10.0, float(s["distance_m"]) / 100.0))]
         for ring in rings:
             ax.plot(*xy(ring), color="#b3261e" if kept.get(s["id"]) is False else "#8a1f7a", lw=2.0 if kept.get(s["id"]) is False else 1.5, ls=(0, (7, 4)), zorder=6)
+    ways = {"kept": {"color": "#8a1f7a", "lw": 1.5}, "not kept": {"color": "#b3261e", "lw": 2.0}, "open": {"color": "#8a1f7a", "lw": 1.3, "ls": ":"}}      # the other entries of the register
+    for e in entries_ or []:
+        for kind, c in e["shapes"]:
+            if kind == "point":
+                ax.plot(*xy(c), marker="D", ms=5.5, mfc="none", mec=ways[e["state"]]["color"], mew=1.2, ls="", zorder=6)
+            for ring in c if kind == "polygon" else [c] if kind == "line" else []:
+                ax.plot(*xy(ring), **ways[e["state"]], zorder=6)
     for t in turbines or []:
         x, y = xy([(t["lat"], t["lon"])])
         ax.plot(x, y, marker="o", ms=8.5, mfc="#0F2742", mec="white", mew=1.0, ls="", zorder=7)
@@ -98,6 +105,9 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
         entries.append(Line2D([], [], color="#8a1f7a", lw=1.5, ls=(0, (7, 4)), label="Stated distance"))
     if any(v is False for v in kept.values()):
         entries.append(Line2D([], [], color="#b3261e", lw=2.0, ls=(0, (7, 4)), label="Stated distance, not kept"))
+    for state, words in (("kept", "Restriction"), ("not kept", "Restriction, not kept"), ("open", "Restriction without land")):
+        if any(e["state"] == state for e in entries_ or []):
+            entries.append(Line2D([], [], **ways[state], label=words))
     room = 20 - len(entries)
     top = sorted(used.values(), key=lambda q: -next((r["takes_km2"] for r in a["categories"] if r["key"] == q[0].key), 0.0))
     for c, kind in top[:room]:

@@ -100,7 +100,7 @@ CONFIDENTIAL_TEXT = {
 DATUM = {"ground": "above the ground", "sea": "above sea level"}
 UNITS = {"m": "m", "db": "dB(A)", "h_year": "hours a year", "min_day": "minutes on the worst day", "ha": "hectares"}
 
-# the fifteen domains: the order of the page and of the records. What to look for: domains.py
+# the fifteen domains: the order of the page and of the records. What to look for: domains.json
 DOMAINS = {
     "01": "Settlements and receptors", "02": "Cultural heritage", "03": "Protected areas and habitats", "04": "Birds", "05": "Bats", "06": "Land animals", "07": "Water",
     "08": "Aviation and airspace", "09": "Land and livelihoods", "10": "Mining and competing uses", "11": "Infrastructure and utilities", "12": "Ground and natural hazards",
@@ -209,6 +209,8 @@ def shape(kind, coords) -> dict:
         raise RestrictionError(f"Unknown shape {kind!r}.")
     try:
         if kind == "polygon":
+            if coords and not isinstance(coords[0][0], (list, tuple)):      # one ring of corners, as it is drawn on the map
+                coords = [coords]
             c = [[(float(p[0]), float(p[1])) for p in r] for r in coords]
             flat = [p for r in c for p in r]
             if not c or len({tuple(p) for p in c[0]}) < 3:
@@ -220,7 +222,7 @@ def shape(kind, coords) -> dict:
                 raise RestrictionError("A line needs at least two points.")
         if not flat or any(not (-90 <= p[0] <= 90 and -180 <= p[1] <= 180) for p in flat):
             raise ValueError
-    except (TypeError, ValueError, IndexError):
+    except (TypeError, ValueError, IndexError, KeyError):
         raise RestrictionError("The place of a restriction needs a latitude and a longitude.") from None
     return {"kind": kind, "coords": c, "feature": ""}
 
@@ -892,12 +894,18 @@ def against(rows: list, turbines: list, to_xy, T: Turbine, z=None, ground=None) 
     return out
 
 
+def at_text(r: dict) -> str:
+    """What is limited and where, in a sentence: "no turbine at Old camp", or "Approach surface (height)"."""
+    what = LIMITS[r["limit"]][0].lower()
+    return f"{what} at {r['name']}" if r["limit"] in ("no_works", "no_turbine") else f"{r['name']} ({what})"
+
+
 def not_kept_text(r: dict, row: dict, where: str) -> str:
     """One record that a layout does not keep, with the turbines to move or drop."""
     near = row["too_near"]
     ids = ", ".join(str(t["id"]) + ("" if row["need_m"] is None else f" ({m_text(t['m'])})") for t in near[:12]) + (f" and {len(near) - 12} more" if len(near) > 12 else "")
     paper = ", ".join(x for x in (who_text(r), r["paper"], r["date"]) if x)
-    return f"A restriction is not kept in {where}: {LIMITS[r['limit']][0].lower()} at {r['name']}, {rule_text(r)}, by {paper}." + (" It is disputed." if r["status"] == "disputed" else "") + f" To move or drop: {ids}."
+    return f"A restriction is not kept in {where}: {at_text(r)}, {rule_text(r)}, by {paper}." + (" It is disputed." if r["status"] == "disputed" else "") + f" To move or drop: {ids}."
 
 
 def heights_of(grid) -> tuple:

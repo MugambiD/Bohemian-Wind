@@ -363,7 +363,7 @@ def where_they_stand(on: list, edge: list, stated: list, rotor_m: float, more: l
     for r in more:
         for q in [q for q in r["layouts"] if q["now"] and not r["plain"]]:
             for t in q["too_near"]:
-                rows.setdefault(t["id"], {"text": [], "features": []})["text"].append(f"{restr.LIMITS[r['limit']][0].lower()} at {r['name']}: {r['rule']}" + ("" if q["need_m"] is None else f" ({_km(max(t['m'], 0.0))} here)"))
+                rows.setdefault(t["id"], {"text": [], "features": []})["text"].append(f"{restr.at_text(r)}: {r['rule']}" + ("" if q["need_m"] is None else f" ({_km(max(t['m'], 0.0))} here)"))
     by: dict = {}
     for r in on:
         by.setdefault(r["turbine"], []).append(r)

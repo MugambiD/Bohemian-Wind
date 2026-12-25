@@ -169,7 +169,7 @@ def check(rows: list, works: dict, to_xy, T: R.Turbine) -> dict:
 
 def not_kept_text(r: dict, row: dict) -> str:
     parts = [n["name"] + (f" ({n['m']:,} m of it)" if n["m"] else "") for n in row["named"][:6]]
-    return (f"A restriction is not kept by {row['label']}: {R.LIMITS[r['limit']][0].lower()} at {r['name']}, by {R.who_text(r)}. It holds for: {', '.join(parts)}" + (f" and {len(row['named']) - 6} more" if len(row["named"]) > 6 else "") + ".")
+    return (f"A restriction is not kept by {row['label']}: {R.at_text(r)}, by {R.who_text(r)}. It holds for: {', '.join(parts)}" + (f" and {len(row['named']) - 6} more" if len(row["named"]) > 6 else "") + ".")
 
 
 def allowance(r: dict, foot: dict | None) -> dict:

@@ -204,7 +204,7 @@ FORBIDDEN = ("ready", "complete", "compliant", "approved", "energy yield assessm
 
 def test_the_reports_are_one_list_and_the_screen_reads_it():
     from bohemian_wind import reporting
-    assert set(workflows.REPORT_TITLES) == set(reporting.KEYS) and len(reporting.KEYS) == 12
+    assert set(workflows.REPORT_TITLES) == set(reporting.KEYS) and len(reporting.KEYS) == 13
     for w in workflows.listing():
         assert w["report"]["key"] in reporting.KEYS
     for key, title, holds, *_ in reporting.REPORTS:                      # [COMPLIANCE] no report calls itself any of these
@@ -286,7 +286,7 @@ def test_reports_from_the_command_line_the_assistant_and_a_project_left_on_the_p
     out = capsys.readouterr().out
     assert "Wind resource analysis" in out and "points open" in out
     got = json.loads(mcp.call("reports", {"folder": str(run_demo.folder)}))
-    assert len(got["reports"]) == 12 and got["notice"]
+    assert len(got["reports"]) == 13 and got["notice"]
     assert "reports" in [t["name"] for t in mcp.TOOLS]
     monkeypatch.setattr(srv, "CONFIG", tmp_path / "config.json")
     (tmp_path / "config.json").write_text(json.dumps({"recent": [{"folder": str(run_demo.folder), "name": "L", "last_view": "pack"}]}), encoding="utf-8")

@@ -1,10 +1,12 @@
-/* The baseline assessment: what is there, and what it rules out. One page of the program, drawn with the helpers of app.js (kit).
+/* Environmental and social screening in its seven parts, one page of the program, drawn with the helpers of app.js (kit). This file holds
+   the page's frame and its first part, what is there; the other six parts are in parts.js.
    Everything it shows is worked out by the program (environment/baseline_study.py): this file lays it out and sends what the user enters.
    Nothing is asked of the internet here: "Ask OpenStreetMap" starts a run of the program, at the user's request. */
 window.BWBaseline = (kit => {
   'use strict';
   const { esc, num, km2, ok, card, tile, state, ICON, day, api, toast, crumb, labelChip } = kit;
-  const B = { data: null, stamp: '', asking: '', trouble: '', edit: null, say: null, out: null, draw: null, geo: null, layer: null, freed: null, adding: false, feats: null, find: { text: '', status: '', start: 0 }, marks: {}, files: null, record: null, writing: false };
+  const B = { data: null, stamp: '', asking: '', trouble: '', edit: null, say: null, out: null, draw: null, geo: null, layer: null, freed: null, adding: false, feats: null, find: { text: '', status: '', start: 0 }, marks: {}, files: null, record: null, writing: '',
+    part: 'there', trial: null, rule: null, typed: null, works: [], settle: null, reword: '', regfiles: null };
   const PAGE = 10;           // features on one page of the list
   const S = () => kit.S(), L_ = () => S().project.layout, busy = () => { const j = kit.job(); return !!(j && j.status === 'running'); };
   // the state of the project the figures belong to: every scenario is checked against the stated distances, so they count too
@@ -24,6 +26,7 @@ window.BWBaseline = (kit => {
   const field = (id, label, inner, help) => `<div class="field"><label for="${id}">${label}</label>${inner}${help ? `<small>${help}</small>` : ''}</div>`;
   const input = (id, o = {}) => `<input id="${id}" type="${o.type || 'text'}"${o.min !== undefined ? ` min="${o.min}"` : ''}${o.max !== undefined ? ` max="${o.max}"` : ''}${o.type === 'number' ? ' step="any"' : ' spellcheck="false" autocomplete="off"'} value="${esc(o.value ?? '')}" placeholder="${esc(o.placeholder || '')}"${o.list ? ` list="${o.list}"` : ''}>`;
   const fold = (name, more) => `data-fold="${name}"${more || kit.open(name) ? ' open' : ''}`;
+  const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
   const pickFile = (id, title, what) => `<div class="with-btn"><input id="${id}" type="text" spellcheck="false" autocomplete="off" placeholder="${esc(what)}"><button class="btn small" type="button" data-pick="file" data-for="${id}" data-title="${esc(title)}">Browse</button></div>`;
 
   async function load() {
@@ -31,7 +34,7 @@ window.BWBaseline = (kit => {
     if (B.asking === at) return;
     B.asking = at;
     const folder = S().project.folder;
-    try { const d = await api('/api/study'); if (at === stamp()) { B.data = d; B.folder = folder; B.stamp = at; B.trouble = d.why || ''; B.out = null; free(); } }
+    try { const d = await api('/api/study'); if (at === stamp()) { B.data = d; B.folder = folder; B.stamp = at; B.trouble = d.why || ''; B.out = null; B.trial = null; free(); } }
     catch (e) { if (at === stamp()) { B.data = null; B.stamp = at; B.trouble = e.message; } }
     finally { B.asking = ''; }
     if (kit.view() === 'baseline' && at === stamp()) kit.render(true);
@@ -42,15 +45,18 @@ window.BWBaseline = (kit => {
     const fresh = B.stamp === stamp();
     if (!fresh) load();
     const D = B.data && B.folder === S().project.folder ? B.data : null, A = D && D.assessment, E = kit.lastError();      // after a change the last figures stay, dimmed, until the new ones are there
-    if (!D && B.folder !== S().project.folder) Object.assign(B, { out: null, draw: null, geo: null, marks: {}, files: null, record: null, edit: null, say: null });
-    const head = `<header>${crumb('baseline')}<h1>Baseline assessment ${labelChip('Experimental')}</h1><p>What is there, and what it rules out: homes, roads, lines, water and protected places, the distance kept from each, and the land that is left.</p></header>`;
+    if (!D && B.folder !== S().project.folder) Object.assign(B, { out: null, draw: null, geo: null, marks: {}, files: null, record: null, edit: null, say: null, trial: null, rule: null, typed: null, works: [], settle: null, reword: '', regfiles: null });
+    const parts = A && D.page ? D.page.parts : null, now = parts && (parts.find(p => p.key === B.part) || parts[0]);
+    const head = `<header>${crumb('baseline')}<h1>Environmental and social screening ${labelChip('Experimental')}</h1><p>What is there, what it rules out, who said so and on which paper, and the land that is left.</p></header>`;
     const work = busy() && kit.job().steps.includes('desk') ? kit.workingPanel() : E && E.step === 'desk' ? kit.errorPanel() : '';
     const map = kit.mapSide('baseline');
     if (!D) return `<div class="page modpage basepage">${head}${work}<div class="msplit"><div class="mside">${B.trouble && fresh ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : `<p class="note" role="status">${ICON.ring}Working out the land ...</p>`}</div>${map}</div></div>`;
     if (!A) return `<div class="page modpage basepage">${head}${work}<div class="msplit"><div class="mside">${B.trouble ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : ''}${ways(D, null)}</div>${map}</div>${foot()}</div>`;
-    return `<div class="page modpage basepage${fresh ? '' : ' late'}"${fresh ? '' : ' aria-busy="true"'}>${head}${work}${standing(A)}${findings(A)}${tiles(A)}
-      <div class="msplit"><div class="mside">${costly(A)}${without()}${ways(D, A)}${openPoints(A)}</div>${map}</div>
-      <div class="mwide">${byCategory(D, A)}${stated(D, A)}${homes(D, A)}${tenure(D, A)}${views(A)}${absent(D, A)}${files(D, A)}</div>${foot()}</div>`;
+    const tabs = `<nav class="bparts" aria-label="The seven parts of this page">${parts.map(p => `<button type="button" data-base="part" data-key="${p.key}"${p.key === now.key ? ' aria-current="page"' : ''}>${esc(p.title)}</button>`).join('')}</nav><p class="partline">${esc(now.text)}</p>`;
+    const P = now.key === 'there' ? { side: `${costly(A)}${ways(D, A)}`, wide: `${byCategory(D, A)}${openPoints(A)}${homes(D, A)}${tenure(D, A)}${absent(D, A)}` } : PARTS[now.key](D, A);
+    return `<div class="page modpage basepage part-${now.key}${fresh ? '' : ' late'}"${fresh ? '' : ' aria-busy="true"'}>${head}${tabs}${work}${standing(A)}${['there', 'layout'].includes(now.key) ? findings(A) : ''}${now.key === 'there' ? tiles(A) : ''}
+      <div class="msplit"><div class="mside">${without()}${P.side}</div>${map}</div>
+      <div class="mwide">${P.wide}${files(D, A)}</div>${foot()}</div>`;
   }
   const foot = () => '<p class="hint outside"><b>What this is:</b> a screening record prepared by you. It is not an environmental impact assessment, and it does not say that anything the law asks for has been done. The distances are provisional working values: local law comes first.</p>';
 
@@ -89,13 +95,14 @@ window.BWBaseline = (kit => {
     if (!o) return '';
     const e = o.energy, sign = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v), Math.abs(v) < 10 ? 2 : 1);
     return `<section class="card basewithout" aria-live="polite"><h2>Without: ${esc(low(o.label))}</h2>
-      <div class="tiles">${tile('Land it frees', `${num(o.freed_km2, 2)} <small>km²</small>`, `land left goes from ${num(o.left_km2, 1)} to ${num(o.left_without_km2, 1)} km²`)}
+      <div class="tiles">${tile('Land it frees', `${num(o.freed_km2, 2)} <small>km²</small>`, `only this one: land left goes from ${num(o.left_km2, 1)} to ${num(o.left_without_km2, 1)} km²${o.by_itself_km2 === undefined ? '' : `. By itself it takes ${num(o.by_itself_km2, 2)} km²${o.by_itself_mw ? `, about ${num(o.by_itself_mw, 0)} MW` : ''}`}`)}
         ${o.busy ? tile('Energy', '<span class="tile-words">Working it out ...</span>', 'the turbines are placed twice, by the same rules')
         : e === undefined ? tile('Energy', '<span class="tile-words">Not worked out yet</span>', 'it takes from a few seconds to a minute')
         : e === null || !e.with || !e.without ? tile('Energy', '<span class="tile-words">Not known</span>', esc(o.why || ''))
-        : tile('Energy of the same turbines', `${sign(e.gwh)} <small>GWh a year</small>`, `${num(e.without.turbines, 0)} turbines: ${num(e.with.gwh, 1)} with it, ${num(e.without.gwh, 1)} without`)}
+        : tile('Only this one', `${sign(e.gwh)} <small>GWh a year</small>`, `${num(e.without.turbines, 0)} turbines: ${num(e.with.gwh, 1)} with it, ${num(e.without.gwh, 1)} without`)}
+        ${e && e.by_itself_gwh !== undefined ? tile('By itself', `${num(e.by_itself_gwh, 1)} <small>GWh a year</small>`, `${e.by_itself_pct === null ? '' : `${num(e.by_itself_pct, 1)} % of a layout that no constraint holds, `}${num(e.by_itself_turbines, 0)} turbines fewer`) : ''}
         ${e && e.freed_gwh ? tile('What the freed land could hold', `about ${num(e.freed_gwh, 0)} <small>GWh a year</small>`, `${num(o.freed_mw, 0)} MW at ${num(o.density_mw_km2, 0)} MW per km², a rule of thumb`) : ''}</div>
-      <p class="hint">The land that comes free is green on the map. Nothing in the project has changed.${e && e.with ? ' The energy is the difference between two quick layouts, without fine-tuning: it says whether a constraint is worth a conversation, not what a layout yields.' : ''}</p>
+      <p class="hint">The land that comes free is green on the map. Nothing in the project has changed.${e && e.with ? ' Rough figures, each the difference between two quick layouts without fine-tuning: they say whether a constraint is worth a conversation, not what a layout yields.' : ''}</p>
       <div class="links">${e === undefined && !o.busy ? '<button class="btn small" type="button" data-base="energy">Work out the energy</button>' : ''}<button class="btn quiet small" type="button" data-base="out-close">Put it back</button></div></section>`;
   }
 
@@ -150,18 +157,23 @@ window.BWBaseline = (kit => {
   const why = r => r.distance_from === 'not known' ? 'only its own ground is ruled out' : r.distance_from === 'kept' ? 'working value of the earlier format' : r.distance_from === 'default' ? 'starting value, provisional' : r.distance_from === 'yours' ? `yours: ${esc(r.distance_kind)}` : r.distance_from === 'file' ? 'given in the baseline' : 'some given, some starting values';
   const PLAIN = 'In the baseline, and nobody has checked it on the ground.';
   function byCategory(D, A) {
-    const rows = A.categories.map(r => {
+    const one = r => {
       const d = r.distances_m, used = r.not_known === r.n ? 'not known: ask' : r.not_known ? `${d.length ? `${num(d[0], 0)} m` : 'none'}; not known for ${num(r.not_known, 0)}` : !d.length || (d.length === 1 && !d[0]) ? 'none' : d.length === 1 ? `${num(d[0], 0)} m` : `${num(d[0], 0)}–${num(d[d.length - 1], 0)} m`;
       const row = `<tr data-cat="${esc(r.key)}"><td><b>${esc(r.label)}</b><br><small>${n_(r.n, 'feature')}</small></td><td>${known(r.state, r.confidence === 'High')}${r.note && r.note !== PLAIN ? `<br><small>${esc(r.note)}</small>` : A.stage === 'desk' ? '<br><small>on the map or in the file only</small>' : '<br><small>nobody has seen it yet</small>'}</td>
         <td class="num" data-th="Distance kept">${used}<br><small title="${esc(r.distance_source)}">${why(r)}</small></td><td class="num" data-th="By itself, km²">${num(r.takes_km2, 2)}</td><td class="num" data-th="Only this one, km²">${num(r.alone_km2, 2)}</td>
         <td data-th="Asked"><select data-basec="asked" data-key="${esc(r.key)}" aria-label="Asked about ${esc(r.label)}">${D.asked.map(a => opt(a, a[0].toUpperCase() + a.slice(1), r.asked)).join('')}</select>${r.ask ? `<small>${esc(r.asked_who || r.ask)}</small>` : ''}</td>
         <td class="acts"><button class="btn quiet small" type="button" data-base="edit" data-key="${esc(r.key)}" aria-expanded="${B.edit === r.key}" title="Change the distance kept from ${esc(low(r.label))}">Change</button>${r.takes_km2 ? `<button class="btn quiet small" type="button" data-base="out" data-key="${esc(r.key)}" title="Take ${esc(low(r.label))} out and see what it frees">Without it</button>` : ''}</td></tr>`;
       return row + (B.edit === r.key ? editRow(D, r) : '');
+    };
+    // the fifteen domains are the order of the table: under each its categories, and how many entries of the register belong to it
+    const doms = D.page.domains, sum = Object.fromEntries((A.domains || []).map(d => [d.key, d])), placed = new Set(doms.flatMap(d => d.categories));
+    const rows = [...doms, { key: '', label: 'No domain given', categories: A.categories.map(r => r.key).filter(k => !placed.has(k)) }].map(d => {
+      const mine = A.categories.filter(r => d.categories.includes(r.key)), q = sum[d.key] || {}, n = (q.restrictions || []).length;
+      return mine.length || n ? `<tr class="domrow" data-domain="${esc(d.key)}"><td colspan="3"><b>${esc(d.key)} ${esc(d.label)}</b>${n ? ` <small>and ${n_(n, 'restriction')} in the register</small>` : ''}</td><td class="num" data-th="By itself, km²">${num(q.takes_km2 || 0, 2)}</td><td class="num" data-th="Only this one, km²">${num(q.alone_km2 || 0, 2)}</td><td colspan="2" class="acts">${n ? '<button class="btn quiet small" type="button" data-base="part" data-key="rules">See them</button>' : ''}</td></tr>${mine.map(one).join('')}` : '';
     }).join('');
-    const st = A.stated.length ? `<tr><td><b>Stated distances</b><br><small>${n_(A.stated.length, 'place')}</small></td><td>${state('ok', 'Always hold')}</td><td class="num" data-th="Distance kept">as stated</td><td class="num" data-th="By itself, km²">${num(A.stated.reduce((a, s) => a + s.takes_km2, 0), 2)}</td><td class="num" data-th="Only this one, km²">${num(A.stated.reduce((a, s) => a + s.alone_km2, 0), 2)}</td><td></td><td></td></tr>` : '';
     const edge = `<tr><td><b>Edge of the project area</b><br><small>the rotor stays inside</small></td><td></td><td class="num" data-th="Distance kept">${num(A.rotor_m / 2, 0)} m<br><small>half the rotor</small></td><td class="num" data-th="By itself, km²">${num(A.edge_km2, 2)}</td><td class="num" data-th="Only this one, km²">${num(A.edge_alone_km2, 2)}</td><td></td><td></td></tr>`;
     const P = D.profiles.filter(p => p.n);
-    return card(`What takes the land <small>${num(A.left_km2, 1)} km² left</small>`, `<div class="tw"><table class="basetab cats"><colgroup><col style="width:19%"><col style="width:20%"><col style="width:14%"><col style="width:8%"><col style="width:8%"><col style="width:17%"><col style="width:14%"></colgroup><thead><tr><th>What is there</th><th>Known</th><th class="num">Distance kept</th><th class="num">By itself, km²</th><th class="num">Only this one, km²</th><th>Asked</th><th></th></tr></thead><tbody>${rows}${st}${edge}</tbody></table></div>
+    return card(`What takes the land <small>${num(A.left_km2, 1)} km² left${A.not_known.n ? `; ${esc(A.not_known.text)}` : ''}</small>`, `<div class="tw"><table class="basetab cats"><colgroup><col style="width:19%"><col style="width:20%"><col style="width:14%"><col style="width:8%"><col style="width:8%"><col style="width:17%"><col style="width:14%"></colgroup><thead><tr><th>What is there</th><th>Known</th><th class="num">Distance kept</th><th class="num">By itself, km²</th><th class="num">Only this one, km²</th><th>Asked</th><th></th></tr></thead><tbody>${rows}${edge}</tbody></table></div>
       <p class="hint">${esc(A.why_three)} A distance is measured from the feature itself for a turbine of ${num(A.tip_m, 0)} m tip height and ${num(A.rotor_m, 0)} m rotor. The starting values are provisional engineering assumptions, not any country's rules. Counted on cells of ${num(A.cell_m, 0)} m.</p>
       <details class="more" ${fold('base-profile')}><summary>Distances from a screening profile</summary><div class="row2">
         <div>${P.length ? field('bp-use', 'Use the distances of', `<select id="bp-use">${P.map(p => opt(p.key, `${p.name}${p.country ? ', ' + p.country : ''} (${p.n})`, '')).join('')}</select>`) + '<button class="btn small" type="button" data-base="profile">Use them here</button>' : '<p class="note">No profile on this computer holds distances yet.</p>'}</div>
@@ -181,25 +193,16 @@ window.BWBaseline = (kit => {
     const L = (B.data || {}).places || [], id = /·\s*([^·]+)$/.exec(t), same = L.filter(f => (f.name || '').toLowerCase() === t.toLowerCase());
     return id ? id[1].trim() : !L.some(f => f.id === t) && same.length === 1 ? same[0].id : t;
   }
-  function stated(D, A) {
-    const rows = A.stated.map(s => {
-      const x = s.layouts.find(q => q.now) || s.layouts[0], bad = s.layouts.filter(q => q.kept === false);
-      return `<tr data-stated="${esc(s.id)}"><td><b>${esc(s.place)}</b>${s.species ? `<br><small>${esc(s.species)}</small>` : ''}</td><td class="num" data-th="Distance">${far(s.distance_m)}</td><td data-th="Stated by">${esc(s.who || s.role_text)}<br><small>${esc([s.role_text, s.date, s.document].filter(Boolean).join(' · '))}</small></td>
-        <td data-th="Nearest turbine">${x ? `${esc(x.nearest)} at ${beside(x.nearest_m, s.distance_m)}<br>${bad.length ? state('over', `Not kept${x.kept === false ? '' : ' in a scenario'}`) : state('ok', 'Kept')}<br><small>${bad.map(q => `${q.now ? 'Present layout' : esc(q.layout)}: ${esc(q.too_near.slice(0, 6).map(t => t.id).join(', '))}${q.too_near.length > 6 ? ' ...' : ''}`).join('; ')}</small>` : '<small>no layout yet</small>'}</td>
-        <td class="acts"><button class="btn quiet small" type="button" data-base="stated-drop" data-id="${esc(s.id)}">Take out</button></td></tr>`;
-    }).join('');
-    const g = B.geo && B.geo.for === 'stated' ? B.geo : null, d = B.draw && B.draw.for === 'stated' ? B.draw : null, off = busy() ? ' disabled' : '';
-    const named = (D.places || []);
-    const form = `<details class="more" ${fold('base-stated', g || d)}><summary>Add a stated distance</summary>
+  function statedForm(D, g, d) {
+    const off = busy() ? ' disabled' : '', named = (D.places || []);
+    return `
       ${field('bt-feature', 'The place it was stated for', input('bt-feature', { list: 'bt-list', placeholder: g ? 'a point on the map' : 'a feature of the baseline: type its name or what it is' }), `Or <button class="btn quiet small" type="button" data-base="draw" data-kind="point" data-for="stated"${off}>choose a point on the map</button>`)}
       ${g ? field('bt-at', 'Where', `<input id="bt-at" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude.') : ''}
       <datalist id="bt-list">${named.map(f => `<option value="${esc([called(f), f.where, f.id].filter(Boolean).join(' · '))}"></option>`).join('')}</datalist>${d ? drawing(d) : ''}
       <div class="row3">${field('bt-place', 'Its name', input('bt-place', { placeholder: g ? 'as people call it' : 'empty: the name in the baseline' }))}${field('bt-m', 'Distance, m', input('bt-m', { type: 'number', min: 1, max: 50000 }))}${field('bt-role', 'Stated by', `<select id="bt-role">${Object.entries(D.roles).map(([k, v]) => opt(k, v, '')).join('')}</select>`)}</div>
       <div class="row3">${field('bt-who', 'Who', input('bt-who', { placeholder: 'the office, the expert, the neighbour' }))}${field('bt-date', 'When', input('bt-date', { placeholder: '2026-12-24' }))}${field('bt-doc', 'In which document', input('bt-doc', { placeholder: 'letter, minutes, page' }))}</div>
       ${field('bt-species', 'Species, for birds and bats', input('bt-species', {}))}
-      <div class="links"><button class="btn primary small" type="button" data-base="stated"${off}>Add it</button></div></details>`;
-    return card('Distances somebody has stated <small>they always hold</small>', `${rows ? `<div class="tw"><table class="basetab"><thead><tr><th>Place</th><th class="num">Distance</th><th>Stated by</th><th>Nearest turbine</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : '<p class="note">None yet. A distance that an authority, an expert or a neighbour has stated for one place, or that you have promised in public, is entered here once. Every layout and every scenario is then checked against it, and no smaller value takes its place.</p>'}${form}`);
+      <div class="links"><button class="btn primary small" type="button" data-base="stated"${off}>Add it</button></div>`;
   }
 
   // the two long lists of what is not in the baseline stand in their own card below
@@ -255,7 +258,8 @@ window.BWBaseline = (kit => {
 
   // ---------- what is not in the baseline ----------
   function absent(D, A) {
-    const rows = A.empty.map(r => `<tr data-empty="${esc(r.key)}"><td>${esc(r.label)}</td><td>${known(r.state)}</td><td><small>${esc(r.note)}${/^confirmed|^conflicting/.test(r.state) && r.from ? ` ${esc(r.from[0].toUpperCase() + r.from.slice(1))}.` : ''}</small></td><td class="acts"><button class="btn quiet small" type="button" data-base="say" data-key="${esc(r.key)}" aria-expanded="${B.say === r.key}">Somebody looked</button></td></tr>${B.say === r.key ? sayRow(D, r) : ''}`).join('');
+    const at = Object.fromEntries((D.page ? D.page.domains : []).flatMap(d => d.categories.map(k => [k, d]))), dom = r => (at[r.key] || { key: '99' }).key, order = A.empty.slice().sort((x, y) => dom(x).localeCompare(dom(y)));
+    const rows = order.map((r, i) => `${i && dom(order[i - 1]) === dom(r) ? '' : `<tr class="domrow"><td colspan="4"><b>${esc((at[r.key] || {}).key || '')} ${esc((at[r.key] || { label: 'No domain given' }).label)}</b></td></tr>`}<tr data-empty="${esc(r.key)}"><td>${esc(r.label)}</td><td>${known(r.state)}</td><td><small>${esc(r.note)}${/^confirmed|^conflicting/.test(r.state) && r.from ? ` ${esc(r.from[0].toUpperCase() + r.from.slice(1))}.` : ''}</small></td><td class="acts"><button class="btn quiet small" type="button" data-base="say" data-key="${esc(r.key)}" aria-expanded="${B.say === r.key}">Somebody looked</button></td></tr>${B.say === r.key ? sayRow(D, r) : ''}`).join('');
     const nm = A.empty.filter(r => r.state === 'none mapped').length, un = A.empty.filter(r => r.state === 'unknown').length;
     return `<details class="card" ${fold('base-absent', B.say)}><summary><h2>Not in this baseline <small>${num(nm, 0)} none mapped, ${num(un, 0)} unknown</small></h2></summary><div class="tw"><table class="basetab none"><colgroup><col style="width:24%"><col style="width:17%"><col><col style="width:138px"></colgroup><thead><tr><th>What</th><th>Known</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="hint">“None mapped” means that the map was asked and holds none. That is not the same as none there. “Unknown” means that nobody has looked.</p></details>`;
@@ -270,9 +274,10 @@ window.BWBaseline = (kit => {
   function files(D, A) {
     const off = busy() || B.writing ? ' disabled' : '', F = B.files && B.files.stamp === stamp() ? B.files : null, R = B.record && B.record.stamp === stamp() ? B.record : null;
     const row = (file, what, at) => `<li><a href="${kit.fileUrl(file, at)}" target="_blank" rel="noopener">${esc(file.split('/').pop())}</a><small>${esc(what)}</small></li>`;
-    return card('Take it with you', `<div class="links"><button class="btn small" type="button" data-base="record"${off}>${B.writing ? 'Writing ...' : 'Create the Site baseline record (Word)'}</button><button class="btn small" type="button" data-base="write"${off}>Save as map files and a table</button></div>
-      ${F || R ? `<ul class="basefiles">${R ? R.files.map(f => row(f, 'Site baseline record: the map, the tables and the photos', R.at)).join('') : ''}${F ? F.files.map(f => row(F.folder + '/' + f.file, f.what, F.at)).join('') : ''}</ul>` : ''}
-      ${F ? '' : '<p class="hint">The map files open in QGIS and Google Earth with every category, distance, source and date. They hold data of OpenStreetMap where the baseline does, under its licence.</p>'}
+    return card('Take it with you', `<div class="links">${Object.entries(RECORDS).map(([k, t]) => `<button class="btn small" type="button" data-base="record" data-key="${k}"${off}>${B.writing === k ? 'Writing ...' : `Create the ${t} (Word)`}</button>`).join('')}<button class="btn small" type="button" data-base="write"${off}>Save as map files and a table</button></div>
+      ${D.page && D.page.secret.said ? `<p class="note" style="margin-top:10px">In what is written out: ${esc(low(D.page.secret.said))}</p>` : ''}
+      ${F || R ? `<ul class="basefiles">${R ? Object.keys(RECORDS).filter(k => R[k]).map(k => R[k].files.map(f => row(f, k === 'site_baseline' ? 'Site baseline record: the map, the tables and the photos' : 'Restrictions record: every entry with its paper, by domain', R[k].at)).join('')).join('') : ''}${F ? F.files.map(f => row(F.folder + '/' + f.file, f.what, F.at)).join('') : ''}</ul>` : ''}
+      ${F ? '' : '<p class="hint">The map files open in QGIS and Google Earth with every category, distance, source and date. They hold data of OpenStreetMap where the baseline does, under its licence.</p>'}<p class="hint">${esc(D.page ? D.page.secret.folder : '')}</p>
       <details class="more" ${fold('base-history')}><summary>${n_(D.history.length, 'revision')} in this project</summary>${kit.table(['File', 'Baseline', 'Revision', ''], D.history.slice().reverse().map(h => [esc(h.name), h.n === 2 ? 'Field' : 'Desk', num(h.rev, 0), h.now ? state('ok', 'In use') : '']), [2])}</details>`);
   }
 
@@ -288,8 +293,9 @@ window.BWBaseline = (kit => {
   function free() {
     if (B.freed) { B.freed.remove(); B.freed = null; }
     const m = map();
-    if (!m || !B.out || !(B.out.shape || []).length) return;
-    B.freed = L.layerGroup(B.out.shape.map(r => L.polygon(r, { color: '#146c2e', weight: 1.6, fillColor: '#4cc26b', fillOpacity: 0.6, interactive: false }))).addTo(m);
+    const o = B.out || B.trial, ink = B.out ? { color: '#146c2e', fillColor: '#4cc26b' } : { color: '#7a4b00', fillColor: '#e0a030' };      // green comes free, amber would be taken
+    if (!m || !o || !(o.shape || []).length) return;
+    B.freed = L.layerGroup(o.shape.map(r => L.polygon(r, { ...ink, weight: 1.6, fillOpacity: 0.6, interactive: false }))).addTo(m);
   }
   function pen(on) {
     const m = map();
@@ -320,12 +326,12 @@ window.BWBaseline = (kit => {
     if (d.for === 'area') { send('area', { ring: d.pts }, 'The project area is saved.').then(done => { if (!done) { B.geo = { for: 'area', kind: 'polygon', pts: d.pts }; sketch(); kit.render(true); } }); return; }       // refused: the corners stay, to be mended
     B.geo = { for: d.for, kind: d.kind, pts: d.pts };
     sketch(); kit.render(true);
-    const next = document.getElementById(d.for === 'stated' ? 'bt-place' : 'ba-cat');      // back to the form, where it goes on
+    const next = document.getElementById({ stated: 'bt-place', rule: 'rr-name' }[d.for] || 'ba-cat');      // back to the form, where it goes on
     see(next); if (next) next.focus({ preventScroll: true });
   }
   function start(kind, for_) {
     B.geo = null; B.draw = { for: kind === 'area' ? 'area' : for_ || 'add', kind: kind === 'area' ? 'polygon' : kind, pts: [] };
-    B.at = 0; pen(true); ['ba-coords', 'ba-ring', 'bt-at'].forEach(k => kit.forget(k));         // a new drawing, not the numbers typed for the last one
+    B.at = 0; pen(true); ['ba-coords', 'ba-ring', 'bt-at', 'rr-at'].forEach(k => kit.forget(k));         // a new drawing, not the numbers typed for the last one
     sketch(); kit.render(true);
     see(document.getElementById('sitemap'));
     toast(kind === 'point' ? 'Click on the map where it is.' : `Click the ${kind === 'line' ? 'points of the line' : 'corners'} on the map, then finish.`);
@@ -343,9 +349,15 @@ window.BWBaseline = (kit => {
       return { did: r.did };
     } catch (e) { if (!e.other) toast(e.message, true); return null; }
   }
+  async function look(what, values, then) {
+    try { const r = await api('/api/study/look', { what, ...values }); then(r); } catch (e) { if (!e.other) toast(e.message, true); return; }
+    free(); kit.render(true);
+    const el = document.querySelector('.basewithout'); if (el) el.scrollIntoView({ block: 'nearest' });
+  }
   const clean = () => { B.geo = null; B.draw = null; kit.forget(); };
   function click(what, el) {
     const key = el.dataset.key;
+    if (PARTS.click(what, el)) return;
     if (what === 'desk') {
       send('study-km', { km: val('bs-km') }, '').then(done => { if (done) kit.run(['desk']); });
       return;
@@ -355,7 +367,7 @@ window.BWBaseline = (kit => {
     if (what === 'draw-cancel') { clean(); pen(false); sketch(); kit.render(true); return; }
     if (what === 'draw-back') { B.draw.pts.pop(); sketch(); kit.render(true); return; }
     if (what === 'draw-finish') { finish(); return; }
-    if (what === 'draw-type') { const d = B.draw; B.draw = null; pen(false); B.geo = { for: d.for, kind: d.kind, pts: d.pts }; kit.render(true); const x = document.getElementById({ area: 'ba-ring', stated: 'bt-at' }[d.for] || 'ba-coords'); if (x) x.focus(); return; }
+    if (what === 'draw-type') { const d = B.draw; B.draw = null; pen(false); B.geo = { for: d.for, kind: d.kind, pts: d.pts }; kit.render(true); const x = document.getElementById({ area: 'ba-ring', stated: 'bt-at', rule: 'rr-at' }[d.for] || 'ba-coords'); if (x) x.focus(); return; }
     if (what === 'area-save') { send('area', { ring: typed(val('ba-ring')) }, 'The project area is saved.', clean); return; }
     if (what === 'add') {
       const pts = typed(val('ba-coords'));
@@ -391,18 +403,17 @@ window.BWBaseline = (kit => {
     if (what === 'not-found-out') { send('not-found-out', {}, 'Taken out of the map. They stay in the record.'); return; }
     if (what === 'page') { B.find.start = Math.max(0, B.find.start + PAGE * Number(el.dataset.by)); again(); return; }
     if (what === 'write') { send('write', {}, 'Saved in the project, under constraints/assessment.').then(r => { if (r) { B.files = { ...r.did, stamp: stamp(), at: S().project.map_mark }; kit.render(true); } }); return; }
-    if (what === 'record') record();
+    if (what === 'record') record(key || 'site_baseline');
   }
-  async function record() {
-    B.writing = true; kit.render(true);
-    try { const d = await api('/api/report', { key: 'site_baseline' }); kit.setState(d.state); B.record = { ...d.made, stamp: stamp() }; toast('Site baseline record written.'); }
+  const RECORDS = { site_baseline: 'Site baseline record', restrictions_record: 'Restrictions record' };
+  async function record(key) {
+    B.writing = key; kit.render(true);
+    try { const d = await api('/api/report', { key }); kit.setState(d.state); B.record = { ...(B.record && B.record.stamp === stamp() ? B.record : {}), [key]: d.made, stamp: stamp() }; toast(`${RECORDS[key]} written.`); }
     catch (e) { if (!e.other) toast(e.message, true); }
-    B.writing = false; kit.render(true);
+    B.writing = ''; kit.render(true);
   }
   async function takeOut(key) {
-    try { B.out = await api('/api/study/look', { what: 'take-out', key }); } catch (e) { toast(e.message, true); return; }
-    free(); kit.render(true);
-    const el = document.querySelector('.basewithout'); if (el) el.scrollIntoView({ block: 'nearest' });
+    await look('take-out', { key }, r => { B.out = r; B.trial = null; });
   }
   async function energy() {
     const o = B.out; o.busy = true; kit.render(true);
@@ -412,6 +423,7 @@ window.BWBaseline = (kit => {
   }
   function change(what, el) {
     const id = el.dataset.id, key = el.dataset.key;
+    if (PARTS.change(what, el)) return;
     if (what === 'add-category') { B.geo.category = el.value; kit.render(true); }
     else if (what === 'asked') { const r = B.data.assessment.categories.find(c => c.key === key) || {}; send('ask', { key, state: el.value, who: r.asked_who || '', note: r.asked_note || '' }, ''); }
     else if (what === 'is' || what === 'note' || what === 'photo') { (B.marks[id] = B.marks[id] || {})[what] = el.value.trim(); if (what === 'is') kit.render(true); }
@@ -423,5 +435,6 @@ window.BWBaseline = (kit => {
       send('tenure', { id, tenure: g('tenure'), agree: g('agree'), asked: g('area-asked') }, '');
     }
   }
+  const PARTS = window.BWParts(kit, B, { val, opt, field, input, fold, pickFile, far, beside, n_, low, cap, called, places, drawing, typed, send, busy, statedForm, editRow, openPoints, views, costly, look, free, stamp, clean, sketch, chosen });
   return { view, click, change, press, mapDrawn, state: B };
 });

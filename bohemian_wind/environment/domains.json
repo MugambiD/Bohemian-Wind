@@ -1,0 +1,215 @@
+{
+ "about": "Things to look for in each domain, in our own words from public sources. None of them is a restriction, and none has a distance.",
+ "domains": [
+  {
+   "key": "01",
+   "look": [
+    "Homes, with those that stand empty for a season and those that are planned",
+    "Schools, clinics and places of worship",
+    "Lodges, camps and other places where guests sleep",
+    "Farms, workshops and other places where people work all day"
+   ],
+   "study": "Who lives and works near the turbines, how many they are, and when they are there.",
+   "sources": [
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)"
+   ]
+  },
+  {
+   "key": "02",
+   "look": [
+    "Graves, family graves on farms among them",
+    "Shrines, sacred hills, trees and water, and the days on which people go there",
+    "Old walls, rock art, finds of pottery or stone tools",
+    "Monuments and World Heritage, with the zone round them and the views to and from them",
+    "The way people take to such a place"
+   ],
+   "study": "A walk over the ground by somebody who knows heritage, and talks with those who use or remember the places.",
+   "sources": [
+    "IFC, Performance Standards on Environmental and Social Sustainability (2012)"
+   ]
+  },
+  {
+   "key": "03",
+   "look": [
+    "Parks, reserves and the zones outside them that belong to them",
+    "Natural habitat, and habitat without which a species could not go on",
+    "Protected plants",
+    "Land that is being brought back to nature"
+   ],
+   "study": "What grows and lives here, looked at over the area a species needs and not only on the site.",
+   "sources": [
+    "IFC, Performance Standards on Environmental and Social Sustainability (2012)"
+   ]
+  },
+  {
+   "key": "04",
+   "look": [
+    "Nests of birds of prey and other large birds, by species",
+    "Roosts, colonies and the places where they feed",
+    "Ways that birds take on migration",
+    "Ridges where air rises and carries large birds",
+    "How high they fly, by day and by night",
+    "The project's own power line and its poles"
+   ],
+   "study": "Counts and flight watching through every season, by a named bird expert.",
+   "sources": [
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)",
+    "BirdLife South Africa, Verreaux's Eagle and Wind Farms (2021) and Cape Vulture and Wind Farms (2018)"
+   ]
+  },
+  {
+   "key": "05",
+   "look": [
+    "Roosts in caves, old mine workings, buildings and hollow trees",
+    "Water, and the edges of woods and hedges where bats hunt",
+    "How much they fly at the height of the blades, by season and hour",
+    "Ways they take on migration"
+   ],
+   "study": "Listening for a year, also at the height of the rotor, by a named bat expert.",
+   "sources": [
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)",
+    "NatureScot, Bats and onshore wind turbines (2021)"
+   ]
+  },
+  {
+   "key": "06",
+   "look": [
+    "Ways that large animals take between water and grazing",
+    "Places where they give birth",
+    "Waterholes and salt licks",
+    "Fences, and where animals can cross a road"
+   ],
+   "study": "Where animals move, and whether roads and fences would cut their way.",
+   "sources": [
+    "IFC, Performance Standards on Environmental and Social Sustainability (2012)"
+   ]
+  },
+  {
+   "key": "07",
+   "look": [
+    "Rivers, streams and their banks",
+    "Wetlands and springs",
+    "Land that is under water after heavy rain",
+    "Boreholes, dams and catchments that people drink from",
+    "Where water from roads and pads would run"
+   ],
+   "study": "Where water stands and runs in the wet season, and who uses it.",
+   "sources": [
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)"
+   ]
+  },
+  {
+   "key": "08",
+   "look": [
+    "Airports and airstrips, small ones on farms among them, and the ends of their runways",
+    "The surfaces an aviation authority keeps clear",
+    "Navigation aids and radar, for aircraft and for the weather",
+    "Areas for low flying, helicopter sites and land of the armed forces",
+    "Lights and marking that turbines and masts will need"
+   ],
+   "study": "A question to the aviation authority, the owner of each radar and the ministry of defence, early.",
+   "sources": [
+    "UK Civil Aviation Authority, CAP 764, edition 7",
+    "EUROCONTROL, guidelines on wind turbines and surveillance sensors, edition 1.2",
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)"
+   ]
+  },
+  {
+   "key": "09",
+   "look": [
+    "Boundaries as people know them, and rights by custom",
+    "Grazing, fields and the seasons they are used in",
+    "Paths and routes for livestock",
+    "People who live here without a title",
+    "Indigenous Peoples",
+    "Tourism that lives from the land"
+   ],
+   "study": "Who uses the land and lives from it, with a title or without one, and who has to agree.",
+   "sources": [
+    "IFC, Performance Standards on Environmental and Social Sustainability (2012)"
+   ]
+  },
+  {
+   "key": "10",
+   "look": [
+    "Claims and licences for minerals",
+    "Shafts, tunnels and old workings",
+    "Quarries, blasting and stores of explosives",
+    "Dams for mine waste"
+   ],
+   "study": "A question to the mining authority and to the holder of each licence.",
+   "sources": [
+    "IFC, Performance Standards on Environmental and Social Sustainability (2012)"
+   ]
+  },
+  {
+   "key": "11",
+   "look": [
+    "Roads and railways",
+    "Power lines, pipelines and canals",
+    "Cables in the ground",
+    "Radio links between towers, television and telemetry",
+    "Other wind farms"
+   ],
+   "study": "What crosses the site above and under the ground, and a question to each operator.",
+   "sources": [
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)",
+    "D. F. Bacon for Ofcom, Fixed-link wind-turbine exclusion zone method (2002)"
+   ]
+  },
+  {
+   "key": "12",
+   "look": [
+    "Steep ground and ground that slides",
+    "Rock domes and rock near the surface",
+    "Gullies and soil that washes away",
+    "Faults, sinkholes and caves",
+    "Where fire runs in the dry season"
+   ],
+   "study": "A first look at the ground by a geologist, before roads and foundations are laid out.",
+   "sources": [
+    "IFC, Performance Standards on Environmental and Social Sustainability (2012)"
+   ]
+  },
+  {
+   "key": "13",
+   "look": [
+    "Noise at homes, by day and by night, and a tone in it",
+    "Shadow flicker at windows",
+    "Lights at night",
+    "What is seen from homes, viewpoints, roads and heritage places"
+   ],
+   "study": "The noise there is before anything is built, then what the turbines would add.",
+   "sources": [
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)"
+   ]
+  },
+  {
+   "key": "14",
+   "look": [
+    "How far a blade, or ice from it, could be thrown",
+    "Roads and bridges on the way to the site, and the villages along them",
+    "Where cranes, camps and pits for gravel would stand",
+    "Blasting",
+    "The season of fires"
+   ],
+   "study": "How the parts reach the site, and what keeps people safe while they do.",
+   "sources": [
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)"
+   ]
+  },
+  {
+   "key": "15",
+   "look": [
+    "Other wind farms, built, being built or planned",
+    "Power lines, mines and roads planned nearby",
+    "Noise, collisions, lost habitat and changed views of all of them together"
+   ],
+   "study": "Who else builds nearby, and what adds up.",
+   "sources": [
+    "IFC, Performance Standards on Environmental and Social Sustainability (2012)",
+    "World Bank Group, Environmental, Health, and Safety Guidelines for Wind Energy (2015)"
+   ]
+  }
+ ]
+}

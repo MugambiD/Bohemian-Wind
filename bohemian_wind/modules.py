@@ -29,6 +29,29 @@ SCREENS = {"sitemap": ("Site map", "Terrain, wind, boundary, zones, homes and tu
            "still_open": ("What is still open", "The points no calculation has settled, and the next thing to look into."),
            "reports": ("Reports", "Every report the project can have, with its open points and one button to create it.")}
 
+# Environmental and social screening in its seven parts: key, title, the calculations and tools reached from each. The parts are no steps.
+# This is the one list of them: the module page, the page itself, the Word record and the guide take it from here
+ENVIRONMENT_PARTS = (
+    ("there", "Baseline studies: what is there", ("baseline", "tool:baseline_assessment")),
+    ("ask", "Whom to ask, and what to study", ()),
+    ("studies", "Studies", ("environment", "tool:noise", "tool:noise_bands", "tool:flicker", "tool:visibility")),
+    ("rules", "Environmental studies: what they rule out", ("tool:restrictions_register",)),
+    ("layout", "The layout against them", ()),
+    ("stops", "Stops and quiet modes", ("tool:noise_receptors", "tool:flicker_schedule", "tool:wildlife_stops", "tool:stops_one_clock")),
+    ("standards", "Standards, conditions and promises", ()),
+)
+
+# What each part holds, in a line under its name
+ENVIRONMENT_WORDS = {
+    "there": "What stands, runs, flows and is protected here: first from a desk, then checked on the ground, with the distance kept from each.",
+    "ask": "Where no distance is known, the program proposes none: it names whom to ask, what has been published elsewhere, and what to look for in each of fifteen domains.",
+    "studies": "The program's own screenings of noise, shadow flicker and views. What a specialist finds comes in as an entry of the register, with its paper.",
+    "rules": "Every restriction once, with who set it, how firm it is and on which paper: from an authority, a specialist, a financier, a neighbour, or promised by you.",
+    "layout": "Each turbine, road and cable that stands where the baseline or a restriction does not want it, and the land, megawatts and energy that are left.",
+    "stops": "The rules that stop or quieten turbines, for wildlife, shadow flicker and noise, on one clock: each step of time is counted once.",
+    "standards": "Four published numbers beside the layout, what a reviewer will ask, and every condition and promise with its paper and its end date.",
+}
+
 MODULES = (
     {"key": "prospecting", "title": "Wind site prospecting", "short": "Site prospecting", "workspace": "Explore",
      "question": "Is this place worth a closer look?",
@@ -59,7 +82,7 @@ MODULES = (
      "outside": "Loads and the maker's own site suitability check. No maker's curve comes with the program: you bring in your own."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
      "question": "Who would hear or see the turbines?",
-     "items": ("baseline", "environment", "tool:baseline_assessment", "tool:noise", "tool:noise_bands", "tool:noise_receptors", "tool:flicker", "tool:flicker_schedule", "tool:visibility", "tool:wildlife_stops", "tool:stops_one_clock", "tool:restrictions_register"), "reports": ("site_baseline", "environment"),
+     "items": tuple(i for _, _, items in ENVIRONMENT_PARTS for i in items), "reports": ("site_baseline", "restrictions_record", "environment"),
      "outside": "The environmental and social studies a permit asks for."},
     {"key": "infrastructure", "title": "Preliminary civil and electrical works", "short": "Roads and cables", "workspace": "Design",
      "question": "How much road, cable and line would it take?",
@@ -164,6 +187,11 @@ def _item(key: str, tools: dict) -> dict:
     return {"key": key, "kind": kind, "title": title, "text": text, "label": "", "needs": needs, "gives": gives}
 
 
+def parts() -> list:
+    """The seven parts of Environmental and social screening, for the screens: key, title, what it holds, and the items reached from it."""
+    return [{"key": k, "title": t, "text": ENVIRONMENT_WORDS[k], "items": list(i)} for k, t, i in ENVIRONMENT_PARTS]
+
+
 def listing() -> list:
     """The twelve modules with everything in them, for the screens, the command line and the assistant. No tool and no
     calculation library is loaded for it."""
@@ -171,7 +199,7 @@ def listing() -> list:
     tools = {t["key"]: t for t in toolbox.listing()}
     names = {r[0]: r[1] for r in REPORTS}
     return [{**{k: m[k] for k in ("key", "title", "short", "workspace", "question", "outside")}, "items": [_item(i, tools) for i in m["items"]],
-             "reports": [{"key": r, "title": names[r]} for r in m["reports"]], **({"card": CARDS[m["key"]]} if m["key"] in CARDS else {})} for m in MODULES]
+             "reports": [{"key": r, "title": names[r]} for r in m["reports"]], **({"parts": parts()} if m["key"] == "environment" else {}), **({"card": CARDS[m["key"]]} if m["key"] in CARDS else {})} for m in MODULES]
 
 
 def fact(project, key) -> str:

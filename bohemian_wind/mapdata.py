@@ -47,7 +47,7 @@ MODULE_LAYERS = {
     "flow": ("relief", "contours", "wind", "turbines", "mast", "boundary"),
     "turbines": ("relief", "wind", "boundary", "land_left", "turbines", "mast"),
     "environment": ("relief", "boundary", "turbines", "homes_noise", "homes", "noise_lines", "no_turbine", "baseline"),
-    "baseline": ("relief", "boundary", "study_area", "no_turbine", "no_build", "study_left", "baseline", "stated", "stated_not_kept", "turbines", "mast"),
+    "baseline": ("relief", "boundary", "study_area", "no_turbine", "no_build", "study_left", "baseline", "stated", "stated_not_kept", "restrictions", "restrictions_not_kept", "restrictions_open", "turbines", "mast"),
     "infrastructure": ("relief", "contours", "boundary", "turbines", "roads", "cables", "line", "mast"),
     "grid": ("relief", "boundary", "turbines", "cables", "line", "baseline"),
     "economics": ("relief", "boundary", "turbines", "roads", "cables", "line", "mast"),
@@ -424,7 +424,22 @@ def _study_layers(project, out_=None) -> list:
     out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²" + (f"; {a['not_known']['n']} distances not known" if a["not_known"]["n"] else "") + ")", "picture", **_at(pic, now), bounds=bounds_of(grid), swatch="land_left",
                  note="After the distances of the baseline and the stated ones. Slope, wind and the search radius come on top in Micrositing and energy.")]
     from .environment import restrictions as restr  # noqa: PLC0415
+    out += _register_layers(project, a, land, project.restrictions(b) if out_ is None else out_.rows)
     return out + _stated(project, project.stated_distances(b) if out_ is None else [restr.to_stated(r) for r in out_.rows if restr.is_plain(r)], {s["id"]: next((x for x in s["layouts"] if x["now"]), None) for s in a["stated"]})
+
+
+def _register_layers(project, a: dict, land, rows: list) -> list:
+    """The other entries of the restrictions register: the ground each one rules out as the program works it out, those the present
+    layout does not keep on a layer of their own, and the places of entries whose value is not known or that are only recorded."""
+    from . import baselines  # noqa: PLC0415
+    by: dict = {"kept": [], "not kept": [], "open": []}
+    at = lambda p: [round(p[1], 6), round(p[0], 6)]      # noqa: E731
+    for e in baselines.register_shapes(project, a, land, rows):
+        props = {"name": e["name"], "id": e["id"], "category": e["text"]}
+        by[e["state"]].append([{"type": "Feature", "properties": dict(props), "geometry": {"type": "Point", "coordinates": at(c[0])} if k == "point" else {"type": "LineString", "coordinates": [at(p) for p in c]} if k == "line"
+                                else {"type": "Polygon", "coordinates": [[at(p) for p in ring] for ring in c]}} for k, c in e["shapes"]])
+    return [layer(k, "Land", f"{n} ({len(by[s])})", "shapes", [q for g in by[s] for q in g]) for k, n, s in
+            (("restrictions", "Other restrictions", "kept"), ("restrictions_not_kept", "Other restrictions not kept", "not kept"), ("restrictions_open", "Restrictions without land: not known, or recorded only", "open")) if by[s]]
 
 
 def _stated(project, stated: list, kept: dict) -> list:

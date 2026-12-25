@@ -577,6 +577,37 @@ def set_reach(project, what: str, km) -> None:
     _put(project, reach=own)
 
 
+def set_stage(project, stage) -> None:
+    """Where the project stands, one of the sixteen stages; empty: not said. One line on the page: nothing is managed by it."""
+    try:
+        _put(project, stage=restr.stage_no(stage) if str(stage if stage is not None else "").strip() else None)
+    except bl.BaselineError as e:
+        raise ProjectError(str(e)) from e
+
+
+def _count(v, what: str, lo: float, hi: float) -> float | None:
+    if v in (None, ""):
+        return None
+    try:
+        x = float(str(v).replace(",", "."))
+        if not lo <= x <= hi:
+            raise ValueError
+    except ValueError:
+        raise ProjectError(f"{what}: a number from {lo:g} to {hi:g}.") from None
+    return x
+
+
+def set_soon_days(project, days) -> None:
+    """How many days before its end an entry of the register is marked; empty: 180."""
+    v = _count(days, "Days before the end", 1, 1500)
+    _put(project, soon_days=None if v is None or int(v) == restr.SOON_DAYS else int(v))
+
+
+def set_foundation(project, metres) -> None:
+    """Half the width of a foundation, for the distances counted from its edge; empty: not known, and half the rotor is counted."""
+    _put(project, foundation_m=_count(metres, "Half the width of the foundation, m", 1, 40))
+
+
 def leave_open(project, key: str) -> None:
     """The first of the three choices for a category whose distance is asked: nothing is held round it until somebody has answered. A
     working distance the project had for it, of its own or of the earlier format, ends."""
@@ -761,7 +792,7 @@ def _assemble(project, b: bl.Baseline, reg: dict, hidden: dict | None = None) ->
                      "stage_text": restr.STAGES[S["stage"]] if S["stage"] is not None else ""}
     _works(project, a, b, reg["records"], tip, rotor, land.grid.to_xy, hidden is not None)
     lay = project.result("layout") or {}
-    a["layout"] = {"turbines": len(lay.get("positions") or []), "at": lay.get("at") or "", "p50_gwh": lay.get("p50_gwh"), "left_km2": (lay.get("constraints") or {}).get("buildable_km2"),
+    a["layout"] = {"turbines": len(lay.get("positions") or []), "at": lay.get("at") or "", "p50_gwh": lay.get("p50_gwh"), "capacity_mw": lay.get("capacity_mw"), "left_km2": (lay.get("constraints") or {}).get("buildable_km2"),
                    "stale": bool(lay) and bool(project.stale_reason("layout"))}
     a["views"] = _views(project, b, lay)
     a["history"] = [{k: v for k, v in h.items() if k != "written"} for h in history(project)]
@@ -864,6 +895,28 @@ def features_of(b: bl.Baseline, text: str = "", category: str = "", status: str 
             and (not t or t in f"{i.id} {i.name} {bl.BY_KEY[i.category].label} {i.notes}".lower())]
     return {"n": len(rows), "start": start, "rows": [{"id": i.id, "name": i.name, "category": i.category, "label": bl.BY_KEY[i.category].label, "where": bl.whereabouts(b, i, centre), "kind": i.kind, "status": i.status or "", "source": i.given or i.source,
                                                       "date": i.date, "notes": i.notes, "own_m": i.buffer_file, "photo": i.photo, "receptor": i.receptor} for i in rows[start:start + most]]}
+
+
+def register_shapes(project, a: dict, land, rows: list) -> list:
+    """The entries of the register that are more than one plain distance, as shapes for a map or a picture: [{"id", "name", "text",
+    "state": "kept" | "not kept" | "open", "shapes": [(kind, coords)]}]. What the program works out is the ground it rules out; an entry
+    whose value is not known, or that is only recorded, is its own place ("open")."""
+    T = restr.Turbine(a["tip_m"], a["rotor_m"], project.foundation_m())
+    told, out = {r["id"]: r for r in a["restrictions"]}, []
+    for r in rows:
+        if r["status"] == "superseded" or restr.is_plain(r) or not r["shapes"]:
+            continue
+        works = next((w for w in restr.WORKS if restr.kept_by_layout(r, w)), None)
+        t = told.get(r["id"]) or {}
+        now = next((x for x in t.get("layouts") or [] if x.get("now")), None)
+        bad = bool(now and now["state"] == "not kept") or any(w["state"] == "not kept" for w in t.get("works") or [])
+        got = []
+        if works:
+            z = bs.heights_on(land.grid, _terrain(project)) if r["form"] in ("surface", "volume") or r["from"] == "tip_3d" else (None, None)
+            got = [("polygon", p) for p in bs.outlines(restr.cells(r, land.grid, T, *z, works)[0], land.grid)]
+        out.append({"id": r["id"], "name": r["name"], "text": f"{restr.LIMITS[r['limit']][0]}: {restr.rule_text(r)}" + (". Not kept" if bad else ""), "state": "not kept" if got and bad else "kept" if got else "open",
+                    "shapes": got or [(s["kind"], s["coords"]) for s in r["shapes"]]})
+    return out
 
 
 def take_out(project, key: str, shape: bool = False) -> dict:
