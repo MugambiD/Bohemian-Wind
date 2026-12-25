@@ -141,6 +141,36 @@ def test_a_road_through_a_no_turbine_area_is_not_named_and_through_a_no_works_ar
     assert bad(no_w, 0) is True and bad(no_t, 0) is True
 
 
+@pytest.mark.parametrize("more", [{"form": "outline"}, {"form": "outline", "limit": "no_works"}, {"form": "outline", "limit": "hold"}, {"form": "distance", "value": 0}, {"form": "outline", "from": "tip_plan"}])
+def test_a_turbine_that_stands_on_the_ground_itself_is_never_kept(more):
+    """Found by drawing an area over a turbine on the page: with no distance to keep, the half metre that is let pass hid it."""
+    r = rule(shapes=[{"kind": "polygon", "coords": [site.ring(-300, -300, 300, 300)]}], **more)
+    r["id"] = "R1"
+    edge = 300.0 + (T.radius if more.get("from") == "tip_plan" else 0.0)
+    state = lambda x: R.against([r], [dict(zip(("lat", "lon"), FLAT.to_latlon(float(x), 0.0)), id="T1")], FLAT.to_xy, T)[0]["state"]  # noqa: E731
+    assert [state(x) for x in (0, 299, edge - 1, edge + 1, 2000)] == ["not kept", "not kept", "not kept", "kept", "kept"]
+
+
+def test_a_layout_is_judged_as_each_position_is():
+    """Every kind of rule of the invented site that has a place, against positions all over it: the state of a layout, turbine by turbine,
+    is what the rule says of each position. Only the half metre at the edge of a distance may differ."""
+    rng = np.random.default_rng(86)
+    x, y = rng.uniform(-3500, 3500, 3000), rng.uniform(-3500, 3500, 3000)
+    lat, lon = FLAT.to_latlon(x, y)
+    turbines = [{"id": str(k), "lat": float(a), "lon": float(b)} for k, (a, b) in enumerate(zip(lat, lon))]
+    seen = 0
+    for r in site.records():
+        if r["form"] not in R.PLACED or not R.kept_by_layout(r):
+            continue
+        got, row = R.spots(r, x, y, FLAT.to_xy, T), R.against([r], turbines, FLAT.to_xy, T)[0]
+        named = {q["id"] for q in row["too_near"]}
+        want = {str(k) for k in np.flatnonzero(got["bad"])}
+        apart = [k for k in named ^ want if got["need"] is None or got["m"][int(k)] <= 0 or abs(got["m"][int(k)] - got["need"]) > R.ROUND_M]
+        assert not apart and (row["state"] == "not kept") == bool(named), (r["id"], r["name"], len(apart))
+        seen += bool(want)
+    assert seen >= 6
+
+
 def test_a_distance_round_a_place_holds_for_a_road_by_the_roads_own_edge():
     r = rule(limit="no_works", value=100, **{"from": "works"})
     r["id"] = "R1"

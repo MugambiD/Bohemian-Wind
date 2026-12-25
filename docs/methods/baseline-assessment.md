@@ -8,7 +8,7 @@ How the baseline file itself is made, layer by layer, is in the [site baseline g
 
 ## The page in seven parts
 
-The parts are not steps. None has to come first, and a paper from outside can enter at any of them. The page opens at the part you used last.
+The parts are not steps. None has to come first, and a paper from outside can enter at any of them. *Baseline assessment* in the menus opens the first. The page of the module names all seven, each with its tools.
 
 | Part | What it holds |
 |---|---|

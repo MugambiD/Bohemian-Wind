@@ -2662,7 +2662,7 @@
       e.preventDefault();
       if (go.getAttribute('aria-disabled') === 'true') { toast('Open or create a project first.'); return; }
       view = go.dataset.go; need = null; menuOpen = null;
-      if (view === 'baseline' && (go.dataset.part || !go.closest('#main'))) BASE.state.part = go.dataset.part || 'there';
+      if (view === 'baseline') BASE.state.part = go.dataset.part || 'there';
       if (view.startsWith('tool:') && !TB) { render(); loadToolbox(); return; }
       if (view.startsWith('tool:')) toolResult = (toolResult && toolResult.tool === view.slice(5)) ? toolResult : null;
       render();

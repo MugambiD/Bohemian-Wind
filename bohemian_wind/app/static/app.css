@@ -1142,7 +1142,8 @@ details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px,
 .baseways .way .links, .basepage .card > .links { margin-top: 10px; }
 .baseways .way .field { margin-top: 10px; margin-bottom: 0; }
 .baseways .btn.on { background: var(--signal); color: var(--signal-ink); }
-.basedraw { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--tint); }
+.basedraw { margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--signal), var(--shadow); }
+.basedraw p { font-size: 13.5px; } .basedraw .links { margin-top: 5px; gap: 4px; } .basedraw .btn { padding: 5px 9px; min-height: 30px; }
 .basetab td { vertical-align: top; }
 .basetab.cats { table-layout: fixed; min-width: 640px; }
 .basetab .state.info svg, .basefind .state.info svg { color: var(--muted); }

@@ -190,6 +190,15 @@ def test_a_distance_is_asked_held_left_open_or_tried(ridge, chrome, tmp_path):
         assert "It would take" in text and "Nothing in the project has changed" in text and re.search(r"p(age|aragraph)", text) and "Read on" in text
         assert (folder / "project.json").read_bytes() == was
         page.click('[data-base="try-close"]')
+        # for a category with a starting distance the published values stand where its distance is changed
+        part(page, "there")
+        page.click('tr[data-cat="house"] [data-base="edit"]')
+        assert "Offered, not applied" in page.inner_text(".published") and "1.5 × tip height" in page.inner_text(".published")
+        page.click('.published [data-base="try"]')
+        page.wait_for_selector(".basewithout")
+        assert "World Bank Group" in page.inner_text(".basewithout") and (folder / "project.json").read_bytes() == was
+        page.click('[data-base="try-close"]')
+        part(page, "ask")
         # the fifteen domains, each with things to look for
         assert page.locator("details[data-domain]").count() == 15
         page.click('details[data-domain="04"] > summary')

@@ -4,7 +4,7 @@
    the user enters. It says kept, not kept or not known, and gives no verdict on any requirement. */
 window.BWParts = (kit, B, h) => {
   'use strict';
-  const { esc, num, card, tile, state, ICON, day, table } = kit, { val, opt, field, input, fold, pickFile, far, n_, low, called, places, drawing, typed, send, busy, cap } = h;
+  const { esc, num, card, tile, state, ICON, day, table } = kit, { val, opt, field, input, fold, pickFile, far, n_, low, called, places, typed, send, busy, cap } = h;
   const P = () => B.data.page, L = () => P().lists, off = () => busy() ? ' disabled' : '';
   const LOOK = { kept: 'ok', 'not kept': 'over', 'not known': 'near', 'not checked': 'near' };
   const word = s => state(LOOK[s] || 'near', cap(s));
@@ -16,23 +16,32 @@ window.BWParts = (kit, B, h) => {
   const earlier = r => r.distance_from === 'kept' || (r.distance_from === 'default' && r.ask_first && B.data.assessment.format === 1);
   const NONE = 'No distance is known: ask', secret = id => (P().secret.entries.find(e => e.id === id) || {});
 
+  // what has been published for a category: a distance to keep can be tried, everything else is only read
+  function published(r) {
+    const vs = P().values[r.key] || [], can = vs.filter(v => v.can_be_tried), more = vs.filter(v => !v.can_be_tried);
+    return `${can.length ? `<select id="pv-${esc(r.key)}" aria-label="A published value for ${esc(low(r.label))}">${can.map(v => opt(v.id, `${v.text}: ${v.name}`, '')).join('')}</select><small>Offered, not applied: no requirement.</small><span class="links"><button class="btn quiet small" type="button" data-base="try" data-key="${esc(r.key)}">Try it</button></span>` : '<small>None that is a distance to keep.</small>'}${more.length ? `<details class="more"><summary>${n_(more.length, can.length ? 'more value' : 'published value')}</summary><ul class="plain">${more.map(v => `<li><small><b>${esc(v.text)}</b>, ${esc(v.kind)}: ${esc(v.name)}. ${esc(v.source_text)}</small></li>`).join('')}</ul></details>` : ''}`;
+  }
+  // a published value that is tried: what it would take, on every part of the page until it is put back
+  function trial() {
+    const T = B.trial;
+    return !T ? '' : `<section class="card basewithout" aria-live="polite"><h2>Tried: ${esc(low(T.label))}, ${esc(T.value.text)}</h2><div class="tiles">${tile('It would take on top', `${num(T.takes_km2, 2)} <small>km²</small>`, `land left: ${num(T.left_km2, 1)} now, ${num(T.left_with_km2, 1)} with it`)}${T.of ? tile('Turbines nearer than that', num(T.turbines_nearer.length, 0), T.turbines_nearer.length ? esc(T.turbines_nearer.slice(0, 12).join(', ')) : `of ${num(T.of, 0)} in the present layout`) : ''}</div>
+      <p class="note">${esc(cap(T.value.kind))}, ${esc(T.value.measured)}. ${esc(T.value.source_text)}. Read on ${esc(day(T.value.read_on))}.</p><p class="hint">Nothing in the project has changed. The value was published for its own place and purpose: whether it fits here is for you and the people you ask.</p>
+      <div class="links"><button class="btn small" type="button" data-base="take" data-key="${esc(T.key)}" data-value="${esc(T.value.id)}"${off()}>Take it as a working value of mine</button><button class="btn quiet small" type="button" data-base="try-close">Put it back</button></div></section>`;
+  }
+
   // ---------- 2: whom to ask, and what to study ----------
   function ask(D, A) {
-    const asked = A.categories.filter(r => r.ask_first || r.not_known), V = P().values, S = P().secret;
+    const asked = A.categories.filter(r => r.ask_first || r.not_known);
     const rows = asked.map(r => {
-      const vs = V[r.key] || [], can = vs.filter(v => v.can_be_tried), more = vs.filter(v => !v.can_be_tried);
       const now = r.not_known === r.n ? state('near', 'Not known: ask') : `${r.distances_m.map(m => `${num(m, 0)} m`).join(', ')}<br><small>${esc(r.distance_from === 'yours' ? `yours: ${r.distance_kind}` : earlier(r) ? 'working value of the earlier format' : 'given for the feature')}</small>`;
       return `<tr data-asked="${esc(r.key)}"><td><b>${esc(r.label)}</b><br><small>${n_(r.n, 'feature')}${r.not_known && r.not_known < r.n ? `, not known for ${num(r.not_known, 0)}` : ''}</small></td>${cell('Distance', now)}${cell('Whom to ask', `${esc(r.asked_who || r.ask || 'the authority')}<br><select data-basec="asked" data-key="${esc(r.key)}" aria-label="Asked about ${esc(r.label)}">${D.asked.map(a => opt(a, cap(a), r.asked)).join('')}</select>`)}
-        ${cell('What has been published', `${can.length ? `<select id="pv-${esc(r.key)}" aria-label="A published value for ${esc(low(r.label))}">${can.map(v => opt(v.id, `${v.text}: ${v.name}`, '')).join('')}</select><small>Offered, not applied: no requirement.</small><span class="links"><button class="btn quiet small" type="button" data-base="try" data-key="${esc(r.key)}">Try it</button></span>` : '<small>None that is a distance to keep.</small>'}${more.length ? `<details class="more"><summary>${n_(more.length, can.length ? 'more value' : 'published value')}</summary><ul class="plain">${more.map(v => `<li><small><b>${esc(v.text)}</b>, ${esc(v.kind)}: ${esc(v.name)}. ${esc(v.source_text)}</small></li>`).join('')}</ul></details>` : ''}`)}
+        ${cell('What has been published', published(r))}
         <td class="acts"><button class="btn quiet small" type="button" data-base="edit" data-key="${esc(r.key)}" aria-expanded="${B.edit === r.key}">My own distance</button>${r.distance_from === 'yours' || earlier(r) ? `<button class="btn quiet small" type="button" data-base="leave-open" data-key="${esc(r.key)}">Ask, and leave it open</button>` : ''}</td></tr>${B.edit === r.key ? h.editRow(D, r) : ''}`;
     }).join('');
     const loose = A.not_known.rows.filter(r => !r.category);
     const first = card(`Distances to ask for <small>${esc(A.not_known.n ? A.not_known.text : 'none is open')}</small>`, `${rows ? tab('asks', ['17%', '14%', '21%', '26%', '22%'], ['What', 'Distance', 'Whom to ask', 'What has been published', ''], rows) : '<p class="note">Nothing in the baseline has a distance that must be asked for.</p>'}
       ${loose.length ? `<p class="note">In the register without a value: ${loose.map(r => `${esc(r.name)} (${esc(r.id)})${r.ask ? `, ask ${esc(r.ask)}` : ''}`).join('; ')}.</p>` : ''}
       <p class="hint">Where no distance is known, only the feature's own ground is ruled out, and nothing is drawn round it. Three choices: ask and leave it open, hold a working distance of your own, or try a published value and look at what it would take.</p>`);
-    const T = B.trial, trial = !T ? '' : `<section class="card basewithout" aria-live="polite"><h2>Tried: ${esc(low(T.label))}, ${esc(T.value.text)}</h2><div class="tiles">${tile('It would take', `${num(T.takes_km2, 2)} <small>km²</small>`, `land left: ${num(T.left_km2, 1)} now, ${num(T.left_with_km2, 1)} with it`)}${T.of ? tile('Turbines nearer than that', num(T.turbines_nearer.length, 0), T.turbines_nearer.length ? esc(T.turbines_nearer.slice(0, 12).join(', ')) : `of ${num(T.of, 0)} in the present layout`) : ''}</div>
-      <p class="note">${esc(cap(T.value.kind))}, ${esc(T.value.measured)}. ${esc(T.value.source_text)}. Read on ${esc(day(T.value.read_on))}.</p><p class="hint">Nothing in the project has changed. The value was published for its own place and purpose: whether it fits here is for you and the people you ask.</p>
-      <div class="links"><button class="btn small" type="button" data-base="take" data-key="${esc(T.key)}" data-value="${esc(T.value.id)}"${off()}>Take it as a working value of mine</button><button class="btn quiet small" type="button" data-base="try-close">Put it back</button></div></section>`;
     // the fifteen domains: what to look for, what a study covers, whom to ask
     const cat = Object.fromEntries(A.categories.map(r => [r.key, r])), E = Object.fromEntries(A.empty.map(r => [r.key, r]));
     const dom = P().domains.map(d => {
@@ -46,7 +55,7 @@ window.BWParts = (kit, B, h) => {
     const near = A.reach || [], reach = card(`Near enough to ask about <small>${n_(near.length, 'feature')}</small>`, `${near.length ? tab('near', null, ['What', 'How far', 'Asked about within'], near.slice(0, 40).map(r => `<tr><td><b>${esc(r.name || r.label)}</b><br><small>${esc(r.label)} · ${esc(r.id)}</small></td>${cell('How far', r.km ? `${num(r.km, 1)} km from the project area` : 'in or beside the project area')}${cell('Asked about within', `${num(r.reach_km, 0)} km`)}</tr>`).join('')) : '<p class="note">No airfield, radar, protected area or nest of the baseline lies within its reach.</p>'}
       <p class="hint">${esc(P().world_heritage)} A reach is never drawn as an area without turbines.</p>
       <details class="more" ${fold('base-reach')}><summary>How far out to ask</summary><div class="reaches">${P().reaches.map(r => field('re-' + r.key, `${esc(r.label)}, km`, `<div class="with-btn">${input('re-' + r.key, { type: 'number', min: 0, max: 200, value: r.km })}<button class="btn small" type="button" data-base="reach" data-key="${esc(r.key)}"${off()}>Save</button></div>`, `${esc(r.why)}. Starting value ${num(r.start, 0)} km.`)).join('')}</div></details>`);
-    return { side: `${trial}${reach}`, wide: `${first}${list}${rules()}` };
+    return { side: reach, wide: `${first}${list}${rules()}` };
   }
   // rules of a country's law, as the user has checked them: kept on this computer, none shipped
   function rules() {
@@ -59,7 +68,7 @@ window.BWParts = (kit, B, h) => {
 
   // ---------- 3: studies ----------
   function studies(D, A) {
-    const s = P().screening, T = P().tools, run = k => T[k];
+    const s = P().screening;
     const res = s ? `<div class="tiles">${tile('Homes screened', num(s.homes, 0), `${s.stale ? 'out of date: run it again' : 'up to date'}, ${esc(day(s.at))}`)}${tile('Above the noise level', num(s.over, 0), `level used: ${num(s.limit, 0)} dB(A); highest ${num(s.highest, 1)}`)}${tile('Above a flicker limit', num(s.flicker_over, 0), `highest ${num(s.hours, 0)} hours a year, worst case`)}</div>` : '<p class="note">Noise and shadow flicker have not been screened for this layout yet.</p>';
     const list = P().parts.find(p => p.key === 'studies').items;
     return { side: card('Noise and shadow flicker at homes', `${res}<div class="links"><button class="btn small" type="button" data-go="environment">Open the screening</button></div>`) + h.views(A),
@@ -105,7 +114,7 @@ window.BWParts = (kit, B, h) => {
     const time = `<div class="row3">${T('months', 'Months', { placeholder: '4-10, or 11-2 over the new year' })}${T('dates', 'Or dates', { placeholder: '15 April to 31 October' })}${T('wind_below', 'Wind at the hub below, m/s', { type: 'number' })}</div><div class="row3">${T('hour_from', 'From', { placeholder: '22:00, sunset, sunset-0.5' })}${T('hour_to', 'To', { placeholder: '06:00, sunrise' })}${T('temp_above', 'Air warmer than, °C', { type: 'number' })}</div>
       <div class="row3">${T('event', 'Or something that is detected', { placeholder: 'recorded; enter its hours as a scenario' })}${T('rain_below', 'Rain below, mm/h', { type: 'number' })}<div></div></div>`, window_ = ['window', 'condition'].includes(f) || limit === 'operating';
     const where = !placed ? '' : `${field('rr-features', 'Where', input('rr-features', { value: (e.features || []).join('; '), list: 'rr-list', placeholder: 'a feature of the baseline: its name or ID' }), `Or draw it: ${['point', 'line', 'polygon'].map(k => `<button class="btn quiet small${(d || g || {}).kind === k ? ' on' : ''}" type="button" data-base="draw" data-kind="${k}" data-for="rule"${off()}>${{ point: 'point', line: 'line', polygon: 'area' }[k]}</button>`).join('')}`)}
-      <datalist id="rr-list">${(D.places || []).map(q => `<option value="${esc([called(q), q.where, q.id].filter(Boolean).join(' · '))}"></option>`).join('')}</datalist>${d ? drawing(d) : ''}${g ? field('rr-at', 'Its place', `<input id="rr-at" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude; the next point after a semicolon.') : e.drawn && e.drawn.length ? '<p class="hint">It has a shape of its own on the map. Draw again to replace it.</p>' : ''}`;
+      <datalist id="rr-list">${(D.places || []).map(q => `<option value="${esc([called(q), q.where, q.id].filter(Boolean).join(' · '))}"></option>`).join('')}</datalist>${g ? field('rr-at', 'Its place', `<input id="rr-at" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude; the next point after a semicolon.') : e.drawn && e.drawn.length ? '<p class="hint">It has a shape of its own on the map. Draw again to replace it.</p>' : ''}`;
     return `<section class="card baserule" id="rule-form"><h2>${e.id ? `Change: ${esc(e.name)} <small>${esc(e.id)}</small>` : 'A new restriction'}</h2>
       <div class="row2">${pick('limit', 'What is limited', L().limits, limit, undefined, esc(about || ''))}${pick('form', 'The form of the rule', L().forms, f, undefined, esc(shape || ''))}</div>
       <div class="row2">${T('name', 'Name', { placeholder: 'the place, or what it is about' })}${pick('domain', 'Domain', L().domains, e.domain, 'By the feature')}</div>${where}${value}${window_ ? time : ''}
@@ -256,5 +265,5 @@ window.BWParts = (kit, B, h) => {
     }
     return false;
   }
-  return { ask, studies, rules: ruled, layout, stops, standards, click, change };
+  return { trial, published, ask, studies, rules: ruled, layout, stops, standards, click, change };
 };

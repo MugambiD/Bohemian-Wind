@@ -49,13 +49,13 @@ window.BWBaseline = (kit => {
     const parts = A && D.page ? D.page.parts : null, now = parts && (parts.find(p => p.key === B.part) || parts[0]);
     const head = `<header>${crumb('baseline')}<h1>Environmental and social screening ${labelChip('Experimental')}</h1><p>What is there, what it rules out, who said so and on which paper, and the land that is left.</p></header>`;
     const work = busy() && kit.job().steps.includes('desk') ? kit.workingPanel() : E && E.step === 'desk' ? kit.errorPanel() : '';
-    const map = kit.mapSide('baseline');
+    const map = kit.mapSide('baseline').replace('</aside>', `${B.draw ? drawing(B.draw) : ''}</aside>`);        // the buttons of a drawing stand under the map it is drawn on
     if (!D) return `<div class="page modpage basepage">${head}${work}<div class="msplit"><div class="mside">${B.trouble && fresh ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : `<p class="note" role="status">${ICON.ring}Working out the land ...</p>`}</div>${map}</div></div>`;
     if (!A) return `<div class="page modpage basepage">${head}${work}<div class="msplit"><div class="mside">${B.trouble ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : ''}${ways(D, null)}</div>${map}</div>${foot()}</div>`;
     const tabs = `<nav class="bparts" aria-label="The seven parts of this page">${parts.map(p => `<button type="button" data-base="part" data-key="${p.key}"${p.key === now.key ? ' aria-current="page"' : ''}>${esc(p.title)}</button>`).join('')}</nav><p class="partline">${esc(now.text)}</p>`;
     const P = now.key === 'there' ? { side: `${costly(A)}${ways(D, A)}`, wide: `${byCategory(D, A)}${openPoints(A)}${homes(D, A)}${tenure(D, A)}${absent(D, A)}` } : PARTS[now.key](D, A);
     return `<div class="page modpage basepage part-${now.key}${fresh ? '' : ' late'}"${fresh ? '' : ' aria-busy="true"'}>${head}${tabs}${work}${standing(A)}${['there', 'layout'].includes(now.key) ? findings(A) : ''}${now.key === 'there' ? tiles(A) : ''}
-      <div class="msplit"><div class="mside">${without()}${P.side}</div>${map}</div>
+      <div class="msplit"><div class="mside">${without()}${PARTS.trial()}${P.side}</div>${map}</div>
       <div class="mwide">${P.wide}${files(D, A)}</div>${foot()}</div>`;
   }
   const foot = () => '<p class="hint outside"><b>What this is:</b> a screening record prepared by you. It is not an environmental impact assessment, and it does not say that anything the law asks for has been done. The distances are provisional working values: local law comes first.</p>';
@@ -119,7 +119,7 @@ window.BWBaseline = (kit => {
     const area = has && !A ? '' : `<div class="way"><h3>${A ? 'Add an outline to the project area' : 'The project area'}</h3><p class="note">${A ? 'Land that joins the project. It makes the next revision.' : 'The land the project can use. Everything else is measured from it.'}</p>
       ${g ? `${field('ba-ring', 'Its corners', `<input id="ba-ring" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude; the next corner after a semicolon.')}
       <div class="links"><button class="btn primary small" type="button" data-base="area-save"${off}>Save the project area</button><button class="btn quiet small" type="button" data-base="draw-cancel">Cancel</button></div>`
-      : `<div class="links"><button class="btn small${d ? ' on' : ''}" type="button" data-base="draw" data-kind="area"${off}>Draw it on the map</button></div>${d ? drawing(d) : ''}`}
+      : `<div class="links"><button class="btn small${d ? ' on' : ''}" type="button" data-base="draw" data-kind="area"${off}>Draw it on the map</button></div>`}
       ${A ? '' : `${field('at-boundary', 'Or a boundary file', `<div class="with-btn"><input id="at-boundary" type="text" spellcheck="false" placeholder="GeoJSON, KML, KMZ or shapefile"><button class="btn" type="button" data-pick="file" data-for="at-boundary" data-attach="boundary" data-title="Site boundary"${off}>Browse</button></div>`)}`}</div>`;
     const refused = S().project.baseline_refused, bad = refused && !A ? `<div class="note warnbox" role="alert"><p><b>${esc(refused.file)} was not taken: ${n_(refused.errors, 'error')}.</b></p><ul class="plain">${refused.first.slice(0, 4).map(e => `<li>${esc(e.code)}${e.id ? ' · ' + esc(e.id) : ''}: ${esc(e.text)}</li>`).join('')}</ul></div>` : '';
     if (!A) return `<section class="card baseways"><h2>${has ? 'Three ways to begin' : 'First the project area'}</h2>${bad}${has ? '' : area}${desk}${file}${has ? addForm(D, A) : ''}</section>`;
@@ -130,7 +130,7 @@ window.BWBaseline = (kit => {
   function addForm(D) {
     const g = B.geo && B.geo.for === 'add' ? B.geo : null, d = B.draw && B.draw.for === 'add' ? B.draw : null, off = busy() ? ' disabled' : '';
     const pick = `<div class="links">${['point', 'line', 'polygon'].map(k => `<button class="btn small${(d || g || {}).kind === k ? ' on' : ''}" type="button" data-base="draw" data-kind="${k}"${off}>${SHAPE[k]}</button>`).join('')}</div>`;
-    if (!g) return `<div class="way"><h3>Add on the map</h3><p class="note">A point, a line or an area, with what it is and where you know it from. Each addition makes the next revision of the baseline.</p>${pick}${d ? drawing(d) : ''}</div>`;
+    if (!g) return `<div class="way"><h3>Add on the map</h3><p class="note">A point, a line or an area, with what it is and where you know it from. Each addition makes the next revision of the baseline.</p>${pick}</div>`;
     const cats = D.categories.filter(c => c.kinds.includes(KIND[g.kind])), cur = g.category || '', C = cats.find(c => c.key === cur), nest = cur === 'biodiversity';
     const groups = [...new Set(cats.map(c => c.group))];
     return `<div class="way baseadd"><h3>Add on the map</h3>${pick}
@@ -149,7 +149,7 @@ window.BWBaseline = (kit => {
   const NEED = { point: 1, line: 2, polygon: 3 };
   const drawing_ = what => (B.draw || B.geo || {}).for === what;
   const places = pts => pts.map(p => `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`).join('; ');
-  const drawing = d => `<div class="note basedraw" role="status"><p>${d.kind === 'point' ? 'Click on the map where it is.' : `Click the ${d.kind === 'line' ? 'points of the line' : 'corners of the area'} on the map, then finish. A double click ends it too. ${n_(d.pts.length, 'point')} so far.`}</p>
+  const drawing = d => `<div class="note basedraw" role="status"><p>${d.kind === 'point' ? 'Click on the map where it is.' : `Click the ${d.kind === 'line' ? 'points of the line' : 'corners of the area'} on the map, then Finish or a double click. ${n_(d.pts.length, 'point')} so far.`}</p>
     <div class="links">${d.kind === 'point' ? '' : `<button class="btn small" type="button" data-base="draw-finish"${d.pts.length >= NEED[d.kind] ? '' : ' disabled'}>Finish</button>${d.pts.length ? '<button class="btn quiet small" type="button" data-base="draw-back">Take the last point back</button>' : ''}`}<button class="btn quiet small" type="button" data-base="draw-cancel">Cancel</button>
     <button class="btn quiet small" type="button" data-base="draw-type">Type the coordinates</button></div></div>`;
 
@@ -184,6 +184,7 @@ window.BWBaseline = (kit => {
     return `<tr class="editrow"><td colspan="7"><div class="row3">${field('bd-m', `Distance kept from ${esc(low(r.label))}, m`, input('bd-m', { type: 'number', min: 0, max: 20000, value: r.yours ?? '', placeholder: `empty: ${r.default}` }))}
       ${field('bd-kind', 'What kind of value it is', `<select id="bd-kind">${D.kinds.map(x => opt(x, x, k)).join('')}</select>`)}${field('bd-src', 'Where it is written', input('bd-src', { value: r.distance_from === 'yours' && !/^set in this project$/.test(r.distance_source) ? r.distance_source : '', placeholder: 'the regulation and clause, or your reason' }))}</div>
       <p class="hint">Your value applies to every feature of the category, also where the baseline gives a feature a distance of its own: the program then names each larger one it replaces.</p>
+      ${B.part === 'there' && (D.page.values[r.key] || []).length ? `<div class="field published"><label for="pv-${esc(r.key)}">What has been published</label>${PARTS.published(r)}</div>` : ''}
       <div class="links"><button class="btn primary small" type="button" data-base="distance" data-key="${esc(r.key)}">Save</button>${r.yours == null ? '' : `<button class="btn small" type="button" data-base="distance-clear" data-key="${esc(r.key)}">Take my value out</button>`}<button class="btn quiet small" type="button" data-base="edit" data-key="${esc(r.key)}">Cancel</button></div></td></tr>`;
   }
 
@@ -198,7 +199,7 @@ window.BWBaseline = (kit => {
     return `
       ${field('bt-feature', 'The place it was stated for', input('bt-feature', { list: 'bt-list', placeholder: g ? 'a point on the map' : 'a feature of the baseline: type its name or what it is' }), `Or <button class="btn quiet small" type="button" data-base="draw" data-kind="point" data-for="stated"${off}>choose a point on the map</button>`)}
       ${g ? field('bt-at', 'Where', `<input id="bt-at" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude.') : ''}
-      <datalist id="bt-list">${named.map(f => `<option value="${esc([called(f), f.where, f.id].filter(Boolean).join(' · '))}"></option>`).join('')}</datalist>${d ? drawing(d) : ''}
+      <datalist id="bt-list">${named.map(f => `<option value="${esc([called(f), f.where, f.id].filter(Boolean).join(' · '))}"></option>`).join('')}</datalist>
       <div class="row3">${field('bt-place', 'Its name', input('bt-place', { placeholder: g ? 'as people call it' : 'empty: the name in the baseline' }))}${field('bt-m', 'Distance, m', input('bt-m', { type: 'number', min: 1, max: 50000 }))}${field('bt-role', 'Stated by', `<select id="bt-role">${Object.entries(D.roles).map(([k, v]) => opt(k, v, '')).join('')}</select>`)}</div>
       <div class="row3">${field('bt-who', 'Who', input('bt-who', { placeholder: 'the office, the expert, the neighbour' }))}${field('bt-date', 'When', input('bt-date', { placeholder: '2026-12-24' }))}${field('bt-doc', 'In which document', input('bt-doc', { placeholder: 'letter, minutes, page' }))}</div>
       ${field('bt-species', 'Species, for birds and bats', input('bt-species', {}))}
@@ -333,8 +334,7 @@ window.BWBaseline = (kit => {
     B.geo = null; B.draw = { for: kind === 'area' ? 'area' : for_ || 'add', kind: kind === 'area' ? 'polygon' : kind, pts: [] };
     B.at = 0; pen(true); ['ba-coords', 'ba-ring', 'bt-at', 'rr-at'].forEach(k => kit.forget(k));         // a new drawing, not the numbers typed for the last one
     sketch(); kit.render(true);
-    see(document.getElementById('sitemap'));
-    toast(kind === 'point' ? 'Click on the map where it is.' : `Click the ${kind === 'line' ? 'points of the line' : 'corners'} on the map, then finish.`);
+    see(document.querySelector('.mapside'));
   }
   const typed = text => text.split(';').map(p => p.split(',').map(v => Number(v.trim()))).filter(p => p.length === 2 && p.every(v => Number.isFinite(v)));
 

@@ -881,7 +881,8 @@ def against(rows: list, turbines: list, to_xy, T: Turbine, z=None, ground=None) 
         got = spots(r, x, y, to_xy, T, z, ground)
         slack = ROUND_M if is_plain(r) else 0.05
         m, need = got["m"], got["need"]
-        bad = got["bad"] & (m < need - slack) if need is not None else got["bad"]
+        # what is let pass is a little of a distance; a tower that stands on the ground itself is never let pass
+        bad = got["bad"] & ((m < need - slack) | (m <= 0.0)) if need is not None else got["bad"]
         i = int(np.argmin(m)) if np.isfinite(m).any() else None
         if i is not None and need is not None:
             row.update(nearest=turbines[i]["id"], nearest_m=round(float(m[i]), 0 if is_plain(r) else 1))
