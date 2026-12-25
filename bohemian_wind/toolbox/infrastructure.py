@@ -337,7 +337,7 @@ register(Tool(
      Param("connection_lon", "Connection point, longitude", "number", low=-180, high=180),
      Param("substation", "Substation", "choice", default="none", choices=("none", "central"), words={"none": "None", "central": "A central one"},
            help="A central one: the program finds the spot with the easiest ways to all the turbines, and links each of them to it."),
-     Param("baseline", "Baseline and environmental studies", "file",
+     Param("baseline", "Site baseline", "file",
            help="Optional: roads and cables keep out of nests, sacred sites, wetlands and the like, and the substation out of every buffer."),
      Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),
            help=f"With heights the routes go round steep ground; on flat ground there are straight lengths only. {common.HEIGHTS_KEPT} The other two work offline."),

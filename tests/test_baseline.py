@@ -167,7 +167,7 @@ def test_constraints_read_shapefiles_and_refuse_metres(tmp_path):
 # ---------- the baseline ----------
 
 def test_demo_example_is_clean(tmp_path):
-    z = demo.baseline_example(tmp_path, date(2026, 6, 10))
+    z = demo.baseline_example(tmp_path, date(2026, 6, 10), fmt=1)
     assert z.name == "20260610_DEMO_Baseline1_Rev00.zip"
     b = bl.read(z)
     assert b.ok and not b.warnings, b.issues
@@ -206,6 +206,7 @@ def test_categories_are_read_from_what_people_write():
         assert bl.role_of(name) == role, name
     assert {c.key for c in bl.CATEGORIES} == set(bl.BY_KEY) and len(bl.CATEGORIES) == 54
     guide = (Path(__file__).resolve().parents[1] / "docs" / "site-baseline.md").read_text(encoding="utf-8")
+    assert bl.guide_table() in guide                 # the guide's table comes from the code
     for c in bl.CATEGORIES:                          # the guide's list is the code's list
         assert f"**{c.label}**" in guide and bl.buffer_rule_text(c.buffer) in guide, c.label
     for c in bl.CATEGORIES:
@@ -268,7 +269,7 @@ def test_buffers_their_order_and_the_receptor_point_nearest_the_turbines(tmp_pat
 
 
 def test_siting_layers_and_the_project_area(tmp_path):
-    b = bl.read(demo.baseline_example(tmp_path, date(2026, 6, 10)))
+    b = bl.read(demo.baseline_example(tmp_path, date(2026, 6, 10), fmt=1))
     g = terrain.from_function(lambda x, y: 1500.0 + 0 * x, LAT, LON, half_km=8.0, res=50.0, source="flat")
     layers = bl.siting_layers(b, g, 200.0, 160.0, {"house": 600})
     labels = [lab for lab, _ in layers]
@@ -287,22 +288,23 @@ def test_siting_layers_and_the_project_area(tmp_path):
 
 def test_template_example_and_check_command(tmp_path, capsys):
     t = bl.template(tmp_path, "XX 001!", 2, gis.utm_crs(35, True), date(2026, 6, 10))
-    assert t.name == "20260610_XX001_Baseline2_Rev00.zip"
+    assert t.name == "20260610_XX001_Baseline1B_Rev00.zip"
     names = zipfile.ZipFile(t).namelist()
     for layer in ("ProjectArea", "StudyArea", "Point", "Line", "Polygon", "Receptor", "Survey"):
         for ext in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
-            assert f"20260610_XX001_Baseline2_Rev00_{layer}{ext}" in names
+            assert f"20260610_XX001_Baseline1B_Rev00_{layer}{ext}" in names
     assert "categories.csv" in names and "README.txt" in names
     assert bl.main(["check", str(t), "--no-write"]) == 1                 # empty: no project area
     assert "E08" in capsys.readouterr().out
     assert bl.main(["example", "--out", str(tmp_path)]) == 0
-    ex = next(tmp_path.glob("*_DEMO_Baseline1_Rev00.zip"))
+    ex = next(tmp_path.glob("*_DEMO_Baseline1A_Rev00.zip"))
     assert bl.main(["check", str(ex)]) == 0 and (tmp_path / "baseline_check.md").is_file()
     assert bl.main(["categories"]) == 0 and "Home, lived in" in capsys.readouterr().out
 
 
-def test_export_reads_back_clean(tmp_path):
-    b = bl.read(demo.baseline_example(tmp_path, date(2026, 6, 10)))
+@pytest.mark.parametrize("fmt", [1, 2])
+def test_export_reads_back_clean(tmp_path, fmt):
+    b = bl.read(demo.baseline_example(tmp_path, date(2026, 6, 10), fmt=fmt))
     out = bl.export(b, tmp_path, "used", {"house": 600}, 200.0, 160.0, turbines_latlon=[(LAT, LON)])
     assert out["layers"]["receptor"] == 17 and out["layers"]["exclusion"] >= 1 and out["layers"]["buffer"] >= 1
     again = bl.read(out["zip"], check_name=False)
@@ -322,7 +324,7 @@ def test_project_with_a_baseline(tmp_path):
     pytest.importorskip("py_wake")
     from bohemian_wind.project import Project, ProjectError
     p = demo.create(tmp_path / "Demo Ridge", today=date(2026, 11, 18))
-    example = next((p.folder / "constraints").glob("*_DEMO_Baseline1_Rev00.zip"))
+    example = next((p.folder / "constraints").glob("*_DEMO_Baseline1A_Rev00.zip"))
     bad = tmp_path / "20261118_DEMO_Baseline1_Rev01.zip"
     with zipfile.ZipFile(example) as src, zipfile.ZipFile(bad, "w") as dst:
         for n in src.namelist():

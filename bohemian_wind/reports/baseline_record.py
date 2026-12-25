@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..environment import baseline as bl
+from ..environment import baseline_study as bs
 from ..environment import buildings
 from ..environment import desk_baseline as dk
 from .kit import NOTICE, Report
@@ -33,11 +34,6 @@ def _day(nm: dict) -> str:
 
 def _m(v) -> str:
     return "none" if not v else f"{v:,.0f} m" if v < 10000 else f"{v / 1000:,.1f} km"
-
-
-def _span(v: list) -> str:
-    v = [x for x in v if x is not None]
-    return "none" if not v or not max(v) else _m(v[0]) if len(v) == 1 else f"{_m(min(v))} to {_m(max(v))}"
 
 
 def photo(path: Path, most: int = 1100) -> bytes | None:
@@ -128,29 +124,31 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
             doc.small(f"{len(a['turbines_stand']) - MOST} more in the program.")
 
     doc.h1("The land")
-    doc.p(f"Of {bl.km2_text(a['area_km2'])} km² of project area, {a['left_km2']:.1f} km² ({a['left_pct']:.0f} %) is left for turbines after the baseline. Slope, wind speed and the search radius round the mast are not in this figure.")
+    doc.p(f"Of {bl.km2_text(a['area_km2'])} km² of project area, {a['left_km2']:.1f} km² ({a['left_pct']:.0f} %) is left for turbines after the baseline. Slope, wind speed and the search radius round the mast are not in this figure."
+          + (f" {a['not_known']['text'][0].upper()}{a['not_known']['text'][1:]}." if a["not_known"]["n"] else ""))
     doc.kv([("Project area", f"{bl.km2_text(a['area_km2'])} km²"), ("No-build area", f"{a['no_build_km2']:.2f} km²: nothing may be built here, not even a road"),
             ("No-turbine area", f"{a['no_turbine_km2']:.2f} km²: the features, and the distance kept round each"),
-            ("Edge of the project area", f"{a['edge_alone_km2']:.2f} km² more: the rotor stays {a['rotor_m'] / 2:g} m inside"), ("Land left", f"{a['left_km2']:.2f} km²")], caption="The land, by what may stand on it")
+            ("Edge of the project area", f"{a['edge_alone_km2']:.2f} km² more: the rotor stays {a['rotor_m'] / 2:g} m inside"), ("Land left, all together", f"{a['left_km2']:.2f} km²" + (f"; {a['not_known']['n']} distances not known" if a["not_known"]["n"] else "")),
+            *([("Land left without the disputed", f"{a['left_without_disputed_km2']:.2f} km²")] if a.get("left_without_disputed_km2") is not None else [])], caption="The land, by what may stand on it")
     doc.figure(picture, "The project area with the no-build area, the no-turbine area and the land left", 15.0)
     c = a.get("costs_most")
     if c:
         doc.p(f"The constraint that costs the most is {bl.low(c['label'])}: {c['alone_km2']:.2f} km² that nothing else rules out.")
 
     doc.h1("What is there, and what it takes")
-    doc.table(["What", "Count", "Known", "Distance kept", "Takes, km²", "Alone, km²", "Asked"],
-              [[r["label"], f"{r['n']:,}", r["state"], _span(r["distances_m"]), f"{r['takes_km2']:.2f}", f"{r['alone_km2']:.2f}", r["asked"]] for r in a["categories"]],
+    doc.table(["What", "Count", "Known", "Distance kept", f"{bs.BY}, km²", f"{bs.ONLY}, km²", "Asked"],
+              [[r["label"], f"{r['n']:,}", r["state"], bs.distance_text(r), f"{r['takes_km2']:.2f}", f"{r['alone_km2']:.2f}", r["asked"]] for r in a["categories"]],
               widths=[4.3, 1.3, 2.7, 2.2, 1.6, 1.8, 2.0], caption="Every category in the baseline")
-    doc.small("“Alone” is the land that comes free when that one constraint is taken out. “Confirmed present” means that a source shows it or a person has confirmed it. "
+    doc.small(bs.WHY_THREE + " “Confirmed present” means that a source shows it or a person has confirmed it. "
               f"Counted on cells of {a['cell_m']:g} m that add up to the project area, with every distance measured from the feature itself. Where something is, is told from the middle of the project area.")
     if a["features_alone"]:
-        doc.table(["Feature", "Where", "Distance kept", "Alone, km²", "ID"], [[_what(r["name"], r["label"]), r["where"], _m(r["distance_m"]), f"{r['alone_km2']:.2f}", r["id"]] for r in a["features_alone"][:8]],
+        doc.table(["Feature", "Where", "Distance kept", f"{bs.ONLY}, km²", "ID"], [[_what(r["name"], r["label"]), r["where"], _m(r["distance_m"]), f"{r['alone_km2']:.2f}", r["id"]] for r in a["features_alone"][:8]],
                   widths=[4.7, 4.9, 2.0, 2.0, 2.3], caption="The single features that cost the most")
 
     doc.h1("The distances, and where they come from")
     doc.p("A distance is one of four things: a working value of the program (an engineering assumption, provisional), a value the user has set, a rule that applies to the site with where it is written, or a value derived from measurements.")
-    doc.table(["What", "Distance kept", "Kind", "From"], [[r["label"], _span(r["distances_m"]), r["distance_kind"] + (", provisional" if r["distance_provisional"] else ""), r["distance_source"]] for r in a["categories"]
-                                                            if r["distances_m"] and max(r["distances_m"]) > 0], widths=[4.1, 2.0, 4.9, 4.9], caption="Distances kept", numeric_from=None)
+    doc.table(["What", "Distance kept", "Kind", "From"], [[r["label"], bs.distance_text(r), (r["distance_kind"] or "none yet") + (", provisional" if r["distance_provisional"] else ""), r["distance_source"]] for r in a["categories"]
+                                                            if r["not_known"] or (r["distances_m"] and max(r["distances_m"]) > 0)], widths=[4.1, 2.0, 4.9, 4.9], caption="Distances kept", numeric_from=None)
 
     doc.h1("Distances somebody has stated")
     if a["stated"]:

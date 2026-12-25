@@ -27,7 +27,7 @@ QUESTIONS = (
     ("Will my factory use the electricity?", "generation_vs_demand"), ("What is my P90?", "uncertainty_budget"),
     ("How much energy is lost to curtailment for bats?", "wildlife_stops"), ("Output in the evening hours", "production_tables"),
     ("Does the Weibull fit my data?", "energy_methods"), ("Can I get the same result again?", "repeat_run"),
-    ("What changed between two environmental studies?", "baseline_compare"))
+    ("What changed between two baselines?", "baseline_compare"))
 
 # thirty more, written on 23 Dec 2026 before they were tried, for the tools that came that day
 LATER = (

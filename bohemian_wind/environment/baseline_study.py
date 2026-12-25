@@ -39,6 +39,7 @@ import numpy as np
 
 from .. import assumptions as assume
 from .. import evidence as ev
+from .. import libraries
 from ..terrain import Grid
 from . import baseline as bl
 from . import restrictions as restr
@@ -53,6 +54,7 @@ _TOPIC = {"homes": "Homes and other buildings", "protected": "Protected areas", 
           "aviation": "Airfields, radar and flight paths", "telecom": "Telecom masts and radio links"}
 ROLES = {"authority": "an authority", "expert": "an expert", "neighbour": "a neighbour", "developer": "the developer, in public"}
 LOOKING = ("lodge", "viewpoint", "heritage")                      # places that look at the site
+EARLIER = "working value of the earlier format"
 SURVEY_ONLY = ("biodiversity",)                                    # unknown until somebody who knows has looked
 POSSIBLE_HOMES = ("building_unknown",)
 GROUND = ("Verified", "Changed", "New")                            # statuses that say somebody has been there
@@ -345,7 +347,9 @@ def said_word(said: dict | None) -> dict | None:
 
 def evidence_line(b: bl.Baseline, c: bl.Category, said: dict | None = None) -> dict:
     """What is known about one category: one of the five states, with where it is known from."""
-    its = [i for i in b.items if i.category == c.key and i.status != "Not found"]
+    far = {r["id"] for r in b.about.get("to_ask") or [] if r.get("category") == c.key}           # kept from beyond the study area, to be asked about
+    its = [i for i in b.items if i.category == c.key and i.status != "Not found" and (i.id not in far or i.status in GROUND)]
+    out_there = sum(1 for i in b.items if i.category == c.key and i.id in far and i.status not in (*GROUND, "Not found"))
     gone = [i for i in b.items if i.category == c.key and i.status == "Not found"] + [g for g in b.about.get("gone") or [] if g.get("category") == c.key]
     asked = c.key in (b.about.get("asked") or [])
     src = "; ".join(sorted({i.given or i.source or "source not given" for i in its})) if its else (b.about.get("source") or "")
@@ -372,6 +376,8 @@ def evidence_line(b: bl.Baseline, c: bl.Category, said: dict | None = None) -> d
                        None, c.key)
     elif asked:
         item = ev.mapped(c.label, 0, src, True, c.key, "the study area")
+        if out_there:
+            item["note"] = f"None in the study area. {out_there:,} farther out, near enough to be asked about."
     else:
         item = ev.line(c.label, ev.UNKNOWN, "", "not asked", ev.UNASSESSED, "Nobody has recorded a look for it.", None, c.key)
     word = said_word(said)
@@ -413,8 +419,14 @@ def distance_basis(row: dict, basis: dict | None) -> dict:
         src = b.get("source") or (f"profile “{b['profile']}”" if b.get("profile") else "set in this project")
     elif row["from"] == "file":
         kind, src = assume.USER, "given for each feature in the baseline"
+    elif row["from"] == "kept":
+        kind, src = assume.USER, f"{EARLIER}, kept by this project"
+    elif row["from"] == "not known":
+        kind, src = "", "nobody has given it, and none is proposed"
+    elif row["from"] == "default" and row.get("format") == 1 and row["ask_first"]:
+        kind, src = assume.ENGINEERING, f"{EARLIER}: {row['default']}"
     elif row["from"] == "mixed":
-        kind, src = "mixed", "some features give their own; the others take the program's starting value"
+        kind, src = "mixed", "some features give their own; the others " + ("have none that is known" if row.get("not_known") else "take the program's starting value")
     else:
         kind, src = assume.ENGINEERING, f"the program's starting value: {row['default']}"
     return {"kind": kind, "source": src, "provisional": kind in (assume.ENGINEERING, "mixed")}
@@ -529,7 +541,7 @@ def _km(m: float, beside: float | None = None) -> str:
 def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrides: dict | None = None, basis: dict | None = None, stated: list | None = None,
            said: dict | None = None, asked: dict | None = None, areas: dict | None = None, layouts: list | None = None, origin: tuple | None = None, res: float | None = None,
            other_counts: list | None = None, today: _dt.date | None = None, held: list | None = None, terrain: Grid | None = None, foundation_m: float | None = None,
-           soon_days: int | None = None) -> tuple:
+           soon_days: int | None = None, reach: dict | None = None) -> tuple:
     """(the assessment as figures and words, the Land it was counted on).
 
     said: {category: {"state": "absent" or "present", "by", "date", "note"}}; asked: {category: {"state", "who", "note"}};
@@ -546,7 +558,7 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     L = land(b, grid, tip_m, rotor_m, overrides, held=held, terrain=terrain, foundation_m=foundation_m)
     left, area = L.km2(L.left), L.km2(L.inside)
     nm = b.name or bl.parse_name(b.path.name) or {}
-    out = {"file": b.path.name, "name": nm, "notice": NOTICE, "cell_m": grid.res, "tip_m": round(float(tip_m), 1), "rotor_m": round(float(rotor_m), 1),
+    out = {"file": b.path.name, "name": nm, "notice": NOTICE, "why_three": WHY_THREE, "format": b.format, "cell_m": grid.res, "tip_m": round(float(tip_m), 1), "rotor_m": round(float(rotor_m), 1),
            "area_km2": round(area, 4), "no_build_km2": round(L.km2(L.no_build & L.inside), 4), "no_turbine_km2": round(L.km2(L.no_turbine & L.inside), 4),
            "edge_km2": round(L.km2(L.edge), 4), "edge_alone_km2": round(L.km2(L.edge & ~L.no_turbine), 4), "left_km2": round(left, 4),
            "left_pct": round(100.0 * left / area, 2) if area else None}
@@ -568,7 +580,7 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
         words = [i.asked for i in its if i.asked]
         word = a.get("state") or (words[0] if words and len(set(words)) == 1 and len(words) == len(its) else "asked" if words and any(w != "not asked" for w in words) else "not asked")
         rows.append({"key": c.key, "label": c.label, "group": c.group, "n": u["n"], "receptors": u["receptors"], "nobuild": u["nobuild"], **state,
-                     "distances_m": u["buffers_m"], "distance_from": u["from"], "yours": u["yours"], "default": u["default"], "default_m": u["default_m"], **{
+                     "distances_m": u["buffers_m"], "not_known": u["not_known"], "ask_first": u["ask_first"], "distance_from": u["from"], "yours": u["yours"], "default": u["default"], "default_m": u["default_m"], **{
                          f"distance_{k}": v for k, v in distance_basis(u, basis).items()},
                      "takes_km2": round(L.km2(m & L.inside), 4) if m is not None else 0.0, "alone_km2": round(L.km2(L.freed_by(c.key)), 4),
                      "asked": word, "asked_who": a.get("who") or next((i.agree for i in its if i.agree), ""), "ask": WHO.get(c.key, ""), "asked_note": a.get("note") or ""})
@@ -581,6 +593,9 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
                       "layouts": [{"layout": k["layout"], "now": k["now"], **next(r for r in k["rows"] if r["id"] == s["id"])} for k in checks]} for s in stated]
     out["restrictions"], out["register"] = entries(held, L, layouts, grid, restr.Turbine(tip_m, rotor_m, foundation_m), terrain, today, soon_days or restr.SOON_DAYS)
     out["left_without_disputed_km2"] = round(L.km2(L.left_without(L.disputed)), 4) if any(i in L.stated for i in L.disputed) else None
+    unknown = distances_not_known(b, overrides, tip_m, rotor_m, held)
+    out["not_known"] = {"n": len(unknown), "text": not_known_text(len(unknown)), "rows": unknown}
+    out["reach"] = libraries.within(b, reach)
     # what costs the most, by category and by feature
     ranked = sorted((r for r in rows if r["alone_km2"] > 0), key=lambda r: (-r["alone_km2"], -r["takes_km2"], r["label"]))
     out["costs_most"] = {k: ranked[0][k] for k in ("key", "label", "takes_km2", "alone_km2")} if ranked else None
@@ -607,6 +622,51 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     out["not_found"] = [{"id": i.id, "name": i.name, "label": bl.BY_KEY[i.category].label, "where": bl.whereabouts(b, i, centre)} for i in b.items if i.status == "Not found"]
     out["findings"], out["open"] = findings(b, out), open_points(b, out)
     return out, L
+
+
+def distances_not_known(b: bl.Baseline | None, overrides: dict | None, tip_m: float, rotor_m: float, held: list | None = None) -> list:
+    """The distances nobody has given: a feature of the baseline without one, and an entry of the register whose value is not known. A
+    feature that an active entry gives a distance is settled by it. What stands here takes no land and is counted beside the land left."""
+    rows, out, seen, where = held or [], [], set(), bl.middle(b) if b is not None else None
+    settled = {f for r in rows if r["known"] and restr.kept_by_layout(r) for f in r["features"]}
+    for it in b.items if b is not None else []:
+        if it.status == "Not found" or it.id in settled or it.id in seen or bl.buffer_of(it, overrides, tip_m, rotor_m)[1] != "not known":
+            continue
+        seen.add(it.id)
+        out.append({"id": it.id, "name": it.name, "label": bl.BY_KEY[it.category].label, "category": it.category, "where": bl.whereabouts(b, it, where), "ask": WHO.get(it.category, "")})
+    for r in rows:
+        if not r["known"] and r["status"] != "superseded" and not (r["features"] and set(r["features"]) & seen):
+            out.append({"id": r["id"], "name": r["name"], "label": restr.LIMITS[r["limit"]][0], "category": "", "where": "", "ask": r["ask"]})
+    return out
+
+
+BY, ONLY, ALL = "By itself", "Only this one", "All together"          # the three figures of every restriction, category and domain
+WHY_THREE = (f"“{BY}” is what it would take if it were the only one. “{ONLY}” is what comes back when it alone is taken out. Where two lie on the same ground, the figures “{BY}” add up to more than “{ALL}”, "
+             f"because that ground is in both, and the figures “{ONLY}” add up to less, because it is in neither.")
+
+
+def distance_text(r: dict) -> str:
+    """The distance kept from a category in words: metres, none, or not known. r: a row of the assessment's categories."""
+    d = [v for v in r["distances_m"] if v]
+    t = "" if not d else f"{d[0]:,.0f} m" if len(d) == 1 and len(r["distances_m"]) == 1 else f"{min(r['distances_m']):,.0f} to {d[-1]:,.0f} m"
+    if r.get("not_known"):
+        return bl.NOT_KNOWN_TEXT if r["not_known"] == r["n"] else f"{t or 'none'}; not known for {r['not_known']:,}"
+    return t or "none"
+
+
+_WORDS_OF_FILES = {"takes_km2": "by_itself_km2", "alone_km2": "only_this_one_km2", "edge_alone_km2": "edge_only_km2", "left_km2": "all_together_left_km2", "features_alone": "features_that_cost_the_most"}
+
+
+def for_file(a):
+    """The assessment as it is written to a file, with the names of the three figures in it."""
+    if isinstance(a, dict):
+        return {_WORDS_OF_FILES.get(k, k): for_file(v) for k, v in a.items()}
+    return [for_file(v) for v in a] if isinstance(a, (list, tuple)) else a
+
+
+def not_known_text(n: int) -> str:
+    """What has to stand beside every figure for the land left; "" when every distance is known."""
+    return f"{_plural(n, 'distance')} not known: {'it takes' if n == 1 else 'they take'} no land in this figure" if n else ""
 
 
 def entries(held: list, L: Land, layouts: list, grid: Grid, T: "restr.Turbine", terrain: Grid | None, today: _dt.date, soon_days: int) -> tuple:
@@ -827,8 +887,9 @@ def open_points(b: bl.Baseline, a: dict) -> list:
         add("undated", f"{_plural(d['undated'], 'feature')} {'does' if d['undated'] == 1 else 'do'} not say how old {'its' if d['undated'] == 1 else 'their'} source is.")
     if "tower" in have:
         add("tower", f"{_plural(have['tower']['n'], 'tower')}: ask the operator about the radio links to other towers. A turbine must stay out of the line between two of them, and that line is on no map here.")
+    out += asked_first(a)
     air = have.get("airfield")
-    if air:
+    if air and not air["not_known"]:
         add("airfield", "Airfields: ask the civil aviation authority. The surfaces it keeps clear can reach 15 km and more, far past the distance kept here.")
     far = (b.about or {}).get("airfields_that_do_not_reach") or []
     if far:
@@ -861,6 +922,24 @@ def open_points(b: bl.Baseline, a: dict) -> list:
     unk = [bl.low(r["label"]) for r in a["empty"] if r["state"] == ev.UNKNOWN and r["key"] not in SURVEY_ONLY]
     if unk:
         add("unknown", f"Unknown, because nobody has looked: {'; '.join(unk)}.")
+    return out
+
+
+def asked_first(a: dict) -> list:
+    """The distances that are not known, by category, and what lies near enough to be asked about."""
+    out, by = [], {}
+    for r in a["not_known"]["rows"]:
+        if r["category"]:
+            by.setdefault(r["category"], []).append(r)
+    for k, its in by.items():
+        out.append({"key": f"not_known:{k}", "text": f"{bl.BY_KEY[k].label}: distance not known, ask {its[0]['ask'] or 'whoever is responsible'}. Only {'its' if len(its) == 1 else 'their'} own ground is ruled out: {_told(its)}."})
+    near: dict = {}
+    for r in a["reach"]:
+        near.setdefault(r["reach"], []).append(r)
+    for k, its in near.items():
+        name = libraries.REACHES[k][0]
+        out.append({"key": f"reach:{k}", "text": f"Within {its[0]['reach_km']:g} km, near enough to be asked about ({name[0].lower()}{name[1:]}): "
+                    + "; ".join(f"{r['name'] or bl.low(r['label'])}, {r['km']:g} km" for r in its[:6]) + (f"; and {len(its) - 6} more" if len(its) > 6 else "") + ". A reach for asking is no distance to keep."})
     return out
 
 

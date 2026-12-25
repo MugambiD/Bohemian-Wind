@@ -684,7 +684,9 @@ class Project:
         from .environment import baseline  # noqa: PLC0415
         b = baseline.read(src)
         tip, rotor = self._tip_rotor()
-        overrides = self.s["layout"].get("baseline_buffers") or {}
+        if b.ok:
+            self.keep_start(b.format)
+        overrides = self.distances()
         baseline.write_checklist(b, self.path("constraints"), overrides, tip, rotor)
         if not b.ok:
             self.s["results"]["baseline_refused"] = {"file": src.name, "errors": len(b.errors), "warnings": len(b.warnings),
@@ -759,6 +761,28 @@ class Project:
         code = re.sub(r"[^A-Za-z0-9]", "", str(self.s.get("name") or ""))[:10].upper() or "PROJECT"
         return self.rel(baseline.template(folder, code, 1, crs))
 
+    def distances(self, new_format: int = 0):
+        """The project's own distances by category, with what it keeps of the starting distances of a baseline of format 1. new_format 2: as
+        they will stand once a baseline of that format is in use."""
+        from .environment import baseline  # noqa: PLC0415
+        L = self.s["layout"]
+        return baseline.Distances(L.get("baseline_buffers"), L.get("baseline_start") or self._start_of_format_1(new_format))
+
+    def _start_of_format_1(self, new_format: int) -> dict | None:
+        from .environment import baseline  # noqa: PLC0415
+        rel = self.s["layout"].get("baseline_file")
+        nm = baseline.parse_name(Path(rel).name) if rel else None
+        if new_format < 2 or not rel or (nm or {}).get("format") == 2 or (nm is None and self.baseline().format == 2):
+            return None
+        return {k: baseline.buffer_rule_m(baseline.BY_KEY[k].buffer, 0.0, 0.0) for k in baseline.ASK_FIRST}
+
+    def keep_start(self, new_format: int) -> None:
+        """Before a baseline of format 2 takes the place of one of format 1: the starting distances the project had for the nine categories
+        that have none any more stay, as its own working values. No land comes free by the change of format."""
+        start = None if self.s["layout"].get("baseline_start") else self._start_of_format_1(new_format)
+        if start:
+            self.s["layout"]["baseline_start"] = start
+
     def set_baseline_buffer(self, key: str, value) -> None:
         """The buffer of one category of the site baseline, in metres, for this project; empty: the file's or the
         category's own."""
@@ -784,7 +808,7 @@ class Project:
             return None
         from .environment import baseline  # noqa: PLC0415
         tip, rotor = self._tip_rotor()
-        overrides = self.s["layout"].get("baseline_buffers") or {}
+        overrides = self.distances()
         out = baseline.summary(b, overrides, tip, rotor)
         self.s["results"]["baseline"] = out
         return out
@@ -1958,7 +1982,7 @@ class Project:
         if bl is not None:                      # the baseline takes the place of the zones, homes and boundary files
             from .environment import baseline  # noqa: PLC0415
             tip, rotor = turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m
-            overrides = L.get("baseline_buffers") or {}
+            overrides = self.distances()
             exclusions = []
             boundary = [constraints.Feature("polygon", p, "project area") for p in bl.project_area]
             rules.boundary_label, rules.boundary_setback_m = "the project area", rotor / 2.0
@@ -1970,7 +1994,8 @@ class Project:
         else:
             exclusions, boundary = self.features("exclusions"), self.features("boundary")
         # what the register holds: every active restriction with a place that keeps turbines away, on top of every other rule
-        held = [r for r in self.restrictions(bl) if restr.kept_by_layout(r) and not (entry and r["id"] == name)]
+        book = self.restrictions(bl)
+        held = [r for r in book if restr.kept_by_layout(r) and not (entry and r["id"] == name)]
         if held:
             size, (z, ground) = restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m()), restr.heights_of(grid)
             layers = (layers or []) + restr.layers(held, grid, size, z, ground)
@@ -1994,7 +2019,12 @@ class Project:
         setback_rows = [r for r in receptors + at_edge if r.get("source") != "baseline"]
         mask, rep = constraints.buildable(grid, rules, exclusions=exclusions, receptors=setback_rows,
                                           boundary=boundary, mean_ws=wf.mean_ws, layers=layers)
-        log(f"Buildable area: {rep['buildable_km2']:.1f} km2 after {len(rep['steps']) - 1} rules.")
+        if bl is not None or book:
+            from .environment import baseline_study  # noqa: PLC0415
+            unknown = baseline_study.distances_not_known(bl, self.distances(), turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, book)
+            if unknown:                          # they stand beside the land left wherever it is shown
+                rep["not_known"], rep["not_known_text"] = len(unknown), baseline_study.not_known_text(len(unknown))
+        log(f"Buildable area: {rep['buildable_km2']:.1f} km2 after {len(rep['steps']) - 1} rules." + (f" {rep['not_known_text']}." if rep.get("not_known") else ""))
         return {"rules": rules, "baseline": bl, "left": left, "receptors": receptors, "origin": origin, "outside": outside, "setback_m": sb, "mask": mask, "report": rep,
                 "exclusions": exclusions, "boundary": boundary, "restrictions": held}
 

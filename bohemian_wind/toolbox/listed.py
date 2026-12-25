@@ -20,7 +20,7 @@ FILE = Path(__file__).with_name("tools.json")
 NEEDS = {
     "owner_change": "A project with a layout, and its land parcels",
     "baseline_assessment": "A boundary or a baseline file; open data, turbines and stated distances if you want them",
-    "baseline_compare": "Two studies of one site: baselines or environmental studies",
+    "baseline_compare": "Two baselines of one site",
     "parcels": "A file of land parcels",
     "scenarios": "A project with a layout; its land parcels if you have them",
     "signed_land": "A project with a layout, and land parcels with their agreements",

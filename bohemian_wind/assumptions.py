@@ -30,6 +30,7 @@ ENGINEERING, REGULATORY, USER, VALIDATED = ("engineering assumption", "regulator
                                             "measurement-validated")
 KINDS = (ENGINEERING, REGULATORY, USER, VALIDATED)
 GENERAL = "general"
+REACH = "reach."                         # and how far out something is looked for and asked about, in km: "reach.airfield" (libraries.py)
 DISTANCE = "distance."                   # a profile may also hold the distance of a baseline category: "distance.river" (environment.baseline)
 FORMAT = "bohemian-wind-screening-profiles/1"
 
@@ -103,6 +104,11 @@ def what(key: str) -> tuple | None:
         c = baseline.BY_KEY.get(key[len(DISTANCE):])
         if c is not None:
             return f"Distance kept round: {c.label.lower()}", None, "m"
+    if key.startswith(REACH):
+        from . import libraries  # noqa: PLC0415
+        r = libraries.REACHES.get(key[len(REACH):])
+        if r is not None:
+            return f"Looked for and asked about: {r[0].lower()}", r[1], "km"
     return None
 
 
@@ -155,7 +161,7 @@ def save_profile(name: str, values: dict, country: str = "", stage: str = "", te
     for k, v in (values or {}).items():
         known = what(k)
         if known is None:
-            raise AssumptionError(f"{k!r} is not a screening setting. Settings: {', '.join(SHIPPED)}, and {DISTANCE}<category> for a distance of the site baseline.")
+            raise AssumptionError(f"{k!r} is not a screening setting. Settings: {', '.join(SHIPPED)}, {DISTANCE}<category> for a distance of the site baseline, and {REACH}<what> for how far something is asked about.")
         if v is None or v == "":
             continue
         try:

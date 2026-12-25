@@ -65,17 +65,16 @@ FEATURES = (
 )
 
 
-def baseline(n: int | str | None = None) -> bl.Baseline:
-    """The invented baseline, in memory. n: which one its name says it is (see baseline.next_name)."""
-    b = bl.Baseline(path=Path(f"{DAY:%Y%m%d}_{CODE}_Baseline1_Rev01.zip"), origin=(LAT, LON), project_area=[[ring(-3000, -4000, 3000, 4000)]])
+def baseline(n: str | None = None) -> bl.Baseline:
+    """The invented baseline, in memory: "1A" (the usual one) and "1B" of format 2, "1" and "2" of format 1, with its starting distances."""
+    fmt = 1 if str(n) in ("1", "2") else 2
+    tag = str(n or "1A").upper()
+    b = bl.Baseline(path=Path(f"{DAY:%Y%m%d}_{CODE}_Baseline{tag}_Rev01.zip"), format=fmt, origin=(LAT, LON), project_area=[[ring(-3000, -4000, 3000, 4000)]])
     b.name = bl.parse_name(b.path.name)
     for fid, cat, kind, pts, name in FEATURES:
         c = bl.BY_KEY[cat]
         co = [at(*p) for p in pts]
-        b.items.append(bl.Item(kind, "", kind, [co + co[:1]] if kind == "polygon" else co, cat, fid, source="Field survey", given="Invented", nobuild=c.nobuild, receptor=c.receptor, status="Verified", name=name, date="2026-11-20"))
-    if n is not None:
-        b.path = Path(bl.next_name(b, DAY, n, CODE))
-        b.name = bl.parse_name(b.path.name)
+        b.items.append(bl.Item(kind, "", kind, [co + co[:1]] if kind == "polygon" else co, cat, fid, source="Field survey", given="Invented", nobuild=c.nobuild, receptor=c.receptor, status="Verified", name=name, date="2026-11-20", fmt=fmt))
     return b
 
 

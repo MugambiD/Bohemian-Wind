@@ -11,6 +11,7 @@ What is entered in the program and is not part of the map is kept with the proje
     stage      where the project stands, one of the sixteen stages; nothing is managed by it
     soon_days  a paper is marked when it ends within so many days
     foundation_m  half the width of a foundation, where the user has given it
+    reach      how far out something is asked about, in km, where the project does not use the starting reach (libraries.py)
     said       what a person confirmed about a category: present or absent, by whom and when
     asked      whether a constraint was asked about or agreed in writing, and with whom
     areas      whose land each outline of the project area is, and who must agree
@@ -34,14 +35,14 @@ from pathlib import Path
 import numpy as np
 
 from . import assumptions as assume
-from . import jsonout, register
+from . import jsonout, libraries, register
 from .environment import baseline as bl
 from .environment import baseline_study as bs
 from .environment import desk_baseline as dk
 from .environment import restrictions as restr
 from .project import ProjectError
 
-KEPT = {"stated": [], "said": {}, "asked": {}, "areas": {}, "basis": {}, "study_km": None, "register": {}, "stage": None, "soon_days": None, "foundation_m": None}
+KEPT = {"stated": [], "said": {}, "asked": {}, "areas": {}, "basis": {}, "study_km": None, "register": {}, "stage": None, "soon_days": None, "foundation_m": None, "reach": {}}
 OUT = ("constraints", "assessment")
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff")
 MARKS = {"confirmed": "Verified", "changed": "Changed", "not visited": "Not visited"}
@@ -140,8 +141,9 @@ def _use(project, path: Path) -> bl.Baseline:
     b = bl.read(path)
     if not b.ok:
         raise ProjectError(f"The baseline {path.name} has errors: {bl.first_errors(b, 3)}")
+    project.keep_start(b.format)
     tip, rotor = project._tip_rotor()                                     # noqa: SLF001
-    over = project.s["layout"].get("baseline_buffers") or {}
+    over = project.distances()
     bl.write_checklist(b, project.path("constraints", "x").parent, over, tip, rotor)
     project.s["layout"]["baseline_file"] = project.rel(path)
     project.s["results"]["baseline"] = bl.summary(b, over, tip, rotor)
@@ -155,7 +157,7 @@ def _free(project, name: str) -> Path:
     nm = bl.parse_name(name)
     taken = [h["rev"] for h in history(project) if h["n"] == nm["n"]]
     rev = max([nm["rev"], *[r + 1 for r in taken]])
-    return project.path("constraints", f"{nm['date']}_{nm['code']}_Baseline{nm['n']}_Rev{rev:02d}.zip")
+    return project.path("constraints", f"{nm['date']}_{nm['code']}_Baseline{bl.TAGS[nm['n']]}_Rev{rev:02d}.zip")
 
 
 def revise(project, change, n: int | None = None, start: bl.Baseline | None = None) -> bl.Baseline:
@@ -189,7 +191,7 @@ def start_desk(project, answer: dict | None = None, study_km: float | None = Non
     if not 0.2 <= km <= 20.0:
         raise ProjectError("The study area reaches 0.2 to 20 km round the project area.")
     tip, rotor = project._tip_rotor()                                     # noqa: SLF001
-    over = project.s["layout"].get("baseline_buffers") or {}
+    over = project.distances(2)
     try:
         if answer is not None and answer.get("_invented"):
             log("This is the invented demonstration: its own invented map answers. Nothing is asked of the internet.")
@@ -352,7 +354,7 @@ def keep_photo(project, source, fid: str) -> str:
 
 
 def start_field(project) -> dict:
-    """The environmental studies begin: the present baseline as Baseline2, every feature "Not visited" until somebody has been there."""
+    """The check in the field begins: the present baseline as Baseline1B, every feature "Not visited" until somebody has been there."""
     b = _need(project)
     if (b.name or {}).get("n") == 2:
         raise ProjectError("The field check has begun already: its features are marked as they are seen.")
@@ -446,7 +448,7 @@ def visit(project) -> dict | None:
     if not b1.ok:
         return None
     tip, rotor = project._tip_rotor()                                      # noqa: SLF001
-    r = bs.visit_effect(b1, b2, tip, rotor, project.s["layout"].get("baseline_buffers") or None, None, _origin(project, b2), project.restrictions(b2), _terrain(project), project.foundation_m())
+    r = bs.visit_effect(b1, b2, tip, rotor, project.distances(), None, _origin(project, b2), project.restrictions(b2), _terrain(project), project.foundation_m())
     r1, r2 = bs.receptors(b1), bs.receptors(b2)
     status = [i.status for i in b2.items]
     gone = [g for g in b2.about.get("gone") or []]
@@ -546,14 +548,85 @@ def use_profile(project, key: str) -> dict:
     except assume.AssumptionError as e:
         raise ProjectError(str(e)) from e
     vals = {k[len(assume.DISTANCE):]: v for k, v in p["values"].items() if k.startswith(assume.DISTANCE)}
-    if not vals:
+    reach = {k[len(assume.REACH):]: v for k, v in p["values"].items() if k.startswith(assume.REACH)}
+    if not vals and not reach:
         raise ProjectError(f"The profile “{p['name']}” holds no distance for a category of the baseline.")
     basis = settings(project)["basis"]
     for c, v in vals.items():
         project.set_baseline_buffer(c, v)
         basis[c] = {"kind": p["kinds"].get(assume.DISTANCE + c, assume.USER), "source": p["sources"].get(assume.DISTANCE + c, ""), "profile": p["name"]}
-    _put(project, basis=basis)
-    return {"profile": p["name"], "values": len(vals)}
+    _put(project, basis=basis, reach={**settings(project)["reach"], **reach})
+    return {"profile": p["name"], "values": len(vals) + len(reach)}
+
+
+def set_reach(project, what: str, km) -> None:
+    """How far out something is asked about in this project; empty: the starting reach."""
+    if what not in libraries.REACHES:
+        raise ProjectError(f"Unknown reach {what!r}.")
+    own = settings(project)["reach"]
+    if km in (None, ""):
+        own.pop(what, None)
+    else:
+        try:
+            v = float(str(km).replace(",", ""))
+            if not 0 <= v <= 200:
+                raise ValueError
+        except ValueError:
+            raise ProjectError("A reach for asking is a number of kilometres from 0 to 200.") from None
+        own[what] = v
+    _put(project, reach=own)
+
+
+def leave_open(project, key: str) -> None:
+    """The first of the three choices for a category whose distance is asked: nothing is held round it until somebody has answered. A
+    working distance the project had for it, of its own or of the earlier format, ends."""
+    if key not in bl.ASK_FIRST:
+        raise ProjectError("Only a category whose distance is asked can be left open.")
+    start = dict(project.s["layout"].get("baseline_start") or {})
+    if start.pop(key, None) is not None:
+        project.s["layout"]["baseline_start"] = start
+    set_distance(project, key, "")
+
+
+def take_value(project, key: str, vid: str) -> dict:
+    """A published value taken as the project's own working distance for a category."""
+    v = _published(vid, key)
+    m = bl.buffer_rule_m(v["formula"], *project._tip_rotor()) if v.get("formula") else float(v["value"])              # noqa: SLF001
+    set_distance(project, key, m, assume.USER, f"a published value taken as a working value: {libraries.source_text(v)}")
+    return {"category": key, "value_m": m, "source": libraries.source_text(v)}
+
+
+def _published(vid: str, key: str) -> dict:
+    try:
+        v = libraries.value(vid)
+    except bl.BaselineError as e:
+        raise ProjectError(str(e)) from e
+    if key not in v["for"]:
+        raise ProjectError(f"That value was not published for {bl.low(bl.BY_KEY[key].label) if key in bl.BY_KEY else key}.")
+    if not libraries.can_be_tried(v):
+        raise ProjectError(f"It is a {v['kind']}: it only widens what the page asks about, and is never drawn as an area without turbines.")
+    return v
+
+
+def try_value(project, key: str, vid: str, shape: bool = False) -> dict:
+    """The third choice: a published value tried as a scenario. The land with it beside the land as it is; the project does not change."""
+    v = _published(vid, key)
+    a, land, b = assessment(project)
+    its = [i for i in b.items if i.category == key and i.status != "Not found"]
+    if not its:
+        raise ProjectError(f"The baseline holds no {bl.low(bl.BY_KEY[key].label)}.")
+    T = restr.Turbine(a["tip_m"], a["rotor_m"], project.foundation_m())
+    r = {**restr.empty(), "id": "trial", "name": v["name"], "limit": "no_turbine", "form": "distance", "value": v["value"] if not v.get("formula") else None, "formula": v.get("formula") or "", "from": v["from"], "to": v["to"], "applies": ["turbines"],
+         "set_by": "developer", "maturity": "working", "status": "active", "shapes": [{"kind": i.kind, "coords": i.coords, "feature": i.id} for i in its]}
+    taken = restr.cells(r, land.grid, T, *bs.heights_on(land.grid, _terrain(project) if v["from"] == "tip_3d" else None))[0] & land.left
+    left = land.left & ~taken
+    lay = next((x for x in layouts_of(project) if x["now"]), None)
+    near = restr.against([r], lay["turbines"], land.grid.to_xy, T)[0] if lay else None
+    out = {"key": key, "label": bl.BY_KEY[key].label, "value": libraries.shown(v), "features": len(its), "rule": restr.rule_text(r), "left_km2": a["left_km2"], "left_with_km2": round(land.km2(left), 4), "takes_km2": round(land.km2(taken), 4),
+           "turbines_nearer": [t["id"] for t in near["too_near"]] if near else [], "of": len(lay["turbines"]) if lay else 0, "project_changed": False}
+    if shape:
+        out["shape"] = bs.outlines(taken, land.grid)
+    return out
 
 
 def keep_profile(project, name: str, country: str = "") -> dict:
@@ -621,7 +694,7 @@ def _mark(project) -> str:
         stamps.append([rel, f.stat().st_mtime_ns, f.stat().st_size] if f is not None and f.is_file() else [rel])
     kept = project.folder / "layouts"
     sets = [[f.name, f.stat().st_mtime_ns] for f in sorted(kept.glob("*json"))] if kept.is_dir() else []      # the turbines of each scenario, and its name
-    return json.dumps([stamps, L.get("baseline_buffers") or {}, project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
+    return json.dumps([stamps, L.get("baseline_buffers") or {}, L.get("baseline_start") or {}, project.s.get("study") or {}, project._tip_rotor(), lay.get("at"), sets, f"{_dt.date.today()}"], sort_keys=True, default=str)      # noqa: SLF001
 
 
 def _terrain(project):
@@ -668,8 +741,8 @@ def assessment(project) -> tuple:
         b = _need(project)
         register.refresh(project)
         S, (tip, rotor), reg = settings(project), project._tip_rotor(), register.register(project)          # noqa: SLF001
-        a, land = bs.assess(b, tip, rotor, project.s["layout"].get("baseline_buffers") or {}, S["basis"], None, S["said"], S["asked"], S["areas"], layouts_of(project),
-                            _origin(project, b), other_counts=_fetched_inside(project, b), held=reg["records"], terrain=_terrain(project), foundation_m=project.foundation_m(), soon_days=S["soon_days"])
+        a, land = bs.assess(b, tip, rotor, project.distances(), S["basis"], None, S["said"], S["asked"], S["areas"], layouts_of(project),
+                            _origin(project, b), other_counts=_fetched_inside(project, b), held=reg["records"], terrain=_terrain(project), foundation_m=project.foundation_m(), soon_days=S["soon_days"], reach=S["reach"])
         a["register"] = {**a["register"], "file": reg["file"].name if reg["file"] else "", "rev": reg["rev"], "history": register.history(project), "stage": S["stage"],
                          "stage_text": restr.STAGES[S["stage"]] if S["stage"] is not None else ""}
         lay = project.result("layout") or {}
@@ -826,7 +899,7 @@ def energy_without(project, key: str, log=print) -> dict:
 # ---------- files ----------
 
 OWN_FILES = ("stated_distances.zip", "assessment.csv", "assessment.json", "SOURCES.txt")
-TABLE = ("category", "group", "features", "state", "confidence", "distance_m", "distance_kind", "distance_from", "takes_km2", "takes_alone_km2", "asked", "asked_who", "receptors")
+TABLE = ("category", "group", "features", "state", "confidence", "distance_m", "distance_kind", "distance_from", "by_itself_km2", "only_this_one_km2", "asked", "asked_who", "receptors")
 
 
 def write(project) -> dict:
@@ -841,7 +914,7 @@ def write(project) -> dict:
         if old.is_file() and (old.name in OWN_FILES or re.fullmatch(r".+_assessment\.(zip|kmz)", old.name)):
             old.unlink()
     tip, rotor = project._tip_rotor()                                       # noqa: SLF001
-    over = project.s["layout"].get("baseline_buffers") or {}
+    over = project.distances()
     lay = project.result("layout") or {}
     stem = f"{b.path.stem}_assessment"
     files = bl.export(b, folder, stem, over, tip, rotor, turbines_latlon=[(p["lat"], p["lon"]) for p in lay.get("positions") or []] or None)
@@ -869,12 +942,14 @@ def write(project) -> dict:
         w.writerow(TABLE)
         for r in a["categories"]:
             d = r["distances_m"]
-            w.writerow([r["label"], r["group"], r["n"], r["state"], r["confidence"], f"{d[0]:g}" if len(d) == 1 else f"{d[0]:g} to {d[-1]:g}", r["distance_kind"], r["distance_source"], r["takes_km2"],
+            w.writerow([r["label"], r["group"], r["n"], r["state"], r["confidence"], bs.distance_text(r) if r["not_known"] else f"{d[0]:g}" if len(d) == 1 else f"{d[0]:g} to {d[-1]:g}", r["distance_kind"], r["distance_source"], r["takes_km2"],
                         r["alone_km2"], r["asked"], r["asked_who"], r["receptors"]])
         for r in a["empty"]:
             w.writerow([r["label"], r["group"], "none mapped" if r["state"] == "none mapped" else "", r["state"], r["confidence"], "", "", "", "", "", "", "", ""])
+        if a["not_known"]["n"]:
+            w.writerow([a["not_known"]["text"], *[""] * (len(TABLE) - 1)])
     made.append({"file": "assessment.csv", "what": "The table by category"})
-    (folder / "assessment.json").write_text(jsonout.dumps(a, indent=1, default=str), encoding="utf-8")
+    (folder / "assessment.json").write_text(jsonout.dumps(bs.for_file(a), indent=1, default=str), encoding="utf-8")
     made.append({"file": "assessment.json", "what": "Everything the assessment found, for another program"})
     if dk.open_data(b):
         (folder / "SOURCES.txt").write_text(dk.sources_text(b), encoding="utf-8")

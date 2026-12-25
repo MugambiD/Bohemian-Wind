@@ -210,7 +210,7 @@ def constraints_files(grid: terrain.Grid) -> dict:
     return {"receptors.geojson": receptors, "exclusions.geojson": exclusions, "boundary.geojson": boundary}
 
 
-def baseline_example(folder, today: date | None = None) -> Path:
+def baseline_example(folder, today: date | None = None, fmt: int = 2) -> Path:
     """An invented site baseline for the demo site, in the Bohemian Wind baseline format: a zip of shapefiles in
     WGS 84 / UTM with the project and study areas and some forty features. Nothing in it is real."""
     from . import gis  # noqa: PLC0415
@@ -260,7 +260,7 @@ def baseline_example(folder, today: date | None = None) -> Path:
              (-1500, -2800), (-1400, 300), (-1700, 3400), (2300, -200), (-2200, 1700), (1250, 4300)]
     homes = [f("point", [p], "Home", f"H{i:02d}") for i, p in enumerate(spots, 1)]
     crs = gis.crs_for(LAT, LON)
-    stem = f"{today:%Y%m%d}_DEMO_Baseline1_Rev00"
+    stem = f"{today:%Y%m%d}_DEMO_Baseline{'1' if fmt == 1 else '1A'}_Rev00"
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{stem}.zip"
     # the shapefiles are written on the computer's own short path for passing files: beside a project kept deep in its
@@ -372,7 +372,7 @@ def create(folder, today: date | None = None, months: int = 14, log=lambda m: No
         "Bohemian Wind demo project\n\nEverything here is invented so the software can be tried without data or internet:\n"
         "the mast records, the terrain, the long-term reference, the homes and the exclusion zones. The coordinates are\n"
         "arbitrary. Nothing comes from a real project, and no result means anything about a real site.\n\n"
-        "constraints\\ holds the same site as a site baseline in one file (YYYYMMDD_DEMO_Baseline1_Rev00.zip): choose it\n"
+        "constraints\\ holds the same site as a site baseline in one file (YYYYMMDD_DEMO_Baseline1A_Rev00.zip): choose it\n"
         "under 'Site baseline' in Layout and energy to try the baseline rules.\n\n"
         "Faults planted in the mast records for the checks to find:\n" + "".join(f"  - {p}\n" for p in PLANTED), encoding="utf-8")
     s = project.s

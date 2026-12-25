@@ -128,11 +128,10 @@ def run(a: dict, out: Path, log) -> dict:
     if freed:
         feats += [{"type": "Feature", "properties": {"layer": "land it frees", "name": freed["label"]}, "geometry": {"type": "Polygon", "coordinates": [[[x[1], x[0]] for x in ring] for ring in p]}} for p in freed.pop("shape")]
     (out / "assessment.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feats}), encoding="utf-8")
-    span = lambda v: "none" if not v or not v[-1] else f"{v[0]:,.0f}" if len(v) == 1 else f"{v[0]:,.0f} to {v[-1]:,.0f}"      # noqa: E731
-    rows = [[q["label"], q["n"], q["state"], span(q["distances_m"]), q["distance_kind"] + (" (provisional)" if q["distance_provisional"] else ""), round(q["takes_km2"], 3), round(q["alone_km2"], 3)] for q in r["categories"]]
+    rows = [[q["label"], q["n"], q["state"], bs.distance_text(q), (q["distance_kind"] or "none yet") + (" (provisional)" if q["distance_provisional"] else ""), round(q["takes_km2"], 3), round(q["alone_km2"], 3)] for q in r["categories"]]
     empty = [[q["label"], q["state"], q["note"]] for q in r["empty"]]
-    common.write_csv(out / "assessment.csv", ["what", "features", "known", "distance_m", "kind_of_value", "takes_km2", "alone_km2"], rows + [[q[0], "none mapped" if q[1] == "none mapped" else "", q[1], "", "", "", ""] for q in empty])
-    (out / "assessment.json").write_text(jsonout.dumps({**r, "taken_out": freed}, indent=1, default=str), encoding="utf-8")
+    common.write_csv(out / "assessment.csv", ["what", "features", "known", "distance", "kind_of_value", "by_itself_km2", "only_this_one_km2"], rows + ([[r["not_known"]["text"], "", "", "", "", "", ""]] if r["not_known"]["n"] else []) + [[q[0], "none mapped" if q[1] == "none mapped" else "", q[1], "", "", "", ""] for q in empty])
+    (out / "assessment.json").write_text(jsonout.dumps(bs.for_file({**r, "taken_out": freed}), indent=1, default=str), encoding="utf-8")
     files = [{"file": got["zip"].name, "what": "The baseline as assessed, for a GIS program: every feature with its category, distance, source and date, and the no-build and no-turbine areas"},
              {"file": got["kmz"].name, "what": "The same for Google Earth"}, {"file": "assessment.geojson", "what": "The areas: no-build, no-turbine and the land left"}, {"file": "assessment.csv", "what": "The table by category"},
              {"file": "assessment.json", "what": "Everything the assessment found"}, {"file": "baseline_map.png", "what": "The map"}]
@@ -147,8 +146,8 @@ def run(a: dict, out: Path, log) -> dict:
     st = [[s["place"], f"{s['distance_m']:,.0f}", s["who"] or s["role_text"], " ".join(x for x in (s["date"], s["document"]) if x), x["nearest"] if x else "", x["nearest_m"] if x else "", ("yes" if x["kept"] else "NO") if x else "", ", ".join(str(t["id"]) for t in x["too_near"]) if x else ""]
           for s in r["stated"] for x in (s["layouts"][:1] or [None])]
     c, rec = r["costs_most"], r["receptors"]
-    tabs = [{"title": "What is there, and what it takes", "head": ["What", "Features", "Known", "Distance kept, m", "Kind of value", "Takes, km²", "Alone, km²"], "rows": rows,
-             "note": "“Alone” is the land that comes free when that one constraint is taken out. The starting distances are provisional engineering assumptions, not any country's rules."}]
+    tabs = [{"title": "What is there, and what it takes", "head": ["What", "Features", "Known", "Distance kept", "Kind of value", f"{bs.BY}, km²", f"{bs.ONLY}, km²"], "rows": rows,
+             "note": bs.WHY_THREE + " The starting distances are provisional engineering assumptions, not any country's rules."}]
     if st:
         tabs.insert(0, {"title": "Distances somebody has stated", "head": ["Place", "Distance, m", "Stated by", "When and where", "Nearest turbine", "At, m", "Kept", "To move or drop"], "rows": st, "note": "Counted from the tower to the nearest point of the place."})
     if freed:
@@ -158,12 +157,12 @@ def run(a: dict, out: Path, log) -> dict:
     tabs.append({"title": "Not in this baseline", "head": ["What", "Known", "Why"], "rows": empty, "note": "“None mapped” means that the map was asked and holds none: that is not the same as none there."})
     if r["turbines_stand"]:
         tabs.insert(0, {"title": "Turbines that stand where the baseline does not want them", "head": ["Turbine", "Where it stands", "IDs"], "rows": [[q["turbine"], q["text"], ", ".join(q["features"])] for q in r["turbines_stand"]]})
-    tabs.append({"title": "The single features that cost the most", "head": ["What", "Name", "Where", "Distance kept, m", "Alone, km²", "ID"],
+    tabs.append({"title": "The single features that cost the most", "head": ["What", "Name", "Where", "Distance kept, m", f"{bs.ONLY}, km²", "ID"],
                  "rows": [[q["label"], q["name"], q["where"], q["distance_m"], round(q["alone_km2"], 3), q["id"]] for q in r["features_alone"]]})
     return {
         "headline": ("Desk baseline: nobody has checked it on the ground. " if r["stage"] == "desk" else "") + (acts[0] + " " if acts and r["findings"][0]["level"] == "act" else "") + f"{r['left_km2']:.1f} of {bl.km2_text(r['area_km2'])} km² is left after the baseline ({r['left_pct']:.0f} %), before slope and wind."
-                    + (f" {c['label']} alone rules out {c['alone_km2']:.2f} km²." if c else ""),
-        "tiles": [{"k": "Land left", "v": f"{r['left_km2']:.1f} km²", "s": f"{r['left_pct']:.0f} % of the project area"}, {"k": "No-turbine area", "v": f"{r['no_turbine_km2']:.1f} km²", "s": "features and the distance kept from each"},
+                    + (f" {c['label']} costs the most: {c['alone_km2']:.2f} km² come back without it." if c else "") + (f" {r['not_known']['text']}." if r["not_known"]["n"] else ""),
+        "tiles": [{"k": "Land left", "v": f"{r['left_km2']:.1f} km²", "s": f"{r['left_pct']:.0f} % of the project area" + (f"; {r['not_known']['n']} distances not known" if r["not_known"]["n"] else "")}, {"k": "No-turbine area", "v": f"{r['no_turbine_km2']:.1f} km²", "s": "features and the distance kept from each"},
                   {"k": "No-build area", "v": f"{r['no_build_km2']:.1f} km²", "s": "nothing may be built here"},
                   {"k": "Homes", "v": f"{rec['homes']:,}", "s": f"and {rec['possible_homes']:,} possible: known only from a map"},
                   {"k": "Stated distances", "v": f"{len(r['stated'])}", "s": ("none given" if not stated else "no turbines given" if not turbines else f"{sum(1 for s in r['stated'] if any(x['kept'] is False for x in s['layouts']))} not kept")}],

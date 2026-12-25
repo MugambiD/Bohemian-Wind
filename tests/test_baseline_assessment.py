@@ -130,15 +130,32 @@ def test_every_feature_keeps_its_kind_its_source_and_its_date(desk):
     assert not by["w312"].receptor and by["w311"].receptor and not any(by[k].receptor for k in ("n51", "n52", "n53")) and by["n54"].receptor
 
 
-def test_a_feature_beyond_the_study_area_is_kept_when_its_distance_reaches_in(desk):
+EARLIER = bl.Distances({}, {k: float(bl.BY_KEY[k].buffer) for k in bl.ASK_FIRST})       # what a project made before format 2 keeps
+
+
+def test_a_feature_beyond_the_study_area_is_kept_when_its_distance_reaches_in(area, answer):
+    """In a project that keeps the starting distances of format 1: the figures of 0.7.0-dev."""
+    desk = dk.make(area, answer, 2.0, EARLIER, TIP, ROTOR, "RIDGE", TODAY)
     out = desk.about
     assert [r["name"] for r in out["beyond"]] == ["Airstrip (invented)"] and 2.0 < out["beyond"][0]["km"] < 3.0
-    assert [r["name"] for r in out["airfields_that_do_not_reach"]] == ["Far airstrip (invented)"]
-    assert not any("Far reserve" in i.name for i in desk.items)
-    a, _ = bs.assess(desk, TIP, ROTOR, today=TODAY)
+    a, _ = bs.assess(desk, TIP, ROTOR, EARLIER, today=TODAY)
     said = next(f for f in a["findings"] if f["key"] == "beyond")["text"]
     assert "Airstrip (invented)" in said and "3.0 km kept" in said
-    assert any("Far airstrip" in o["text"] and "civil aviation" in o["text"] for o in a["open"])
+    assert any("Far airstrip" in o["text"] and "30 km" in o["text"] for o in a["open"])
+
+
+def test_without_a_starting_distance_what_is_near_enough_is_kept_to_be_asked_about(desk):
+    """The same map in format 2: no distance reaches in, and airfields to 30 km and protected areas to 20 km stay, and take no land."""
+    out = desk.about
+    assert out["beyond"] == [] and out["far_km"] == {"airfields": 30.0, "protected areas": 20.0}
+    assert sorted(r["name"] for r in out["to_ask"]) == ["Airstrip (invented)", "Far airstrip (invented)", "Far reserve (invented)"]
+    a, land = bs.assess(desk, TIP, ROTOR, today=TODAY)
+    far = {i.category for i in desk.items if i.id in {r["id"] for r in out["to_ask"]}}
+    assert far == {"airfield", "protected_area"} and not (land.cats.get("airfield", np.zeros(1, bool)) & land.inside).any() and not any(f["key"] == "beyond" for f in a["findings"])
+    words = {o["key"]: o["text"] for o in a["open"]}
+    assert "Far airstrip" in words["reach:airfield"] and "Far reserve" in words["reach:protected_area"] and "no distance to keep" in words["reach:airfield"]
+    line = next(r for r in a["categories"] if r["key"] == "airfield")
+    assert line["state"] == ev.NONE_MAPPED and "2 farther out" in line["note"]                      # none in the study area is not said to be there
 
 
 def test_the_question_names_the_kinds_of_the_program_and_nothing_of_the_project(area, monkeypatch):
@@ -415,12 +432,21 @@ def test_a_persons_word_says_what_is_missing_from_it(based):
     assert ev.with_person(item, {"state": "absent", "by": "A. Surveyor", "date": "2026-12-20"})["note"] == "A person checked and found none."
 
 
-def test_the_decision_page_reads_the_baseline(based):
+def test_the_decision_page_reads_the_baseline(project, answer):
+    project.s["layout"]["baseline_start"] = dict(EARLIER.start)                               # as a project made before format 2 keeps them
+    baselines.start_desk(project, answer, log=quiet)
+    based = project
     L = {x["key"]: x for x in decide.lines(based)}
     assert L["protected"]["state"] == ev.PRESENT and L["protected"]["count"] == 1 and "Not all of it has been checked on the ground" in L["protected"]["note"]
     assert L["telecom"]["state"] == ev.PRESENT and L["homes"]["confidence"] != ev.HIGH and "building, use not known" in L["homes"]["note"].lower()
     based.s["evidence"] = {"aviation": {"state": "absent", "by": "A", "date": "2026-01-01"}}
     assert {x["key"]: x for x in decide.lines(based)}["aviation"]["state"] == ev.CONFLICTING      # the map shows an airstrip whose distance reaches in
+
+
+def test_an_airstrip_beyond_the_study_area_does_not_contradict_a_person_who_found_none_in_it(based):
+    based.s["evidence"] = {"aviation": {"state": "absent", "by": "A", "date": "2026-01-01"}}
+    assert {x["key"]: x for x in decide.lines(based)}["aviation"]["state"] == ev.ABSENT
+    assert any("Far airstrip" in o["text"] for o in baselines.assessment(based)[0]["open"])                  # and it stays among the open points
 
 
 # ---------- the land ----------
@@ -545,7 +571,7 @@ def test_desk_then_field_shows_what_the_visit_changed(based, tmp_path):
     shed = next(i.id for i in based.baseline().items if i.category == "building_unknown" and i.id not in ("w101", "w102"))
     got = baselines.mark(based, [{"id": "w101", "is": "home", "photo": str(pic), "note": "a family"}, {"id": "w102", "is": "gone", "note": "a ruin fell"}, {"id": shed, "is": "not a home"},
                                  {"id": "n315", "is": "confirmed"}, {"id": "w402", "is": "changed", "name": "Track, now graded"}], "A. Surveyor", "2026-12-20")
-    assert "_Baseline2_Rev01" in got["file"] and (based.folder / desk_file).is_file()
+    assert "_Baseline1B_Rev01" in got["file"] and (based.folder / desk_file).is_file()
     a, _, b = baselines.assessment(based)
     v = a["visit"]
     assert a["stage"] == "field" and a["receptors"]["homes"] == own + 1 and (v["confirmed"], v["changed"], v["gone"], v["new"]) == (3, 1, 1, 0)
@@ -611,7 +637,7 @@ def test_asking_the_map_again_keeps_what_was_added_and_what_was_seen(based, answ
 def test_the_lessons_are_built_in(based, answer):
     a = baselines.assessment(based)[0]
     words = {o["key"]: o["text"] for o in a["open"]}
-    assert "ask the operator" in words["tower"] and "never worked out from the core" in words["outer_zone"] and "civil aviation" in words["airfield"]
+    assert "ask the operator" in words["tower"] and "never worked out from the core" in words["outer_zone"] and "civil aviation" in words["not_known:airfield"]
     assert "more than 3 years old" in words["dates"] and "2012" in words["dates"] and "private, customary, state or trust" in words["tenure"]
     assert not bl.BY_KEY["outer_zone"].buffer                                 # no distance is made up for an outer zone
     baselines.tenure(based, a["areas"][0]["id"], "customary", "The council (invented)", "asked")

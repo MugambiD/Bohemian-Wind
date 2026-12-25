@@ -143,7 +143,7 @@ def _gis_files(project, lay: dict, t: dict, out_dir: Path, put, log) -> None:
     from ..environment import baseline  # noqa: PLC0415
     b = project.baseline()
     tip, rotor = float(t["tip_height_m"]), float(t["rotor_m"])
-    overrides = project.s["layout"].get("baseline_buffers") or {}
+    overrides = project.distances()
     stem = Path(used["file"]).stem + "_as_used"
     out = baseline.export(b, out_dir, stem, overrides, tip, rotor, turbines_latlon=[(p["lat"], p["lon"]) for p in lay["positions"]],
                           crs=crs)
@@ -212,6 +212,8 @@ def build(project, log=print) -> dict:
         w.writerow(["rule", "area_removed_km2", "area_left_km2"])
         for s in lay["constraints"]["steps"]:
             w.writerow([s["rule"], s["removed_km2"], s["left_km2"]])
+        if (lay["constraints"] or {}).get("not_known_text"):
+            w.writerow([lay["constraints"]["not_known_text"], "", ""])
     # turbines as a shapefile in the site's UTM zone, for the GIS team; the site baseline as the layout used it
     try:
         _gis_files(project, lay, t, out_dir, put, log)
@@ -294,7 +296,7 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
     sec.append("<h2>3. Siting rules applied</h2>" + _table(
         ["Rule", "Area removed, km²", "Area left, km²"],
         [[s["rule"], f"{s['removed_km2']:.2f}", f"{s['left_km2']:.2f}"] for s in lay["constraints"]["steps"]]))
-    sec.append(f"<p>Buildable area after all rules: {lay['constraints']['buildable_km2']:.1f} km². The rules and buffer distances are the "
+    sec.append(f"<p>Buildable area after all rules: {lay['constraints']['buildable_km2']:.1f} km².{' ' + lay['constraints']['not_known_text'] + '.' if lay['constraints'].get('not_known_text') else ''} The rules and buffer distances are the "
                "developer's own; confirm them against the requirements that apply to the site.</p>")
     levels = ([["P75 and P90", u["instead"]]] if u.get("withheld") else             # complex terrain (energy.exceedance)
               [["P75 / P90, 10-year average", f"{u['p75_10_year']:.0f} / {u['p90_10_year']:.0f} GWh a year"],

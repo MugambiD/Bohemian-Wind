@@ -16,8 +16,8 @@ protected areas, heritage sites, cemeteries, airfields, military areas and quarr
 OpenStreetMap (Overpass) when the user asks for it, and carries the corners of the area looked at and nothing else.
 
 The study area is the project area and 2 km round it, or as far as the user sets. A feature beyond it is kept when its own
-distance still reaches the project area: an airfield 2.5 km away with 3 km kept round it, for example. Airfields are
-looked for within 15 km, and those that do not reach the site are named and left out.
+distance still reaches the project area. Airfields are looked for within 30 km and protected areas within 20 km: nobody can
+say from a desk what distance they ask for, so they stay in the baseline, take no land, and are named among the open points.
 
 [COMPLIANCE] Map data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL): the credit goes into the file,
 the map and every report made from it. A desk baseline is a screening record. It is not an environmental impact assessment,
@@ -44,7 +44,7 @@ OWN_NAME = "the homes file of the project"
 ZONES_NAME = "the zones file of the project"
 CREDIT = "Map data (c) OpenStreetMap contributors, Open Database Licence (ODbL) 1.0, https://www.openstreetmap.org/copyright"
 FORMAT = "bohemian-wind-desk-baseline/1"
-AIRFIELD_KM = 15.0           # looked for this far out: an airfield's distance is counted in kilometres
+FAR_KM = {"airfields": 30.0, "protected areas": 20.0}      # looked for this far out, to be asked about: their distances are not known from here, and can be counted in kilometres
 DOT_M = 50.0                 # a place mapped only as a point where the category is an area: drawn this far round it
 STRIP_M = 5.0                # a dam or a wall mapped as a line: drawn this far each side of it
 OLD_YEARS = 3                # a source older than this is said to be old
@@ -83,7 +83,6 @@ KINDS = (
     ("quarries", ('nwr["landuse"="quarry"]',), ("quarry",)),
 )
 ASKED = tuple(k for _, _, cats in KINDS for k in cats)
-FAR = ("airfields",)
 # an area that holds the whole site has no line near it, and a question about the corners does not find it: asked apart
 ROUND_THE_SITE = ('["boundary"~"^(protected_area|national_park)$"]', '["leisure"="nature_reserve"]', '["landuse"="military"]')
 
@@ -97,9 +96,9 @@ def box_of(b: bl.Baseline, km: float) -> tuple:
 
 
 def margin_km(kind: str, cats: tuple, study_km: float, overrides: dict | None, tip_m: float, rotor_m: float) -> float:
-    """How far out a kind is asked for: the study area, or the distance kept round it where that is larger."""
+    """How far out a kind is asked for: the study area, the distance kept round it where that is larger, or the reach of FAR_KM."""
     far = max([bl.buffer_of(bl.Item("point", "", "point", [], c, ""), overrides, tip_m, rotor_m)[0] for c in cats] + [0.0]) / 1000.0
-    return max(study_km, far, AIRFIELD_KM if kind in FAR else 0.0)
+    return max(study_km, far, FAR_KM.get(kind, 0.0))
 
 
 def question(b: bl.Baseline, study_km: float = bl.STUDY_KM, overrides: dict | None = None, tip_m: float = 200.0, rotor_m: float = 160.0) -> str:
@@ -496,7 +495,8 @@ def make(area: bl.Baseline, answer: dict, study_km: float = bl.STUDY_KM, overrid
         k = (str(e.get("type")), int(e.get("id") or 0))
         if k not in best or (("geometry" in e or "members" in e) and not ("geometry" in best[k] or "members" in best[k])):
             best[k] = e
-    beyond, left_out, no_shape = [], [], 0
+    beyond, to_ask, no_shape = [], [], 0
+    far = {c: FAR_KM[k] for k, _, cats in KINDS if k in FAR_KM for c in cats}
     for (typ, num), e in sorted(best.items()):
         t = e.get("tags") or {}
         for n, (key, what) in enumerate(categorise(t)):
@@ -520,19 +520,20 @@ def make(area: bl.Baseline, answer: dict, study_km: float = bl.STUDY_KM, overrid
                 if gap > float(study_km) * 1000.0:
                     row = {"id": fid, "name": it.name, "category": key, "km": round(gap / 1000.0, 2), "distance_m": reach}
                     if gap > reach:
-                        if key == "airfield":
-                            left_out.append(row)
-                        continue
-                    beyond.append(row)
+                        if gap > far.get(key, 0.0) * 1000.0:
+                            continue
+                        to_ask.append(row)                 # it takes no land here; its authority is asked about it
+                    else:
+                        beyond.append(row)
                 b.items.append(it)
     _one_receptor_each(b)
     asked_at = str(answer.get("_asked_at") or "")
     b.about = {"format": FORMAT, "stage": "desk", "source": name, "credit": CREDIT if name == OSM_NAME else "", "server": str(answer.get("_server") or ""), "asked_at": asked_at,
                "data_as_of": str((answer.get("osm3s") or {}).get("timestamp_osm_base") or ""), "study_km": float(study_km), "asked": list(ASKED),
-               "kinds": [k for k, _, _ in KINDS], "round_asked": bool(answer.get("_round", True)), "airfields_km": AIRFIELD_KM, "beyond": beyond,
-               "airfields_that_do_not_reach": left_out, "without_a_shape": no_shape}
+               "kinds": [k for k, _, _ in KINDS], "round_asked": bool(answer.get("_round", True)), "far_km": dict(FAR_KM), "beyond": beyond,
+               "to_ask": to_ask, "without_a_shape": no_shape}
     day = date or (_dt.date.fromisoformat(asked_at[:10]) if re.match(r"\d{4}-\d{2}-\d{2}", asked_at) else _dt.date.today())
-    b.path = Path(f"{day:%Y%m%d}_{re.sub(r'[^A-Za-z0-9-]', '', code) or 'PROJECT'}_Baseline1_Rev01.zip")
+    b.path = Path(f"{day:%Y%m%d}_{re.sub(r'[^A-Za-z0-9-]', '', code) or 'PROJECT'}_Baseline1A_Rev01.zip")
     b.name = bl.parse_name(b.path.name) or {}
     return b
 

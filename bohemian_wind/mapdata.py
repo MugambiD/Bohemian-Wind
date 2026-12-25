@@ -410,7 +410,7 @@ def _study_layers(project) -> list:
             rgba[left] = (0, 122, 116, 105)
             _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").save(p))
             _put(mark_, lambda p: p.write_text(json.dumps(now), encoding="utf-8"))
-    out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²)", "picture", **_at(pic, now), bounds=bounds_of(grid), swatch="land_left",
+    out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²" + (f"; {a['not_known']['n']} distances not known" if a["not_known"]["n"] else "") + ")", "picture", **_at(pic, now), bounds=bounds_of(grid), swatch="land_left",
                  note="After the distances of the baseline and the stated ones. Slope, wind and the search radius come on top in Micrositing and energy.")]
     return out + _stated(project, project.stated_distances(b), {s["id"]: next((x for x in s["layouts"] if x["now"]), None) for s in a["stated"]})
 
@@ -442,7 +442,7 @@ def _baseline_areas(project, b) -> list:
     from .environment import baseline  # noqa: PLC0415
     L = project.s["layout"]
     t = project.turbine()
-    tip, rotor, over = t.hub_m + t.rotor_m / 2.0, t.rotor_m, L.get("baseline_buffers") or {}
+    tip, rotor, over = t.hub_m + t.rotor_m / 2.0, t.rotor_m, project.distances()
     f = kept(project) / "baseline_areas.json"
     mark = _mark(L.get("baseline_file"), Path(b.path).stat().st_mtime_ns if Path(b.path).is_file() else "", json.dumps(over, sort_keys=True), tip, rotor)
     with _LOCK:
@@ -480,7 +480,7 @@ def _land_left(project, grid) -> list:
             _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").resize((mask.shape[1] * 3, mask.shape[0] * 3), Image.NEAREST).save(p))
             _put(about, lambda p: p.write_text(json.dumps({"mark": mark}), encoding="utf-8"))
     km2 = (lay.get("constraints") or {}).get("buildable_km2")
-    return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km²)" if km2 is not None else ""), "picture", **_at(pic, mark), bounds=bounds_of(g),
+    return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km²" + (f"; {lay['constraints']['not_known']} distances not known" if lay["constraints"].get("not_known") else "") + ")" if km2 is not None else ""), "picture", **_at(pic, mark), bounds=bounds_of(g),
                   swatch="land_left", note="What the siting rules of the last layout left.")]
 
 
@@ -674,7 +674,7 @@ def project_layers(project, grid, notes: list, seen: list | None = None) -> list
 # inputs that hold places, by the name every tool gives them: the layer they make
 PLACES = {"boundary": ("boundary", "Land", "Boundary", "outline"), "boundaries": ("boundary", "Land", "Boundaries", "outline"), "parcels": ("parcels", "Land", "Land parcels", "area"),
           "first": ("earlier", "Land", "The earlier studies", "area"), "second": ("later", "Land", "The later studies", "area"),
-          "baseline": ("zones", "Land", "Baseline and environmental studies", "area"), "clear_file": ("clear", "Land", "Kept clear of", "area"),
+          "baseline": ("zones", "Land", "Site baseline", "area"), "clear_file": ("clear", "Land", "Kept clear of", "area"),
           "hard_ground": ("hard", "Ground", "Hard ground", "area"), "streams": ("streams", "Ground", "Streams", "shapes"),
           "roads": ("roads_given", "Design", "Roads given", "shapes"), "existing_roads": ("roads_given", "Design", "Existing roads", "shapes"),
           "homes": ("homes", "People", "Homes", "points"), "viewpoints": ("viewpoints", "People", "Viewpoints", "marks"),

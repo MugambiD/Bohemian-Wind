@@ -1004,7 +1004,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     doc.h1(titles[3])
     doc.table(["Rule", "Area removed, km²", "Area left, km²"], [[s["rule"], f"{s['removed_km2']:.2f}", f"{s['left_km2']:.2f}"] for s in lay["constraints"]["steps"]],
               widths=[9.5, 3.2, 3.2], caption="Siting rules, in the order applied")
-    doc.p(f"Buildable area after all rules: {lay['constraints']['buildable_km2']:.1f} km². The rules and distances are the developer's own "
+    doc.p(f"Buildable area after all rules: {lay['constraints']['buildable_km2']:.1f} km².{' ' + lay['constraints']['not_known_text'] + '.' if lay['constraints'].get('not_known_text') else ''} The rules and distances are the developer's own "
           "working values; they are to be confirmed against the requirements that apply to the site, the land agreements and the "
           "environmental and social assessment.")
 

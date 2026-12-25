@@ -227,7 +227,7 @@ def land(project, q: str, ids=None) -> dict:
     if not rep.get("steps"):
         return _none("land", "the land left is worked out when the turbines are placed", "Layout and energy")
     first = rep["steps"][0]["removed_km2"] + rep["steps"][0]["left_km2"]
-    return _answer("land", f"{rep['buildable_km2']:.1f} km² of the {first:.1f} km² looked at are left for turbines after your rules.",
+    return _answer("land", f"{rep['buildable_km2']:.1f} km² of the {first:.1f} km² looked at are left for turbines after your rules." + (f" {rep['not_known_text']}." if rep.get("not_known_text") else ""),
                    [_fig(f"{s['rule']}: takes {s['removed_km2']:.2f} km²", run, stale) for s in rep["steps"]])
 
 

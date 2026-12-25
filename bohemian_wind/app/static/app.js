@@ -1410,7 +1410,7 @@
       const baselineCard = card('Site baseline <small>one file for every constraint</small>',
         fileRow('baseline', 'Site baseline', withBL
           ? `${num(BL ? BL.features : 0, 0)} features and ${num(BL ? BL.receptors : 0, 0)} receptors${BL && BL.project_area_km2 ? `; project area ${km2(BL.project_area_km2)} km²` : ''}${BL && BL.warnings ? `; ${num(BL.warnings, 0)} warning${BL.warnings === 1 ? '' : 's'} in its check list` : ''}. Each feature keeps its own buffer, the turbines stay a rotor radius inside the project area, and the layout and the screening use its receptors.`
-          : 'Optional. The project area, the study area round it and every feature of the site, each with its category and buffer, in one file: a zip of shapefiles, a GeoPackage or a KMZ, named like 20260610_CODE_Baseline1_Rev01.zip. It is checked when chosen, and takes the place of the zones, homes and boundary files.',
+          : 'Optional. The project area, the study area round it and every feature of the site, each with its category and buffer, in one file: a zip of shapefiles, a GeoPackage or a KMZ, named like 20260610_CODE_Baseline1A_Rev01.zip. It is checked when chosen, and takes the place of the zones, homes and boundary files.',
           'Zip of shapefiles, GeoPackage or KMZ')
         + refused
         + `<div class="links" style="margin:8px 0 4px"><button class="btn" type="button" data-bl="template">Make an empty baseline</button><button class="btn" type="button" data-bl="example">The demo site's example</button>${withBL ? '<button class="btn" type="button" data-act="reveal" data-path="constraints/baseline_check.md">Open the check list</button>' : ''}</div>`

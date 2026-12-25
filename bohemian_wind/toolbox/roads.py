@@ -250,7 +250,7 @@ ROAD_PARAMS = [
     Param("entrance_lon", "Entrance, longitude", "number", low=-180, high=180),
     Param("existing_roads", "Existing roads", "file", help="Optional: lines a delivery could use. New roads may leave from any of them, and running along one costs less."),
     Param("streams", "Streams and rivers", "file", help="Optional: mapped streams, as lines. Without them, drainage lines are worked out from the terrain."),
-    Param("baseline", "Baseline and environmental studies", "file", help="Optional: roads keep out of nests, sacred sites, wetlands and the like."),
+    Param("baseline", "Site baseline", "file", help="Optional: roads keep out of nests, sacred sites, wetlands and the like."),
     civilkit.TERRAIN, civilkit.PROJECT,
     Param("max_gradient_pct", "Steepest gradient along the road", "number", default=12.0, unit="%", low=2, high=25, help="Provisional. The transport manual of the turbine chosen gives its own."),
     Param("min_radius_m", "Least radius of the curves", "number", default=50.0, unit="m", low=10, high=300, help="On the centre line."),

@@ -89,7 +89,7 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
         s.set_color("#c8ccd1")
     ax.annotate("N", xy=(0.965, 0.965), xytext=(0.965, 0.90), xycoords="axes fraction", textcoords="axes fraction", ha="center", va="center", fontsize=9, fontweight="bold",
                 arrowprops={"arrowstyle": "-|>", "color": INK, "lw": 1.4}, color=INK, zorder=9)
-    entries = [Patch(fc=LEFT, ec="none", label=f"Land left ({a['left_km2']:.1f} km²)"), Patch(fc=NO_TURBINE, ec="none", label=f"No-turbine area ({a['no_turbine_km2']:.1f} km²)"),
+    entries = [Patch(fc=LEFT, ec="none", label=f"Land left ({a['left_km2']:.1f} km²" + (f"; {a['not_known']['n']} distances not known" if (a.get("not_known") or {}).get("n") else "") + ")"), Patch(fc=NO_TURBINE, ec="none", label=f"No-turbine area ({a['no_turbine_km2']:.1f} km²)"),
                Patch(fc=NO_BUILD, ec="none", label=f"No-build area ({a['no_build_km2']:.1f} km²)"), Line2D([], [], color=INK, lw=2.0, label="Project area"),
                Line2D([], [], color=INK, lw=0.9, ls=(0, (6, 4)), label="Study area")]
     if turbines:

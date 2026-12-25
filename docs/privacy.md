@@ -26,7 +26,7 @@ Renewables or anyone else: no analytics, no crash reports, no advertising.
 | Land cover, when you ask the tool for it | ESA WorldCover on Amazon S3 (esa-worldcover) | which part of which 3° tile covers the site, so roughly where it is |
 | Tree heights, when you tick the download | Canopy Height Maps v2 of Meta and the World Resources Institute on Amazon S3 (dataforgood-fb-data) | which part of which map tile covers the site, so roughly where it is |
 | Site check, when you let it ask the map | OpenStreetMap through public Overpass servers | the area around your boundary, as a bounding box |
-| A desk baseline, when you press *Ask OpenStreetMap* | OpenStreetMap through public Overpass servers | the area around the project area as bounding boxes, and the middle of the site |
+| A desk baseline, when you press *Ask OpenStreetMap* | OpenStreetMap through public Overpass servers | the area around the project area as bounding boxes, and the middle of the site. The boxes reach 2 km beyond the project area as a rule, 30 km for airfields and 20 km for protected areas |
 | "Get buildings" | OpenStreetMap through public Overpass servers; Microsoft's Global ML Building Footprints (Azure storage and its README on GitHub) | the area around the site, as a bounding box or tile names |
 | Streets behind the map, off until you switch them on | the tile server of the OpenStreetMap Foundation (tile.openstreetmap.org) | which map tiles you look at, so roughly where the site is |
 | A map source of your own behind the map, off until you name it and switch it on | the address you typed | which map tiles you look at, and whatever that address holds, a key for example |

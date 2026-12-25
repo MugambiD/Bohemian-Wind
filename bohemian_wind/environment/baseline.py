@@ -45,13 +45,13 @@ import numpy as np
 from .. import gis
 from ..terrain import metres_per_degree
 
-FORMAT_VERSION = "1"
+FORMAT_VERSION = "2"         # what the program writes. Format 1 is read as it always was, its starting distances included
 ABOUT = "baseline.json"      # beside the layers of a file the program made: which kinds of feature it asked open data for, and when
 MAX_KM = 50.0                # a feature farther than this from the project area: its coordinates are wrong
 STUDY_KM = 2.0               # the study area reaches at least this far round the project area
 MERGE_M = 10.0               # a receptor point this close to a receptor outline is the same receptor
 FEATURE_HALF_M = 7.5         # a no-build line or point, drawn as an area: this far each side of it
-NAME_RE = re.compile(r"^(?P<date>\d{8})_(?P<code>[A-Za-z0-9][A-Za-z0-9-]*)_Baseline[ _-]?(?P<n>[12])_Rev(?P<rev>\d{2,3})"
+NAME_RE = re.compile(r"^(?P<date>\d{8})_(?P<code>[A-Za-z0-9][A-Za-z0-9-]*)_Baseline[ _-]?(?P<n>1A|1B|[12])_Rev(?P<rev>\d{2,3})"
                      r"(?:_[^.]*)?\.(?P<ext>zip|gpkg|kmz)$", re.IGNORECASE)
 FILE_TYPES = (".zip", ".gpkg", ".kmz")
 
@@ -330,6 +330,29 @@ def buffer_rule_text(rule: str) -> str:
     return f"{float(rule):g} m"
 
 
+# The nine categories whose distance is asked and never proposed, from format 2 on: nature, heritage, aviation and defence, and mining.
+# In format 1 each had the starting distance that stands in its line above; a file of that format keeps it.
+ASK_FIRST = ("protected_area", "biodiversity", "cemetery", "sacred_site", "heritage", "airfield", "radar", "military", "quarry")
+NOT_KNOWN_TEXT = "Distance not known: ask"
+
+
+def start_text(key: str, fmt: int = 2) -> str:
+    """The starting distance of a category in words: none is proposed for the nine from format 2 on."""
+    return "not known: ask" if fmt >= 2 and key in ASK_FIRST else buffer_rule_text(BY_KEY[key].buffer)
+
+
+class Distances(dict):
+    """A project's own distances by category. start: what it keeps of the starting distances of format 1, where a feature gives none of
+    its own: a project made before format 2 loses no distance when its baseline is written again."""
+
+    def __init__(self, values=None, start: dict | None = None):
+        super().__init__(values or {})
+        self.start = {k: float(v) for k, v in (start or {}).items() if v not in (None, "")}
+
+    def __bool__(self) -> bool:
+        return bool(len(self)) or bool(self.start)
+
+
 # ---------- fields ----------
 
 FIELDS = {     # role of a field: the names it is found under, lower case without spaces or underscores
@@ -535,6 +558,7 @@ class Item:
     tenure: str = ""                    # one of TENURE; "" not known
     agree: str = ""                     # who must agree
     asked: str = ""                     # one of ASKED; "" where the file does not say
+    fmt: int = 2                        # the format of the baseline it was read from: 1 keeps the starting distances of that format
 
 
 @dataclass
@@ -554,6 +578,7 @@ class Baseline:
     about: dict = field(default_factory=dict)           # what the program wrote beside the layers: which kinds of feature open data were asked for, and when
     issues: list = field(default_factory=list)
     origin: tuple = (0.0, 0.0)                    # lat, lon of the project area's centre (local metres)
+    format: int = 2                               # 1 for a file named Baseline1 or Baseline2, 2 for Baseline1A or Baseline1B
 
     # -- the check list
     def add(self, level: str, code: str, text: str, layer: str = "", fid: str = "") -> None:
@@ -732,12 +757,19 @@ def _self_crossing(xy: np.ndarray) -> bool:
     return False
 
 
+TAGS = {1: "1A", 2: "1B"}                                    # the two stages of the baseline studies: from the desk, and checked in the field
+STAGE = {1: "Baseline studies, desk", 2: "Baseline studies, field"}
+
+
 def parse_name(name: str) -> dict | None:
+    """What a file name says. n: 1 for a baseline made from the desk (Baseline1A, or Baseline1 of format 1), 2 for one checked in the
+    field (Baseline1B, or Baseline2 of format 1)."""
     m = NAME_RE.match(name)
     if not m:
         return None
-    return {"date": m.group("date"), "code": m.group("code"), "n": int(m.group("n")), "rev": int(m.group("rev")),
-            "ext": m.group("ext").lower()}
+    tag = m.group("n").upper()
+    return {"date": m.group("date"), "code": m.group("code"), "n": {"1A": 1, "1B": 2}.get(tag) or int(tag), "rev": int(m.group("rev")),
+            "ext": m.group("ext").lower(), **({"format": 2} if tag in ("1A", "1B") else {})}
 
 
 def read(path, check_name: bool = True) -> Baseline:
@@ -753,9 +785,9 @@ def read(path, check_name: bool = True) -> Baseline:
     if check_name:
         nm = parse_name(p.name)
         if nm is None:
-            b.add("error", "E02", f"The file name {p.name} does not follow the rule YYYYMMDD_CODE_Baseline1_RevNN "
-                                  "(or Baseline2), for example 20260610_XX001_Baseline2_Rev03.zip: the date of the newest "
-                                  "change, the project code, the baseline and its revision.")
+            b.add("error", "E02", f"The file name {p.name} does not follow the rule YYYYMMDD_CODE_Baseline1A_RevNN "
+                                  "(Baseline1B once it is checked in the field), for example 20260610_XX001_Baseline1B_Rev03.zip: the date of the newest "
+                                  "change, the project code, the baseline and its revision. Files named Baseline1 or Baseline2 are read as before.")
         else:
             try:
                 d = _dt.datetime.strptime(nm["date"], "%Y%m%d").date()
@@ -806,6 +838,8 @@ def read(path, check_name: bool = True) -> Baseline:
     b.project_area = [f.coords for f in roles["project_area"].features if f.kind == "polygon"]
     b.areas = _area_rows(roles["project_area"])
     b.about = _about(p)
+    named = parse_name(p.name)
+    b.format = named.get("format", 1) if named else (2 if b.about.get("baseline_format") == 2 else 1)      # a file of another name: the careful reading, with the distances of format 1
     pts = np.array([pt for poly in b.project_area for pt in poly[0]])
     b.origin = (float(pts[:, 0].mean()), float(pts[:, 1].mean()))
     for i, poly in enumerate(b.project_area, 1):
@@ -832,13 +866,15 @@ def read(path, check_name: bool = True) -> Baseline:
         b.survey, b.survey_km = list(roles["survey"].features), km
         b.add("info", "W14", f"Survey layer {roles['survey'].name}: {km:.1f} km of tracks, kept as the record of the field "
                              "work and not used for siting.", roles["survey"].name)
+    for it in b.items:
+        it.fmt = b.format
     _check_items(b)
     _check_given(b)
     if not b.receptor_items():
         b.add("warning", "W18", "No feature is a receptor (a home or other place where people live or work): the noise and flicker screening will "
                                 "have nothing to assess. Add a Receptor layer, or set Receptor to yes where it applies.")
     if b.name.get("n") == 2 and not any(i.status for i in b.items):
-        b.add("warning", "W19", "These are environmental studies (Baseline2, checked in the field) but no feature has a Status: record for each "
+        b.add("warning", "W19", "This baseline is checked in the field by its name, but no feature has a Status: record for each "
                                 "whether it was verified, changed, not found or not visited.")
     return b
 
@@ -1073,7 +1109,7 @@ def _check_items(b: Baseline) -> None:
     for it in b.items:
         pts = it.coords[0] if it.kind == "polygon" else it.coords
         lat, lon = np.array(pts).T
-        if not b.in_study_area(lat, lon).any():
+        if not b.in_study_area(lat, lon).any() and not (it.fmt >= 2 and it.category in ASK_FIRST):       # those are kept from far, to be asked about
             outside.append(it)
     if outside:
         b.add("warning", "W07", f"{len(outside)} features lie wholly outside the study area (such as "
@@ -1125,6 +1161,8 @@ def _check_given(b: Baseline) -> None:
         inside = np.zeros(len(pts), bool)
         for rings in polys:
             inside |= _in_poly(np.atleast_1d(x), np.atleast_1d(y), rings)
+        if not inside.all():                                # an area drawn along the feature's own outline is off by its tracing
+            inside |= _dist_to_polys(np.atleast_1d(x), np.atleast_1d(y), polys) <= 10.0
         if not inside.all():
             left.append(it.id)
     if left:
@@ -1141,12 +1179,17 @@ def base_id(fid: str) -> str:
 # ---------- buffers, for step 4 ----------
 
 def buffer_of(it: Item, overrides: dict | None, tip_m: float, rotor_m: float) -> tuple:
-    """(buffer in metres, where it comes from: 'yours', 'file' or 'default')."""
+    """(buffer in metres, where it comes from: 'yours', 'file', 'default', 'kept' or 'not known'). 'kept': the starting distance of
+    format 1, held on by a project made before format 2. 'not known': nobody has given a distance and none is proposed; the metres are
+    then 0 and mean nothing: what is not known takes no land round the feature and is never shown as clear."""
     ov = (overrides or {}).get(it.category)
     if ov not in (None, ""):
         return float(ov), "yours"
     if it.buffer_file is not None:
         return float(it.buffer_file), "file"
+    if it.fmt >= 2 and it.category in ASK_FIRST:
+        kept = getattr(overrides, "start", {}).get(it.category)
+        return (0.0, "not known") if kept is None else (float(kept), "kept")
     return float(buffer_rule_m(BY_KEY[it.category].buffer, tip_m, rotor_m) or 0.0), "default"
 
 
@@ -1182,13 +1225,14 @@ def categories_used(b: Baseline, overrides: dict | None, tip_m: float, rotor_m: 
         if not its:
             continue
         vals = [buffer_of(i, overrides, tip_m, rotor_m) for i in its]
-        bufs = sorted({round(v, 1) for v, _ in vals})
+        bufs = sorted({round(v, 1) for v, s in vals if s != "not known"})
         frm = sorted({s for _, s in vals})
+        fmt = max(i.fmt for i in its)
         rows.append({"key": c.key, "label": c.label, "group": c.group, "n": len(its),
                      "receptors": sum(1 for i in its if i.receptor), "nobuild": sum(1 for i in its if i.nobuild),
                      "buffers_m": bufs, "from": frm[0] if len(frm) == 1 else "mixed",
-                     "default": buffer_rule_text(c.buffer), "default_m": round(buffer_rule_m(c.buffer, tip_m, rotor_m) or 0.0, 1),
-                     "yours": (overrides or {}).get(c.key)})
+                     "default": start_text(c.key, fmt), "default_m": None if fmt >= 2 and c.key in ASK_FIRST else round(buffer_rule_m(c.buffer, tip_m, rotor_m) or 0.0, 1),
+                     "yours": (overrides or {}).get(c.key), "not_known": sum(1 for _, s in vals if s == "not known"), "ask_first": c.key in ASK_FIRST, "format": fmt})
     return rows
 
 
@@ -1236,9 +1280,10 @@ def siting_layers(b: Baseline, grid, tip_m: float, rotor_m: float, overrides: di
         if not its:
             continue
         mask = np.zeros(grid.shape, bool)
-        bufs, n_used = set(), 0
+        bufs, n_used, unknown = set(), 0, 0
         for it in its:
-            buf, _ = buffer_of(it, overrides, tip_m, rotor_m)
+            buf, src = buffer_of(it, overrides, tip_m, rotor_m)
+            unknown += src == "not known"
             if buf <= 0 and not it.nobuild:
                 continue
             n_used += 1
@@ -1249,6 +1294,8 @@ def siting_layers(b: Baseline, grid, tip_m: float, rotor_m: float, overrides: di
         if not n_used:
             continue
         bt = (f"{min(bufs):g} m" if len(bufs) == 1 else f"{min(bufs):g} to {max(bufs):g} m") if max(bufs) > 0 else "no buffer"
+        if unknown:
+            bt = "its own ground only, distance not known" if unknown == n_used else f"{bt}; distance not known for {unknown}"
         out.append((f"{c.label}: {bt} ({n_used})", mask))
     return out
 
@@ -1449,11 +1496,12 @@ def area_polygons(b: Baseline, overrides=None, tip_m: float = 200.0, rotor_m: fl
 # ---------- the check list ----------
 
 LEVEL_WORD = {"error": "Error", "warning": "Warning", "info": "Note"}
+FROM_WORD = {"yours": "yours", "file": "file", "default": "default", "kept": "working value of the earlier format", "not known": "not known", "mixed": "mixed"}
 
 
 def summary(b: Baseline, overrides=None, tip_m: float = 200.0, rotor_m: float = 160.0) -> dict:
     groups = receptor_groups(b) if b.items else []
-    return {"file": b.path.name, "format": FORMAT_VERSION, "name": b.name, "ok": b.ok,
+    return {"file": b.path.name, "format": str(b.format), "name": b.name, "ok": b.ok,
             "errors": len(b.errors), "warnings": len(b.warnings),
             "notes": sum(1 for i in b.issues if i["level"] == "info"),
             "layers": b.layers, "features": len(b.items), "receptors": len(groups),
@@ -1470,7 +1518,7 @@ def write_checklist(b: Baseline, folder, overrides=None, tip_m: float = 200.0, r
     s = summary(b, overrides, tip_m, rotor_m)
     md = folder / "baseline_check.md"
     lines = [f"# Site baseline check: {b.path.name}", "",
-             f"Checked {_dt.datetime.now():%d %B %Y %H:%M} by Bohemian Wind (baseline rules, version {FORMAT_VERSION}). "
+             f"Checked {_dt.datetime.now():%d %B %Y %H:%M} by Bohemian Wind (baseline rules, format {b.format}). "
              f"{s['errors']} errors, {s['warnings']} warnings, {s['notes']} notes. "
              + ("The file can be used." if b.ok else "**The file cannot be used until the errors are put right.**"), "",
              "| Layer | Role | Geometry | Features | Coordinates |", "|---|---|---|---|---|"]
@@ -1480,8 +1528,8 @@ def write_checklist(b: Baseline, folder, overrides=None, tip_m: float = 200.0, r
     if s["categories"]:
         lines += ["", "| Category | Features | Receptors | No-build | Buffer used, m | From | Default |", "|---|---|---|---|---|---|---|"]
         for r in s["categories"]:
-            lines.append(f"| {r['label']} | {r['n']} | {r['receptors']} | {r['nobuild']} | "
-                         f"{', '.join(f'{v:g}' for v in r['buffers_m'])} | {r['from']} | {r['default']} |")
+            used = ", ".join([*(f"{v:g}" for v in r["buffers_m"]), *(["not known: ask"] if r["not_known"] else [])])
+            lines.append(f"| {r['label']} | {r['n']} | {r['receptors']} | {r['nobuild']} | {used} | {FROM_WORD[r['from']]} | {r['default']} |")
     lines += ["", "| Level | Rule | Layer | Feature | What |", "|---|---|---|---|---|"]
     order = {"error": 0, "warning": 1, "info": 2}
     for i in sorted(b.issues, key=lambda q: (order[q["level"]], q["code"])):
@@ -1523,12 +1571,12 @@ def _own_props(it: Item) -> dict:
 
 
 def next_name(b: Baseline, date: _dt.date | None = None, n: int | None = None, code: str = "PROJECT") -> str:
-    """The name of the next revision of a baseline: the same project code, the date, and the revision one higher. n: 2 for the first
-    file of the environmental studies made from the baseline studies (its revisions begin again at 01)."""
+    """The name of the next revision of a baseline: the same project code, the date, and the revision one higher, always in format 2. n: 2
+    for the first file checked in the field that is made from the desk baseline (its revisions begin again at 01)."""
     nm = b.name or parse_name(Path(b.path).name) or {}
     kind = int(n or nm.get("n") or 1)
     rev = int(nm.get("rev") or 0) + 1 if kind == nm.get("n") else 1
-    return f"{date or _dt.date.today():%Y%m%d}_{nm.get('code') or code}_Baseline{kind}_Rev{rev:02d}.zip"
+    return f"{date or _dt.date.today():%Y%m%d}_{nm.get('code') or code}_Baseline{TAGS[kind]}_Rev{rev:02d}.zip"
 
 
 def write(b: Baseline, path, sources: str = "") -> Path:
@@ -1570,8 +1618,7 @@ def write(b: Baseline, path, sources: str = "") -> Path:
                 z.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
             for f in parts:
                 add(f.name, f.read_bytes())
-            if b.about:
-                add(ABOUT, json.dumps(b.about, indent=1, sort_keys=True, ensure_ascii=False))
+            add(ABOUT, json.dumps({**b.about, "baseline_format": 2}, indent=1, sort_keys=True, ensure_ascii=False))
             if sources:
                 add("SOURCES.txt", sources)
         tmp_zip.replace(path)
@@ -1731,24 +1778,37 @@ def write_kmz(path: Path, title: str, layers: dict) -> Path:
 # ---------- the category list and an empty template ----------
 
 def categories_csv(tip_m: float | None = None, rotor_m: float | None = None) -> str:
+    """The list of categories as a table. default_buffer: what a baseline of format 2 starts from; format_1_buffer: the starting distance a
+    file of format 1 keeps, where the two differ."""
     buf = io.StringIO()
     w = csv.writer(buf)
     metres = tip_m is not None and rotor_m is not None
     w.writerow(["category", "group", "drawn_as", "default_buffer"] + (["default_buffer_m"] if metres else [])
-               + ["no_build", "receptor", "also_read_as", "note"])
+               + ["no_build", "receptor", "also_read_as", "note", "format_1_buffer"])
     for c in CATEGORIES:
-        w.writerow([c.label, c.group, " or ".join("area" if k == "A" else KIND_WORD[k] for k in c.kinds),
-                    buffer_rule_text(c.buffer)] + ([f"{buffer_rule_m(c.buffer, tip_m, rotor_m):g}"] if metres else [])
+        ask = c.key in ASK_FIRST
+        w.writerow([c.label, c.group, " or ".join("area" if k == "A" else KIND_WORD[k] for k in c.kinds), start_text(c.key)]
+                   + ([("" if ask else f"{buffer_rule_m(c.buffer, tip_m, rotor_m):g}")] if metres else [])
                    + ["yes" if c.nobuild else "no", "yes" if c.receptor else "no",
-                      "; ".join((c.key.replace('_', ' '),) + c.aliases), c.note])
+                      "; ".join((c.key.replace('_', ' '),) + c.aliases), c.note, buffer_rule_text(c.buffer) if ask else ""])
     return buf.getvalue()
 
 
-TEMPLATE_README = """Bohemian Wind site baseline, version {ver}
+def guide_table() -> str:
+    """The list of categories as the site baseline guide prints it (docs/site-baseline.md, section 5.2), one line a category."""
+    from .restrictions import DOMAIN_OF, DOMAINS  # noqa: PLC0415
+    rows = ["| Domain | Category | Drawn as | Default buffer | No-build | Receptor | Notes |", "|---|---|---|---|---|---|---|"]
+    for c in sorted(CATEGORIES, key=lambda c: DOMAIN_OF[c.key]):
+        start = f"not known: ask ({buffer_rule_text(c.buffer)} in format 1)" if c.key in ASK_FIRST else buffer_rule_text(c.buffer)
+        rows.append(f"| {DOMAIN_OF[c.key]} {DOMAINS[DOMAIN_OF[c.key]]} | **{c.label}** | {', '.join('area' if k == 'A' else KIND_WORD[k] for k in c.kinds)} | {start} | {'yes' if c.nobuild else ''} | {'yes' if c.receptor else ''} | {c.note} |")
+    return "\n".join(rows)
+
+
+TEMPLATE_README = """Bohemian Wind site baseline, format {ver}
 
 This zip is an empty baseline: one shapefile for each layer, with the fields ready, in {crs}.
 Open the layers in QGIS (or ArcGIS), draw the features of the site, fill in the fields, save, and zip the
-layers again under a name of the same pattern: YYYYMMDD_CODE_Baseline1_RevNN.zip (Baseline2 once checked in the field;
+layers again under a name of the same pattern: YYYYMMDD_CODE_Baseline1A_RevNN.zip (Baseline1B once checked in the field;
 the date of the newest change; a new revision number for every change).
 
 Layers
@@ -1758,18 +1818,19 @@ Layers
   Line          roads, tracks, power lines, rivers, streams, drainage lines, fences
   Polygon       areas: villages, dams, wetlands, protected areas, quarries, airstrips, fields
   Receptor      one point for each home or other place that counts for noise and shadow flicker
-  Survey        GPS tracks of the field visit (environmental studies; not used for siting)
+  Survey        GPS tracks of the field visit (not used for siting)
 Delete a layer you do not need: an empty layer is reported.
 
 Fields
   Category   one of categories.csv (required)
   ID         the feature's own name, unique in its layer, e.g. House_012 (required)
   Source     Satellite imagery, Field visit, Drone survey, Topographic survey, Public data or Other
-  Buffer_m   the buffer the local rules ask for, in metres; empty: the category's default
+  Buffer_m   the distance somebody has given, in metres; empty: the category's default. Nine categories have none: nature, heritage,
+             aviation and defence, and mining. Their distance is not known until its authority or a named expert has given it
   NoBuild    yes where nothing may be built (no turbine, road, cable or crane pad); empty: the category's value
   NoBuild_m  for a no-build point or line: how far round it, or each side of it, nothing may be built, in metres
   Receptor   yes where the feature counts for noise and shadow flicker; empty: the category's value
-  Status     Environmental studies: Verified, Changed, Not found or Not visited
+  Status     Once checked in the field: Verified, Changed, Not found or Not visited
   Photo      the file names of its photos
   Notes      anything else
 
@@ -1785,7 +1846,7 @@ def template(folder, code: str, n: int = 1, crs: gis.Crs = gis.GEOGRAPHIC, date:
     """An empty baseline zip, named after today's date, the project code and revision 00."""
     code = re.sub(r"[^A-Za-z0-9-]", "", str(code)) or "PROJECT"
     d = date or _dt.date.today()
-    stem = f"{d:%Y%m%d}_{code}_Baseline{int(n)}_Rev00"
+    stem = f"{d:%Y%m%d}_{code}_Baseline{TAGS[int(n)]}_Rev00"
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{stem}.zip"
@@ -1805,7 +1866,7 @@ def template(folder, code: str, n: int = 1, crs: gis.Crs = gis.GEOGRAPHIC, date:
 # ---------- command line ----------
 
 def main(argv=None) -> int:
-    """bohemian-wind baseline check FILE [--json] | template CODE [--utm 35S] [--baseline 2] [--out DIR] | categories |
+    """bohemian-wind baseline check FILE [--json] | template CODE [--utm 35S] [--baseline 1B] [--out DIR] | categories |
     example [--out DIR]"""
     import argparse
     ap = argparse.ArgumentParser(prog="bohemian-wind baseline", description="Check a site baseline file, or make an empty one.")
@@ -1817,7 +1878,7 @@ def main(argv=None) -> int:
     t = sub.add_parser("template", help="make an empty baseline zip with the layers and fields ready")
     t.add_argument("code", help="the project code, e.g. XX001")
     t.add_argument("--utm", help="a UTM zone such as 35S (default: latitude and longitude)")
-    t.add_argument("--baseline", type=int, choices=(1, 2), default=1)
+    t.add_argument("--baseline", type=str.upper, choices=("1A", "1B", "1", "2"), default="1A", help="1A from the desk, 1B checked in the field")
     t.add_argument("--out", default=".")
     sub.add_parser("categories", help="print the categories with their default buffers, as CSV")
     e = sub.add_parser("example", help="write the invented baseline of the demo site, to try the rules on")
@@ -1838,7 +1899,7 @@ def main(argv=None) -> int:
                 print("--utm takes a zone such as 35S or 37N.")
                 return 2
             crs = gis.utm_crs(int(m.group(1)), m.group(2).upper() == "S")
-        p = template(a.out, a.code, a.baseline, crs)
+        p = template(a.out, a.code, 2 if a.baseline in ("1B", "2") else 1, crs)
         print(f"Empty baseline: {p}")
         return 0
     b = read(a.file)

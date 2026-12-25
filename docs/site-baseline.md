@@ -16,10 +16,10 @@ Work stops at each of these until it is signed off. They are cumulative: a basel
 |---|---|---|---|
 | **A** | Coordinate system fixed for the project | Any digitising | [§6.1](#61-coordinate-system) |
 | **B** | Project area agreed with the land team | Mapping beyond a first sketch | [§3.1](#31-the-project-area) |
-| **C** | Baseline 1 checked: no errors, every warning answered | Planning the field visit | [§9.3](#93-the-check) |
+| **C** | Baseline 1A checked: no errors, every warning answered | Planning the field visit | [§9.3](#93-the-check) |
 | **D** | Field team briefed, permissions in hand, community informed | Anyone travelling to site | [§7.1](#71-before-anyone-travels) |
 | **E** | Field data copied off the devices the same day | Leaving the area | [§7.4](#74-the-same-day-copy) |
-| **F** | Baseline 2 checked: no errors, every warning answered | The first layout | [§9.3](#93-the-check) |
+| **F** | Baseline 1B checked: no errors, every warning answered | The first layout | [§9.3](#93-the-check) |
 | **G** | Revision named, registered and issued | Any layout, report or permit drawing that uses it | [§10.2](#102-revisions-and-the-register) |
 
 <!-- part: A | Understand the baseline -->
@@ -31,7 +31,7 @@ Work stops at each of these until it is signed off. They are cumulative: a basel
 <!-- lead -->
 A site baseline is the map every later decision about a wind farm is drawn on: where turbines may stand, where roads and cables can run, and which homes the noise and shadow flicker studies count. A baseline that is complete, checked and dated lets a layout be defended line by line. A baseline that misses a borehole, places a school 200 m out of position or counts one house a dozen times sends errors into every study that follows, and they surface late: in a land negotiation, a permit drawing or a public hearing.
 
-This guide covers the whole life of a baseline: the desk study (Baseline 1), the field check (Baseline 2), the one file that carries it, its revisions, and its use in Bohemian Wind. It is written for wind projects in East and Southern Africa, and the method transfers to solar and other land-hungry projects with a different list of buffers.
+This guide covers the whole life of a baseline: the desk study (Baseline 1A), the field check (Baseline 1B), the one file that carries it, its revisions, and its use in Bohemian Wind. It is written for wind projects in East and Southern Africa, and the method transfers to solar and other land-hungry projects with a different list of buffers.
 
 ### 1.1 Who this is for
 
@@ -75,19 +75,23 @@ Six kinds of callout run through the text. Each marks a place where time, money 
 <!-- lead -->
 A baseline records what is on the ground and what the ground is for. It holds the land the project can use, the area studied round it, and every feature that limits a turbine, a road or a cable: homes and schools, roads and power lines, rivers and wetlands, graves and sacred sites, protected areas and airstrips.
 
-### 2.1 Baseline studies and environmental studies
+### 2.1 Baseline studies, from the desk and in the field
 
-The screens speak of the **baseline studies** (made from a desk) and the **environmental studies** (which confirm them on the ground). In file names, and in the rest of this guide, the first is Baseline 1 and the second Baseline 2.
+The **baseline studies** say what is there. They have two stages: Baseline 1A from a desk, and Baseline 1B, the same baseline checked in the field.
 
-| | Baseline 1: the baseline studies | Baseline 2: the environmental studies |
+| | Baseline 1A: from the desk | Baseline 1B: checked in the field |
 |---|---|---|
 | When | Before anyone visits, as soon as a project area is sketched | Before the first layout is shown to anyone outside the team |
-| Made from | Recent satellite imagery, open data, official maps and registers | Baseline 1, checked on the ground, with GPS tracks, photos and conversations |
+| Made from | Recent satellite imagery, open data, official maps and registers | Baseline 1A, checked on the ground, with GPS tracks, photos and conversations |
 | Holds | Every feature that can be seen or found from a desk | The same, each with a status (verified, changed, not found, not visited), and what only a visit reveals |
 | Good for | Screening, a first buildable area, planning the visit | The first layout, the noise and flicker screening, land and permit discussions |
 | Not good for | Anything shown to landowners or authorities | A legal boundary or a cadastral survey |
 
 *Table 2. The two stages of a baseline.*
+
+The **environmental studies** say something else: what is ruled out, by whom and on which paper. They are kept in a register of their own that never changes the baseline: the [restrictions register](methods/restrictions-register.md).
+
+**Two formats.** From December 2026 the program writes format 2. Its layers and fields are those of format 1, and nine categories have no starting distance any more: protected areas, nests and other sensitive habitat, graves, sacred sites, heritage sites, airports, radar, military areas and quarries. Their distance is not known until its authority or a named expert has given it. A file named `Baseline1` or `Baseline2` is format 1 (the desk study, and the one checked in the field). It is read as before, with the starting distances it always had, and a project made before keeps every distance it had.
 
 ### 2.2 What it is for, and what it is not
 
@@ -128,7 +132,7 @@ The study area reaches at least **2 km** beyond the project area, all round. Two
 
 Some features matter from farther away. Map them beyond the study area when they are known, as single features with a note:
 
-- airports and airstrips, whose obstacle surfaces can reach 15 km and more;
+- airports and airstrips, whose obstacle surfaces can reach 15 km and more. A desk baseline from open data looks for them within 30 km, and for protected areas within 20 km;
 - radar and navigation aids, which their owners assess case by case;
 - nests and roosts of large raptors, colonies and flyways, whose buffers the ecologist sets;
 - existing and approved wind farms, for wakes.
@@ -139,14 +143,14 @@ Some features matter from farther away. Map them beyond the study area when they
 > [!WARNING]
 > **Watch out.** Do not clip features at the study area's edge. A road that leaves the study area goes on to its next junction; a river goes on until it leaves the map sheet. Clipped features end in the middle of nowhere and confuse everyone who reads the map later.
 
-<!-- part: B | Desk study: Baseline 1 -->
+<!-- part: B | Desk study: Baseline 1A -->
 
 ## 4 Sources for the desk study
 
 *Where the features come from, and what each source may be used for.*
 
 <!-- lead -->
-Baseline 1 is only as good as its sources. Every feature records where it came from (field Source, §6.6), and every source is used within its licence.
+Baseline 1A is only as good as its sources. Every feature records where it came from (field Source, §6.6), and every source is used within its licence.
 
 ### 4.1 Imagery
 
@@ -168,7 +172,7 @@ Use the most recent high-resolution imagery available for the area, and note its
 | Mining and land registers | Mining licences, quarries, titled land | Online registers in several countries; note the date of the search |
 | Elevation data (SRTM) | Slopes, drainage lines, ridges | NASA, public domain; credit the source |
 
-*Table 3. Sources for Baseline 1.*
+*Table 3. Sources for Baseline 1A.*
 
 ### 4.3 What not to use
 
@@ -179,7 +183,7 @@ Do not trace from files without a known origin (a KMZ passed between teams with 
 
 ## 5 What to map: the categories
 
-*One list of categories, used the same way on every project, each with a default buffer.*
+*One list of categories, used the same way on every project.*
 
 <!-- lead -->
 Every feature gets one category from the list below. A fixed list makes baselines comparable between projects and teams, and it lets software read them without guessing. Where a feature fits none of them, use **Other**, give its buffer in Buffer_m and say what it is in Notes.
@@ -189,7 +193,7 @@ Every feature gets one category from the list below. A fixed list makes baseline
 Each category says:
 
 - how the feature is **drawn**: as a point, a line or an area, or as one of two or three of these;
-- its **default buffer**: a distance in metres, or a multiple of the turbine's **tip height** (falling over) or **rotor diameter** (blades and wakes). With a 120 m hub and a 160 m rotor, the tip height is 200 m and the rotor radius 80 m;
+- its **default buffer**: a distance in metres, or a multiple of the turbine's **tip height** (falling over) or **rotor diameter** (blades and wakes). With a 120 m hub and a 160 m rotor, the tip height is 200 m and the rotor radius 80 m. Nine categories have none, and say "not known: ask";
 - whether it is a **no-build** area (§2.3);
 - whether it is a **receptor**: a place where people live or spend long hours, which the noise and shadow flicker screening counts.
 
@@ -198,64 +202,64 @@ A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in 
 ### 5.2 The list
 
 <!-- categories:start -->
-| Group | Category | Drawn as | Default buffer | No-build | Receptor | Note |
+| Domain | Category | Drawn as | Default buffer | No-build | Receptor | Notes |
 |---|---|---|---|---|---|---|
-| People | **Home, lived in** | point, area | 500 m |  | yes | Draw a home on its own as a point, or as its outline. A noise and shadow flicker receptor. |
-| People | **Building, use not known** | point, area | 500 m |  | yes | Nobody has said yet what it is. Kept as far away as a home and counted as a possible home until somebody has looked: then give it its own category. |
-| People | **Village or settlement** | area | 500 m |  | yes | A group of homes as one outline. Add receptor points on its edge facing the site, or the noise and flicker screening takes the nearest point of the outline. |
-| People | **School** | point, area | 500 m |  | yes |  |
-| People | **Clinic or hospital** | point, area | 500 m |  | yes |  |
-| People | **Place of worship** | point, area | 500 m |  | yes |  |
-| People | **Lodge, hotel or camp** | point, area | 500 m |  | yes |  |
-| People | **Workplace with staff** | point, area | 300 m |  | yes | Occupied by day. Whether it counts for noise and flicker depends on the local rules: set Receptor to no where it does not. |
-| Structures | **Building, not lived in** | point, area | 1 × tip height |  |  | Kept a tip height away, so that a turbine falling over cannot reach it. |
-| Structures | **Ruin or abandoned building** | point, area | rotor radius |  |  | Only the blades must not swing over it. Check in the field that nobody lives there. |
-| Structures | **Farm structure** | point, area | rotor radius |  |  | Kraals, dips, troughs and pens. |
-| Structures | **Borehole, well, spring or water tank** | point, area | rotor radius | yes |  |  |
-| Structures | **Telecom or radio tower** | point, area | 1.1 × tip height | yes |  | Microwave links between towers need their own check with the operator. |
-| Structures | **Met mast or lidar** | point | 2 × rotor diameters | yes |  | A mast kept for testing the turbines later must stay out of their wakes: agree the distance with the assessor. |
-| Structures | **Survey beacon or trig point** | point | rotor radius | yes |  | Protected by law in most countries. |
-| Structures | **Water-pumping windmill or small turbine** | point | 1 × rotor diameter | yes |  |  |
-| Structures | **Wind turbine, existing or approved** | point | 3 × rotor diameters | yes |  | Three rotor diameters is a minimum for wakes: the neighbour's agreement may ask for more. |
-| Structures | **Substation** | point, area | 1.1 × tip height | yes |  |  |
-| Structures | **Grave or cemetery** | point, area | 100 m | yes |  |  |
-| Structures | **Sacred or cultural site** | point, area | 200 m | yes |  | Agree the area and its buffer with the community. |
-| Structures | **Archaeological or heritage site** | point, area | 100 m | yes |  |  |
-| Roads and lines | **Highway or trunk road** | line, area | 1.1 × tip height | yes |  |  |
-| Roads and lines | **Paved road** | line, area | 1 × tip height | yes |  |  |
-| Roads and lines | **Unpaved public road** | line | 1 × tip height | yes |  | A public road that people travel on. A farm track goes under Track. |
-| Roads and lines | **Track or farm road** | line | rotor radius |  |  | Can be moved for a turbine, so only the blades are kept off it. |
-| Roads and lines | **Railway** | line, area | 1.1 × tip height | yes |  |  |
-| Roads and lines | **Power line, 66 kV and above** | line | 1.5 × tip height | yes |  | Grid owners often ask for more (three rotor diameters, for example) because of the wakes on the conductors. |
-| Roads and lines | **Power line below 66 kV** | line | 1.1 × tip height |  |  |  |
-| Roads and lines | **Telephone or fibre line, overhead** | line | 1 × tip height |  |  |  |
-| Roads and lines | **Water pipeline** | line | rotor radius |  |  |  |
-| Roads and lines | **Oil or gas pipeline** | line | 1.5 × tip height | yes |  |  |
-| Roads and lines | **Fence, wall or hedge** | line | none |  |  | Recorded for the record: no buffer. |
-| Water | **River, flowing all year** | line, area | 100 m | yes |  |  |
-| Water | **Seasonal river or stream** | line, area | 50 m | yes |  |  |
-| Water | **Gully, runoff or drainage line** | line, area | 30 m | yes |  | Kept clear for the water: a crossing for a road is designed later. |
-| Water | **Canal or irrigation channel** | line, area | rotor radius | yes |  |  |
-| Water | **Lake, dam or pond** | point, area | 100 m | yes |  | A dam's wall and spillway are part of it. |
-| Water | **Wetland, swamp or dambo** | area | 50 m | yes |  |  |
-| Nature and land | **Protected area** | area | 500 m | yes |  | Use the gazetted boundary. The buffer follows the area's own rules and the ESIA. |
-| Nature and land | **Outer zone of a protected place** | area | none | yes |  | The outline its authority gives for a buffer or protection zone. Never drawn from the core area: ask for it. |
-| Nature and land | **Wildlife corridor or dispersal area** | area | none | yes |  | The outline given by the wildlife authority or a named expert. |
-| Nature and land | **Sensitive habitat, nest or roost** | point, area | 500 m | yes |  | The ecologist sets the buffer: for a large eagle's nest it can be several kilometres. |
-| Nature and land | **Natural forest or woodland** | area | none |  |  | Turbines may stand here, at the cost of clearing: it also slows the wind. |
-| Nature and land | **Plantation or woodlot** | area | none |  |  |  |
-| Nature and land | **Cropland or irrigated field** | area | none |  |  | Turbines may stand here: the landowner's wishes go in the land agreement. |
-| Nature and land | **Quarry or mine** | point, area | 300 m | yes |  | Blasting and a mining licence can ask for more. |
-| Nature and land | **Military area** | area | 500 m | yes |  |  |
-| Nature and land | **Airport or airstrip** | point, area, line | 3000 m | yes |  | Ask the civil aviation authority: its obstacle surfaces can reach 15 km and more. |
-| Nature and land | **Radar or navigation aid** | point, area | 5000 m | yes |  | Case by case with its owner. |
-| Nature and land | **Viewpoint or lookout** | point | none |  |  | Recorded for what is seen from it: no distance is kept. |
-| Nature and land | **Public facility** | point, area | 1 × tip height |  |  |  |
-| Nature and land | **Land not available** | area | none | yes |  | Land the project cannot use, for any reason: no buffer beyond it. |
-| Other | **Zone or line of your own** | line, area | none |  |  | From the zones file of a project, when a baseline is begun in it: each keeps the distance the project kept from it (Buffer_m). |
-| Other | **Other** | point, line, area | none |  |  | Anything else: give its buffer in Buffer_m and say what it is in Notes. |
+| 01 Settlements and receptors | **Home, lived in** | point, area | 500 m |  | yes | Draw a home on its own as a point, or as its outline. A noise and shadow flicker receptor. |
+| 01 Settlements and receptors | **Building, use not known** | point, area | 500 m |  | yes | Nobody has said yet what it is. Kept as far away as a home and counted as a possible home until somebody has looked: then give it its own category. |
+| 01 Settlements and receptors | **Village or settlement** | area | 500 m |  | yes | A group of homes as one outline. Add receptor points on its edge facing the site, or the noise and flicker screening takes the nearest point of the outline. |
+| 01 Settlements and receptors | **School** | point, area | 500 m |  | yes |  |
+| 01 Settlements and receptors | **Clinic or hospital** | point, area | 500 m |  | yes |  |
+| 01 Settlements and receptors | **Place of worship** | point, area | 500 m |  | yes |  |
+| 01 Settlements and receptors | **Lodge, hotel or camp** | point, area | 500 m |  | yes |  |
+| 01 Settlements and receptors | **Workplace with staff** | point, area | 300 m |  | yes | Occupied by day. Whether it counts for noise and flicker depends on the local rules: set Receptor to no where it does not. |
+| 01 Settlements and receptors | **Building, not lived in** | point, area | 1 × tip height |  |  | Kept a tip height away, so that a turbine falling over cannot reach it. |
+| 01 Settlements and receptors | **Ruin or abandoned building** | point, area | rotor radius |  |  | Only the blades must not swing over it. Check in the field that nobody lives there. |
+| 01 Settlements and receptors | **Public facility** | point, area | 1 × tip height |  |  |  |
+| 02 Cultural heritage | **Grave or cemetery** | point, area | not known: ask (100 m in format 1) | yes |  |  |
+| 02 Cultural heritage | **Sacred or cultural site** | point, area | not known: ask (200 m in format 1) | yes |  | Agree the area and its buffer with the community. |
+| 02 Cultural heritage | **Archaeological or heritage site** | point, area | not known: ask (100 m in format 1) | yes |  |  |
+| 03 Protected areas and habitats | **Protected area** | area | not known: ask (500 m in format 1) | yes |  | Use the gazetted boundary. The buffer follows the area's own rules and the ESIA. |
+| 03 Protected areas and habitats | **Outer zone of a protected place** | area | none | yes |  | The outline its authority gives for a buffer or protection zone. Never drawn from the core area: ask for it. |
+| 03 Protected areas and habitats | **Natural forest or woodland** | area | none |  |  | Turbines may stand here, at the cost of clearing: it also slows the wind. |
+| 04 Birds | **Sensitive habitat, nest or roost** | point, area | not known: ask (500 m in format 1) | yes |  | The ecologist sets the buffer: for a large eagle's nest it can be several kilometres. |
+| 06 Land animals | **Wildlife corridor or dispersal area** | area | none | yes |  | The outline given by the wildlife authority or a named expert. |
+| 07 Water | **Borehole, well, spring or water tank** | point, area | rotor radius | yes |  |  |
+| 07 Water | **River, flowing all year** | line, area | 100 m | yes |  |  |
+| 07 Water | **Seasonal river or stream** | line, area | 50 m | yes |  |  |
+| 07 Water | **Gully, runoff or drainage line** | line, area | 30 m | yes |  | Kept clear for the water: a crossing for a road is designed later. |
+| 07 Water | **Canal or irrigation channel** | line, area | rotor radius | yes |  |  |
+| 07 Water | **Lake, dam or pond** | point, area | 100 m | yes |  | A dam's wall and spillway are part of it. |
+| 07 Water | **Wetland, swamp or dambo** | area | 50 m | yes |  |  |
+| 08 Aviation and airspace | **Military area** | area | not known: ask (500 m in format 1) | yes |  |  |
+| 08 Aviation and airspace | **Airport or airstrip** | point, area, line | not known: ask (3000 m in format 1) | yes |  | Ask the civil aviation authority: its obstacle surfaces can reach 15 km and more. |
+| 08 Aviation and airspace | **Radar or navigation aid** | point, area | not known: ask (5000 m in format 1) | yes |  | Case by case with its owner. |
+| 09 Land and livelihoods | **Farm structure** | point, area | rotor radius |  |  | Kraals, dips, troughs and pens. |
+| 09 Land and livelihoods | **Survey beacon or trig point** | point | rotor radius | yes |  | Protected by law in most countries. |
+| 09 Land and livelihoods | **Fence, wall or hedge** | line | none |  |  | Recorded for the record: no buffer. |
+| 09 Land and livelihoods | **Plantation or woodlot** | area | none |  |  |  |
+| 09 Land and livelihoods | **Cropland or irrigated field** | area | none |  |  | Turbines may stand here: the landowner's wishes go in the land agreement. |
+| 09 Land and livelihoods | **Land not available** | area | none | yes |  | Land the project cannot use, for any reason: no buffer beyond it. |
+| 09 Land and livelihoods | **Zone or line of your own** | line, area | none |  |  | From the zones file of a project, when a baseline is begun in it: each keeps the distance the project kept from it (Buffer_m). |
+| 09 Land and livelihoods | **Other** | point, line, area | none |  |  | Anything else: give its buffer in Buffer_m and say what it is in Notes. |
+| 10 Mining and competing uses | **Quarry or mine** | point, area | not known: ask (300 m in format 1) | yes |  | Blasting and a mining licence can ask for more. |
+| 11 Infrastructure and utilities | **Telecom or radio tower** | point, area | 1.1 × tip height | yes |  | Microwave links between towers need their own check with the operator. |
+| 11 Infrastructure and utilities | **Met mast or lidar** | point | 2 × rotor diameters | yes |  | A mast kept for testing the turbines later must stay out of their wakes: agree the distance with the assessor. |
+| 11 Infrastructure and utilities | **Water-pumping windmill or small turbine** | point | 1 × rotor diameter | yes |  |  |
+| 11 Infrastructure and utilities | **Wind turbine, existing or approved** | point | 3 × rotor diameters | yes |  | Three rotor diameters is a minimum for wakes: the neighbour's agreement may ask for more. |
+| 11 Infrastructure and utilities | **Substation** | point, area | 1.1 × tip height | yes |  |  |
+| 11 Infrastructure and utilities | **Highway or trunk road** | line, area | 1.1 × tip height | yes |  |  |
+| 11 Infrastructure and utilities | **Paved road** | line, area | 1 × tip height | yes |  |  |
+| 11 Infrastructure and utilities | **Unpaved public road** | line | 1 × tip height | yes |  | A public road that people travel on. A farm track goes under Track. |
+| 11 Infrastructure and utilities | **Track or farm road** | line | rotor radius |  |  | Can be moved for a turbine, so only the blades are kept off it. |
+| 11 Infrastructure and utilities | **Railway** | line, area | 1.1 × tip height | yes |  |  |
+| 11 Infrastructure and utilities | **Power line, 66 kV and above** | line | 1.5 × tip height | yes |  | Grid owners often ask for more (three rotor diameters, for example) because of the wakes on the conductors. |
+| 11 Infrastructure and utilities | **Power line below 66 kV** | line | 1.1 × tip height |  |  |  |
+| 11 Infrastructure and utilities | **Telephone or fibre line, overhead** | line | 1 × tip height |  |  |  |
+| 11 Infrastructure and utilities | **Water pipeline** | line | rotor radius |  |  |  |
+| 11 Infrastructure and utilities | **Oil or gas pipeline** | line | 1.5 × tip height | yes |  |  |
+| 13 Noise, flicker and views | **Viewpoint or lookout** | point | none |  |  | Recorded for what is seen from it: no distance is kept. |
 
-*Table 4. The categories and their default buffers. "Tip height" is hub height plus half the rotor diameter; "rotor radius" is half the rotor diameter. Bohemian Wind also reads many other words for each category ("borehole", "dambo", "kraal", "33 kV line"): `bohemian-wind baseline categories` lists them.*
+*Table 4. The categories in the order of the fifteen domains, and their default buffers. "Tip height" is hub height plus half the rotor diameter; "rotor radius" is half the rotor diameter. Bohemian Wind also reads many other words for each category ("borehole", "dambo", "kraal", "33 kV line"): `bohemian-wind baseline categories` lists them.*
 <!-- categories:end -->
 
 ### 5.3 Setting the buffers
@@ -342,7 +346,7 @@ Receptors are what the noise and shadow flicker screening counts, so they are dr
 | NoBuild | yes or no | No | Yes where nothing may be built on the feature. Empty: the category's value | yes |
 | NoBuild_m | number | No | For a no-build point or line: how far round it, or each side of it, nothing may be built, in metres. Empty: 7.5 m | 15 |
 | Receptor | yes or no | No | Yes where it counts for noise and shadow flicker. Empty: the category's value | no |
-| Status | text | Baseline 2 | Verified, Changed, New, Not found or Not visited (§8.1) | Verified |
+| Status | text | Baseline 1B | Verified, Changed, New, Not found or Not visited (§8.1) | Verified |
 | Photo | text | No | File names or numbers of its photos | IMG_0412; IMG_0413 |
 | Notes | text | No | Anything else: the rule behind a buffer, what an Other is | County by-law, 2019 |
 | Name | text | No | The feature's name on the ground, beside its ID | Hillside Primary School |
@@ -361,14 +365,14 @@ Receptors are what the noise and shadow flicker screening counts, so they are dr
 
 An ID is unique in its layer and stays with its feature for good. House H012 is H012 in every revision; a feature that disappears retires its ID, and a new one gets a new ID. Stable IDs let a reviewer compare two revisions, and let a landowner's or a community's comment be traced to the right feature.
 
-<!-- part: C | Field check: Baseline 2 -->
+<!-- part: C | Field check: Baseline 1B -->
 
 ## 7 Planning the field check
 
 *Who goes, with what, with whose permission, and what they verify.*
 
 <!-- lead -->
-Baseline 2 is Baseline 1 checked on the ground. A field check that is planned from the Baseline 1 check list visits the features that matter, in an order that makes sense, and comes back with the evidence to settle each one.
+Baseline 1B is Baseline 1A checked on the ground. A field check that is planned from the Baseline 1A check list visits the features that matter, in an order that makes sense, and comes back with the evidence to settle each one.
 
 ### 7.1 Before anyone travels
 
@@ -387,7 +391,7 @@ Baseline 2 is Baseline 1 checked on the ground. A field check that is planned fr
 3. Sensitive sites: graves, sacred sites and cultural sites, which imagery rarely shows.
 4. Water: boreholes, wells, springs, the course of seasonal streams, wetlands and flood marks.
 5. Lines: the voltage of power lines, the class of roads, pipelines.
-6. New features not in Baseline 1.
+6. New features not in Baseline 1A.
 
 ### 7.3 Tracks and coverage
 
@@ -408,7 +412,7 @@ Copy the day's data (edits, photos, tracks, forms) off every device the same eve
 
 | Status | Means | Evidence |
 |---|---|---|
-| Verified | Seen, and the category, position and use are as in Baseline 1 | Photo with position and bearing |
+| Verified | Seen, and the category, position and use are as in Baseline 1A | Photo with position and bearing |
 | Changed | Seen, and something differs: moved, a different use, a new extent | Photo; the change in Notes |
 | New | Found on the visit, and in no earlier baseline | Photo with position and bearing |
 | Not found | Looked for at its position and not there | Photo of the empty spot; track |
@@ -448,12 +452,12 @@ A baseline travels as one file, with a name that says what it is and a set of ru
 
 > [!NOTE]
 > **The rules.**
-> - **R1 One file:** a zip of shapefiles, a GeoPackage (.gpkg) or a KMZ, named `YYYYMMDD_CODE_Baseline1_RevNN` (or Baseline2).
+> - **R1 One file:** a zip of shapefiles, a GeoPackage (.gpkg) or a KMZ, named `YYYYMMDD_CODE_Baseline1A_RevNN` (Baseline1B once it is checked in the field). Files named Baseline1 or Baseline2 are read as before.
 > - **R2 Layers by role:** each recognised from its name. ProjectArea is required; StudyArea, Point, Line, Polygon and Receptor hold the site; Exclusion and Buffer are optional and only compared; Survey holds tracks, kept but not used for siting.
 > - **R3 Complete shapefiles:** each with its .shp, .shx, .dbf and .prj parts.
 > - **R4 Coordinates:** WGS 84 latitude and longitude, or WGS 84 / UTM. Nothing more than 50 km from the project area.
 > - **R5 Fields:** Category and ID required; Source, Buffer_m, NoBuild, NoBuild_m, Receptor, Status, Photo and Notes as they apply.
-> - **R6 Categories:** from the list of §5.2, each with a default buffer the project can change. A buffer set in the project for a category comes first, then a feature's own Buffer_m, then the default.
+> - **R6 Categories:** from the list of §5.2, each with a default buffer the project can change, or, for nine of them, none. A buffer set in the project for a category comes first, then a feature's own Buffer_m, then the default. Where there is none, the distance is not known: only the feature's own ground is ruled out, and the program counts it beside the land left.
 > - **R7 Valid geometry:** areas closed, with an area, not crossing themselves; lines with a length; features inside the study area.
 > - **R8 One receptor per ID:** several points with one ID are one receptor, assessed at its point nearest the turbines; a receptor drawn only as an outline is assessed the same way.
 > - **R9 Buffers from the features:** each drawn from its own value; the rotor kept inside the project area by the layout, not by the baseline.
@@ -471,9 +475,9 @@ A baseline travels as one file, with a name that says what it is and a set of ru
 | Receptor | Expected | Point | One point for each home or other receptor (§6.3) |
 | Exclusion | No | Area | An exclusion area drawn by hand; only compared with what the software draws |
 | Buffer | No | Area | A buffer area drawn by hand; only compared, and checked to hold every no-build feature and receptor |
-| Survey | Baseline 2 | Line or point | GPS tracks of the field work (§7.3) |
+| Survey | Baseline 1B | Line or point | GPS tracks of the field work (§7.3) |
 
-*Table 7. The layers of a baseline file. A layer's name only has to contain its role: 20260610_XX001_Baseline2_Receptor_Rev03 is read as the Receptor layer. "Immission" is read as Receptor too.*
+*Table 7. The layers of a baseline file. A layer's name only has to contain its role: 20260610_XX001_Baseline1B_Receptor_Rev03 is read as the Receptor layer. "Immission" is read as Receptor too.*
 
 > [!WARNING]
 > **Watch out.** Send the whole shapefile. A .shp without its .shx, .dbf and .prj is a set of shapes with no attributes and no position on Earth. The check refuses it (E04), and so will every GIS team that receives it.
@@ -486,13 +490,13 @@ A baseline travels as one file, with a name that says what it is and a set of ru
 Run the check before every issue:
 
 ```
-bohemian-wind baseline check 20260610_XX001_Baseline2_Rev03.zip
+bohemian-wind baseline check 20260610_XX001_Baseline1B_Rev03.zip
 ```
 
 It prints every finding and writes `baseline_check.md` and `baseline_check.csv` beside the file. An **error** stops the file being used; a **warning** does not, but each one needs an answer: put right, or explained in the register (§10.2). A **note** is information.
 
 > [!IMPORTANT]
-> **Hold points C and F: Baseline 1 and Baseline 2 checked.** Stops: the field visit plan (C), the first layout (F). The check shows no errors, and every warning is put right or explained.
+> **Hold points C and F: Baseline 1A and Baseline 1B checked.** Stops: the field visit plan (C), the first layout (F). The check shows no errors, and every warning is put right or explained.
 
 <!-- checks:start -->
 | Code | Level | What it means | Put it right |
@@ -532,7 +536,7 @@ It prints every finding and writes `baseline_check.md` and `baseline_check.csv` 
 | W16 | Warning | No study area (2 km is made), or one narrower than 2 km | Draw it (§3.2) |
 | W17 | Note | A NoBuild or Exclusion field holds distances: it is read as NoBuild_m | Nothing, or rename it NoBuild_m |
 | W18 | Warning | No feature is a receptor | Add the Receptor layer |
-| W19 | Warning | A Baseline 2 without a Status on any feature | Record the field status (§8.1) |
+| W19 | Warning | A Baseline 1B without a Status on any feature | Record the field status (§8.1) |
 | W20 | Warning | A record has no shape and is left out | Delete it or draw it |
 | W21 | Warning | NoBuild or Receptor is not yes or no: the category's value is used | Write yes or no |
 | W22 | Warning | The .shp holds shapes beyond those its index and table hold: GIS programs do not show them, and they are left out | Save the layer again |
@@ -552,14 +556,14 @@ It prints every finding and writes `baseline_check.md` and `baseline_check.csv` 
 
 ### 10.1 The name
 
-`YYYYMMDD_CODE_BaselineN_RevNN`, for example `20260610_XX001_Baseline2_Rev03.zip`:
+`YYYYMMDD_CODE_Baseline1A_RevNN`, for example `20260610_XX001_Baseline1B_Rev03.zip`:
 
 - **YYYYMMDD:** the date of the newest change in the file, not the date it was sent;
 - **CODE:** the project's code, letters, digits and hyphens;
-- **BaselineN:** 1 for the desk study, 2 once checked in the field;
+- **Baseline1A or Baseline1B:** 1A for the desk study, 1B once checked in the field;
 - **RevNN:** the revision, from Rev00 for the first issue, one up for every change.
 
-Layers inside the file carry the same name plus their role: `20260610_XX001_Baseline2_Rev03_Receptor.shp`.
+Layers inside the file carry the same name plus their role: `20260610_XX001_Baseline1B_Rev03_Receptor.shp`.
 
 ### 10.2 Revisions and the register
 
@@ -567,9 +571,9 @@ Any change, however small, is a new revision with a new date. Keep a register be
 
 | Revision | Date | Baseline | What changed | By | Checked by |
 |---|---|---|---|---|---|
-| Rev00 | 2026-03-02 | 1 | First issue | GIS analyst | Project developer |
-| Rev01 | 2026-04-15 | 1 | Project area extended to the east (land team, 10 Apr) | GIS analyst | Project developer |
-| Rev02 | 2026-06-10 | 2 | Field check: 14 features changed, 6 not found, 23 added | Field lead | GIS analyst |
+| Rev00 | 2026-03-02 | 1A | First issue | GIS analyst | Project developer |
+| Rev01 | 2026-04-15 | 1A | Project area extended to the east (land team, 10 Apr) | GIS analyst | Project developer |
+| Rev02 | 2026-06-10 | 1B | Field check: 14 features changed, 6 not found, 23 added | Field lead | GIS analyst |
 
 *Table 9. An example register (invented).*
 
@@ -579,16 +583,16 @@ Any change, however small, is a new revision with a new date. Keep a register be
 > [!WARNING]
 > **Watch out.** Two files with the same name and different contents are the most expensive mistake in this guide. Never overwrite an issued revision; issue a new one.
 
-## 11 The Baseline 2 report
+## 11 The Baseline 1B report
 
 *A short report that lets someone who was not there trust the file.*
 
-A Baseline 2 report of ten to twenty pages, plus annexes, usually holds:
+A Baseline 1B report of ten to twenty pages, plus annexes, usually holds:
 
 1. **Purpose and scope:** the project, the baseline revision, the project and study areas.
 2. **Site description:** land use, settlement pattern, terrain, water, vegetation, access.
-3. **Method:** sources and imagery dates for Baseline 1; dates, team roles, routes and coverage of the field check.
-4. **Results:** features by category and status; the changes from Baseline 1, with the reasons.
+3. **Method:** sources and imagery dates for Baseline 1A; dates, team roles, routes and coverage of the field check.
+4. **Results:** features by category and status; the changes from Baseline 1A, with the reasons.
 5. **Receptors:** how many, of which kinds, and those nearest the likely turbine areas.
 6. **Sensitive sites:** graves, sacred and cultural sites, habitats; what the community asked for.
 7. **Buffers:** the buffers used and the rule behind each one that departs from the default.
@@ -626,7 +630,7 @@ From the command line:
 
 ```
 bohemian-wind baseline check FILE        check a file and write its check list beside it
-bohemian-wind baseline template CODE     an empty baseline, layers and fields ready (--utm 36S, --baseline 2)
+bohemian-wind baseline template CODE     an empty baseline, layers and fields ready (--utm 36S, --baseline 1B)
 bohemian-wind baseline example           the invented baseline of the demo site, to try the rules on
 bohemian-wind baseline categories        the category list with its default buffers, as CSV
 ```
@@ -693,7 +697,7 @@ A map of homes, with photos and notes on who lives where, is personal data in ev
 - [ ] Every feature has a category from the list, an ID and a source
 - [ ] Every receptor is one point per home, or one outline
 - [ ] Buffers set from the rules at the site, departures explained
-- [ ] Baseline 2: every feature has a status; tracks in the Survey layer
+- [ ] Baseline 1B: every feature has a status; tracks in the Survey layer
 - [ ] `bohemian-wind baseline check` shows no errors; every warning answered
 - [ ] Name, date and revision follow §10.1; the register is updated (Hold point G)
 - [ ] No names, phone numbers or faces in the file or the report (§13)
@@ -712,8 +716,8 @@ Carry these on site, printed or in the field app:
 
 | Term | Meaning |
 |---|---|
-| Baseline 1 | The desk study: features mapped from imagery, open data and official sources. |
-| Baseline 2 | Baseline 1 checked in the field, with a status for every feature. |
+| Baseline 1A | The desk study: features mapped from imagery, open data and official sources. |
+| Baseline 1B | Baseline 1A checked in the field, with a status for every feature. |
 | Buffer | The distance round a feature within which no turbine may stand. |
 | No-build area | The feature itself, where nothing may be built. |
 | Project area | The land the project can use. |

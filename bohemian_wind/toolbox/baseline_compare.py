@@ -1,5 +1,5 @@
-"""The baseline studies against the environmental studies that confirm them: which features came, went or changed, and what
-each does to the land and the capacity. (File names keep the numbers: Baseline1 is the desk study, Baseline2 the field check.)"""
+"""Two baselines of one site: the one from the desk against the one checked in the field, or any two revisions. Which features came, went
+or changed, and what each does to the land and the capacity."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,9 +12,6 @@ from ..environment.constraints import Feature, polygon_mask
 from . import Param, Tool, ToolError, common, register
 
 MOVED_M = 5.0
-
-
-STUDY = {1: "Baseline studies", 2: "Environmental studies"}
 
 
 def _area(b, grid) -> np.ndarray:
@@ -134,7 +131,10 @@ def run(a: dict, out: Path, log) -> dict:
     for b in (b1, b2):
         if not b.ok:
             raise ToolError(f"{b.path.name} has errors and cannot be compared: {bl.first_errors(b)}")
-    r = compare(b1, b2, float(a["tip_m"]), float(a["rotor_m"]), float(a["density_mw_km2"]))
+    over, mixed = None, b1.format != b2.format
+    if mixed:                                    # nine categories have a starting distance in the earlier format only: the same one is held on both sides, so that no land comes or goes by the format
+        over = bl.Distances({}, {k: bl.buffer_rule_m(bl.BY_KEY[k].buffer, 0.0, 0.0) for k in bl.ASK_FIRST})
+    r = compare(b1, b2, float(a["tip_m"]), float(a["rotor_m"]), float(a["density_mw_km2"]), overrides=over)
     rows = r["rows"]
     common.write_csv(out / "baseline_changes.csv", ["id", "category", "change", "ruled_out_first_km2", "ruled_out_second_km2", "land_effect_km2", "capacity_effect_mw"],
                      [[x["id"], x["category"], x["change"], x["ruled_out_1_km2"], x["ruled_out_2_km2"], x["land_effect_km2"], x["capacity_effect_mw"]] for x in rows])
@@ -142,9 +142,14 @@ def run(a: dict, out: Path, log) -> dict:
     history = []
     for b in (b1, b2):
         nm = b.name or bl.parse_name(b.path.name) or {}
-        history.append([b.path.name, nm.get("date", ""), f"{STUDY.get(nm.get('n'), 'Baseline')}, Rev {nm.get('rev', '?')}" if nm else "name not in the standard form",
+        history.append([b.path.name, nm.get("date", ""), f"{bl.STAGE.get(nm.get('n'), 'Baseline')}, Rev {nm.get('rev', '?')}" if nm else "name not in the standard form",
                         round(r["area_1_km2" if b is b1 else "area_2_km2"], 2), round(r["left_1_km2" if b is b1 else "left_2_km2"], 2)])
     cautions = []
+    unknown = 0 if mixed else sum(1 for it in b2.items if bl.buffer_of(it, None, float(a["tip_m"]), float(a["rotor_m"]))[1] == "not known")
+    if mixed:
+        cautions.append("One file is of format 1, the other of format 2. The nine categories without a starting distance in format 2 are counted with the one of format 1 on both sides, as working values of the earlier format.")
+    elif unknown:
+        cautions.append(f"In the later file {unknown} distance{'s are' if unknown != 1 else ' is'} not known: {'they take' if unknown != 1 else 'it takes'} no land in these figures.")
     if r["area_changed"]:
         cautions.append(f"The project area itself changed, from {r['area_1_km2']:.2f} to {r['area_2_km2']:.2f} km²: part of the difference in land comes from that.")
     return {
@@ -168,10 +173,10 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 register(Tool(
-    "baseline_compare", "Baseline and environmental studies compared", "Explore",
-    "The baseline studies of a site and the environmental studies that confirm them, side by side: the features added, removed and changed, and the land and capacity each change takes or gives.",
-    [Param("first", "The earlier studies", "file", required=True, help="A site baseline file (zip of shapefiles, GeoPackage or KMZ)."),
-     Param("second", "The later studies", "file", required=True),
+    "baseline_compare", "Two baselines compared", "Explore",
+    "The baseline of a site from the desk and the one checked in the field, or any two revisions, side by side: the features added, removed and changed, and the land and capacity each change takes or gives.",
+    [Param("first", "The earlier baseline", "file", required=True, help="A site baseline file (zip of shapefiles, GeoPackage or KMZ)."),
+     Param("second", "The later baseline", "file", required=True),
      Param("tip_m", "Tip height of the turbine", "number", default=200.0, unit="m", low=50, high=350),
      Param("rotor_m", "Rotor diameter", "number", default=160.0, unit="m", low=40, high=300),
      Param("density_mw_km2", "Capacity for each km² of land", "number", default=5.0, unit="MW/km²", low=0.5, high=20, advanced=True)],

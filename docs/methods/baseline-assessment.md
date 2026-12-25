@@ -20,7 +20,7 @@ The project area comes first: the project's boundary, or an outline drawn on the
 
 **What the map is asked for:** buildings, settlements, schools, clinics, places of worship, lodges and camps, roads by class, tracks, railways, power lines by voltage, substations, towers, pipelines, rivers, streams, drainage lines and canals, lakes and dams, wetlands, protected areas, heritage sites, cemeteries, airfields, military areas and quarries. Nothing else is asked for, and every other category stays "unknown". The public servers of the map have busy hours: when none of the three has room, the program waits 10, 30 and then 60 seconds before it asks again. *Stop* ends the waiting at once.
 
-**The study area** is the project area and 2 km round it, adjustable from 0.2 to 20 km. A feature beyond it is kept when its distance still reaches the project area, and it is named. Airfields are looked for within 15 km. Those whose distance does not reach are named among the open points.
+**The study area** is the project area and 2 km round it, adjustable from 0.2 to 20 km. A feature beyond it is kept when its distance still reaches the project area, and it is named. Airfields are looked for within 30 km and protected areas within 20 km: from a desk nobody can say what distance they ask for. Those beyond the study area stay in the baseline, take no land, are not counted as being in the study area, and are named among the open points.
 
 How the map's words become categories, where they leave room:
 
@@ -52,7 +52,7 @@ The project area is laid out in cells of 10 m (more on areas above some 150 km²
 
 The project area has one figure, on every page and in every report: its size by its corners on the ellipsoid of the Earth (WGS 84), holes left out, and land that two of its outlines share counted once. The counted cells are fitted to it, so that the parts add up to the whole.
 
-For each category the table gives the land it *takes*, and the land it takes *alone*: what comes free when that one constraint is taken out. The two differ wherever two constraints lie on the same ground.
+Every category has three figures. **By itself** is what it would take if it were the only one. **Only this one** is what comes back when it alone is taken out. **All together** is the land left with everything counted once. Where two constraints lie on the same ground, the figures by themselves add up to more than all together, because that ground is in both, and the figures of only this one add up to less, because it is in neither.
 
 ## What a feature is, and where
 
@@ -74,7 +74,7 @@ When there is none, the page says so.
 1. A **stated distance** always holds (below).
 2. **Your value for a category**, set in the project or taken from a screening profile.
 3. The feature's **own distance**, from its file.
-4. The program's **starting value**, a provisional engineering assumption.
+4. The program's **starting value**, a provisional engineering assumption. Nine categories have none in a baseline of format 2: protected areas, nests and other sensitive habitat, graves, sacred sites, heritage sites, airports, radar, military areas and quarries. Their distance is **not known: ask**. Only the feature's own ground is ruled out, and the number of distances not known stands beside the land left. [Values](values.md) has the three choices for them, and what an older file keeps.
 
 Your value for a category replaces the features' own, larger ones included. This order is as it has always been, so an older project gives the same land. New is the warning that names every feature whose own, larger distance is replaced by a smaller value.
 

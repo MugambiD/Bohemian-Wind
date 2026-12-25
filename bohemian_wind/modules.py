@@ -180,7 +180,8 @@ def fact(project, key) -> str:
     d, lt, m, lay, env = r("data"), r("longterm"), r("map"), r("layout"), r("environment")
     if key == "land" and lay:
         left = (lay.get("constraints") or {}).get("buildable_km2")
-        return f"{left:.1f} km² left for turbines" if left is not None else ""
+        open_ = (lay.get("constraints") or {}).get("not_known")
+        return f"{left:.1f} km² left for turbines" + (f"; {open_} distances not known" if open_ else "") if left is not None else ""
     if key == "measurement" and d:
         if d.get("measured") is False:
             return f"{d['mean_ws']:.2f} m/s at {d['height_m']:.0f} m, not measured"

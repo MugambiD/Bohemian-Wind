@@ -6,7 +6,18 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### In short
+**One change of defaults: nine categories of the site baseline have no starting distance any more.** Protected areas (500 m until now), nests and other sensitive habitat (500 m), graves (100 m), sacred sites (200 m), heritage sites (100 m), airports (3,000 m), radar (5,000 m), military areas (500 m) and quarries (300 m): in a baseline made from now on their distance is "not known: ask". Their own ground stays ruled out, and the number of distances not known stands beside the land left. **No land comes free in a project you have:** it keeps every distance it had, as its own working value, and a file named `Baseline1` or `Baseline2` is read as before.
+
+### Changed
+- **The names of the two stages.** "Baseline studies" are the baseline from the desk (`Baseline1A`) and the one checked in the field (`Baseline1B`). "Environmental studies" are the restrictions they lead to. The program writes the new names, and reads the old ones.
+- **A desk baseline looks further for two kinds it already asked for:** airfields to 30 km and protected areas to 20 km. They take no land; they are named, so that somebody asks.
+- **The tool *Two baselines compared*** has a new name. It was *Baseline and environmental studies compared*.
+- **Three figures with one meaning everywhere:** "By itself", "Only this one" and "All together", on the page, in the tools, in the Word record and in the files. "Alone" meant one thing on the baseline page and another in the tool for wildlife stops. In `assessment.csv` the columns are `by_itself_km2` and `only_this_one_km2`.
+
 ### Added
+- **Published reference values, offered and never applied.** 32 figures from standards and guidelines, each with its place in the text, its kind and how it is measured. Try one as a scenario, or take it as a working value of your own. A reach for asking is never drawn as an area without turbines. `docs/methods/values.md` lists them, and what could not be opened.
+- **Your own list of rules for a country,** each with the law, its section, the day you checked it and who is exempt. The program ships none.
 - **A restrictions register.** Every restriction the environmental and social process gives has one record: what is limited, by what rule, who set it, on which paper, how firm it is and until when. The layout keeps every active one it can work out. A value nobody knows yet is "not known", never 0. The register is a file of its own that QGIS opens, with a revision for each milestone and every change dated. The distances somebody has stated become records without loss, and an older project gives the same land. How it works: `docs/methods/restrictions-register.md`. Experimental.
 - **The tool *Restrictions register*,** and `bohemian-wind restrictions` on the command line: list it, check what is open in it, write it out.
 
