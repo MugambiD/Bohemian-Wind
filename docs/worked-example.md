@@ -6,7 +6,7 @@ It is written for students, NGOs and anyone meeting wind resource assessment for
 
 > **[COMPLIANCE]** Demo Ridge is invented: the mast data, the terrain, the homes and the reference series are made up for teaching. The results are a developer's screening estimate prepared with open-source tools. They are not an accredited or bankable energy yield assessment and must not be used for financing decisions.
 
-Numbers are from **Bohemian Wind 0.3.7-dev**; 0.3.8-dev to 0.3.10-dev, 0.4.0-dev, 0.5.0-dev, 0.5.1-dev and 0.6.0-dev give the same. A later version can differ slightly; the [validation page](validation.md) records every version's results on cases with known answers.
+Numbers are from **Bohemian Wind 0.3.7-dev**; 0.3.8-dev to 0.3.10-dev, 0.4.0-dev, 0.5.0-dev, 0.5.1-dev, 0.6.0-dev and 0.7.0-dev give the same. A later version can differ slightly; the [validation page](validation.md) records every version's results on cases with known answers.
 
 ## Make the same run yourself
 

@@ -6,6 +6,13 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.7.0-dev] - 2026-12-25
+
+### In short
+A baseline assessment of the site, the same map on every page, and calculations that can be stopped at any moment and never leave half a result. The baseline assessment is labelled Experimental. No default has changed: the demonstrations give the same figures as with 0.6.0-dev.
+
+**Before you go back to an older version:** a project with a baseline made in 0.7.0-dev opens in 0.6.0-dev, but that version cannot run its layout, because it does not know five of the new kinds of feature. Projects made with 0.6.0-dev open here as they are.
+
 ### Added
 - **Baseline assessment: what is there, and what it rules out.** The first item of *Environmental and social screening*. Start a desk baseline from open data (OpenStreetMap is asked once, when you press the button), bring a baseline file, or add features on the map. The page shows the no-build area, the no-turbine area and the land left, what each category takes and takes alone, and where each distance comes from. It says first that nobody has checked a desk baseline on the ground, and it never shows a bare 0: a category is confirmed present, confirmed absent, none mapped, conflicting or unknown. It takes in what the project knew before (your homes, your zones, the buildings you fetched and your own setback), so no land comes free by starting one. The tool of the same name does it on a boundary file without a project. How it works: `docs/methods/baseline-assessment.md`. Each feature is called by its name or by what it is, with where it is, and every turbine of the present layout that stands outside the project area or in the no-turbine area is named.
 - **Distances somebody has stated always hold.** A distance that an authority, an expert or a neighbour has stated for one place, or that you have promised in public, is entered once. The layout keeps it, every scenario is checked against it, and one that the present layout does not keep is the first finding, with the turbines to move or drop.
@@ -493,6 +500,7 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
 [Unreleased]: https://github.com/MugambiD/bohemian-wind/commits/main
+[0.7.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.7.0-dev
 [0.6.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.6.0-dev
 [0.5.1-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.1-dev
 [0.5.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.0-dev
