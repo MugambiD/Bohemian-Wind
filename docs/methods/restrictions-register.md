@@ -81,7 +81,7 @@ A nest, a grave or a shrine can be marked confidential, as a feature of the base
 It holds for everything that leaves the project: map files, tables, the picture that the map saves, Word records, the permitting pack, the rules named in a layout, the noise and flicker tables, and what the command line and the assistant are given.
 
 - **Every figure stays true.** Land, megawatts and energy are worked out with every entry. A file says how many entries it does not show as they are, and that the land it shows as free is then more than the land left. A category without a mapped feature says "none shown here" in place of "none mapped".
-- **A turbine that a confidential entry does not want** is named where the area is shown. Elsewhere the file gives the number of such turbines, and the page names them.
+- **A turbine that a confidential entry does not want** is named where the area is shown. Elsewhere the file gives the number of such turbines, and the page names them. The same holds for every scenario, and for roads, cables and a value that is not kept. No file says that all is well when it is so only without the confidential entries.
 - **A layout or a screening made before an entry was marked** may still name it. The program then asks for a new run before it writes a report from it.
 - **Inside the project the full record stays.** The project folder holds everything: pass on what is written out, not the folder. A file written before an entry was marked stays as it was.
 - `bohemian-wind restrictions list --full` shows everything, for yourself.

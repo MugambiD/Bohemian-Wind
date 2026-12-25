@@ -377,17 +377,18 @@ def _outward(project, a: dict, land, b: bl.Baseline, rows: list) -> Outward:
     stand = {str(r["turbine"]) for r in out["turbines_stand"]}
     more = [r for r in a["turbines_stand"] if str(r["turbine"]) not in stand]
     lay = {str(t["id"]): t for x in baselines.layouts_of(project) if x["now"] for t in x["turbines"]}
-    dark = 0
+    dark, inside = set(), {}
     for r in more:
         t = lay.get(str(r["turbine"]))
         at = [q["code"] for q in places["areas"] if t and _poly_mask(land.grid, q["polygons"])[land.grid.index(*land.grid.to_xy(t["lat"], t["lon"]))]]
+        for code in at:
+            inside.setdefault(code, []).append(str(r["turbine"]))
         if at:
             out["turbines_stand"].append({"turbine": r["turbine"], "text": f"in a restricted area, reason withheld ({', '.join(at)})", "features": at})
         else:
-            dark += 1
-    if dark:
-        out["findings"].insert(0, {"level": "act", "key": "withheld", "now": True, "text": f"{dark} turbine{'s' if dark != 1 else ''} of the present layout stand{'s' if dark == 1 else ''} where an entry that is not shown here does not want "
-                                   f"{'it' if dark == 1 else 'them'}. The program names {'it' if dark == 1 else 'them'}."})
+            dark.add(str(r["turbine"]))
+    full = {f["key"] for f in a["findings"]}
+    out["findings"] = _not_kept_outside(a, v, dark, inside) + [f for f in out["findings"] if f["level"] != "fine" or f["key"] in full]      # "all is well" only where it is so with everything counted
     out["open"].append({"key": "withheld", "text": v.said})
     seen = dataclasses.replace(counted)
     seen.n_stated = seen.n_stated.copy()
@@ -406,6 +407,50 @@ def _outward(project, a: dict, land, b: bl.Baseline, rows: list) -> Outward:
                     own |= land.own_ground(it)
     seen.no_build = own
     return Outward(out, seen, v.b, v.rows, v, places)
+
+
+def _ids(ids: list) -> str:
+    return ", ".join(ids[:12]) + (f" and {len(ids) - 12} more" if len(ids) > 12 else "")
+
+
+def _not_kept_outside(a: dict, v: Veil, dark: set, inside: dict) -> list:
+    """The findings on the confidential entries that are not kept, in the words that may leave the project. A record that left them out would say
+    that all is kept. The turbines are named where the area is shown, and counted where it is not.
+    dark: turbines of the present layout on ground that is not shown; inside: {code of an area: its turbines of the present layout}."""
+    found, told, more, works, values = [], set(), {}, set(), set()
+    for r in a.get("restrictions") or []:
+        e = v.of_record.get(r["id"])
+        if e is None:
+            continue
+        bad = [(x["layout"], bool(x["now"]), [str(t["id"]) for t in x["too_near"]]) for x in r["layouts"] if x["state"] == "not kept"]
+        ways = [w["label"].lower() for w in r.get("works") or [] if w["state"] == "not kept"]
+        value = (r.get("value_check") or {}).get("state") == "not kept"
+        if e.way != AREA:
+            for name, now, ids in bad:
+                dark.update(ids) if now else more.setdefault(name, set()).update(ids)
+            works.update(ways)
+            values.update([e.code] if value else [])
+            continue
+        parts = [("in the present layout" if now else f"in the scenario “{name}”") + f" ({_ids(ids)} to move or drop)" for name, now, ids in sorted(bad, key=lambda x: not x[1])]
+        parts += [f"by {w}" for w in ways] + (["in the value it sets"] if value else [])
+        if parts:
+            told.add(e.code)
+            found.append({"level": "act", "key": f"withheld:{e.code}", "now": any(x[1] for x in bad) or bool(ways) or value, "text": f"{WITHHELD} ({e.code}): not kept " + ", ".join(parts) + "."})
+    for code, ids in inside.items():
+        if code not in told:
+            found.append({"level": "act", "key": f"withheld:{code}", "now": True, "text": f"{_ids(ids)} of the present layout stand{'s' if len(ids) == 1 else ''} in a restricted area, reason withheld ({code})."})
+    where = "where an entry that is not shown here does not want"
+    if dark:
+        one = len(dark) == 1
+        found.append({"level": "act", "key": "withheld", "now": True, "text": f"{len(dark)} turbine{'' if one else 's'} of the present layout stand{'s' if one else ''} {where} {'it' if one else 'them'}. The program names {'it' if one else 'them'}."})
+    for name, ids in more.items():
+        one = len(ids) == 1
+        found.append({"level": "act", "key": "withheld", "now": False, "text": f"In the scenario “{name}” {len(ids)} turbine{'' if one else 's'} stand{'s' if one else ''} {where} {'it' if one else 'them'}. The program names {'it' if one else 'them'}."})
+    if works:
+        found.append({"level": "act", "key": "withheld", "now": True, "text": f"Other works stand {where} them: {', '.join(sorted(works))}. The program names the places."})
+    if values:
+        found.append({"level": "act", "key": "withheld", "now": True, "text": f"{len(values)} entr{'y' if len(values) == 1 else 'ies'} that {'is' if len(values) == 1 else 'are'} not shown here, with a value to keep, {'is' if len(values) == 1 else 'are'} not kept. The program names {'it' if len(values) == 1 else 'them'}."})
+    return sorted(found, key=lambda f: not f["now"])
 
 
 def _poly_mask(grid: Grid, polygons: list) -> np.ndarray:

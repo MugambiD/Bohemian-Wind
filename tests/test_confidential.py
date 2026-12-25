@@ -304,3 +304,36 @@ def test_the_button_draws_that_picture(built, chrome, tmp_path):
         from PIL import Image
         assert min(Image.open(tmp_path / "map.png").size) > 600 and page.evaluate("() => document.querySelectorAll('.leaflet-container').length") == 1
         page.context.close()
+
+
+@pytest.fixture(scope="module")
+def laid_out(built, tmp_path_factory) -> Path:
+    """The demo project with a layout, and nothing confidential in it yet."""
+    folder = shutil.copytree(built, tmp_path_factory.mktemp("laid") / "ridge")
+    Project.open(folder).run("layout", log=quiet)
+    return folder
+
+
+@pytest.mark.parametrize("way", ["area", "generalised", "left_out"])
+def test_what_is_not_kept_is_said_without_its_reason(laid_out, tmp_path, way):
+    """A record that left a confidential entry out of the list of what is not kept would say that all is kept."""
+    p = Project.open(shutil.copytree(laid_out, tmp_path / "ridge"))
+    before = confidential.outward(p).a
+    assert any(f["key"] == "turbines_fine" for f in before["findings"]) and not any(f["key"].startswith("withheld") for f in before["findings"])
+    first = p.result("layout")["positions"][0]
+    register.put(p, {"name": "Vobbleth shrine", "lat": first["lat"], "lon": first["lon"], "limit": "no_turbine", "form": "distance", "value": 40, "set_by": "authority", "office": "Ipsomark office", "paper": "Ipsomark letter", "confidential": way})
+    full, out = baselines.assessment(p)[0], confidential.outward(p).a
+    mine = [f["text"] for f in full["findings"] if "Vobbleth shrine" in f["text"]]
+    assert len(mine) == 1 and first["id"] in mine[0]
+    said = [f for f in out["findings"] if f["key"].startswith("withheld")]
+    text = " ".join(f["text"] for f in said)
+    assert said and said[0] is out["findings"][0] and said[0]["now"] and not NAMES.search(text)
+    assert not any(f["key"] == "turbines_fine" for f in out["findings"])                     # "all turbines stand outside the no-turbine area" would not be true
+    if way == "area":
+        assert text.startswith(f"Restricted area, reason withheld (A1): not kept in the present layout ({first['id']} to move or drop)")
+    else:
+        assert "1 turbine of the present layout stands where an entry that is not shown here does not want it." in text and first["id"] not in text
+    reporting.create(p, "restrictions_record", log=quiet)
+    word = "".join(x for f in (p.folder / "reports").glob("Restrictions_Record*.docx") for n, x in texts(f) if n.endswith("word/document.xml"))
+    plain = re.sub(r"<[^>]+>", "", word)
+    assert said[0]["text"] in plain.replace("&amp;", "&") and "Nothing that the program can work out" not in plain and not NAMES.search(plain)

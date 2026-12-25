@@ -84,7 +84,7 @@ def write(path, a: dict, picture, std: dict, clock: dict | None, domains: list, 
     doc.contents()
 
     doc.h1("What the layout does not keep")
-    told = [f["text"] for f in a["findings"] if f["key"].startswith(("stated:", "restriction:", "works:", "value:"))]
+    told = [f["text"] for f in a["findings"] if f["key"].startswith(("stated:", "restriction:", "works:", "value:", "withheld"))]
     if told:
         doc.bullets(told)
     else:
