@@ -245,10 +245,14 @@ HINTS = """() => { const c = document.createElement('canvas').getContext('2d'), 
     const s = getComputedStyle(i); c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     const wide = c.measureText(i.placeholder).width, room = i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
     if (wide > room + 1) cut.push(`${i.placeholder}: ${Math.round(wide)} px in ${Math.round(room)}`); });
+  document.querySelectorAll('.basepage select').forEach(i => { if (!i.offsetWidth || i.closest('.sitemap')) return;
+    const s = getComputedStyle(i); c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const room = i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 18;      // 18 px for the arrow
+    for (const o of i.options) { const wide = c.measureText(o.text).width; if (wide > room + 1) cut.push(`${i.id || i.dataset.basec}, ${o.text}: ${Math.round(wide)} px in ${Math.round(room)}`); } });
   return cut; }"""
 
 
-def test_a_hint_in_an_empty_field_is_never_cut(ridge, chrome, tmp_path):
+def test_no_hint_and_no_choice_of_a_list_is_cut(ridge, chrome, tmp_path):
     folder = shutil.copytree(ridge, tmp_path / "projects" / "ridge")
     with on_screen.Program(tmp_path, folder, **CUT) as app:
         page = opened(chrome, app)
@@ -261,6 +265,9 @@ def test_a_hint_in_an_empty_field_is_never_cut(ridge, chrome, tmp_path):
             for form in (("distance", "window", "threshold", "surface", "volume") if key == "rules" else ("",)):
                 if form:
                     page.select_option("#rr-form", form)
+                if form == "distance":
+                    page.select_option("#rr-from", "tip_3d")                     # only then the feature's own height is asked
+                    page.wait_for_selector("#rr-feature_height_m")
                 for width in (1024, 1366, 1536, 1920):
                     page.set_viewport_size({"width": width, "height": 900})
                     assert page.evaluate(HINTS) == [], (key, form, width)

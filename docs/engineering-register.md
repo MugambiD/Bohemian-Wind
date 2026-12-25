@@ -175,7 +175,7 @@ How many turbines, where, and how much energy?
 
 ## Environmental and social screening
 
-Who would hear or see the turbines?
+What is there, what does it rule out, and who says so?
 
 | Tool | What it does | Label |
 |---|---|---|

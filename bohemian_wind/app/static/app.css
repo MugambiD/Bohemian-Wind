@@ -1149,8 +1149,8 @@ details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px,
 .basetab .state.info svg, .basefind .state.info svg { color: var(--muted); }
 .basetab .state { align-items: flex-start; } .basetab .state svg { margin-top: 3px; flex: none; }
 .basetab td small { color: var(--muted); font-size: 12px; line-height: 1.4; }
-.basetab td select { padding-right: 2px; }
 .basetab td select, .basetab td input[type=text] { width: 100%; min-width: 0; background: var(--field); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 8px; min-height: 32px; font-size: 13px; }
+.basetab td select { padding: 5px 2px 5px 6px; }
 .basetab td input[type=text] + .with-btn, .basetab td select + input { margin-top: 6px; }
 .basetab td select + small { display: block; margin-top: 4px; }
 .basetab .btn.quiet.small { padding: 3px 8px; min-height: 26px; }
@@ -1205,7 +1205,13 @@ details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px,
 .basepage .card > .tiles .tile .v { font-size: 21px; }
 .basepage .card > .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .mside .row3 { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+/* a list whose longest entry needs more room has it */
+@container modpage (min-width: 700.1px) {
+  .baserule .row3.first { grid-template-columns: 1.2fr 1fr 1fr; } .baserule .row3.middle { grid-template-columns: 1fr 1.3fr 1fr; }
+  .basepage .three > .field:has(#law-category), .mside .row3 > .field:has(#bt-role) { grid-column: span 2; } .basepage .three { grid-auto-flow: dense; }
+}
 @container modpage (max-width: 700px) {
+  .baserule .row2 { grid-template-columns: minmax(0, 1fr); }
   .basepage .two, .basepage .three { grid-template-columns: minmax(0, 1fr); }
   .basetab .domrow { background: var(--raised); padding: 8px 10px; } .basetab .domrow td { background: none; }
   .basetab .editrow .row3, .basefilter, .baseways .row2, .baseways .row3, .basepage .row3 { grid-template-columns: minmax(0, 1fr); }

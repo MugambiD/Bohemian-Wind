@@ -81,7 +81,7 @@ MODULES = (
                "tool:wake_compare", "tool:wake_study", "tool:loss_budget", "tool:uncertainty_budget", "tool:production_tables", "tool:energy_methods"), "reports": ("layout_energy", "scenarios"),
      "outside": "Loads and the maker's own site suitability check. No maker's curve comes with the program: you bring in your own."},
     {"key": "environment", "title": "Environmental and social screening", "short": "Environment and homes", "workspace": "Design",
-     "question": "Who would hear or see the turbines?",
+     "question": "What is there, what does it rule out, and who says so?",
      "items": tuple(i for _, _, items in ENVIRONMENT_PARTS for i in items), "reports": ("site_baseline", "restrictions_record", "environment"),
      "outside": "The environmental and social studies a permit asks for."},
     {"key": "infrastructure", "title": "Preliminary civil and electrical works", "short": "Roads and cables", "workspace": "Design",
