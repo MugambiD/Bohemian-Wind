@@ -20,6 +20,7 @@ MIN_RUN = 6                # records in a row (an hour at ten minutes) before a 
 K_SIGMA = 4.0              # how far off the learned relation, in robust standard deviations
 MIN_SPEED = 3.0            # below this cups disagree for honest reasons
 MIN_RECORDS = 2000         # to learn a relation from
+SHEAR = (-0.1, 0.6)        # the shear exponents that the physical check takes as possible
 
 
 def _runs(flag: np.ndarray, min_len: int) -> np.ndarray:
@@ -86,7 +87,7 @@ def simple_rules(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out, index=df.index)
 
 
-def physical(df: pd.DataFrame, heights: dict) -> pd.DataFrame:
+def physical(df: pd.DataFrame, heights: dict, shear: tuple = SHEAR) -> pd.DataFrame:
     """Baseline 2: the ratio between two heights against what a power law allows (shear exponent -0.1 to 0.6), for an
     hour or more, above 4 m/s. Both cups of the pair are suggested."""
     out = {c: np.zeros(len(df), bool) for c in df.columns}
@@ -99,7 +100,7 @@ def physical(df: pd.DataFrame, heights: dict) -> pd.DataFrame:
             ok = np.isfinite(a) & np.isfinite(b) & ((a >= 4.0) | (b >= 4.0))
             ratio = np.where(ok, b / np.maximum(a, 0.1), np.nan)
             h = heights[hi] / heights[lo]
-            bad = _runs(ok & ((ratio < h ** -0.1) | (ratio > h ** 0.6)), MIN_RUN)
+            bad = _runs(ok & ((ratio < h ** shear[0]) | (ratio > h ** shear[1])), MIN_RUN)
             out[lo] |= bad
             out[hi] |= bad
     return pd.DataFrame(out, index=df.index)
