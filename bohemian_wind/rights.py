@@ -2,8 +2,9 @@
 
 The register is one file in the user's own folder (~/.bohemian-wind/data_rights.json). It is private: it is never
 written into a project, a report or anything the program shares. Data without an entry may be used for the assignment
-it came with and nothing else; testing, case studies, publication and the training of any model need a recorded
-consent each.
+it came with and nothing else; testing, case studies, publication, the training of any model, learning from several
+owners' data together, passing on the records and passing on a trained model need a recorded consent each. One does not
+carry another: data that may train a model may still not be shared, nor may the model.
 """
 from __future__ import annotations
 
@@ -11,7 +12,9 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-USES = ("assignment", "internal testing", "case study", "publication", "model training")
+USES = ("assignment", "internal testing", "case study", "publication", "model training", "pooled learning", "input sharing", "model weights")
+SAYS = {"model training": "training a model on this data alone, kept on this computer", "pooled learning": "training one model on this data together with that of other owners",
+        "input sharing": "giving the records themselves to somebody else", "model weights": "passing on a model that was trained on this data"}
 ALWAYS = "assignment"
 
 

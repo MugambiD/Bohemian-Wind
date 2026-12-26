@@ -24,7 +24,7 @@ def run(a: dict, out: Path, log) -> dict:
             e = rights.find(folder, entries)
             for use in rights.USES:
                 ok, why = rights.allowed(e, use)
-                checks.append([use, "yes" if ok else "no", why])
+                checks.append([use + (f": {rights.SAYS[use]}" if use in rights.SAYS else ""), "yes" if ok else "no", why])
     except rights.RightsError as e:
         raise ToolError(str(e)) from e
     missing = bool(checks) and "No entry" in checks[0][2]
@@ -36,7 +36,7 @@ def run(a: dict, out: Path, log) -> dict:
         "headline": (f"Recorded: {added['name']}, owned by {added['owner']}, for {', '.join(added['uses'])}. " if added else "")
                     + (f"{len(entries)} data set{'s' if len(entries) != 1 else ''} in the register."
                        if not checks else ("This data has no entry: it may be used for its assignment only." if missing
-                                           else f"Allowed for: {', '.join(c[0] for c in checks if c[1] == 'yes')}.")),
+                                           else f"Allowed for: {', '.join(c[0].split(':')[0] for c in checks if c[1] == 'yes')}.")),
         "tiles": [{"k": "Data sets recorded", "v": str(len(entries)), "s": "on this computer only"}],
         "tables": tables,
         "cautions": ["No entry for this data. Record whose it is and what the owner agreed to before using it for testing, a case study, "
@@ -54,7 +54,7 @@ register(Tool(
      Param("project", "Or a project, to check its data", "folder"),
      Param("name", "To add an entry: name of the data", "text", help="For example the mast's name. Leave empty to list and check only."),
      Param("owner", "Owner of the data", "text"),
-     Param("uses", "Uses the owner agreed to", "text", help="Any of: " + ", ".join(rights.USES) + ". The assignment itself is always included."),
+     Param("uses", "Uses the owner agreed to", "text", help="Any of: " + ", ".join(rights.USES) + ". The assignment itself is always included, and no use carries another."),
      Param("consent_by", "Who consented", "text"), Param("consent_date", "When (YYYY-MM-DD)", "text"),
      Param("consent_document", "Where the written consent is kept", "text", advanced=True),
      Param("expires", "Consent runs until (YYYY-MM-DD)", "text", advanced=True), Param("notes", "Notes", "text", advanced=True)],

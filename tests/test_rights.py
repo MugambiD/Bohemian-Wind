@@ -33,8 +33,17 @@ def test_every_use_beyond_the_assignment_needs_a_recorded_consent(tmp_path, monk
     rights.add("Mast A", "A client", "", data)               # replaced: back to the assignment alone
     assert len(rights.load()) == 1 and rights.load()[0]["uses"] == ["assignment"]
     r = toolbox.run("data_rights", {"folder": str(tmp_path / "masts" / "Mast B")}, out=tmp_path / "run")["result"]
-    assert "no entry" in r["headline"].lower() and r["cautions"] and [c[1] for c in r["data"]["checks"]] == ["yes", "no", "no", "no", "no"]
+    assert "no entry" in r["headline"].lower() and r["cautions"] and [c[1] for c in r["data"]["checks"]] == ["yes"] + ["no"] * (len(rights.USES) - 1)
     r = toolbox.run("data_rights", {"name": "Mast B", "owner": "Another client", "uses": "publication", "consent_by": "K. Owner",
                                     "consent_date": "2026-12-01", "folder": str(tmp_path / "masts")}, out=tmp_path / "run2")["result"]
     assert r["data"]["added"] and r["data"]["entries"] == 2 and "private" in " ".join(r["notes"])
     assert not list((tmp_path / "run2").glob("*rights*"))    # the register itself is never copied into a run
+
+
+def test_no_use_carries_another(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    e = rights.add("Mast A", "A client", "model training", tmp_path / "a", "J. Owner", "2026-11-01")
+    assert rights.allowed(e, "model training")[0]
+    assert not any(rights.allowed(e, u)[0] for u in ("pooled learning", "input sharing", "model weights", "publication"))
+    old = {"name": "Old", "owner": "B", "folder": "", "uses": ["assignment", "model training"], "consent_by": "K", "consent_date": "2026-01-01", "expires": ""}
+    assert rights.allowed(old, "model training")[0] and not rights.allowed(old, "model weights")[0]        # an entry from before says nothing about the new uses
