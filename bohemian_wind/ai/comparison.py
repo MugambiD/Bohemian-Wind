@@ -177,8 +177,9 @@ def chance(arm_alerts: dict, events: list, start, end, draws: int = 200, seed: i
     return total
 
 
-def one_mast(name: str, df: pd.DataFrame, heights: dict, labels: list, use=("confirmed",), refit: int = REFIT, setting: str = JUDGED, learned: pd.DataFrame | None = None) -> dict:
-    """Every arm on one mast, over the time that all arms can judge."""
+def one_mast(name: str, df: pd.DataFrame, heights: dict, labels: list, use=("confirmed",), refit: int = REFIT, setting: str = JUDGED, learned: pd.DataFrame | None = None,
+             made: dict | None = None) -> dict:
+    """Every arm on one mast, over the time that all arms can judge. made: {arm: flags} of other checks, in place of the four arms."""
     start = df.index[0] + WARM_UP
     mine = [e for e in labels if masts._key(e["mast"]) == masts._key(name)]
     for e in mine:
@@ -188,12 +189,12 @@ def one_mast(name: str, df: pd.DataFrame, heights: dict, labels: list, use=("con
     early = [e for e in events if e["start"] < start]
     events = [e for e in events if e["start"] >= start]
     unsure = [e for e in mine if e["status"] == "uncertain" or (e["status"] == "candidate" and "candidate" not in use)] + early
-    f = flags(df, heights, refit, setting, learned)
+    f = made or flags(df, heights, refit, setting, learned)
     live = df.index >= start
     two = (df.notna().sum(axis=1) >= 2).to_numpy() & live
     res = {"mast": name, "mast_months": float(two.sum() / MONTH_RECORDS), "events": events, "early": early,
            "anemometers": len(df.columns), "missing_share": {c: float(df[c][live].isna().mean()) for c in df.columns}, "arms": {}}
-    for arm in ARMS:
+    for arm in f if made else ARMS:
         al = {c: [x for x in alerts(f[arm][c]) if x["to"] >= start] for c in df.columns}
         for c in al:
             for x in al[c]:
@@ -219,9 +220,10 @@ def _in_time(e: dict, d) -> bool:
 def summary(results: list) -> dict:
     """Counts of every arm over all masts, and by kind of fault."""
     months = sum(r["mast_months"] for r in results)
+    arms = tuple(results[0]["arms"]) if results else ARMS
     out = {"masts": len(results), "mast_months": months, "events": sum(len(r["events"]) for r in results),
            "events_too_early": sum(len(r["early"]) for r in results), "arms": {}, "kinds": {}}
-    for arm in ARMS:
+    for arm in arms:
         ev = [(r, e, r["arms"][arm]["hit"][e["line"]]) for r in results for e in r["events"]]
         what = [x["what"] for r in results for x in r["arms"][arm]["alerts"]]
         days = [d for _, _, d in ev if d is not None]
@@ -233,7 +235,7 @@ def summary(results: list) -> dict:
             "no_label_a_month": what.count("no label") / months if months else None,
             "hours_outside_a_month": sum(r["arms"][arm]["hours_outside"] for r in results) / months if months else None}
         for _, e, d in ev:
-            k = out["kinds"].setdefault(e["kind"], {"events": 0, "masts": set(), **{a: 0 for a in ARMS}})
+            k = out["kinds"].setdefault(e["kind"], {"events": 0, "masts": set(), **{a: 0 for a in arms}})
             k[arm] += int(d is not None)
     for r in results:
         for e in r["events"]:

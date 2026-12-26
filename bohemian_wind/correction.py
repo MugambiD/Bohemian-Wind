@@ -29,6 +29,7 @@ from . import tables
 RANGE_KM = 25.0          # where the nearest mast's own ratio and the one factor weigh the same
 NEAR_KM = 0.5            # a nearer distance counts as this, so a mast never weighs without limit
 VERDICT_PP = 0.5         # change of mean absolute error, in percentage points, that counts as better or worse
+COMMON = 2.0             # the mean error of the masts over its own uncertainty from which they are said to err the same way
 MIN_TEST = 3             # masts needed to test a correction by leaving each out
 HEIGHT_TOL_M = 5.0       # a map of one height is compared only with masts this close to it
 MAX_CELLS = 4_000_000    # largest corrected map written (2,000 by 2,000 cells)
@@ -218,6 +219,19 @@ def weighted_ratio(lat, lon, masts: list, factor: float, range_km: float = RANGE
         den += w
     out = num / den
     return float(out) if np.ndim(out) == 0 else out
+
+
+def common_error(ratios) -> dict:
+    """Do the masts err the same way? The mean of the map's error, the scatter of the masts round it, and the mean over its
+    own uncertainty. A factor takes the mean out and puts its uncertainty in: it breaks even near 1, and is worth a try
+    from COMMON on. Below that it carries the error of some masts to others that have none."""
+    r = np.log(np.asarray(ratios, dtype=float))
+    n = len(r)
+    if n < MIN_TEST:
+        return {"masts": n}
+    sd = float(r.std(ddof=1))
+    t = abs(float(r.mean())) / max(sd / math.sqrt(n), 1e-9)
+    return {"masts": n, "map_error_pct": 100.0 * (math.exp(-float(r.mean())) - 1.0), "scatter_pct": 100.0 * sd, "times_its_uncertainty": t, "same_way": t >= COMMON}
 
 
 def _err(pred, meas) -> float:

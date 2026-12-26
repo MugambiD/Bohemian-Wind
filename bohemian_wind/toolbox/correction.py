@@ -172,7 +172,12 @@ def run(a: dict, out: Path, log) -> dict:
     notes = [f"Map: {src.name}" + (f" at {height:g} m" if src.kind == "atlas" else f", {height:g} m") + ".",
              "Each mast's mean must be long-term (a full year or more, corrected): a short or seasonal mean moves every "
              "corrected value.", "Nothing here replaces a mast at the site: it says how far the map can be trusted near the masts given."]
-    data = {"masts_used": len(used), "masts_given": len(masts), "left_out": res["left_out"], "factor": res["factor"],
+    common = cor.common_error([m["ratio"] for m in used])
+    if "same_way" in common:
+        notes.insert(0, f"Do the masts err the same way? Their mean error is {common['times_its_uncertainty']:.1f} times its own uncertainty, and they scatter by {common['scatter_pct']:.0f} % round it. "
+                     + ("That is a common error, which a factor can take out." if common["same_way"] else
+                        "They err in different ways, so a factor carries the error of some to others. The map as it is may be the better choice here."))
+    data = {"common_error": common, "masts_used": len(used), "masts_given": len(masts), "left_out": res["left_out"], "factor": res["factor"],
             "range_km": range_km, "at_masts": s, "test": {k: v for k, v in t.items() if k != "rows"}, "test_rows": t["rows"],
             "point": point, "maps": maps, "height_m": height,
             "masts": [{k: m[k] for k in ("name", "lat", "lon", "height_m", "mean_ws", "map_ws", "ratio", "error_pct")} for m in used]}

@@ -85,7 +85,7 @@ _MODULES = ("mast", "screening", "sitecheck", "sites", "models_compare", "infras
             "baseline_compare", "baseline_assessment", "scenarios", "review", "resource", "correction", "diagnostics", "rights", "losses", "uncertainty", "production",
             "energy_methods", "repeat", "noise_bands", "noise_receptors", "flicker_schedule", "visibility", "wildlife_stops", "stops_one_clock", "restrictions_register", "turbines", "roads",
             "earthworks", "foundations", "quantities", "collector", "connection", "evacuation", "cost_table", "cash_flow", "economics_study",
-            "compare_projects", "sensor_health", "sensor_uncertainty", "wind_profiles", "landcover", "crosscheck", "several_masts", "cfd_check", "confidence",
+            "compare_projects", "sensor_health", "instrument_watch", "gap_filling", "sensor_uncertainty", "wind_profiles", "landcover", "crosscheck", "several_masts", "cfd_check", "confidence",
             "wake_study", "mcp_compare", "parcels", "layout_search", "layout_goals", "turbine_worth")
 
 

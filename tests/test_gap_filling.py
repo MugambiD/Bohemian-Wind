@@ -1,0 +1,131 @@
+"""Gaps rebuilt from the other cups: the hidden stretch is never seen, the measured record comes back as it was, every
+rebuilt record is marked, and recovery counts measured records only. Every mast here is invented.
+Run: python -m pytest tests/test_gap_filling.py -q"""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from bohemian_wind import gaps as gp  # noqa: E402
+from bohemian_wind import models, modules, toolbox  # noqa: E402
+from bohemian_wind.ai import diagnostics as dg  # noqa: E402
+
+quiet = lambda s: None  # noqa: E731
+
+
+def mast(days=150, seed=5, sector=0.0):
+    """The true wind, with a shaded sector at the top cup when asked for."""
+    df = dg.invented_mast(seed, days)[["ws_80m", "ws_60m", "ws_40m"]]
+    wd = pd.Series((180 + 170 * np.sin(np.arange(len(df)) / 300.0)) % 360.0, index=df.index)
+    if sector:
+        df["ws_80m"] = np.round(df["ws_80m"] * np.where((wd > 60) & (wd < 150), 1 - sector, 1.0), 2)
+    return gp.Mast(df, {c: float(c[3:-1]) for c in df.columns}, wd)
+
+
+@pytest.mark.parametrize("method", gp.ORDER)
+def test_a_hidden_stretch_is_rebuilt_without_being_seen(method):
+    m = mast()
+    y = m.speeds["ws_80m"].to_numpy()
+    want = np.zeros(len(y), bool)
+    want[9000:10440] = True
+    est = gp.rebuild(m, "ws_80m", ~want, want, method)
+    assert np.isfinite(est[want]).all() and np.isnan(est[~want]).all()
+    assert abs(est[want].mean() / y[want].mean() - 1) < 0.02
+    other = gp.Mast(m.speeds.copy(), m.heights, m.direction)
+    other.speeds.loc[want, "ws_80m"] = 99.0                                  # what is hidden may be anything
+    assert np.allclose(gp.rebuild(other, "ws_80m", ~want, want, method)[want], est[want])
+
+
+def test_blocks_are_full_spread_out_and_a_short_record_gives_none():
+    y = np.ones(20000)
+    y[5000:9000] = np.nan
+    got = gp.blocks(y, 1008, 8)
+    assert len(got) == 8 and all(np.isfinite(y[a:a + 1008]).mean() >= 0.9 for a in got) and got[0] < 4000 and got[-1] > 14000
+    assert gp.blocks(y[:2000], 1008, 8) == [] and gp.blocks(np.full(20000, np.nan), 1008, 8) == []
+
+
+def test_the_simplest_way_is_proposed_unless_a_finer_one_is_worth_it():
+    plain = gp.judge(gp.try_out(mast(), "ws_80m", {"1 day": 144, "1 week": 1008}, 5))
+    e = {k: x["mean_abs_error_pct"] for k, x in plain["methods"].items()}
+    assert set(e) == set(gp.ORDER)
+    best = plain["propose"]
+    assert all(e[k] >= e[best] + gp.WORTH - 1e-9 or gp.ORDER.index(k) > gp.ORDER.index(best) for k in e if k != best)
+    shaded = gp.judge(gp.try_out(mast(sector=0.12), "ws_80m", {"1 day": 144, "1 week": 1008}, 5))
+    s = {k: x["mean_abs_error_pct"] for k, x in shaded["methods"].items()}
+    assert s["sector and hour"] < 0.5 * s["one factor"] and shaded["propose"] not in ("one factor", "straight line")
+    assert gp.judge([]) == {"methods": {}, "propose": None}
+
+
+def test_the_measured_record_is_untouched_every_rebuilt_record_is_marked_and_recovery_is_not_raised():
+    m = mast()
+    true = m.speeds.copy()
+    m.speeds.iloc[8000:9200, 0] = np.nan                                      # the top cup alone
+    m.speeds.iloc[15000:15100] = np.nan                                       # the whole mast
+    m.speeds.iloc[17000:21500, 0] = np.nan                                    # a month
+    before = m.speeds.copy()
+    got = gp.fill(m, "ws_80m", "sector and hour", longest=2000)
+    assert m.speeds.equals(before) and got["measured"].equals(before["ws_80m"])
+    kept = before["ws_80m"].notna().to_numpy()
+    assert np.array_equal(got["with_rebuilt"].to_numpy()[kept], before["ws_80m"].to_numpy()[kept]) and not got["rebuilt"].to_numpy()[kept].any()
+    r = got["rebuilt"].to_numpy()
+    assert r[8000:9200].all() and not r[15000:15100].any() and not r[17000:21500].any() and r.sum() == 1200
+    assert got["with_rebuilt"].iloc[15000:15100].isna().all()
+    assert abs(got["with_rebuilt"].iloc[8000:9200].mean() / true["ws_80m"].iloc[8000:9200].mean() - 1) < 0.02
+    assert gp.recovery(got["measured"]) == gp.recovery(before["ws_80m"]) < 100.0
+    with pytest.raises(gp.GapError):
+        gp.fill(m, "ws_80m", "magic")
+
+
+def test_where_the_nearest_cup_is_silent_too_the_next_one_is_used():
+    m = mast()
+    m.speeds.iloc[8000:8500, 0] = np.nan
+    m.speeds.iloc[8200:8500, 1] = np.nan
+    got = gp.fill(m, "ws_80m", "one factor")
+    assert got["rebuilt"].iloc[8000:8500].all()
+    few = gp.Mast(m.speeds.iloc[:1500], m.heights, m.direction)
+    assert not gp.fill(few, "ws_80m", "one factor")["rebuilt"].any()          # under two weeks in common: nothing to stand on
+
+
+def test_the_gaps_are_listed_with_what_the_others_measured():
+    m = mast()
+    m.speeds.iloc[8000:8500, 0] = np.nan
+    m.speeds.iloc[8200:8300] = np.nan
+    m.speeds.iloc[:50, 0] = np.nan                                            # before the cup began: no gap
+    g = gp.gaps(m.speeds["ws_80m"], m.speeds.drop(columns="ws_80m"))
+    assert len(g) == 1 and g[0]["records"] == 500 and g[0]["others_turned"] == 400
+
+
+@pytest.fixture(scope="module")
+def tool(tmp_path_factory):
+    out = tmp_path_factory.mktemp("gaps")
+    return toolbox.run("gap_filling", {}, out=out, log=quiet, example=True), out
+
+
+def test_the_tool_writes_measured_and_rebuilt_side_by_side(tool):
+    r, out = tool[0]["result"], tool[1]
+    d = pd.read_csv(out / "series_with_rebuilt.csv", index_col=0, parse_dates=True)
+    top = r["data"]["heights"]["ws_80m"]
+    assert d["ws_80m"].isna().sum() == top["missing"] == 1412 and d["ws_80m_is_rebuilt"].sum() == top["rebuilt"] == 1340
+    assert d["ws_80m_with_rebuilt"].isna().sum() == 72 and "Recovery counts measured records only" in r["tables"][0]["note"]
+    assert abs(top["recovery_pct"] - 100 * d["ws_80m"].notna().mean()) < 1e-6 and "every one" not in r["headline"] and "each one marked" in r["headline"]
+    assert models.get("measurement", "gap_filling").label == "Experimental" and modules.of("tool:gap_filling") == "measurement"
+    one = toolbox.run("gap_filling", {"timeseries": str(out / "series_with_rebuilt.csv"), "height": 80, "longest_days": 1, "blocks": 2}, out=out / "again", log=quiet)["result"]      # its own file, read again: measured records only
+    assert one["data"]["heights"]["ws_80m"]["missing"] == 1412 and list(one["data"]["heights"]) == ["ws_80m"] and one["data"]["heights"]["ws_80m"]["rebuilt"] == 40
+
+
+def test_what_the_tool_refuses(tmp_path):
+    m = mast(30)
+    f = tmp_path / "hourly.csv"
+    m.speeds.resample("1h").mean().rename_axis("t").to_csv(f)
+    with pytest.raises(toolbox.ToolError, match="ten-minute"):
+        toolbox.run("gap_filling", {"timeseries": str(f)}, out=tmp_path / "a", log=quiet)
+    m.speeds[["ws_80m"]].rename_axis("t").to_csv(f)
+    with pytest.raises(toolbox.ToolError, match="two or more heights"):
+        toolbox.run("gap_filling", {"timeseries": str(f)}, out=tmp_path / "b", log=quiet)
+    m.speeds.rename_axis("t").to_csv(f)
+    with pytest.raises(toolbox.ToolError, match="No wind speed at 100 m"):
+        toolbox.run("gap_filling", {"timeseries": str(f), "height": 100}, out=tmp_path / "c", log=quiet)

@@ -22,7 +22,7 @@ FAMILIES = {"prospecting": ("resource",), "campaign": (), "measurement": ("measu
 # the pages with the method of each tool
 PAGES = {"access_roads": "access-roads", "earthworks": "earthworks", "foundations": "foundations", "civil_quantities": "civil-quantities", "collector_network": "collector-network",
          "grid_connection": "grid-connection", "line_rating": "line-rating-and-hybrid", "hybrid_connection": "line-rating-and-hybrid", "cost_table": "cost-table", "cash_flow": "cash-flow",
-         "economics_study": "economics-study", "compare_projects": "alternatives", "sensor_health": "sensor-health", "sensor_uncertainty": "sensor-uncertainty", "wind_profiles": "wind-profiles",
+         "economics_study": "economics-study", "compare_projects": "alternatives", "sensor_health": "sensor-health", "instrument_watch": "instrument-watch", "gap_filling": "gap-filling", "sensor_uncertainty": "sensor-uncertainty", "wind_profiles": "wind-profiles",
          "mast": "exclusions", "loss_budget": "losses", "uncertainty_budget": "uncertainty", "production_tables": "production-tables", "energy_methods": "energy-methods", "repeat_run": "repeat-a-run",
          "noise_bands": "noise-bands", "noise_receptors": "noise-receptors", "flicker_schedule": "flicker-schedule", "visibility": "visibility", "wildlife_stops": "wildlife-stops", "stops_one_clock": "stops-on-one-clock", "restrictions_register": "restrictions-register",
          "turbine_library": "turbines", "turbine_import": "turbines", "turbine_compare": "turbines", "turbine_density": "air-density-power-curve", "turbine_operation": "operating-modes",

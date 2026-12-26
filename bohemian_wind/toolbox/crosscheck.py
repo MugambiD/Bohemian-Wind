@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..flow import choice
 from ..flow import crosscheck as cc
 from ..flow import fields
 from ..flow.masts import read_masts
@@ -141,6 +142,9 @@ def run(a: dict, out: Path, log) -> dict:
     if len(pairs) < 6:
         cautions.append(f"{len(pairs)} predictions from {len(masts)} masts: narrow evidence, about these masts only.")
     skipped = list(dict.fromkeys(skipped))
+    said = choice.judge(pairs)
+    tables.insert(1, {"title": "Which model do these masts speak for?", "head": ["Answer", "Model", "Why"], "rows": [[said["answer"], NAMES.get(said["model"], "–"), said["why"]]],
+                      "note": "The simplest model that no finer one beats by a point in the mean cube, chosen with each pair of masts left out in turn and judged on that pair. Both ways round of a pair count once."})
     best = min(engines, key=lambda k: s[k]["cube_mae_pct"])
     return {
         "headline": f"{len(pairs)} predictions between {len(masts)} masts. Carried unchanged, the mean wind is {u['mean_mae_pct']:.1f} % off and the cube {u['cube_mae_pct']:.1f} %; "
@@ -151,7 +155,7 @@ def run(a: dict, out: Path, log) -> dict:
         "notes": ["Same records at both masts: season and gaps play no part in the errors.", "The directions are taken as the files give them. A vane that is off feeds every model the wrong wind: the project's long-term step sets each mast's directions against a reanalysis.", "The cube of the speed stands for the energy in the wind. An error in it is about three times that of the speed when nothing else is wrong.",
                   *([f"Left out: {'; '.join(skipped)}."] if skipped else []), *([fields.GWA_CREDIT] if "atlas" in engines else [])],
         "files": [{"file": "pairs.csv", "what": "Every pair with every figure"}, {"file": "sectors.csv", "what": "Measured and modelled ratios by direction"}],
-        "data": {"summary": s, "names": {k: NAMES[k] for k in s}, "pairs": pairs, "skipped": skipped, "lowest_cube_error": best}, "models_used": [f"flow:{k}" for k in engines],
+        "data": {"summary": s, "names": {k: NAMES[k] for k in s}, "pairs": pairs, "skipped": skipped, "lowest_cube_error": best, "choice": said}, "models_used": [f"flow:{k}" for k in engines],
     }
 
 

@@ -117,3 +117,5 @@ The tool of that name draws the uncertainty of carrying the wind sideways, by th
 ## Test them on your own masts
 
 With two masts or more, **Test the flow models on your masts** lets each predict the others, on the records they share. It gives the error in the mean wind, in the mean of the cube (which is what turns into energy) and by direction, beside the simplest guess: the first mast's wind carried across unchanged. It also says when a model's mean is right only because two errors cancel.
+
+**Which model do these masts speak for?** The tool answers in one line, by one rule for every model. It takes the simplest model that no finer one beats by a point in the mean cube, so nothing is preferred for being advanced. Then it tests that rule: each pair of masts is left out, the model is chosen on the other pairs, and the choice is judged on the pair left out, beside the program's own model. The answer is a model only where that choice gains a point and holds at two thirds of the pairs. It takes six pairs from four masts at least; both ways round of one pair count once. Everything else is **"Evidence insufficient"**, and the program's own model stays.

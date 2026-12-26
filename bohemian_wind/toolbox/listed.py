@@ -33,6 +33,8 @@ NEEDS = {
     "mast": "Logger files",
     "data_rights": "Nothing to see the register; a data folder or a project to check one",
     "sensor_health": "Logger files",
+    "instrument_watch": "Logger files; two cups at one height for the newest checks",
+    "gap_filling": "The mast's time series",
     "sensor_uncertainty": "Logger files; calibration certificates if you have them",
     "mast_position": "Turbine positions, and candidate places for the mast",
     "wind_profiles": "Logger files",

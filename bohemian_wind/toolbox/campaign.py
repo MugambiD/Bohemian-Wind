@@ -45,8 +45,23 @@ def score(cands: list, turbines: list, grid, mast_height_m: float, hub_m: float,
                      "slope_pct": round(float(grid.slope_at(c["x"], c["y"])), 1) if terrain_known else None,
                      "steep_share_pct": None if np.isnan(steep_c) else round(steep_c, 1),
                      "horizontal_pct": round(horizontal, 2), "worst_turbine_pct": round(float(max(each)), 2), "vertical_pct": round(vertical, 2),
-                     "combined_pct": round(float(np.hypot(horizontal, vertical)), 2)})
+                     "combined_pct": round(float(np.hypot(horizontal, vertical)), 2), "each": each})
     return sorted(rows, key=lambda r: r["combined_pct"])
+
+
+def beside(rows: list, have: list) -> dict:
+    """What each candidate adds to the masts that stand already. Every turbine is spoken for by the mast that carries its wind to
+    it and to hub height best, by the same rule. Returns the uncertainty with today's masts, and gives each candidate its own."""
+    def together(ms: list) -> tuple:
+        h = np.array([m["each"] for m in ms])
+        v = np.array([m["vertical_pct"] for m in ms])
+        who = np.argmin(np.hypot(h, v[:, None]), axis=0)
+        return round(float(np.hypot(h[who, np.arange(h.shape[1])].mean(), v[who].mean())), 2), who
+    today, _ = together(have)
+    for r in rows:
+        r["with_masts_pct"], who = together([*have, r])
+        r["speaks_for"] = int((who == len(have)).sum())
+    return {"today_pct": today}
 
 
 def _assumption_table() -> dict:
@@ -70,17 +85,24 @@ def _assumption_table() -> dict:
 def run(a: dict, out: Path, log) -> dict:
     turbines = common.latlon_points(a["turbines"], "T", "turbine positions (or points spread over the area the turbines will stand in)")
     cands = common.latlon_points(a["candidates"], "M", "candidate mast positions")
-    lat0, lon0 = common.centre_of(turbines + cands)
-    half = common.span_km(turbines, cands, lat0, lon0) + budget.STEEP_RADIUS_M / 1000.0 + 0.5
+    masts = common.latlon_points(a["masts"], "A", "masts you have") if a.get("masts") else []
+    lat0, lon0 = common.centre_of(turbines + cands + masts)
+    half = common.span_km(turbines, cands + masts, lat0, lon0) + budget.STEEP_RADIUS_M / 1000.0 + 0.5
     if half > 45:
         raise ToolError("The candidates and the turbines are more than 80 km apart: are both files in the same place?")
     if a["terrain"] == "project":
         from .infrastructure import own_terrain  # noqa: PLC0415
-        grid = own_terrain(a.get("project"), turbines + cands, "A turbine or a candidate for the mast")
+        grid = own_terrain(a.get("project"), turbines + cands + masts, "A turbine or a candidate for the mast")
     else:
         grid = common.grid_for(lat0, lon0, half, 50.0 if half <= 12 else 90.0, a["terrain"], log=log)
     known = a["terrain"] != "flat"
     rows = score(common.locate(cands, grid), common.locate(turbines, grid), grid, float(a["mast_height_m"]), float(a["hub_m"]), known)
+    now = None
+    if masts:
+        now = beside(rows, score(common.locate(masts, grid), common.locate(turbines, grid), grid, float(a.get("masts_height_m") or a["mast_height_m"]), float(a["hub_m"]), known))
+        rows.sort(key=lambda r: (r["with_masts_pct"], r["combined_pct"]))
+    for r in rows:
+        r.pop("each")
     best = rows[0]
     common.write_csv(out / "candidates.csv", list(rows[0]), [list(r.values()) for r in rows])
     (out / "field_checklist.txt").write_text("Field checklist for a met mast\n\n" + "".join(f"[ ] {c}\n" for c in CHECKLIST)
@@ -92,18 +114,26 @@ def run(a: dict, out: Path, log) -> dict:
     if gap > 0:
         cautions.append(f"The hub stands {gap:g} m above the mast top: every 10 m adds {budget.V_PER_10M_PCT:g} % of wind speed to the uncertainty. "
                         "A taller mast, or a lidar beside it, closes the gap.")
-    if len(rows) > 1 and rows[1]["combined_pct"] - best["combined_pct"] < 0.5:
+    by = "with_masts_pct" if now else "combined_pct"
+    if now and now["today_pct"] - best["with_masts_pct"] < 0.5:
+        cautions.append(f"No candidate adds much: with the masts you have the figure is {now['today_pct']:.1f} %, with the best candidate beside them {best['with_masts_pct']:.1f} %. A taller mast, or a longer record, may serve you better.")
+    if len(rows) > 1 and rows[1][by] - best[by] < 0.5:
         cautions.append("The best two candidates are within half a per cent of each other: let access, land and security decide.")
-    if best["far_km"] > 5:
+    if best["far_km"] > 5 and not now:
         cautions.append(f"The farthest turbine is {best['far_km']:.1f} km from the best candidate: one mast will not speak for the whole site. Consider a second position.")
+    head = f"{best['name']} adds most to the masts you have: {best['with_masts_pct']:.1f} % of wind speed with it, {now['today_pct']:.1f} % today." if now else (
+        f"{best['name']} speaks best for the turbines: {best['combined_pct']:.1f} % of wind speed to carry its wind to them and to hub height"
+        + (f", against {rows[-1]['combined_pct']:.1f} % for {rows[-1]['name']}." if len(rows) > 1 else "."))
+    more = [{"title": "Beside the masts you have, best first", "head": ["Candidate", "With it, %", "Less than today, points", "Turbines it speaks for better"],
+             "rows": [[r["name"], r["with_masts_pct"], round(now["today_pct"] - r["with_masts_pct"], 2), f"{r['speaks_for']} of {len(turbines)}"] for r in rows],
+             "note": f"Today {now['today_pct']:g} % with {len(masts)} mast{'' if len(masts) == 1 else 's'}. Every turbine is spoken for by the mast that carries its wind to it best, by the same working rule."}] if now else []
     return {
-        "headline": f"{best['name']} speaks best for the turbines: {best['combined_pct']:.1f} % of wind speed to carry its wind to them and to hub height"
-                    + (f", against {rows[-1]['combined_pct']:.1f} % for {rows[-1]['name']}." if len(rows) > 1 else "."),
+        "headline": head,
         "tiles": [{"k": "Best candidate", "v": best["name"], "s": f"{best['mean_km']:.1f} km from the turbines on average"},
                   {"k": "To the turbines", "v": f"{best['horizontal_pct']:.1f} %", "s": "of wind speed, 1 sigma; worst turbine " + f"{best['worst_turbine_pct']:.1f} %"},
                   {"k": "To hub height", "v": f"{best['vertical_pct']:.1f} %", "s": f"mast {float(a['mast_height_m']):g} m, hub {float(a['hub_m']):g} m"},
                   {"k": "Turbines within 2 km", "v": f"{best['within_2km']} of {len(turbines)}", "s": ""}],
-        "tables": [{"title": "Candidates, best first", "head": ["Candidate", "Ground, m", "Below the turbines, m", "Mean distance, km", "Farthest, km", "Within 2 km",
+        "tables": more + [{"title": "Candidates, best first" if not now else "Each candidate by itself", "head": ["Candidate", "Ground, m", "Below the turbines, m", "Mean distance, km", "Farthest, km", "Within 2 km",
                                                               "To the turbines, %", "To hub height, %", "Together, %"],
                     "rows": [[r["name"], r["ground_m"], r["below_turbines_m"], r["mean_km"], r["far_km"], r["within_2km"], r["horizontal_pct"], r["vertical_pct"], r["combined_pct"]] for r in rows],
                     "note": "Per cent of wind speed, 1 sigma, by the rule the energy step applies: "
@@ -113,7 +143,7 @@ def run(a: dict, out: Path, log) -> dict:
         "findings": [f"[ ] {c}" for c in CHECKLIST], "cautions": cautions,
         "notes": ["The comparison is about representativeness only. Land, access, permits and security decide as much: see the field checklist."],
         "files": [{"file": "candidates.csv", "what": "Every candidate with its figures"}, {"file": "field_checklist.txt", "what": "The field checklist, to print"}],
-        "data": {"candidates": rows, "best": best["name"]}, "models_used": [],
+        "data": {"candidates": rows, "best": best["name"], **({"today": now, "masts": [m["name"] for m in masts]} if now else {})}, "models_used": [],
     }
 
 
@@ -122,6 +152,8 @@ register(Tool(
     "Candidate mast positions compared by how well each would speak for the turbines, and a field checklist for the installation.",
     [Param("turbines", "Turbine positions, or points over the area", "file", required=True, help=f"One point each: {common.POINT_FILES}."),
      Param("candidates", "Candidate mast positions", "file", required=True, help=f"One point each: {common.POINT_FILES}."),
+     Param("masts", "Masts you have already", "file", help=f"One point each. The candidates are then ranked by what each adds to them. {common.POINT_FILES}."),
+     Param("masts_height_m", "Height of the top anemometer on them", "number", unit="m", low=10, high=200, advanced=True, help="Leave empty if it is that of the new mast."),
      Param("mast_height_m", "Height of the top anemometer", "number", default=100.0, unit="m", low=10, high=200),
      Param("hub_m", "Hub height planned", "number", default=120.0, unit="m", low=40, high=250),
      Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),

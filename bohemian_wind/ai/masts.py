@@ -235,7 +235,12 @@ def height_of(name, heights: dict | None = None) -> float | None:
 
 def one_form(raw, checked=None, header=None) -> tuple:
     """(speeds on a regular ten-minute clock, facts) of one mast."""
-    speeds, _, _, facts = read_archive(raw)
+    return _one_form(raw, checked, header)[:2]
+
+
+def _one_form(raw, checked=None, header=None) -> tuple:
+    """As one_form, with the directions as logged on the same clock: (speeds, facts, directions)."""
+    speeds, _, dirs, facts = read_archive(raw)
     head = esmap.read_header(header) if header else {}
     names, how = {}, {}
     if checked is not None:
@@ -264,31 +269,48 @@ def one_form(raw, checked=None, header=None) -> tuple:
                   "missing_times": int(df.isna().all(axis=1).sum()), "heights": {c: heights[c] for c in df.columns},
                   "read_as": how, "site": {k: head.get(k) for k in ("site", "lat", "lon", "elevation_m", "time_zone") if head.get(k) is not None},
                   "notes": head.get("notes", [])})
-    return df, facts
+    return df, facts, dirs.reindex(grid).round(1) if len(dirs.columns) else None
 
 
-def write(df: pd.DataFrame, facts: dict, folder) -> dict:
-    """records.csv.gz and mast.json. The same input gives the same bytes."""
+def _pack(df: pd.DataFrame, path: Path, decimals: int) -> str:
+    text = df.rename_axis("time").to_csv(date_format="%Y-%m-%d %H:%M", float_format=f"%.{decimals}f", lineterminator="\n").encode()
+    with open(path, "wb") as fh, gzip.GzipFile(filename="", mode="wb", fileobj=fh, mtime=0, compresslevel=6) as gz:
+        gz.write(text)
+    return hashlib.sha256(text).hexdigest()
+
+
+def write(df: pd.DataFrame, facts: dict, folder, directions: pd.DataFrame | None = None) -> dict:
+    """records.csv.gz and mast.json, and directions.csv.gz where the logger had a vane. The same input gives the same bytes."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    text = df.rename_axis("time").to_csv(date_format="%Y-%m-%d %H:%M", float_format=f"%.{DECIMALS}f", lineterminator="\n").encode()
-    with open(folder / "records.csv.gz", "wb") as fh, gzip.GzipFile(filename="", mode="wb", fileobj=fh, mtime=0, compresslevel=6) as gz:
-        gz.write(text)
-    facts = {**facts, "form": FORM, "records_sha256": hashlib.sha256(text).hexdigest()}
+    facts = {**facts, "form": FORM, "records_sha256": _pack(df, folder / "records.csv.gz", DECIMALS)}
+    if directions is not None:
+        facts["directions_sha256"] = _pack(directions, folder / "directions.csv.gz", 1)
     (folder / "mast.json").write_text(json.dumps(facts, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     return facts
+
+
+def _unpack(path: Path, sha: str | None) -> pd.DataFrame:
+    text = gzip.decompress(path.read_bytes())
+    if hashlib.sha256(text).hexdigest() != sha:
+        raise ValueError(f"{path.parent.name}: {path.name} is not the file mast.json describes")
+    df = pd.read_csv(io.BytesIO(text), index_col=0, parse_dates=True)
+    df.index = pd.DatetimeIndex(df.index)
+    return df.astype(float)
 
 
 def read(folder) -> tuple:
     """(speeds, facts) of a prepared mast. A file that no longer fits its fingerprint is refused."""
     folder = Path(folder)
     facts = json.loads((folder / "mast.json").read_text(encoding="utf-8"))
-    text = gzip.decompress((folder / "records.csv.gz").read_bytes())
-    if hashlib.sha256(text).hexdigest() != facts.get("records_sha256"):
-        raise ValueError(f"{folder.name}: records.csv.gz is not the file mast.json describes")
-    df = pd.read_csv(io.BytesIO(text), index_col=0, parse_dates=True)
-    df.index = pd.DatetimeIndex(df.index)
-    return df.astype(float), facts
+    return _unpack(folder / "records.csv.gz", facts.get("records_sha256")), facts
+
+
+def read_directions(folder) -> pd.DataFrame | None:
+    """The directions of a prepared mast as its logger wrote them, or None for a mast prepared without."""
+    folder = Path(folder)
+    sha = json.loads((folder / "mast.json").read_text(encoding="utf-8")).get("directions_sha256")
+    return _unpack(folder / "directions.csv.gz", sha) if sha else None
 
 
 def files_of(folder) -> dict:
@@ -309,12 +331,12 @@ def prepare(name: str, files: dict, out, roles: dict | None = None, open_held_ba
         check_open(p, roles, open_held_back)
     if "raw" not in files:
         raise NotReadable(f"{name}: no raw archive")
-    df, facts = one_form(files["raw"], files.get("checked"), files.get("header"))
+    df, facts, dirs = _one_form(files["raw"], files.get("checked"), files.get("header"))
     facts["mast"] = name
     facts["role"] = role_of(name, roles)
     facts["licence"] = LICENCE
     facts["sources"] = {tag: {"file": Path(p).name, "bytes": Path(p).stat().st_size, "sha256": sha256(p)} for tag, p in sorted(files.items())}
-    return write(df, facts, Path(out) / name)
+    return write(df, facts, Path(out) / name, dirs)
 
 
 def same_records(folders: list, least: int = 5000) -> list:

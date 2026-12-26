@@ -14,6 +14,8 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 - [Reference data](reference-data.md)
 - [Exclusions and corrections an engineer decides](exclusions.md)
 - [Sensor health](sensor-health.md)
+- [Instrument watch](instrument-watch.md)
+- [Gaps in the record](gap-filling.md)
 - [Uncertainty of the measured wind speed](sensor-uncertainty.md)
 - [Wind profile and climate of a mast](wind-profiles.md)
 
