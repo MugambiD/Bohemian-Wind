@@ -14,6 +14,8 @@ dist/
 *.csv
 # the one exception: figures transcribed from a published report, with their pages; no measurement data
 !tools/zambia_benchmark/report_values.csv
+# invented questions for Ask Bohemian, with their right kinds
+!tests/questions/development.csv
 # Results on public masts: means, errors and file hashes, no records
 !tools/public_mast_tests/extrapolation.csv
 !tools/public_mast_tests/runs.csv

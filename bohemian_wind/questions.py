@@ -296,8 +296,11 @@ def main(argv, say=print) -> int:
         i = args.index("--sheet")
         sheet = args[i + 1] if i + 1 < len(args) else None
         del args[i:i + 2]
-    if len(args) != 1 or not Path(args[0]).is_file():
+    if len(args) != 1:
         say("Usage: bohemian-wind ask --score QUESTIONS.csv [--sheet SCORES.csv]")
+        return 2
+    if not Path(args[0]).is_file():
+        say(f"No file of questions at {args[0]}.")
         return 2
     got = score(args[0])
     say(score_text(got, Path(args[0]).name))

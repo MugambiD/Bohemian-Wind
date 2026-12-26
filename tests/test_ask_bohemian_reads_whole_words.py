@@ -191,3 +191,12 @@ def test_the_route_passes_on_what_came_before_and_keeps_nothing(ridge, monkeypat
     app.need_project = lambda: ridge
     app.ask({"question": "And T02?", "before": {"kind": "turbine_low", "turbines": ["T01"]}, "kind": ""})
     assert got == {"q": "And T02?", "model": None, "before": {"kind": "turbine_low", "turbines": ["T01"]}, "kind": None} and not (tmp_path / "config.json").exists()
+
+
+def test_the_file_of_questions_is_kept_with_the_program_and_a_missing_one_is_named(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    keep = (root / ".gitignore")
+    if keep.is_file():                                               # tables are kept out of the repository unless they are named
+        assert f"!{DEVELOPMENT.relative_to(root).as_posix()}" in keep.read_text(encoding="utf-8").splitlines()
+    said = []
+    assert assistant.main(["--score", str(tmp_path / "none.csv")], said.append) == 2 and "No file of questions" in said[0]
