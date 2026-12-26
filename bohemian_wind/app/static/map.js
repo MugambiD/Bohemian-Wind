@@ -383,10 +383,14 @@
     [bar, panel].forEach(q => { L.DomEvent.disableClickPropagation(q); L.DomEvent.disableScrollPropagation(q); });
     const wide = el.clientWidth >= 900;
     if (keep.open === undefined) keep.open = wide && !o.small;
+    // short names where the full ones have no room beside the buttons: the credit line names the source on every map
+    const tight = () => el.clientWidth < (o.bg.choice === 'own' ? 540 : 480);        // a source of one's own has one button more
+    let shorter = tight();
     function tools() {
+      shorter = tight();
       if (o.small) { bar.innerHTML = o.open ? `<button type="button" class="bm-btn" data-bm="open">${icon('big')}<span>Open the site map</span></button>` : ''; return; }
-      bar.innerHTML = `<label class="bm-bg"><span>Background</span><select data-bm="background" aria-label="Background of the map">
-          ${[['terrain', 'Terrain only'], ['streets', 'Streets (OpenStreetMap)'], ['own', 'My own map source']].map(([k, t]) => `<option value="${k}"${o.bg.choice === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      bar.innerHTML = `<label class="bm-bg${o.bg.choice === 'own' ? ' own' : ''}"><span>Background</span><select data-bm="background" aria-label="Background of the map">
+          ${[['terrain', 'Terrain only', 'Terrain'], ['streets', 'Streets (OpenStreetMap)', 'Streets'], ['own', 'My own map source', 'My own map']].map(x => [x[0], x[shorter ? 2 : 1]]).map(([k, t]) => `<option value="${k}"${o.bg.choice === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
         ${o.bg.choice === 'own' ? '<button type="button" class="bm-btn" data-bm="own" title="Change the address or the credit line of your map source">Change</button>' : ''}
         <button type="button" class="bm-btn" data-bm="whole" title="Whole site" aria-label="Whole site">${icon('whole')}</button>
         <button type="button" class="bm-btn" data-bm="ruler" title="Ruler: measure distances on the map" aria-label="Ruler" aria-pressed="${!!ruler.on}">${icon('ruler')}</button>
@@ -543,10 +547,12 @@
     M.fit = whole;
     M.add = t => { const m = M.turbine({ ...t, added: true }, null); m.addTo(map); (drawn.turbines = drawn.turbines || []).push(m); return M.turbines[M.turbines.length - 1]; };
     M.drop = one => { one.marker.remove(); M.turbines = M.turbines.filter(t => t !== one); drawn.turbines = (drawn.turbines || []).filter(l => l !== one.marker); };
-    M.resized = () => { if (!el.clientWidth) return; mine = true; try { map.invalidateSize({ pan: false }); } finally { mine = false; } if (!keep.at) whole(); };      // the first look fits the new size; one the user has chosen stays
+    M.resized = () => { if (!el.clientWidth) return; if (shorter !== tight()) tools(); mine = true; try { map.invalidateSize({ pan: false }); } finally { mine = false; } if (!keep.at) whole(); };      // the first look fits the new size; one the user has chosen stays
     const watch = window.ResizeObserver ? new ResizeObserver(() => M.resized()) : null;
+    const line = map.attributionControl.getContainer(), lineWatch = window.ResizeObserver ? new ResizeObserver(() => el.style.setProperty('--credit', `${line.offsetHeight}px`)) : null;
+    if (lineWatch) lineWatch.observe(line);
     if (watch) watch.observe(el);
-    M.remove = () => { if (watch) watch.disconnect(); map.remove(); el.innerHTML = ''; };
+    M.remove = () => { [watch, lineWatch].forEach(w => w && w.disconnect()); map.remove(); el.innerHTML = ''; };
     return M;
   }
 

@@ -32,6 +32,13 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The land by domain and by kind of works,** and the energy of one restriction both ways: what it takes by itself, and what comes back when it alone is taken out.
 - **The tool *Restrictions register*,** and `bohemian-wind restrictions` on the command line: list it, check what is open in it, write it out.
 
+### Fixed
+- **The foot line names the background of the maps from the start.** It said "terrain only" until the first map was drawn, also on a computer where streets from the internet were switched on.
+- **The guide keeps to the task you chose.** *Worth looking into* gives a question of that task, or nothing: it no longer speaks of homes and shadow flicker while you analyse wind data. "In any order" is said only where there are three modules or more, and a calculation at work is shown as *Being calculated*, not offered again.
+- **The overview no longer lists the modules three times.** In the guide they are one line there, and open when you want them.
+- **On a narrow map** the list of backgrounds is no longer cut, and the place under the pointer stands above the credit line.
+- **The last page of the setup program** names Bohemian Renewables Kenya in full, as the first one does.
+
 ## [0.7.0-dev] - 2026-12-25
 
 ### In short

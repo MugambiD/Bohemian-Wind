@@ -11,6 +11,7 @@ Run once when the logo changes; the pictures are kept in the repository, so the 
 
 Any sans-serif font will do; the committed pictures were drawn with Inter (SIL Open Font License).
 """
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 ICON = HERE.parents[1] / "icon.png"
+PUBLISHER = re.search(r'^#define AppPublisher "(.+)"', (HERE / "installer.iss").read_text(encoding="utf-8"), re.M).group(1)      # one name, in one place
 PAGE = (255, 255, 255)
 PANEL = (245, 245, 247)
 INK = (29, 29, 31)
@@ -49,7 +51,7 @@ def panel(scale: int, bold: str, regular: str) -> Image.Image:
     centred("Free, open-source wind", 218 * scale, small, MUTED)
     centred("project development", 233 * scale, small, MUTED)
     d.line([(w // 2 - 16 * scale, 344 * scale), (w // 2 + 16 * scale, 344 * scale)], fill=TEAL, width=2 * scale)
-    centred("Bohemian Renewables", 352 * scale, ImageFont.truetype(regular, 10 * scale), MUTED)
+    centred(PUBLISHER, 352 * scale, ImageFont.truetype(regular, 10 * scale), MUTED)
     return im
 
 

@@ -563,7 +563,10 @@
     const warns = st && st.result ? ((st.result.warnings || []).length + (st.result.cautions || []).length) : 0;
     // what has to stand there always comes without a class; "opt" gives way where there is no room for all (fitFoot), and the page itself says it
     const bit = (html, opt) => `<span class="bit${opt === true ? ' opt' : opt ? ' ' + opt : ''}"><i class="sep"></i>${html}</span>`;
-    const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`, true), bit(`<span class="st">${{ streets: 'Streets from OpenStreetMap, from the internet', own: 'My own map source, from the internet' }[BG.choice] || 'Map background: terrain only'}</span>`, BG.choice === 'terrain')];
+    // what stands behind the maps on this computer: known from the start, before any map is drawn. Not known, not said.
+    const behind = BG.read ? BG.choice : (S.app.background || {}).choice;
+    const bits = [bit(`<span class="st">${ICON.check}Saved locally</span>`, true)];
+    if (behind) bits.push(bit(`<span class="st">${{ streets: 'Streets from OpenStreetMap, from the internet', own: 'My own map source, from the internet' }[behind] || 'Map background: terrain only'}</span>`, behind === 'terrain'));
     if (gone) bits.splice(0, bits.length, bit(`<span class="st warn">${ICON.warn}Not running</span>`));
     if (S.app.trial) bits.unshift(bit(`<span class="st trial" title="Made from commit ${esc(S.app.trial)} to be tried. It is not the released version ${esc(S.app.version)}."><span>Trial ${esc(S.app.trial)}<span class="more">: not a release</span></span></span>`));
     if (p && p.demo) bits.push(bit('<span class="st">Demo data</span>', true));
@@ -706,8 +709,9 @@
   // where the project stands in it (the same words as the left panel and the overview) and what it holds for this goal.
   // Nothing is numbered and nothing has to come first; a calculation that cannot run yet names the one it waits for.
   // "Run workflow" runs only what is missing or out of date and never a report. With nothing missing, the guide points to
-  // the first open question of the project, by the decision record's own list.
+  // the first open question that belongs to this goal, by the decision record's own list; with none, it says nothing.
   const GWO = {};                                    // which modules the user opened or folded, by workflow
+  let gwList = false;                                // on the overview, which has the modules itself, their list here is folded until the user opens it
   const runningNow = k => !!(job && job.status === 'running' && (job.current || job.steps[0]) === k);
   function guideItem(it) {
     const st = runningNow(it.key) ? 'running' : it.status;
@@ -723,11 +727,13 @@
     const all = S.app.workflow_items || [];
     const own = g.key === 'own' ? `<details class="gw-own"${(g.own_steps || []).length ? '' : ' open'}><summary>Choose what is in it</summary>${MODS().map(m => { const mine = all.filter(x => x.module === m.key);
       return mine.length ? `<fieldset><legend>${esc(m.title)}</legend>${mine.map(x => `<label class="check"><input type="checkbox" data-own="${esc(x.key)}"${(g.own_steps || []).includes(x.key) ? ' checked' : ''}> ${esc(x.title)}</label>`).join('')}</fieldset>` : ''; }).join('')}</details>` : '';
-    // the calculation that is missing or out of date, or else the first open question
-    const nx = g.todo.length ? items[g.todo[0]] : null, inv = !nx && OV.stamp === ovStamp() && OV.data ? OV.data.next : null;
+    // the calculation at work, or the one that is missing or out of date, or else the first open question of this goal
+    const now = busy ? items[g.todo.find(runningNow)] : null, nx = now || (g.todo.length ? items[g.todo[0]] : null);
+    const inv = !nx && OV.stamp === ovStamp() && OV.data ? OV.data.next_by_task[g.key] : null;
     if (!busy && OV.stamp !== ovStamp()) loadOverview();
     const why = nx && nx.kind === 'calc' ? (stepOf(nx.key).status === 'stale' ? stepOf(nx.key).why || 'Its inputs changed since it ran.' : STEP[nx.key].why) : 'Every wind map and wake model that can run here, side by side.';
-    const look = nx ? `<section class="gw-next"><h3>${nx.status === 'stale' ? 'Out of date' : 'Not there yet'}</h3><p><b>${esc(nx.title)}</b></p><p class="note">${esc(why)}</p><div class="links"><button class="btn quiet" type="button" data-go="${esc(nx.opens)}">Open</button></div></section>`
+    const look = now ? `<section class="gw-next"><h3>Being calculated</h3><p><b>${esc(now.title)}</b></p><p class="note">${esc(why)}</p></section>`
+      : nx ? `<section class="gw-next"><h3>${nx.status === 'stale' ? 'Out of date' : 'Not there yet'}</h3><p><b>${esc(nx.title)}</b></p><p class="note">${esc(why)}</p><div class="links"><button class="btn quiet" type="button" data-go="${esc(nx.opens)}">Open</button></div></section>`
       : inv ? `<section class="gw-next"><h3>Worth looking into</h3><p><b>${esc(inv.what)}</b></p><p class="note">${esc(inv.why)}</p><div class="links"><button class="btn quiet" type="button" data-go="home" data-then="still-open">See what is still open</button></div></section>` : '';
     const main = g.todo.length
       ? `<button class="btn primary wide" type="button" data-act="run-workflow"${busy ? ' disabled' : ''}>Run workflow</button>
@@ -748,7 +754,9 @@
     const report = `<p class="gw-report"><button class="btn ${g.todo.length || busy ? 'quiet small' : 'primary wide'}" type="button" data-act="create-report"${busy ? ' disabled' : ''}>Create a report</button> <small>${esc(g.report.title)}. Write it when you want one.</small></p>`;
     const again = !g.todo.length && !busy && g.progress.total ? `<details class="gw-more"><summary>More</summary><button class="btn quiet small" type="button" data-act="run-workflow-again">Run again</button></details>` : '';
     const then = g.next ? `<p class="gw-then">From here: <button class="btn quiet small" type="button" data-wf="${esc(g.next.key)}">${esc(g.next.title)}</button></p>` : '';
-    return `${pick}<p class="gw-intro">${esc(g.text)}. Open any module, in any order: none has to come before another.</p>${own}${main}${look}<div class="gw">${mods}</div>${report}${again}${then}`;
+    const n = g.modules.length, order = n > 2 ? ' Open any module, in any order: none has to come before another.' : '';
+    const list = view === 'home' ? `<details class="gw-list"${gwList ? ' open' : ''}><summary>${n === 1 ? 'The module of this task' : `The ${n} modules of this task`}</summary><div class="gw">${mods}</div></details>` : `<div class="gw">${mods}</div>`;
+    return `${pick}<p class="gw-intro">${esc(g.text)}.${order}</p>${own}${main}${look}${list}${report}${again}${then}`;
   }
   // a place chosen on a map that no calculation of the project lists: what the map knows of it
   function placePanel() {
@@ -1270,7 +1278,7 @@
 
   // ---------- the project overview (U7): every figure with its run, the next investigation with its reason ----------
   const OV = { data: null, stamp: '' };
-  const ovStamp = () => S.project ? S.project.folder + '|' + S.project.steps.map(x => x.status + (x.result || {}).at).join(',') + '|' + ((S.project.scenarios || {}).scenarios || []).length : '';
+  const ovStamp = () => S.project ? S.project.folder + '|' + S.project.steps.map(x => x.status + (x.result || {}).at).join(',') + '|' + ((S.project.scenarios || {}).scenarios || []).length + '|' + ((S.project.workflow || {}).own_steps || []).join() : '';
   async function loadOverview() {
     const stamp = ovStamp();
     if (OV.stamp === stamp && OV.data) return;
@@ -2643,6 +2651,8 @@
     if (pickSel) { const [k, ...id] = pickSel.dataset.pickSel.split(':'); select(k, id.join(':'), 'panel'); return; }
     const selEl = e.target.closest('[data-sel]');
     if (selEl && !e.target.closest('a, button, input, select')) { const [k, ...id] = selEl.dataset.sel.split(':'); select(k, id.join(':'), selEl.tagName === 'TR' ? 'table' : 'chart'); return; }
+    const gl = e.target.closest('.gw-list > summary');
+    if (gl) { gwList = !gl.parentElement.open; return; }
     const gm = e.target.closest('.gm > summary');
     if (gm) { const k = S.project.workflow.key, d = gm.parentElement; (GWO[k] = GWO[k] || {})[d.dataset.gm] = !d.open; return; }
     const uf = e.target.closest('[data-unfold]');

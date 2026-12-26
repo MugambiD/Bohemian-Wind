@@ -857,6 +857,8 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 .gw-report, .gw-then { margin-top: 10px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .gw-more { margin-top: 8px; }
 .gw-more summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
+.gw-list { margin-top: 12px; }
+.gw-list > summary { cursor: pointer; font-size: 13px; font-weight: 650; color: var(--ink-2); padding: 4px 0; }
 /* What a calculation up to date does not settle: the points still open, and the caution under the P50 */
 .still-open { margin-top: 14px; }
 .still-open h3 { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 12px 0 4px; }
@@ -1056,8 +1058,9 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 .bm-bg span { color: var(--muted); }
 .bm-bg select { height: 26px; max-width: 190px; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; border-radius: 6px; }
 .bm-bg select option { background: var(--surface); color: var(--ink); }
-@container sitemap (max-width: 560px) { .bm-bar { gap: 4px; } .bm-btn[data-bm="layers"] span { display: none; } .bm-bg select { max-width: 124px; } }
-@container sitemap (max-width: 410px) { .bm-bg span { display: none; } .bm-bg select { max-width: 104px; } }
+@container sitemap (max-width: 560px) { .bm-bar { gap: 4px; } .bm-btn[data-bm="layers"] span { display: none; } }
+@container sitemap (max-width: 450px) { .bm-bg.own { padding-left: 4px; } .bm-bg.own span { display: none; } }
+@container sitemap (max-width: 410px) { .bm-bg { padding-left: 4px; } .bm-bg span { display: none; } }
 .bm-panel { position: absolute; top: 48px; right: 10px; z-index: 790; width: min(256px, calc(100% - 62px)); max-height: calc(100% - 84px); overflow-y: auto; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 11px; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 0.5px rgba(0,0,0,.14), 0 4px 18px rgba(0,0,0,.2); font-size: 12.5px; line-height: 1.35; scrollbar-width: thin; }
 .bm-panel[hidden], .bm-strip[hidden], .bm-sheet[hidden] { display: none; }
 .bm-panel h3 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
@@ -1083,7 +1086,7 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 .bm-sheet label { display: grid; gap: 4px; font-weight: 600; }
 .bm-sheet input { font: inherit; font-weight: 400; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--field); color: var(--ink); min-width: 0; }
 .bm-err { color: var(--critical); }
-.bm-read { position: absolute; left: 10px; bottom: 34px; z-index: 770; padding: 3px 8px; border-radius: 7px; background: rgba(255,255,255,.88); color: #16202A; font-size: 11.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.bm-read { position: absolute; left: 10px; bottom: max(34px, calc(var(--credit, 0px) + 6px)); z-index: 770; padding: 3px 8px; border-radius: 7px; background: rgba(255,255,255,.88); color: #16202A; font-size: 11.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .bm-read:empty { display: none; }
 .bm-north { position: absolute; left: 15px; top: 82px; z-index: 770; width: 24px; padding: 3px 0 2px; border-radius: 7px; background: rgba(255,255,255,.88); color: #16202A; text-align: center; font-size: 11px; line-height: 1; pointer-events: none; }
 .bm-north svg { width: 13px; height: 18px; display: block; margin: 0 auto; }

@@ -325,6 +325,17 @@ NEXT_RULES = (
 )
 
 
+# Where each question belongs, so that a task asks only what is its own: the modules (modules.py) it is settled in, or the
+# calculation it is about. "stale", "conflicting" and "unknown" speak of several calculations or topics at once: there each brings its own.
+RULE_MODULES = {"no_wind": ("prospecting", "campaign", "measurement"), "not_measured": ("campaign", "measurement"),
+                "short_record": ("campaign", "measurement"), "no_longterm": ("measurement",), "homes": ("land", "environment"), "decision": ("reviews",)}
+RULE_CALC = {"no_layout": "layout", "no_screening": "environment", "noise_over": "environment", "flicker_over": "environment"}
+TOPIC_MODULES = {"homes": ("land", "environment"), "exclusions": ("land",), "boundary": ("prospecting", "land"),
+                 "protected": ("land", "environment"), "heritage": ("land", "environment"), "aviation": ("environment",),
+                 "telecom": ("environment",), "land_rights": ("land",), "grid": ("grid",)}
+SEVERAL = {"stale": "steps", "conflicting": "topics", "unknown": "topics"}
+
+
 LABEL_ORDER = ("Experimental", "Calculation-verified", "Measurement-validated", "Recommended")
 
 
@@ -339,7 +350,7 @@ def overview(project) -> dict:
     their evidence label and run, the measurement campaign, land, environmental constraints and homes affected, the
     data gaps, recent changes from the run record, and the next investigation with its reason. Drawn from the
     decision record's lines (decide) and the stage reviews (this module); nothing is kept twice."""
-    from . import assumptions, layouts, models  # noqa: PLC0415
+    from . import assumptions, layouts, models, modules, workflows  # noqa: PLC0415
     from .project import STEP_NAMES  # noqa: PLC0415
     lines = decide.lines(project)
     figs = figures(project)
@@ -393,13 +404,14 @@ def overview(project) -> dict:
         lt = res["longterm"] or {}
         if not lt.get("long_term") or lt.get("applied") is False:
             applies.append(("no_longterm", {}))
-    conflicting = [x["topic"] for x in lines if x["state"] == ev.CONFLICTING]
+    topics = lambda state: [(x["topic"], TOPIC_MODULES.get(x["key"], ())) for x in lines if x["state"] == state and x["key"] != "wind"]  # noqa: E731
+    conflicting = topics(ev.CONFLICTING)
     if conflicting:
-        applies.append(("conflicting", {"topics": ", ".join(conflicting)}))
+        applies.append(("conflicting", conflicting))
     if (line.get("homes") or {}).get("state") == ev.NONE_MAPPED:
         applies.append(("homes", {}))
     if stale:
-        applies.append(("stale", {"steps": ", ".join(STEP_NAMES[s] for s in stale)}))
+        applies.append(("stale", [(STEP_NAMES[s], (modules.of(s) or "reporting",)) for s in stale]))
     if res["map"] and not lay:
         applies.append(("no_layout", {}))
     if lay and not env:
@@ -408,18 +420,37 @@ def overview(project) -> dict:
         applies.append(("noise_over", {"n": homes["noise_over"], "limit": float(homes["noise_limit_dba"] or 0)}))
     if homes and homes["flicker_over"] and not homes["stale"]:
         applies.append(("flicker_over", {"n": f"{homes['flicker_over']:,}"}))
-    unknown = [x["topic"] for x in lines if x["state"] == ev.UNKNOWN and x["key"] != "wind"]
+    unknown = topics(ev.UNKNOWN)
     if unknown:
-        applies.append(("unknown", {"topics": ", ".join(unknown)}))
+        applies.append(("unknown", unknown))
     if not applies and not (project.folder / "decision" / "decision_record.html").is_file():
         applies.append(("decision", {}))
     rules = {r[0]: r for r in NEXT_RULES}
     order = [r[0] for r in NEXT_RULES]
     applies.sort(key=lambda a: order.index(a[0]))
-    nxt = []
-    for key, v in applies:
+
+    def asked(key, v):
         _, what, why, would = rules[key]
-        nxt.append({"rule": key, "what": what.format(**v), "why": why.format(**v), "would_change_it": would, "rule_number": order.index(key) + 1})
+        v = {SEVERAL[key]: ", ".join(name for name, _ in v)} if key in SEVERAL else v
+        return {"rule": key, "what": what.format(**v), "why": why.format(**v), "would_change_it": would, "rule_number": order.index(key) + 1}
+
+    def first_for(task: str):
+        """The first question that belongs to this task, with only what is its own named in it. A task with the stage reviews
+        asks the project's first question: they hold whatever is open anywhere."""
+        mods, calcs = {modules.of(k) for k, _ in workflows.items(project, task)}, workflows.calculations(project, task)
+        if "reviews" in mods:
+            return nxt[0] if nxt else None
+        for key, v in applies:
+            if key in SEVERAL:
+                v = [x for x in v if set(x[1]) & mods]
+                mine = bool(v)
+            else:
+                mine = RULE_CALC[key] in calcs if key in RULE_CALC else bool(set(RULE_MODULES[key]) & mods)
+            if mine:
+                return asked(key, v)
+        return None
+    nxt = [asked(key, v) for key, v in applies]
+    by_task = {w: first_for(w) for w in workflows.KEYS}
     return {"name": project.s.get("name"), "boundary": line.get("boundary"),
             "layout": None if not lay else {"turbines": lay["n_placed"], "capacity": fig("layout", "Installed capacity"),
                                             "picture": lay.get("map_print") or lay.get("map"), "turbine": (lay.get("turbine") or {}).get("name")},
@@ -428,7 +459,8 @@ def overview(project) -> dict:
             "flow_label": flow.label if flow else None, "flow_model": flow.name if flow else None,
             "scenario": sc["current"], "campaign": campaign, "land": land, "constraints": constraints, "homes": homes,
             "gaps": gaps, "stale": {s: project.stale_reason(s) for s in stale}, "changes": [{"at": a, "what": w} for a, w in changes],
-            "next": nxt[0] if nxt else None, "also": nxt[1:4], "stages": [{"title": s["title"], "state": s["state"], "open": s["open"][:4]} for s in stg],
+            "next": nxt[0] if nxt else None, "also": nxt[1:4], "next_by_task": by_task,
+            "stages": [{"title": s["title"], "state": s["state"], "open": s["open"][:4]} for s in stg],
             "open_points": [{"key": s["key"], "title": s["title"], "state": s["state"], "points": s["open"]} for s in stg],
             "open_count": sum(len(s["open"]) for s in stg), "energy_caution": energy_caution(project),
             "assumptions": _assumption_counts(project),

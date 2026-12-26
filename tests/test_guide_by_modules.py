@@ -100,6 +100,7 @@ def test_the_guide_on_its_page(tmp_path, offline):
     with on_screen.browser() as b, on_screen.Program(tmp_path / "user", p.folder) as app:
         page = on_screen.page_of(b, app.url)
         page.click('[data-top="guide"]')
+        page.click(".gw-list > summary")                                              # on the overview the modules are one line until the user opens it
         page.wait_for_selector(".gw .gm")
         assert page.eval_on_selector_all(".gw-ws", "e => e.map(x => x.textContent)") == list(modules.WORKSPACES)
         assert page.eval_on_selector_all(".gm > summary b", "e => e.map(x => x.textContent)") == [m["title"] for m in modules.MODULES]
