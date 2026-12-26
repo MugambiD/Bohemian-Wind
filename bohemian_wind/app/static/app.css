@@ -665,6 +665,13 @@ details.ask > summary h2 { display: inline; }
 .ask-q p { margin: 4px 0; }
 .ask-figs { margin: 4px 0 4px 16px; padding: 0; font-size: 12px; }
 .ask-prop { border-left: 3px solid var(--warning); padding-left: 8px; margin: 6px 0; }
+.ask-two { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.ask-two .btn { white-space: normal; text-align: left; }
+.ask-kinds { margin-top: 8px; font-size: 12.5px; }
+.ask-kinds summary { cursor: pointer; color: var(--ink-2); }
+.ask-kinds ul { margin: 6px 0 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
+.ask-kinds li { padding: 4px 0; border-top: 1px solid var(--line); color: var(--ink-2); }
+.ask-kinds li b { display: block; color: var(--ink); font-weight: 600; }
 .ask-form { display: flex; gap: 6px; margin-top: 8px; }
 .ask-form input { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--line-strong); border-radius: 9px; padding: 7px 10px; min-height: 36px; }
 .mi-form { display: grid; gap: 4px; padding: 4px 10px 8px; font-size: 13px; }

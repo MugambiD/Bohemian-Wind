@@ -17,6 +17,9 @@ DISCLAIMER = (f"Data-quality screening {_BY}. "
 # The first words of the answer to any question about banks, loans, lenders, investors or bankability (assistant.py).
 NOT_FOR_BANKS = ("No. These are screening estimates. They are not an accredited or bankable assessment and must not be used for "
                  "financing decisions.")
+# and to any question that asks for a verdict: whether something is compliant, approved, permitted or lawful
+NO_VERDICT = ("No verdict: Bohemian Wind does not say whether anything is compliant, approved, permitted or lawful. The authority, or the body whose rule it is, says that. "
+              "The program holds what was recorded, with who said it and on which paper.")
 APP_NOTICE = (f"Screening estimates {_BY}. Nothing here is an accredited or bankable assessment, and it must not be "
               "used for financing decisions.")
 # on the cover and under every estimate of the Word reports, in the Google Earth file and beside the layout's energy

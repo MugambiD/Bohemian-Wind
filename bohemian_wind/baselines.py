@@ -784,6 +784,14 @@ def assessment(project) -> tuple:
         return got
 
 
+def look(project) -> dict:
+    """The assessment for a reader that may change nothing: the one in memory when it fits this state, else worked out without writing."""
+    hit = _CACHE.get(str(project.folder))
+    if hit and hit[0] == _mark(project):
+        return hit[1]
+    return _assemble(project, _need(project), register.register(project))[0]
+
+
 def _assemble(project, b: bl.Baseline, reg: dict, hidden: dict | None = None) -> tuple:
     """The assessment of a baseline and a register, with what only a project knows of it. hidden: the cells of entries that are not shown."""
     S, (tip, rotor) = settings(project), project._tip_rotor()                                          # noqa: SLF001

@@ -32,7 +32,14 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The land by domain and by kind of works,** and the energy of one restriction both ways: what it takes by itself, and what comes back when it alone is taken out.
 - **The tool *Restrictions register*,** and `bohemian-wind restrictions` on the command line: list it, check what is open in it, write it out.
 
+- **Ask Bohemian knows the restrictions register.** How many entries it holds, which are active, disputed or not known, who set them and on which paper, and the land they take by themselves, alone and all together. Every figure is the register's own or the assessment's. A confidential entry is counted and never named.
+- **Ask Bohemian asks back.** Where a question fits two kinds it says "Did you mean … or …?" with two buttons, and answers nothing until you choose. "And T12?" is read with the question before it, for as long as the panel is open; nothing of it is written. *What it can answer* lists the 32 kinds of question. It still needs no language model.
+- **No verdict on compliance or approval.** Asked whether something is compliant, approved, permitted or lawful, Ask Bohemian says that this is for the authority to say, and shows what the register holds.
+- **For research: instrument checks side by side on measured masts.** Three commands read a published campaign into one form (`python -m bohemian_wind.ai.masts`), list candidate faults for an engineer to confirm (`python -m bohemian_wind.ai.labels`), and set the rules, the physical check and the learned check against the confirmed ones, each using only what was on record at the time (`python -m bohemian_wind.ai.comparison`). Experimental. Nothing in a project uses them.
+- **`bohemian-wind ask --score QUESTIONS.csv`** scores how a file of questions is read, by kind and by language. A file of 322 questions comes with the tests.
+
 ### Fixed
+- **Ask Bohemian reads whole words.** Letters inside another word no longer count as a word, a few other words for the same thing are known, and one slip of the keys in a long word is put right. What you are typing stays when the panel is drawn again.
 - **The foot line names the background of the maps from the start.** It said "terrain only" until the first map was drawn, also on a computer where streets from the internet were switched on.
 - **The guide keeps to the task you chose.** *Worth looking into* gives a question of that task, or nothing: it no longer speaks of homes and shadow flicker while you analyse wind data. "In any order" is said only where there are three modules or more, and a calculation at work is shown as *Being calculated*, not offered again.
 - **The overview no longer lists the modules three times.** In the guide they are one line there, and open when you want them.

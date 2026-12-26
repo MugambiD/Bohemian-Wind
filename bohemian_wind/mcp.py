@@ -6,10 +6,12 @@ The assistant starts this program on your own computer and talks to it through i
 one JSON-RPC message a line. Nothing listens on the network and nothing is sent anywhere by this server; a step
 that downloads public data (reanalysis, terrain) does so exactly as it does from the application.
 
-The assistant gets eleven tools: see what state a project is in, run steps, read the results of a step, read the
-provenance record, keep, list and compare alternative layouts, make the demo project, list and run the engineering
-tools of the toolbox (each runs on its own, without a project), and read the model catalogue. Every figure comes from the same engine as in the application. The
-assistant can ask for a run and read what came out; it cannot put a number into a result.
+The assistant gets twenty tools: see what state a project is in and where it stands in each module, run steps, read the
+results of a step, read the provenance record and the assumptions, ask a question about the project, keep, list,
+restore and compare alternative layouts, write reports, make the demo project, list and run the engineering tools of
+the toolbox (each runs on its own, without a project), and read the model catalogue. Every figure comes from the same
+engine as in the application. The assistant can ask for a run and read what came out; it cannot put a number into a
+result.
 
 To connect it, name the command in the assistant's list of MCP servers, for example:
 
@@ -83,8 +85,11 @@ TOOLS = [
                                                       "source": {"type": "string"}}, "required": ["folder"]}},
     {"name": "ask_bohemian",
      "description": "A question about a project answered from its completed runs, every figure with the run it comes from. It may "
-                    "propose a scenario; it never runs one or changes a number.",
-     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "question": {"type": "string"}}, "required": ["folder", "question"]}},
+                    "propose a scenario; it never runs one or changes a number. When a question fits two kinds it answers neither and returns "
+                    "both under choices: ask again with the kind that was meant. It gives no verdict on compliance, approval or financing.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "question": {"type": "string"},
+                                                      "kind": {"type": "string", "description": "One of the two kinds returned under choices, when the question was not clear."}},
+                     "required": ["folder", "question"]}},
     {"name": "list_modules",
      "description": "The twelve modules of the program, by workspace (Explore, Measure, Design, Decide): the question each answers, "
                     "its calculations, screens, tools and reports, and what stays outside it. With a project folder: where the "
@@ -271,7 +276,7 @@ def call(name: str, args: dict) -> str:
                           indent=1, default=str)[:MAX_TEXT]
     if name == "ask_bohemian":
         from . import assistant  # noqa: PLC0415
-        return jsonout.dumps(assistant.ask(project, str(args.get("question") or "")), indent=1, default=str)[:MAX_TEXT]
+        return jsonout.dumps(assistant.ask(project, str(args.get("question") or ""), kind=str(args.get("kind") or "") or None), indent=1, default=str)[:MAX_TEXT]
     if name == "reports":
         from . import issuer, reporting  # noqa: PLC0415
         if isinstance(args.get("details"), dict):

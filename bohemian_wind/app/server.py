@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, stopping
 from ..project import CANCELLED, STEPS, Project, ProjectError, RunCancelled, describe
+from ..questions import KINDS
 from . import loading
 from .early import Server, bind
 
@@ -308,7 +309,7 @@ class App:
         from ..intake import ACCEPTED  # noqa: PLC0415
         from .. import demos, mapdata, workflows  # noqa: PLC0415
         from ..flow.solvers import from_outside  # noqa: PLC0415
-        out = {"app": dict(describe(), projects_home=str(projects_home()), stop_outside=from_outside(), asks_on_close=self.asks, background=self.background.short(), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
+        out = {"app": dict(describe(), projects_home=str(projects_home()), stop_outside=from_outside(), asks_on_close=self.asks, background=self.background.short(), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"), ask_kinds=[[k.name, k.says] for k in KINDS],
                            reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), modules=modules.listing(), workflows=workflows.listing(),
                            workflow_items=[{"key": k, "title": v[0], "kind": v[1], "module": modules.of(k)} for k, v in workflows.ITEMS.items()]),
                "recent": self.recent(),
@@ -754,7 +755,8 @@ class App:
         p = self.need_project()
         model = load_config().get("assistant_model") or None
         try:
-            return assistant.ask(p, str(body.get("question") or ""), model if (model or {}).get("url") else None)
+            before = body.get("before") if isinstance(body.get("before"), dict) else None        # the panel's own memory of the last question; nothing of it is kept here
+            return assistant.ask(p, str(body.get("question") or ""), model if (model or {}).get("url") else None, before, str(body.get("kind") or "") or None)
         except assistant.AskError as e:
             raise ProjectError(str(e)) from e
         except OSError as e:

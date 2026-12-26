@@ -303,28 +303,3 @@ def meaning(project, q: str, ids=None) -> dict:
 
 HANDLERS = {f.__name__: f for f in (wind_speed, wind_direction, air, seasons, mast, long_term, wind_map, turbines, homes, flicker, cost, land, topic, standing,
                                     good_site, reports, meaning)}
-_NAMES = "|".join(re.escape(k) for k in MEANS).replace("long\\-term", "long[- ]term")
-# in this order; the kinds of question assistant.py has known from the start are looked for between the first and the second list
-FIRST = tuple((k, re.compile(p, re.I)) for k, p in (
-    ("meaning", rf"\bwhat (?:does|do) (?:the |a |an )?.*\b(?:mean|stand for)\b|\b(?:explain|define|meaning of|definition of)\b|\bwhat(?:'s| is| are) (?:a |an )?(?:{_NAMES})\??\s*$(?<!p50\?)(?<!p90\?)(?<!p75\?)(?<!p50)(?<!p90)(?<!p75)"),
-    ("standing", r"\bup[- ]to[- ]date\b|\bout[- ]of[- ]date\b|\bstale\b|\bwhat (?:has|have) (?:been |i |we )*(?:been )?run\b|\bwhen (?:was|did) .*\b(?:run|ran)\b|\bhow far (?:am i|are we|is the project)\b"),
-    ("reports", r"\b(?:make|create|write|get|print|export|download|produce)\b.*\breports?\b|\bwhich reports?\b|\bwhere (?:is|are) .*\breports?\b"),
-    ("good_site", r"\b(?:good|bad|suitable|worth|viable|promising|any good)\b.*\b(?:site|place|location|project)\b|\b(?:site|place|location|project)\b.*\b(?:any good|good|bad|suitable|worth|viable|promising)\b|\bshould (?:i|we) build\b"),
-    ("cost", r"\bcosts?\b|\bprices?\b|\bexpensive\b|\blcoe\b|\bcapex\b|\bopex\b"),
-    ("long_term", r"\blong[- ]term\b|\bcorrection factor\b|\breference\b.*\b(?:follow|match|agree)\b"),
-    ("flicker", r"\bflicker\b|\bshadows?\b"),
-    ("wind_direction", r"\b(?:which|what) direction\b|\bwind direction\b|\bprevailing\b|\bwind rose\b|\bwhere does the wind (?:come|blow)\b|\bdirection of the wind\b"),
-    ("seasons", r"\b(?:windiest|calmest|best|worst|which) (?:month|season)\b|\bseason(?:s|al)?\b|\bmonthly\b|\bmonths? (?:is|are) (?:the )?(?:windiest|calmest)\b"),
-    ("air", r"\bshear\b|\bturbulen\w+\b|\bgusts?\b|\bair densit\w+\b|\bweibull\b"),
-    ("wind_map", r"\bwindiest (?:spot|place|part|area|point|turbine|position)\b|\bwind map\b|\bwhere is (?:the )?(?:best|most|strongest) wind\b|\bwhere .*\bwind(?:s)? (?:is |are )?(?:best|strongest)\b|\belevation\b|\baltitude\b|\bhow high is the (?:site|ground|land)\b"),
-    ("wind_speed", r"\b(?:mean|average|typical|annual|measured)\b.*\bwind(?: ?speeds?)?\b|\bwind ?speeds?\b|\bhow (?:windy|strong|fast)\b|\bhow much wind\b|\bwhat is the wind\b(?! farm)"),
-    ("mast", r"\bhow (?:long|many (?:months|years|days)) .*\b(?:measur\w+|data|mast|record\w*|campaign)\b|\bhow (?:tall|high) is (?:the|my) mast\b|\bmast(?:'s)? height\b|\bwhat height\b.*\bmeasur\w+\b|\bwhen (?:was|were|did) .*\bmeasur\w+\b|\bperiod\b.*\b(?:data|measur\w+)\b"),
-    ("homes", r"\b(?:nearest|closest|how (?:close|far|many)).*\b(?:homes?|houses?|people|buildings?|villages?|dwellings?)\b|\bdistance (?:to|from) .*\b(?:homes?|houses?)\b"),
-    ("land", r"\bhow (?:much|big|large) .*\b(?:land|area|space|ground|site)\b|\bland (?:is )?left\b|\bbuildable\b|\bsize of the (?:site|area|land)\b"),
-    ("topic", r"\bgrid\b|\bsubstations?\b|\btransmission\b|\bprotected areas?\b|\bnational park\b|\bbirds?\b|\bbats?\b|\bwildlife\b|\bheritage\b|\bgraves?\b|\bshrines?\b|\bairports?\b|\bairfields?\b|\baviation\b|\bradar\b|\btelecom\w*\b|\bwho owns\b|\bland rights?\b"),
-    ("turbines", r"\bhow many turbines\b|\bnumber of turbines\b|\bcapacity factor\b|\bfull[- ]load hours?\b|\b(?:which|what) (?:type of |kind of |size of )?turbines?\b(?!.*\b(?:less|lowest|worst|least|loud\w*|near\w*)\b)|\bhub height\b|\brotor\b|\bhow far apart\b|\bspacing\b|\bhow (?:big|tall|large) are the turbines\b"),
-))
-
-
-def intent_of(q: str) -> str | None:
-    return next((k for k, p in FIRST if p.search(q)), None)

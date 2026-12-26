@@ -799,14 +799,18 @@
       <p style="margin-top:8px">The label says how far the model has been tested. “Up to date” says the run matches its inputs: it does not make the model validated, and it settles nothing.</p>`;
     if (S.project && UI.ask) h += askPanel();
     h += `<h2>Read as</h2><p>Screening estimates. Not for financing decisions.</p>`;
+    const was = $('#ask-in'), caret = was && document.activeElement === was ? was.selectionStart : null;      // a question half typed survives the panel being drawn again
     side.innerHTML = h;
+    const now = $('#ask-in');
+    if (now && caret !== null) { now.focus({ preventScroll: true }); now.setSelectionRange(caret, caret); }
   }
   const state_ = (kind, text) => state(kind, text);
 
   // ---------- Ask Bohemian (U8): answers from the run record; a proposal runs nothing until it is approved ----------
-  const ASK = { items: [], for: '', open: true, busy: false };
+  // The kind and the turbines of the last answer are remembered here while the window is open, so that "And T12?" has a meaning. Nothing of it is written.
+  const ASK = { items: [], for: '', open: true, busy: false, kinds: false, typed: '' };
   function askPanel() {
-    if (ASK.for !== S.project.folder) { ASK.items = []; ASK.for = S.project.folder; }
+    if (ASK.for !== S.project.folder) { ASK.items = []; ASK.typed = ''; ASK.for = S.project.folder; }
     const items = ASK.items.slice(-4).map((x, i, all) => {
       const k = ASK.items.length - all.length + i, r = x.r;
       if (!r) return `<div class="ask-q"><b>${esc(x.q)}</b><p class="loading">Reading the project ...</p></div>`;
@@ -814,16 +818,19 @@
         ${r.figures.length ? `<ul class="ask-figs">${r.figures.map(f => `<li>${esc(f.text)} <small>(${esc(f.run)}${f.out_of_date ? '; out of date' : ''})</small></li>`).join('')}</ul>` : ''}
         ${r.would_settle ? `<p class="ov-src">What would settle it: ${esc(r.would_settle)}</p>` : ''}
         ${r.proposal ? `<div class="ask-prop"><p class="note">${esc(r.proposal.says)}</p>${x.done ? '<p class="ov-src">Made. See Scenarios.</p>' : `<button class="btn" type="button" data-ask-approve="${k}">Approve: make “${esc(r.proposal.new)}”</button>`}</div>` : ''}
+        ${(r.choices || []).length && !x.chosen ? `<div class="ask-two">${r.choices.map(c => `<button class="btn" type="button" data-ask-kind="${k}" data-kind="${esc(c.kind)}" title="${esc(c.says)}"${ASK.busy ? ' disabled' : ''}>${esc(c.name[0].toUpperCase() + c.name.slice(1))}</button>`).join('')}</div>` : ''}
         <p class="ov-src">${esc(r.how)}.</p></div>`;
     }).join('');
     return `<details class="ask"${ASK.open ? ' open' : ''}><summary><h2>Ask Bohemian</h2></summary>
       ${items || '<p class="hint">Ask about this project: why a turbine yields less, what removing one would do, what is missing. Answers quote the completed runs; nothing is changed without your approval.</p>'}
-      <form class="ask-form" data-ask-form="1"><label class="sr" for="ask-in">Question</label><input id="ask-in" type="text" placeholder="Why is T07 lower?" spellcheck="false" autocomplete="off"${ASK.busy ? ' disabled' : ''}><button class="btn" type="submit"${ASK.busy ? ' disabled' : ''}>Ask</button></form></details>`;
+      <details class="ask-kinds"${ASK.kinds ? ' open' : ''}><summary>What it can answer</summary><ul>${(S.app.ask_kinds || []).map(([n, s]) => `<li><b>${esc(n[0].toUpperCase() + n.slice(1))}</b> ${esc(s)}</li>`).join('')}</ul></details>
+      <form class="ask-form" data-ask-form="1"><label class="sr" for="ask-in">Question</label><input id="ask-in" type="text" placeholder="Why is T07 lower?" value="${esc(ASK.typed)}" spellcheck="false" autocomplete="off"${ASK.busy ? ' disabled' : ''}><button class="btn" type="submit"${ASK.busy ? ' disabled' : ''}>Ask</button></form></details>`;
   }
-  async function askNow(q) {
+  async function askNow(q, kind) {
     if (!q) return;
-    ASK.items.push({ q, r: null }); ASK.busy = true; renderInspector();
-    try { ASK.items[ASK.items.length - 1].r = await api('/api/ask', { question: q }); } catch (e) { ASK.items.pop(); toast(e.message, true); }
+    const last = ASK.items.map(x => x.r).filter(r => r && !['none', 'which_kind', 'not_for_banks', 'no_verdict'].includes(r.intent)).pop();
+    ASK.items.push({ q, r: null }); ASK.busy = true; ASK.typed = ''; renderInspector();
+    try { ASK.items[ASK.items.length - 1].r = await api('/api/ask', { question: q, kind: kind || '', before: last ? { kind: last.intent, turbines: last.turbines } : null }); } catch (e) { ASK.items.pop(); toast(e.message, true); }
     ASK.busy = false; renderInspector(); const f = $('#ask-in'); if (f) f.focus();
   }
 
@@ -2600,12 +2607,14 @@
   });
   document.addEventListener('toggle', e => {
     if (e.target.classList && e.target.classList.contains('ask')) ASK.open = e.target.open;
+    if (e.target.classList && e.target.classList.contains('ask-kinds')) ASK.kinds = e.target.open;
     if (e.target.matches && e.target.matches('[data-asm]')) { ASM.open = e.target.open; if (e.target.open) { const box = e.target.querySelector('.asm-body'); if (ASM.rows) box.innerHTML = assumptionTable(); else loadAssumptions(box); } }
   }, true);
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-other]'); if (b) leaveOther(b.dataset.other);
     const h = e.target.closest && e.target.closest('[data-homes]'); if (h && homesFirst.go) homesFirst.go(h.dataset.homes); });
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.th-sort'); if (b) { e.preventDefault(); sortTable(b); } });
   document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('tw-filter')) filterTable(e.target); });
+  document.addEventListener('input', e => { if (e.target.id === 'ask-in') ASK.typed = e.target.value; });
   document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rd) { DET.draft = { ...(DET.draft || {}), [e.target.dataset.rd]: e.target.value }; DET.open = true; } });
   document.addEventListener('toggle', e => { if (e.target.id === 'rep-by') DET.open = e.target.open; }, true);
   document.addEventListener('click', e => {
@@ -2704,6 +2713,8 @@
       });
       return;
     }
+    const two = e.target.closest('[data-ask-kind]');          // "Did you mean …?": the same question, with the kind that was meant
+    if (two) { const x = ASK.items[Number(two.dataset.askKind)]; if (x && !ASK.busy) { x.chosen = true; askNow(x.q, two.dataset.kind); } return; }
     const ap = e.target.closest('[data-ask-approve]');
     if (ap) {
       const x = ASK.items[Number(ap.dataset.askApprove)], pr = x && x.r && x.r.proposal;

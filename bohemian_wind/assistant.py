@@ -6,7 +6,8 @@ It never works out a new number in prose and never changes one: anything that wo
 as a proposal (a new scenario), which the user approves on the screen before anything runs, and the original stays.
 "Evidence insufficient" is an answer it gives, with what would settle the question.
 
-It works with no AI model at all: the intents are recognised by their words. A local language model can be named
+It works with no AI model at all: a question is read by its whole words (questions.py, where the kinds stand in one
+list), and where two kinds fit it asks which was meant. A local language model can be named
 in the settings to recognise questions worded in other ways; it is then asked only which intent a question is and
 which turbine or home it names, never for a figure. Only a model on this computer is used (an address on localhost);
 nothing about the project leaves the computer.
@@ -23,10 +24,10 @@ import urllib.parse
 import urllib.request
 
 from . import APP_NOTICE
-from .notices import NOT_FOR_BANKS
+from .notices import NO_VERDICT, NOT_FOR_BANKS
+from .questions import BY_KEY, TURBINE, Reading, read
 
 INSUFFICIENT = "Evidence insufficient"
-TURBINE = re.compile(r"\b(T\d{1,3})\b", re.I)
 NUMBER_DBA = re.compile(r"(\d{2,3}(?:\.\d)?)\s*dB", re.I)
 
 EXAMPLES = ("What is the mean wind speed?", "Where does the wind come from?", "How many turbines are there?", "Is everything up to date?", "Why is T07 producing less?", "What if I remove T07?", "What if I remove every turbine above 40 dB(A) at the nearest home?",
@@ -336,21 +337,6 @@ def parcels(project, q: str, ids=None) -> dict:
                                 "the turbines on each owner's land and what the project is without it.")
 
 
-INTENTS = (
-    ("which_tool", ("which tool", "what tool", "is there a tool", "tool for", "tool to ", "how do i ", "how can i ", "where do i ")),
-    ("remove", ("what if i remove", "remove ", "without t", "take out", "drop t")),
-    ("turbine_low", ("producing less", "produce less", "lowest", "worst turbine", "why is t", "least energy", "underperform")),
-    ("model_best", ("did best", "best model", "which model", "most accurate", "validated")),
-    ("uncertainty", ("uncertain", "how sure", "p75", "exceedance", "sigma", "limits my", "confidence")),
-    ("losses", ("losses", "other loss", "availability", "curtail", "where is energy lost", "energy is lost")),
-    ("wakes", ("wake", "neighbouring wind farm", "neighbouring farm", "other wind farm")),
-    ("data_quality", ("wind data", "data quality", "recovery", "my data", "sensor", "anemometer", "mast data", "record good")),
-    ("representative", ("representative", "stand for", "mast cover")),
-    ("missing", ("missing", "what next", "next step", "gap", "what should i do", "investigate", "risk", "open point", "still open", "problem")),
-    ("parcels", ("parcel", "land first", "prioritise", "prioritize", "landowner", "land owner", "which owner", "owner leaves", "signature")),
-    ("noise", ("noise", "noisy", "loud", "db(a)", "homes over", "home over", "which homes")),
-    ("energy", ("energy", "p50", "p90", "gwh", "capacity", "how much")),
-)
 HANDLERS = {"turbine_low": turbine_low, "remove": remove, "missing": missing, "model_best": model_best,
             "representative": representative, "energy": energy, "noise": noise, "parcels": parcels, "uncertainty": uncertainty,
             "losses": losses, "wakes": wakes, "data_quality": data_quality, "which_tool": which_tool}
@@ -366,6 +352,26 @@ _CERTIFIED = re.compile(r"\bcertif(?:ied|ication|y)\b", re.I)
 _A_THING_CERTIFIED = re.compile(r"\b(?:anemometers?|cups?|sensors?|vanes?|calibrat\w*|instruments?|turbines?|blades?|towers?|loggers?)\b", re.I)
 
 
+# [COMPLIANCE] A question that asks for a verdict on compliance or approval gets none, whoever asks and however it is worded.
+_VERDICT = re.compile(r"""\b(?:non-?)?complian(?:t|ce)\b|\bcompl(?:y|ies|ied|ying)\b|\bapprov(?:ed|al|als|able|es?)\b|\blawful\w*\b|\b(?:il)?legal(?:ly)?\b|\bcleared\b(?!\s+(?:land|ground|forest|bush|of))|
+    \b(?:is|are|was|were|will|would|can|has|have|does|do|did|may)\b.*\b(?:allowed|permitted|authori[sz]ed|licen[cs]ed|permissible)\b|\bpermits?\b.*\b(?:granted|given|issued|refused|in\s+order|valid|ok(?:ay)?|fine)\b|
+    \b(?:pass(?:ed|es)?|fail(?:ed|s)?)\b.*\b(?:esia|eia|impact\s+assessment|audit|inspection|permit\w*|authority|regulator|standards?)\b|\b(?:esia|eia|impact\s+assessment|audit|inspection)\b.*\b(?:pass(?:ed|es)?|fail(?:ed|s)?|accept\w*|ok(?:ay)?|fine)\b|
+    \b(?:meets?|satisf\w+|fulfil\w*|within|in\s+line\s+with|against)\b.*\b(?:ifc|performance\s+standards?|ps\s?\d|the\s+law|regulations?|legal|world\s+bank)\b|\b(?:by|respects?|break(?:s|ing)?|against|obeys?|follows?)\s+(?:the\s+|all\s+)?(?:laws?|regulations?|national\s+rules?)\b|\bin\s+breach\b|\bviolat\w+\b""", re.I | re.X)
+_A_TOOL_ASKED = re.compile(r"\b(?:which|what)\s+tool\b|\bis\s+there\s+a\s+tool\b", re.I)
+
+
+def asks_for_a_verdict(q: str) -> bool:
+    """Does the question ask whether something is compliant, approved, permitted or lawful?"""
+    return bool(_VERDICT.search(str(q)))
+
+
+def no_verdict(project, q: str) -> dict:
+    """No verdict, and what the register holds, by state and never by judgement."""
+    from . import ask_register  # noqa: PLC0415
+    figs = ask_register.counts(project)
+    return _answer("no_verdict", NO_VERDICT, figs, would_settle="The written word of the authority or the body concerned. Record it, with its paper, in the restrictions register.")
+
+
 def about_banks(q: str) -> bool:
     """Does the question touch banks, loans, lenders, investors or bankability, or ask whether this is certified?"""
     text = _OTHER_BANKS.sub(" ", str(q))
@@ -375,27 +381,29 @@ def about_banks(q: str) -> bool:
 def not_for_banks(project, q: str) -> dict:
     """The plain "No", and after it only the tool that was asked for: no figure of the project stands beside it."""
     text = NOT_FOR_BANKS
-    if intent_of(q) == "which_tool":
+    if _A_TOOL_ASKED.search(q):
         text += " " + which_tool(project, q)["answer"]
     return _answer("not_for_banks", text, would_settle="An energy yield assessment by an independent, accredited body, on the site's own measurements.")
 
 
 def intent_of(q: str) -> str | None:
-    """The kind of question, by its words: a tool asked for, an everyday question (everyday.py), then the others."""
-    from . import everyday  # noqa: PLC0415
-    low = " " + q.lower() + " "
-    known = next((key for key, words in INTENTS if any(w in low for w in words)), None)
-    plain = everyday.intent_of(q)
-    if known in ("remove", "turbine_low", "parcels", "model_best", "uncertainty", "data_quality", "representative") and plain not in ("meaning", "standing"):
-        return known
-    if known == "which_tool" and plain != "reports":
-        return known
-    return plain or known
+    """The kind of question that is plainly meant, or None: not recognised, or two that fit equally (questions.read)."""
+    return read(str(q)).kind
+
+
+def read_only(q: str, before: dict | None = None) -> tuple:
+    """How a question is read, without a project: (kind, "none", "not_for_banks" or "no_verdict", the two to ask back, turbines)."""
+    if about_banks(q):
+        return "not_for_banks", (), ()
+    if asks_for_a_verdict(q):
+        return "no_verdict", (), ()
+    r = read(q, before)
+    return r.kind or "none", r.either, r.turbines
 
 
 def handlers() -> dict:
-    from . import everyday  # noqa: PLC0415
-    return {**everyday.HANDLERS, **HANDLERS}
+    from . import ask_register, everyday  # noqa: PLC0415
+    return {**everyday.HANDLERS, **HANDLERS, **ask_register.HANDLERS}
 
 
 def _local_model(question: str, url: str, model: str) -> tuple:
@@ -416,35 +424,55 @@ def _local_model(question: str, url: str, model: str) -> tuple:
     return (k if k in handlers() else None), [str(t).upper() for t in got.get("turbines") or [] if TURBINE.fullmatch(str(t))]
 
 
-def ask(project, question: str, model: dict | None = None) -> dict:
+BY_WORDS = "Question recognised by its words; no language model was used"
+
+
+def ask(project, question: str, model: dict | None = None, before: dict | None = None, kind: str | None = None) -> dict:
     """The answer to one question about the project: {"intent", "answer", "figures": [{"text", "run"}], "proposal",
-    "insufficient", "would_settle", "how"}. model: {"url", "name"} of a local model, optional."""
+    "insufficient", "would_settle", "how", "turbines", "choices"}. model: {"url", "name"} of a local model, optional.
+    before: {"kind", "turbines"} of the question before, which the panel remembers while it is open. kind: the one of two
+    that the user chose. choices: the two kinds when the question fits both, for the user to choose from."""
     q = str(question or "").strip()
     if not q:
         raise AskError("Ask a question about this project.")
     if about_banks(q):
-        return {**not_for_banks(project, q), "how": "Question recognised by its words; no language model was used", "question": q}
-    key, ids, how = intent_of(q), None, "Question recognised by its words; no language model was used"
-    if key is None and model and model.get("url"):
+        return {**not_for_banks(project, q), "how": BY_WORDS, "question": q, "turbines": [], "choices": []}
+    if asks_for_a_verdict(q):
+        return {**no_verdict(project, q), "how": BY_WORDS, "question": q, "turbines": [], "choices": []}
+    got, how, ids = read(q, before), BY_WORDS, None
+    if kind:
+        if kind not in handlers():
+            raise AskError("That kind of question is not known.")
+        got, how = Reading(kind, (), got.turbines, got.follows), "You chose which was meant; no language model was used"
+    elif got.follows and got.kind:
+        how = f"Read with the question before: {BY_KEY[got.kind].name}" + (f", {', '.join(got.turbines)}" if got.turbines else "") + "; no language model was used"
+    key = got.kind
+    if key is None and not got.either and model and model.get("url"):
         key, ids = _local_model(q, model["url"], model.get("name") or "")
         how = f"Question recognised by the local model {model.get('name') or ''}: it chose the kind of question only; every figure is the program's"
-    if key is None:
+    if key is None and got.either:
+        a, b = (BY_KEY[k] for k in got.either)
+        out = _answer("which_kind", f"Did you mean {a.name}, or {b.name}?")
+        out["choices"] = [{"kind": k.key, "name": k.name, "says": k.says} for k in (a, b)]
+        how = "The question fits two kinds, so nothing was answered yet; no language model was used"
+    elif key is None:
         from .ai import find_tool  # noqa: PLC0415
-        got = find_tool.rank(q)
+        tools = find_tool.rank(q)
         out = _answer("none", "I answer from this project's completed runs, and did not recognise that question. "
-                      + ("A tool may answer it: " + "; ".join(f"{t['title']} ({t['workspace']})" for t in got) + ". " if got else "")
-                      + "Or try: " + "; ".join(EXAMPLES) + ".", [_fig(f"{t['title']}: {t['summary']}", "list of tools") for t in got])
+                      + ("A tool may answer it: " + "; ".join(f"{t['title']} ({t['workspace']})" for t in tools) + ". " if tools else "")
+                      + "Or try: " + "; ".join(EXAMPLES) + ".", [_fig(f"{t['title']}: {t['summary']}", "list of tools") for t in tools])
     else:
-        out = handlers()[key](project, q, ids)
-    out["how"] = how
-    out["question"] = q
-    return out
+        out = handlers()[key](project, q, ids or list(got.turbines) or None)
+    return {"choices": [], **out, "how": how, "question": q, "turbines": list(ids or got.turbines)}
 
 
 def main(argv, say=print) -> int:
     from .project import Project, ProjectError  # noqa: PLC0415
+    if argv and argv[0] == "--score":
+        from . import questions  # noqa: PLC0415
+        return questions.main(argv[1:], say)
     if len(argv) < 2:
-        say('Usage: bohemian-wind ask FOLDER "question"')
+        say('Usage: bohemian-wind ask FOLDER "question"\n       bohemian-wind ask --score QUESTIONS.csv [--sheet SCORES.csv]')
         return 2
     try:
         r = ask(Project.open(argv[0]), " ".join(argv[1:]))
@@ -452,6 +480,8 @@ def main(argv, say=print) -> int:
         say(f"ERROR: {e}")
         return 2
     say(r["answer"])
+    for c in r["choices"]:
+        say(f"  {c['name']}: {c['says']}")
     for f in r["figures"]:
         say(f"  {f['text']}  [{f['run']}{'; OUT OF DATE: ' + f['out_of_date'] if f['out_of_date'] else ''}]")
     if r["would_settle"]:
