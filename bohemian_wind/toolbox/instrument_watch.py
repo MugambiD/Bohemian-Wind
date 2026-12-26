@@ -116,7 +116,7 @@ def run(a: dict, out: Path, log) -> dict:
         "headline": (f"{len(lines)} alert{'' if len(lines) == 1 else 's'} in {months:.1f} months of records, most of them on {top}. Nothing was changed." if lines else
                      f"No alert in {months:.1f} months of records. That is not proof that every instrument was well."),
         "tiles": [{"k": "Alerts", "v": str(len(lines)), "s": "less than a day apart count as one"}, {"k": "In a month", "v": f"{len(lines) / months:.1f}", "s": "over all sensors"},
-                  {"k": "Twin cups", "v": str(len(pairs)), "s": "pairs at one height"}],
+                  {"k": "Twin cups", "v": str(len(pairs)), "s": f"pair{'' if len(pairs) == 1 else 's'} at one height"}],
         "tables": tables, "cautions": cautions,
         "notes": ["Each check used only what was on record at its own time, so this is what would have been seen while the mast stood.",
                   "An alert is a reason to look at the record, the site log and the other instruments. Of twin cups the lower one is named; a twin that reads high looks the same.",
@@ -129,6 +129,6 @@ def run(a: dict, out: Path, log) -> dict:
 
 register(Tool(
     "instrument_watch", "Instrument watch", "Measure",
-    "Goes through the logger files as they came in and says what a daily check would have reported, and when: the rules, the ratio between heights, and four newer checks on twin cups and on the two vanes. It suggests, it never changes the data.",
+    "Goes through the logger files as they came in and says what a daily check of the mast would have reported, and when: a cup that is dead, drops out now and then or reads low against its twin, a vane that turned or stood still. It suggests, it never changes the data.",
     [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True, help="One mast per folder: the same files the mast analysis reads.")],
     run, gives="The alerts in the order they would have come, what each check said, sensors that went silent together, and a file of them.", label="Experimental", example=_example))

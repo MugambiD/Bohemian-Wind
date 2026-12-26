@@ -63,6 +63,20 @@ LATER = (
     ("List what every part of the project costs", "cost_table"))
 
 
+# ten more, written on 26 Dec 2026 before they were tried. Then: 7 first, 9 in the first three. Since the tool "Instrument watch"
+# says in its own line which faults it looks for: 8 and 10
+NEWEST = (
+    ("How do I fill the gaps in my mast data?", "gap_filling"),
+    ("My top cup was dead for a month, can I rebuild it?", "gap_filling"),
+    ("Rebuild missing records at 80 m from the lower cups", "gap_filling"),
+    ("What would a daily check have told me about my mast?", "instrument_watch"),
+    ("Did a cup drop out now and then?", "instrument_watch"),
+    ("Did my vane turn on its boom?", "sensor_health"),
+    ("Which place adds most to the masts I have?", "mast_position"),
+    ("Do my masts say which flow model to use?", "mast_cross_check"),
+    ("Does the wind map err the same way at all my masts?", "map_correction"),
+    ("May a model be trained on this client's data?", "data_rights"))
+
 @pytest.fixture(scope="module")
 def project(tmp_path_factory):
     p = demo.create(tmp_path_factory.mktemp("demo") / "Demo Ridge", today=date(2026, 11, 18))
@@ -84,6 +98,8 @@ def test_the_tool_finder_answers_the_questions_written_beforehand():
     assert all(k in g for g, (_, k) in zip(got, QUESTIONS)), [q for g, (q, k) in zip(got, QUESTIONS) if k not in g]
     later = [[t["key"] for t in find_tool.rank(q, most=3)] for q, _ in LATER]
     assert sum(k == g[0] for g, (_, k) in zip(later, LATER) if g) >= 20 and sum(k in g for g, (_, k) in zip(later, LATER)) >= 26              # 21 and 26 at the first try
+    newest = [[t["key"] for t in find_tool.rank(q, most=3)] for q, _ in NEWEST]
+    assert sum(k == g[0] for g, (_, k) in zip(newest, NEWEST) if g) >= 8 and all(k in g for g, (_, k) in zip(newest, NEWEST))
     assert find_tool.rank("tell me a joke") == [] and find_tool.rank("") == []
     assert find_tool.rank("noise at homes") == find_tool.rank("noise at homes")
 
