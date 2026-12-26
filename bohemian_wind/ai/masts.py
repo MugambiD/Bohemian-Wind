@@ -385,6 +385,9 @@ def main(argv=None) -> int:
         w.writerow(["mast", "role", "from", "to", "records", "missing_times", "anemometers", "records_sha256"])
         w.writerows(rows)
     print(f"{done} of {len(rows)} masts prepared in {out}")
+    ready = [out / r[0] for r in rows if r[-1] and not str(r[-1]).startswith("not prepared")]      # those of this run: a held-back mast that lies there stays shut
+    for one, other, n in same_records(ready) if len(ready) > 1 else []:
+        print(f"{one} and {other} hold the same readings (about {n:,}): one mast under two names. Use one of them.")
     return 0 if done else 1
 
 

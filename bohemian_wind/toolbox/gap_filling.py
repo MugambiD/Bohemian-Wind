@@ -127,7 +127,8 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append("Rebuilding moves the mean by more than 1 % at " + ", ".join(f"{d['height_m']:g} m ({100 * (d['mean_with_rebuilt_ms'] / d['mean_measured_ms'] - 1):+.1f} %)" for d in big)
                         + ". The gaps fell in a windier or calmer time than the rest. Say which mean you use.")
     return {
-        "headline": f"{made:,} of {total:,} missing records rebuilt from the other cups, each one marked. The measured record is as it was.",
+        "headline": f"{made:,} of {total:,} missing records rebuilt from the other cups, each one marked. The measured record is as it was." if total else
+                    "No record is missing at the heights shown, so nothing was rebuilt. The test below says how well it would work.",
         "tiles": [{"k": "Recovery", "v": f"{top['recovery_pct']:.1f} %", "s": f"at {top['height_m']:g} m, measured records only"}, {"k": "Usual error", "v": f"{top['error_pct']:.1f} %", "s": f"of a rebuilt stretch's mean at {top['height_m']:g} m"},
                   {"k": "Gaps", "v": str(len(listed)), "s": "in all heights shown"}],
         "tables": tables, "cautions": cautions,

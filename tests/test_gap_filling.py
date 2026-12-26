@@ -117,6 +117,13 @@ def test_the_tool_writes_measured_and_rebuilt_side_by_side(tool):
     assert one["data"]["heights"]["ws_80m"]["missing"] == 1412 and list(one["data"]["heights"]) == ["ws_80m"] and one["data"]["heights"]["ws_80m"]["rebuilt"] == 40
 
 
+def test_a_record_without_gaps_says_so(tmp_path):
+    f = tmp_path / "t.csv"
+    mast(60).speeds.rename_axis("t").to_csv(f)
+    r = toolbox.run("gap_filling", {"timeseries": str(f), "height": 80, "blocks": 2}, out=tmp_path / "a", log=quiet)["result"]
+    assert r["headline"].startswith("No record is missing") and r["data"]["heights"]["ws_80m"]["rebuilt"] == 0
+
+
 def test_what_the_tool_refuses(tmp_path):
     m = mast(30)
     f = tmp_path / "hourly.csv"

@@ -200,6 +200,18 @@ def test_a_prepared_mast_that_was_changed_is_refused_and_a_mast_published_twice_
         masts.read(tmp_path / "one")
 
 
+def test_the_command_says_when_one_mast_was_published_under_two_names(tmp_path, capsys):
+    raw = invented()
+    pub, out = tmp_path / "published", tmp_path / "prepared"
+    for folder, name, seed in (("One", "land_one", 11), ("Two", "land_two", 11), ("Three", "land_three", 12)):
+        publish(pub / folder, name, invented(seed=seed), invented(seed=seed))
+    (out / "kept_mast").mkdir(parents=True)
+    (out / "kept_mast" / "mast.json").write_text("not even looked at")
+    assert masts.main([str(pub), "--out", str(out)]) == 0
+    said = [x for x in capsys.readouterr().out.splitlines() if "hold the same readings" in x]
+    assert len(raw) == 8640 and len(said) == 1 and "land_one and land_two" in said[0]
+
+
 def test_calm_and_light_wind_are_not_called_a_fault_and_a_new_calibration_is_told_from_other_records():
     df = invented(40)
     df.iloc[1000:1030] = 0.4
