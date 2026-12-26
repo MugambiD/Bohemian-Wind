@@ -36,7 +36,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **Ask Bohemian asks back.** Where a question fits two kinds it says "Did you mean … or …?" with two buttons, and answers nothing until you choose. "And T12?" is read with the question before it, for as long as the panel is open; nothing of it is written. *What it can answer* lists the 32 kinds of question. It still needs no language model.
 - **No verdict on compliance or approval.** Asked whether something is compliant, approved, permitted or lawful, Ask Bohemian says that this is for the authority to say, and shows what the register holds.
 - **For research: instrument checks side by side on measured masts.** Three commands read a published campaign into one form (`python -m bohemian_wind.ai.masts`), list candidate faults for an engineer to confirm (`python -m bohemian_wind.ai.labels`), and set the rules, the physical check and the learned check against the confirmed ones, each using only what was on record at the time (`python -m bohemian_wind.ai.comparison`). Experimental. Nothing in a project uses them.
-- **`bohemian-wind ask --score QUESTIONS.csv`** scores how a file of questions is read, by kind and by language. A file of 322 questions comes with the tests.
+- **`bohemian-wind ask --score QUESTIONS.csv`** scores how a file of questions is read, by kind and by language. A file of 419 questions comes with the tests.
 
 ### Fixed
 - **Ask Bohemian reads whole words.** Letters inside another word no longer count as a word, a few other words for the same thing are known, and one slip of the keys in a long word is put right. What you are typing stays when the panel is drawn again.

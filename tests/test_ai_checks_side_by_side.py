@@ -182,6 +182,9 @@ def test_a_campaign_goes_from_its_published_files_to_a_comparison_and_a_held_bac
     assert again["held_back_not_opened"] == ["land_two"] and again["summary"]["events"] == 0              # without --candidates only confirmed labels count
     with pytest.raises(masts.HeldBack):
         masts.check_open("wind-measurements_land_two_wb-esmap_header.csv", masts.read_roles(roles))
+    with pytest.raises(masts.HeldBack, match="no role"):                                                   # a name spelt otherwise does not open it
+        masts.check_open("wind-measurements_lnd_two_wb-esmap_raw.zip", masts.read_roles(roles))
+    masts.check_open("wind-measurements_land_two_wb-esmap_raw.zip", masts.read_roles(roles), open_held_back=True)
 
 
 def test_a_prepared_mast_that_was_changed_is_refused_and_a_mast_published_twice_is_noticed(tmp_path):

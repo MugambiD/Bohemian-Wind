@@ -83,8 +83,14 @@ def role_of(name, roles: dict | None) -> str:
 
 
 def check_open(name, roles: dict | None, open_held_back: bool = False) -> None:
-    if role_of(name, roles) == "held back" and not open_held_back:
+    """Raises HeldBack for a mast that is held back, and for one that the roles do not name: a name spelt otherwise must not open it."""
+    if not roles or open_held_back:
+        return
+    role = role_of(Path(str(name)).name, roles)
+    if role == "held back":
         raise HeldBack(f"{Path(str(name)).name} is held back for a test. Nothing of it was read.")
+    if not role:
+        raise HeldBack(f"{Path(str(name)).name} has no role in the roles file, so it stays shut. Nothing of it was read.")
 
 
 # ---------- the raw archives ----------
@@ -344,8 +350,9 @@ def main(argv=None) -> int:
             rows.append([name, f["role"], f["from"][:10], f["to"][:10], f["records"], f["missing_times"], len(f["heights"]), f["records_sha256"]])
             print(f"{name}: {f['records']:,} records, {len(f['heights'])} anemometers, {f['from'][:10]} to {f['to'][:10]}", flush=True)
         except HeldBack:
-            print(f"{name}: held back, not opened", flush=True)
-            rows.append([name, "held back", "", "", "", "", "", ""])
+            what = role_of(name, roles) or "no role"
+            print(f"{name}: {what}, not opened", flush=True)
+            rows.append([name, what, "", "", "", "", "", ""])
         except (NotReadable, zipfile.BadZipFile) as e:
             print(f"{name}: not prepared: {e}", flush=True)
             rows.append([name, role_of(name, roles), "", "", "", "", "", f"not prepared: {e}"])

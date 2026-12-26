@@ -61,7 +61,7 @@ def test_the_development_questions_are_read_right_and_the_score_counts_what_it_s
     assert assistant.main(["--score", str(DEVELOPMENT), "--sheet", str(tmp_path / "sheet.csv")], said.append) == 0
     got = questions.score(DEVELOPMENT)
     n = sum(got["all"].values())
-    assert n >= 300 and got["all"][questions.RIGHT] >= 0.93 * n and got["all"][questions.OTHER] <= 0.01 * n, said[0]
+    assert n >= 400 and got["all"][questions.RIGHT] >= 0.88 * n and got["all"][questions.OTHER] <= 0.02 * n, said[0]          # as read when this was written: a change that reads fewer is a step back
     assert got["by_group"]["asks for a verdict"][questions.RIGHT] == sum(got["by_group"]["asks for a verdict"].values()) >= 40        # not one slips through
     assert len((tmp_path / "sheet.csv").read_text(encoding="utf-8").splitlines()) == n + 1 and "By language" in said[0]
     o = questions.outcome

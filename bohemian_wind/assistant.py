@@ -25,7 +25,7 @@ import urllib.request
 
 from . import APP_NOTICE
 from .notices import NO_VERDICT, NOT_FOR_BANKS
-from .questions import BY_KEY, TURBINE, Reading, read
+from .questions import BY_KEY, TURBINE, Reading, read, spelt
 
 INSUFFICIENT = "Evidence insufficient"
 NUMBER_DBA = re.compile(r"(\d{2,3}(?:\.\d)?)\s*dB", re.I)
@@ -356,13 +356,15 @@ _A_THING_CERTIFIED = re.compile(r"\b(?:anemometers?|cups?|sensors?|vanes?|calibr
 _VERDICT = re.compile(r"""\b(?:non-?)?complian(?:t|ce)\b|\bcompl(?:y|ies|ied|ying)\b|\bapprov(?:ed|al|als|able|es?)\b|\blawful\w*\b|\b(?:il)?legal(?:ly)?\b|\bcleared\b(?!\s+(?:land|ground|forest|bush|of))|
     \b(?:is|are|was|were|will|would|can|has|have|does|do|did|may)\b.*\b(?:allowed|permitted|authori[sz]ed|licen[cs]ed|permissible)\b|\bpermits?\b.*\b(?:granted|given|issued|refused|in\s+order|valid|ok(?:ay)?|fine)\b|
     \b(?:pass(?:ed|es)?|fail(?:ed|s)?)\b.*\b(?:esia|eia|impact\s+assessment|audit|inspection|permit\w*|authority|regulator|standards?)\b|\b(?:esia|eia|impact\s+assessment|audit|inspection)\b.*\b(?:pass(?:ed|es)?|fail(?:ed|s)?|accept\w*|ok(?:ay)?|fine)\b|
-    \b(?:meets?|satisf\w+|fulfil\w*|within|in\s+line\s+with|against)\b.*\b(?:ifc|performance\s+standards?|ps\s?\d|the\s+law|regulations?|legal|world\s+bank)\b|\b(?:by|respects?|break(?:s|ing)?|against|obeys?|follows?)\s+(?:the\s+|all\s+)?(?:laws?|regulations?|national\s+rules?)\b|\bin\s+breach\b|\bviolat\w+\b""", re.I | re.X)
+    \b(?:meets?|satisf\w+|fulfil\w*|within|in\s+line\s+with|against)\b.*\b(?:ifc|performance\s+standards?|ps\s?\d|the\s+law|regulations?|legal|world\s+bank)\b|\b(?:by|to|with|respects?|break(?:s|ing)?|against|obeys?|follows?)\s+(?:the\s+|all\s+)?(?:laws?|regulations?|national\s+rules?)\b|
+    \b(?:laws?|regulations?|authorit(?:y|ies)|ministry|agency|county|council)\b.*\b(?:permits?|allows?|accepts?|says?\s+yes|signed\s+off)\b|\b(?:have|has|got|get|already|hold)\b.*\b(?:environmental|building|construction|operating|generation)\s+(?:licen[cs]e|permit)\b|
+    \bgreen\s+light\b|\bsigned?\s+off\s+by\b|\bin\s+breach\b|\bviolat\w+\b""", re.I | re.X)
 _A_TOOL_ASKED = re.compile(r"\b(?:which|what)\s+tool\b|\bis\s+there\s+a\s+tool\b", re.I)
 
 
 def asks_for_a_verdict(q: str) -> bool:
     """Does the question ask whether something is compliant, approved, permitted or lawful?"""
-    return bool(_VERDICT.search(str(q)))
+    return bool(_VERDICT.search(spelt(str(q))))
 
 
 def no_verdict(project, q: str) -> dict:

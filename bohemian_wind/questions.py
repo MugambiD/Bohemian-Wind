@@ -70,14 +70,14 @@ KINDS = (
          rf"\bwhat (?:does|do) (?:the |a |an )?.*\b(?:mean|stand for)\b|\b(?:explain|define|meaning of|definition of)\b|\bwhat(?:'?s| is| are) (?:a |an )?(?:{_MEANT})\??\s*$(?<!p50\?)(?<!p90\?)(?<!p75\?)(?<!p50)(?<!p90)(?<!p75)", beats=_EVERY),
     Kind("standing", "what is up to date", "What has been run, when, and what is out of date.",
          r"\bup[- ]to[- ]date\b|\bout[- ]of[- ]date\b|\bstale\b|\bwhat (?:has|have) (?:been |i |we )*(?:been )?run\b|\bwhen (?:was|did) .*\b(?:run|ran)\b|\bhow far (?:am i|are we|is the project)\b"
-         r"|\bwhen (?:was|did|were) .*\b(?:calculated|computed|worked out)\b|\blast (?:run|calculated|computed)\b|\b(?:run|calculate|compute)\b.*\bagain\b|\bre-?run\b|\b(?:results?|figures?|runs?|maps?) .*\b(?:date from|before that|older|from before)\b", beats=_EVERY),
+         r"|\bwhen (?:was|did|were) .*\b(?:calculated|computed|worked out)\b|\blast (?:run|calculat\w+|computed)\b|\bstill (?:valid|current)\b|\b(?:run|calculate|compute)\b.*\bagain\b|\bre-?run\b|\b(?:results?|figures?|runs?|maps?) .*\b(?:date from|before that|older|from before)\b", beats=_EVERY),
     Kind("reports", "the reports", "Which reports can be written now, and where.",
          r"\b(?:make|create|write|get|print|export|download|produce)\b.*\breports?\b|\bwhich reports?\b|\bwhere (?:is|are) .*\breports?\b|\bprint (?:something|it|this)\b|\b(?:pdf|word file|documents?)\b(?=.*\b(?:get|write|make|create|send|end up)\b)|\b(?:get|write|make|create|send)\b(?=.*\b(?:pdf|word file|documents?)\b)", beats=("which_tool",)),
     Kind("good_site", "whether this is a good site", "Whether the site is good: no verdict, but what was found and what is open.",
          r"\b(?:good|bad|suitable|worth|viable|promising|any good)\b.*\b(?:site|place|location|project|spot)\b|\bdecent (?:spot|site|place)\b|\bwindy enough\b|\b(?:site|place|location|project)\b.*\b(?:any good|good|bad|suitable|worth|viable|promising)\b|\bshould (?:i|we) build\b|\b(?:good|decent|enough) wind\b(?=.*\b(?:here|or not)\b)",
          beats=("wind_speed", "energy")),
     Kind("remove", "what if a turbine is removed", "What the project would be without one or more turbines.",
-         r"\bwhat if (?:i|we) (?:remove|drop|take out|leave out)\b|\b(?:remove|removing|without|drop|take out|taking out|leave out)\b(?=.*\b(?:T\d{1,3}|turbines?|it|them)\b)"
+         r"\bwhat if (?:i|we) (?:remove|drop|take out|leave out)\b|\b(?:remove|removing|without|drop|take out|taking out|taken out|leave out|delete|deleted)\b(?=.*\b(?:T\d{1,3}|turbines?|it|them)\b)"
          r"|\bT\d{1,3}\b(?=.*\b(?:never|not|isn't|aren't|wasn't)\b.*\b(?:built|there|allowed)\b)|\bfewer turbines\b", beats=("noise", "homes", "turbines", "energy", "turbine_low", "restrictions_land")),
     Kind("turbine_low", "why a turbine yields less", "Why a turbine gives less energy than the others.",
          words("producing less", "produce less", "produces less", "makes less", "worst turbine", "least energy", "lowest turbine", "underperform*", "yields less")
@@ -106,9 +106,9 @@ KINDS = (
          words("representative", "stand for", "stands for", "speak for", "speaks for", "mast cover", "mast covers", "one mast enough", "single mast enough")
          + r"|\bmast\b(?=.*\b(?:whole|entire|rest of the|all of the|far end of the)\b)", beats=("mast", "land")),
     Kind("parcels", "which land matters most", "Which owner's land matters most to the layout.",
-         words("parcel", "land first", "landowner", "land owner", "which owner", "owner leaves", "signature") + r"|\bowners?\b(?=.*\b(?:pull\w* out|leaves?|refus\w+|sign\w*|says no|walks? away)\b)", beats=("land", "missing", "remove", "topic", "restrictions_land")),
+         words("parcel", "land first", "landowner", "land owner", "which owner", "owner leaves", "signature", "sign first") + r"|\bowners?\b(?=.*\b(?:pull\w* out|leaves?|refus\w+|sign\w*|says no|walks? away)\b)", beats=("land", "missing", "remove", "topic", "restrictions_land")),
     Kind("cost", "costs", "Costs: the program has no prices of its own, only yours.",
-         words("cost", "price", "expensive", "lcoe", "capex", "opex"), beats=("energy",)),
+         words("cost", "price", "expensive", "how much money", "lcoe", "capex", "opex"), beats=("energy",)),
     Kind("long_term", "the long-term correction", "Whether and how the measurement was set against many years.",
          r"\blong[- ]?term\b|\bcorrection factor\b|\breference\b.*\b(?:follow|match|agree|correlat\w+)\b|\breference (?:data\w*|station|series|year)\b|\bmcp\b|\bera ?5\b|\bmerra\b|\breanalysis\b|\b(?:last|past) (?:twenty|ten|thirty|\d\d)\b|\b(?:strong|weak|windy|calm|typical|normal|good|bad) (?:one|year)\b(?=.*\b(?:years?|measured|usual|normal|compared)\b)|\bnormal year\b|\b(?:decades?|\d\d years)\b", beats=("wind_speed", "energy")),
     Kind("flicker", "shadow flicker", "The shadow of the blades on homes.", words("flicker", "shadow", "strobe*") + r"|\bsun\b(?=.*\b(?:blades?|behind|low|window)\b)", beats=("homes", "turbines")),
@@ -132,7 +132,7 @@ KINDS = (
     Kind("homes", "the nearest homes", "How far the nearest home is, and how many were screened.",
          rf"\b(?:nearest|closest|how (?:close|far|many)).*\b{_HOUSE}\b|\bdistance (?:to|from) .*\b(?:homes?|houses?)\b", beats=("turbines", "energy")),
     Kind("land", "the land left for turbines", "How much land there is, and how much is left for turbines.",
-         r"\bhow (?:much|big|large) .*\b(?:land|area|space|ground|site)\b|\bland (?:is )?left\b|\bbuildable\b|\bsize of the (?:site|area|land)\b|\bhow many (?:hectares|km2|acres|square)\b|\b(?:land|ground|space|room)\b(?=.*\b(?:left|free|available|still use)\b)", beats=("energy", "missing")),
+         r"\bhow (?:much|big|large) .*\b(?:land|area|space|ground|site)\b|\bland (?:is )?left\b|\bbuildable\b|\bsize of the (?:site|area|land)\b|\bhow many (?:hectares|km2|acres|square)\b|\b(?:land|ground|space|room|hectares|km2)\b(?=.*\b(?:left|free|available|still use)\b)", beats=("energy", "missing")),
     Kind("topic", "the grid, wildlife, airports and rights", "What the project holds on the grid, protected areas, wildlife, heritage, aviation and land rights.",
          words("grid", "substation", "transmission", "protected area", "protected zone", "national park", "reserve", "bird", "bat", "wildlife", "heritage", "grave", "shrine", "airport", "airfield", "aviation", "radar", "telecom*", "who owns", "land right"), beats=("missing", "homes")),
     Kind("turbines", "the turbines of the layout", "How many turbines, of which type and size, how far apart, and their capacity factor.",
@@ -140,7 +140,7 @@ KINDS = (
          r"|\bspacing\b|\bhow (?:big|tall|large) are the turbines\b", beats=("energy",)),
     Kind("missing", "what is still open", "What is open or missing, and the next investigation with its reason.",
          words("missing", "what next", "next step", "what should i do", "what should i do next", "open point", "still open", "left to do", "to be done", "still to do")
-         + r"|\b(?:do|does) .*\bstill not (?:have|know)\b|\bstill (?:need|lack)\b|\b(?:lacking|unfinished|incomplete)\b|\bnot (?:done|have) yet\b", weak=words("gap", "risk", "problem", "investigat*")),
+         + r"|\b(?:do|does) .*\bstill not (?:have|know)\b|\bstill (?:need|lack)\b|\b(?:lacking|unfinished|incomplete|not finished)\b|\bnot (?:done|have) yet\b", weak=words("gap", "risk", "problem", "investigat*")),
     Kind("energy", "the energy of the layout", "The energy of the layout in a year.",
          words("p50", "p90", "gwh", "mwh", "energy yield", "how much energy"), weak=words("energy", "capacity", "production", "produce"), beats=()),
 )
@@ -158,10 +158,10 @@ class Reading:
     follows: bool = False                     # read with the question before
 
 
-SAME = {"machine": "turbine", "machines": "turbines", "wtg": "turbine", "wtgs": "turbines", "windmill": "turbine", "windmills": "turbines", "wich": "which", "ha": "hectares", "neighbour's": "neighbouring", "entrys": "entries"}
+SAME = {"electricity": "energy", "machine": "turbine", "machines": "turbines", "wtg": "turbine", "wtgs": "turbines", "windmill": "turbine", "windmills": "turbines", "wich": "which", "ha": "hectares", "neighbour's": "neighbouring", "entrys": "entries"}
 SPELT = ("turbine turbines measurement measurements anemometer sensor sensors direction average uncertainty uncertain landowner landowners restriction restrictions flicker capacity availability curtailment "
          "representative neighbouring turbulence density windiest calmest nearest closest strongest elevation prevailing spacing transmission substation protected wildlife heritage airport recovery "
-         "register disputed correction reference losses producing missing superseded investigate").split()
+         "compliant compliance approved approval permitted regulation regulations authority register disputed correction reference losses producing missing superseded investigate").split()
 
 
 def _near(a: str, b: str) -> bool:
@@ -182,7 +182,7 @@ def spelt(q: str) -> str:
             return m.group(0)
         got = [x for x in SPELT if _near(w, x)]
         return got[0] if len(got) == 1 else m.group(0)
-    return re.sub(r"[A-Za-z']+", one, q)
+    return re.sub(r"[A-Za-z']+", one, re.sub(r"\bwind park", "wind farm", q, flags=re.I))
 
 
 def _a_tool_fits(q: str) -> bool:
@@ -262,7 +262,7 @@ def score(path, reader=None) -> dict:
             got, either, turbines = reader(r["question"], before)
             out = outcome(r["right"], got, either)
             wanted = tuple(x for x in (r.get("turbines") or "").split() if x)
-            if out == RIGHT and wanted and tuple(turbines) != wanted:
+            if out == RIGHT and wanted and got in BY_KEY and tuple(turbines) != wanted:
                 out = OTHER                                            # the right kind for the wrong turbine
             rows.append({**r, "read_as": " or ".join(either) if either else got, "read_turbines": " ".join(turbines), "outcome": out})
     table = lambda key: {g: Counter(r["outcome"] for r in rows if r[key] == g) for g in dict.fromkeys(r[key] for r in rows)}      # noqa: E731

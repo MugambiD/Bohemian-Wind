@@ -203,7 +203,7 @@ def main(argv=None) -> int:
             for f in (name, *files.values()):
                 masts.check_open(f, roles, a.open_held_back)
         except masts.HeldBack:
-            print(f"{name}: held back, not opened")
+            print(f"{name}: {masts.role_of(name, roles) or 'no role'}, not opened")
             continue
         if "checked" not in files:
             print(f"{name}: no checked file, so no candidates")
