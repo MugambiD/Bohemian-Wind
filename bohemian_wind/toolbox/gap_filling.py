@@ -14,6 +14,7 @@ from . import Param, Tool, ToolError, common, register
 
 CHOICES = {"tested": "The one the test proposes", **{k: gp.SAYS[k][0].upper() + gp.SAYS[k][1:] for k in gp.ORDER}}
 LEAST_BLOCKS = 6                    # hidden blocks before a method is proposed
+FAR_OFF = 5.0                       # % in the mean of a hidden stretch: beyond it the cups do not agree, and a fault is likelier than wind
 
 
 def _example(folder: Path) -> dict:
@@ -83,6 +84,12 @@ def run(a: dict, out: Path, log) -> dict:
         method = got["propose"] if a["method"] == "tested" else a["method"]
         if most < LEAST_BLOCKS:
             cautions.append(f"{h}: the record is too short, or too full of gaps, for a fair test. Nothing was rebuilt.")
+            continue
+        off = got["methods"][method]["mean_abs_error_pct"]
+        if off > FAR_OFF and a["method"] == "tested":
+            cautions.append(f"{h}: rebuilt from the others, its hidden stretches come out {off:.0f} % off on average. The cups of this mast do not agree with it, so look for a fault in the record before anything is rebuilt. "
+                            "Nothing was rebuilt at this height. To do it all the same, choose the way yourself.")
+            tests += [[h, gp.SAYS[k], f"{x['mean_abs_error_pct']:.1f} %", f"{x['bias_pct']:+.1f} %", f"{x['worst_pct']:.1f} %", f"{x['rmse_ms']:.2f}", "not used"] for k, x in got["methods"].items()]
             continue
         holes = gp.gaps(y, m.speeds.drop(columns=c))
         done = gp.fill(m, c, method, longest)

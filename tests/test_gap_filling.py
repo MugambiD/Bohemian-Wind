@@ -129,3 +129,21 @@ def test_what_the_tool_refuses(tmp_path):
     m.speeds.rename_axis("t").to_csv(f)
     with pytest.raises(toolbox.ToolError, match="No wind speed at 100 m"):
         toolbox.run("gap_filling", {"timeseries": str(f), "height": 100}, out=tmp_path / "c", log=quiet)
+
+
+def test_a_cup_that_does_not_agree_with_the_others_is_named_and_nothing_is_rebuilt(tmp_path):
+    m = mast(120)
+    bad = m.speeds.copy()
+    n = len(bad)
+    rng = np.random.default_rng(2)
+    for a in range(0, n, 1000):                                               # a cup that jumps between too fast and too slow
+        bad.iloc[a:a + 1000, 0] = np.round(bad.iloc[a:a + 1000, 0] * rng.choice([0.5, 1.0, 1.8]), 2)
+    bad.iloc[8000:8300, 0] = np.nan
+    bad.iloc[9000:9200, 1] = np.nan
+    f = tmp_path / "t.csv"
+    bad.rename_axis("t").to_csv(f)
+    r = toolbox.run("gap_filling", {"timeseries": str(f), "blocks": 3}, out=tmp_path / "a", log=quiet)["result"]
+    assert "ws_80m" not in r["data"]["heights"] and any("80 m" in c and "look for a fault" in c for c in r["cautions"])
+    assert r["data"]["heights"]["ws_60m"]["rebuilt"] == 200                   # the others go on: the way that leans on the bad cup loses the test
+    own = toolbox.run("gap_filling", {"timeseries": str(f), "blocks": 3, "height": 80, "method": "one factor"}, out=tmp_path / "b", log=quiet)["result"]
+    assert own["data"]["heights"]["ws_80m"]["rebuilt"] == 300

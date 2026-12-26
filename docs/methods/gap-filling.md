@@ -28,6 +28,8 @@ bohemian-wind tool run gap_filling --timeseries timeseries_by_height.csv
 
 **The simplest way is used** unless a finer one is better by 0.25 percentage points in the mean of a stretch. The table shows every one of them, so you can choose another.
 
+**Where the cups do not agree, nothing is rebuilt.** If the hidden stretches of a height come out more than 5 % off on average, a fault in the record is likelier than wind. The tool says so and leaves that height alone. You can still choose a way yourself.
+
 Where the nearest cup is silent too, the next one is used. Fewer than 2,000 records in common are not enough to learn from.
 
 ## What it assumes
