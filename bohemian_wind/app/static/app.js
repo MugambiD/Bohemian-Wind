@@ -2416,7 +2416,7 @@
   // output, time series, boundary, position and settings. Only what exists, and never over what was typed.
   const PREFILLED = {};
   async function prefillTool(key) {
-    const p = S.project, mark = p ? key + '|' + p.folder : '';
+    const p = S.project, mark = p ? [key, p.folder, ...(p.inputs || [])].join('|') : '';      // asked again once the project has more to give: a step has run since
     if (!p || PREFILLED[mark]) return;
     PREFILLED[mark] = true;
     let r;

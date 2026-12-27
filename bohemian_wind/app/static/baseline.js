@@ -126,6 +126,9 @@ window.BWBaseline = (kit => {
     return `<details class="card baseways" ${fold('base-add', drawing_('add') || drawing_('area'))}><summary><h2>Add to the baseline</h2></summary>${addForm(D, A)}${desk}${file}${area}</details>`;
   }
 
+  const ASK = 'not known: ask';
+  // the land left by the baseline is not yet the land of a layout: beside it stands what is still to be taken off, and what the last layout had
+  const leftSays = (A, more) => { const Y = A.layout || {}; return `${more ? more + ', b' : 'B'}efore slope, wind and the search radius${Y.turbines && Y.left_km2 !== null && Y.left_km2 !== undefined ? ` (${num(Y.left_km2, 1)} km² after them, in the ${Y.stale ? 'last' : 'present'} layout)` : ''}${A.not_known.n ? `. ${esc(A.not_known.text)}` : ''}`; };
   const KIND = { point: 'P', line: 'L', polygon: 'A' }, SHAPE = { point: 'Point', line: 'Line', polygon: 'Area' };
   function addForm(D) {
     const g = B.geo && B.geo.for === 'add' ? B.geo : null, d = B.draw && B.draw.for === 'add' ? B.draw : null, off = busy() ? ' disabled' : '';
@@ -136,7 +139,7 @@ window.BWBaseline = (kit => {
     return `<div class="way baseadd"><h3>Add on the map</h3>${pick}
       <p class="note">${SHAPE[g.kind]} of ${n_(g.pts.length, 'point')} drawn. <button class="btn quiet small" type="button" data-base="draw-again">Draw it again</button></p>
       ${field('ba-coords', 'Where', `<input id="ba-coords" type="text" spellcheck="false" autocomplete="off" value="${esc(places(g.pts))}">`, 'Latitude, longitude; the next point after a semicolon.')}
-      ${field('ba-cat', 'What it is', `<select id="ba-cat" data-basec="add-category">${opt('', 'Choose ...', cur)}${groups.map(q => `<optgroup label="${esc(q)}">${cats.filter(c => c.group === q).map(c => opt(c.key, c.label, cur)).join('')}</optgroup>`).join('')}</select>`, C ? `${esc(C.note || '')}${C.note ? ' ' : ''}Distance kept if you give none: ${esc(C.default)}.` : '')}
+      ${field('ba-cat', 'What it is', `<select id="ba-cat" data-basec="add-category">${opt('', 'Choose ...', cur)}${groups.map(q => `<optgroup label="${esc(q)}">${cats.filter(c => c.group === q).map(c => opt(c.key, c.label, cur)).join('')}</optgroup>`).join('')}</select>`, C ? `${esc(C.note || '')}${C.note ? ' ' : ''}${C.default === ASK ? `Distance ${ASK}${C.ask ? ` ${esc(C.ask)}` : ''}. Until somebody has answered, only its own ground is ruled out.` : `Distance kept if you give none: ${esc(C.default)}.`}` : '')}
       <div class="row2">${field('ba-name', 'Name', input('ba-name', { placeholder: 'as people call it' }))}${field('ba-dist', 'Distance kept, m', input('ba-dist', { type: 'number', min: 0, max: 20000, placeholder: C ? C.default : '' }))}</div>
       ${nest ? `<div class="row2">${field('ba-species', 'Species', input('ba-species', { placeholder: 'for a nest, roost or colony' }))}${field('ba-expert', 'Expert who gave the distance', input('ba-expert', { placeholder: 'name' }))}</div><p class="hint">A distance given by a named expert is also kept as a stated distance, and always holds.</p>` : ''}
       <div class="row2">${field('ba-source', 'Known from', `<select id="ba-source">${opt('', 'Choose ...', '')}${D.sources.map(s => opt(s, s, '')).join('')}${opt('Other', 'Something else', '')}</select>`)}${field('ba-date', 'Date of the picture or visit', input('ba-date', { placeholder: '2026-12-24' }))}</div>
@@ -435,6 +438,6 @@ window.BWBaseline = (kit => {
       send('tenure', { id, tenure: g('tenure'), agree: g('agree'), asked: g('area-asked') }, '');
     }
   }
-  const PARTS = window.BWParts(kit, B, { val, opt, field, input, fold, pickFile, far, beside, n_, low, cap, called, places, drawing, typed, send, busy, statedForm, editRow, openPoints, views, costly, look, free, stamp, clean, sketch, chosen });
+  const PARTS = window.BWParts(kit, B, { val, opt, field, input, fold, pickFile, far, beside, n_, low, cap, called, places, drawing, typed, send, busy, statedForm, editRow, openPoints, views, costly, look, free, stamp, clean, sketch, chosen, leftSays });
   return { view, click, change, press, mapDrawn, state: B };
 });

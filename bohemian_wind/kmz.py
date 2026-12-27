@@ -22,7 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from . import __version__
+from . import trial
 from .maps import WIND_COLOURS, _font, wind_class_labels, wind_rgb
 from .notices import ESTIMATE_NOTE as NOTICE
 from .terrain import Grid, utm
@@ -201,7 +201,7 @@ def write(path, grid: Grid, mean_ws: np.ndarray, *, name: str, height_m: float, 
                        f"<description><![CDATA[{_table(rows)}]]></description>"
                        f"<Point><coordinates>{t['lon']:.6f},{t['lat']:.6f},0</coordinates></Point></Placemark>")
         kml.append("</Folder>")
-    kml.append(f"<!-- Bohemian Wind v{_e(__version__)} --></Document></kml>")
+    kml.append(f"<!-- Bohemian Wind v{_e(trial.version())} --></Document></kml>")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("doc.kml", "".join(kml))
         for n, data in files.items():
@@ -252,7 +252,7 @@ def write_mast(path, *, name: str, mast: dict, sectors: list | None = None, rose
     kml.append(f'<Placemark><name>{_e(mast.get("label") or "Met mast")}</name><styleUrl>#mast</styleUrl>'
                f"<description><![CDATA[{_table(facts or [])}]]></description>"
                f"<Point><coordinates>{lon:.6f},{lat:.6f},0</coordinates></Point></Placemark>")
-    kml.append(f"<!-- Bohemian Wind v{_e(__version__)} --></Document></kml>")
+    kml.append(f"<!-- Bohemian Wind v{_e(trial.version())} --></Document></kml>")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("doc.kml", "".join(kml))
         for n, data in files.items():
@@ -281,7 +281,7 @@ def mast_facts(name: str, site: dict, clim: dict, longterm: dict | None, height_
         facts += [("Map height", f"{height_m:g} m above ground"), ("Flow model", how), ("Cell size", cells)]
     else:                                         # no wind map yet: the file shows the mast alone
         facts.append(("Wind map", "not made yet: this file shows the mast and its wind only"))
-    facts.append(("Software", f"Bohemian Wind v{__version__}"))
+    facts.append(("Software", f"Bohemian Wind v{trial.version()}"))
     if clim.get("summary"):                       # step 1 read monthly summary tables (intake/summary.py)
         basis = ("monthly summary tables, no ten-minute record checked"
                  + ("" if clim.get("no_direction") else "; wind directions from a reanalysis, not measured"))

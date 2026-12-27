@@ -20,3 +20,10 @@ def commit() -> str:
     except (OSError, UnicodeDecodeError):
         return ""
     return m.group(0)[:7] if m else ""
+
+
+def version() -> str:
+    """The version as a report, a map file or a page that leaves the program names it: a trial is not taken for the release of its number."""
+    from . import __version__  # noqa: PLC0415
+    c = commit()
+    return __version__ + (f" (trial of commit {c}, not a release)" if c else "")

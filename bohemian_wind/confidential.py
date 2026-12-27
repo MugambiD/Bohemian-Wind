@@ -371,7 +371,9 @@ def _outward(project, a: dict, land, b: bl.Baseline, rows: list) -> Outward:
     if out.get("visit"):
         keep = [r for r in out["visit"]["rows"] if str(r["id"]) not in v.of_feature]
         out["visit"] = {**out["visit"], "rows": keep, "rows_all": out["visit"]["rows_all"] - (len(out["visit"]["rows"]) - len(keep))}
-    out["withheld"] = {"n": len(v.entries), "area": v.n(AREA), "generalised": v.n(GENERALISED), "left_out": v.n(LEFT_OUT), "cell_m": v.cell_m, "text": v.said,
+    # the register is counted whole as well: a record that leaves entries out of its number says that there are none
+    out["register"] = {**out["register"], **{k: a["register"][k] for k in ("n", "active", "disputed", "superseded")}}
+    out["withheld"] = {"n": len(v.entries), "entries": entries_of(a, v), "area": v.n(AREA), "generalised": v.n(GENERALISED), "left_out": v.n(LEFT_OUT), "cell_m": v.cell_m, "text": v.said,
                        "areas": [{"code": q["code"], "name": f"{WITHHELD} ({q['code']})", "km2": round(land.km2(_poly_mask(land.grid, q["polygons"]) & land.inside), 4)} for q in places["areas"]], "cells": len(places["cells"])}
     # the turbines that stand where one of them does not want them: named where the area is shown, counted where it is not
     stand = {str(r["turbine"]) for r in out["turbines_stand"]}
@@ -389,6 +391,7 @@ def _outward(project, a: dict, land, b: bl.Baseline, rows: list) -> Outward:
             dark.add(str(r["turbine"]))
     full = {f["key"] for f in a["findings"]}
     out["findings"] = _not_kept_outside(a, v, dark, inside) + [f for f in out["findings"] if f["level"] != "fine" or f["key"] in full]      # "all is well" only where it is so with everything counted
+    _blades_outside(out, a, v)
     out["open"].append({"key": "withheld", "text": v.said})
     seen = dataclasses.replace(counted)
     seen.n_stated = seen.n_stated.copy()
@@ -407,6 +410,45 @@ def _outward(project, a: dict, land, b: bl.Baseline, rows: list) -> Outward:
                     own |= land.own_ground(it)
     seen.no_build = own
     return Outward(out, seen, v.b, v.rows, v, places)
+
+
+def _blades_outside(out: dict, a: dict, v: Veil) -> None:
+    """The blades that reach over closed ground, with the confidential areas by their code, and counted only where the ground is not shown."""
+    dark, unseen = {f"feature:{i}": e for i, e in v.of_feature.items()} | {f"restriction:{i}": e for i, e in v.of_record.items()}, set()
+    for r in a.get("blades") or []:
+        e = dark.get(r["id"])
+        if e is not None and e.way == AREA:
+            out["blades"].append({**r, "id": e.code, "place": f"{WITHHELD[0].lower()}{WITHHELD[1:]} ({e.code})"})
+        elif e is not None:
+            unseen.add(str(r["turbine"]))
+    out["blades"].sort(key=lambda r: (-r["m"], str(r["turbine"])))
+    if out["blades"] or unseen:
+        out["findings"] = [f for f in out["findings"] if f["key"] != "blades"]
+        out["findings"].insert(sum(1 for f in out["findings"] if f["level"] == "act"), {"level": "look", "key": "blades", "text": bs.blades_text(out["blades"], len(unseen))})
+
+
+def entries_of(a: dict, v: Veil) -> dict:
+    """The confidential entries of the register for a count and for the map: {"n", "live", "text", "areas": {code: {"state", "turbines", "works"}}}. How the
+    present layout stands to one is said only where its area is shown."""
+    mine = [e for e in v.entries if e.record is not None]
+    codes, g, o = [e.code for e in mine if e.way == AREA], sum(e.way == GENERALISED for e in mine), sum(e.way == LEFT_OUT for e in mine)
+    text = [f"{len(codes)} of them shown without {'its' if len(codes) == 1 else 'their'} reason ({', '.join(codes)})" if codes else "", f"{g} of them generalised" if g else "", f"{o} of them left out" if o else ""]
+    rows, areas = {r["id"]: r for r in a.get("restrictions") or []}, {}
+    for e in mine:
+        r = rows.get(e.record["id"])
+        if r is None or e.way != AREA or r["status"] == "superseded":
+            continue
+        now = next((x for x in r["layouts"] if x["now"]), None)
+        near, works = [str(t["id"]) for t in now["too_near"]] if now else [], [w["works"] for w in r.get("works") or [] if w["state"] == "not kept"]
+        value = (r.get("value_check") or {}).get("state") == "not kept"
+        areas[e.code] = {"state": "not kept" if near or works or value else "kept" if now and now["state"] == "kept" else "", "turbines": near, "works": works}
+    return {"n": len(mine), "live": sum(e.record["status"] != "superseded" for e in mine), "text": ", ".join(t for t in text if t), "areas": areas}
+
+
+def drawn(o: Outward) -> list:
+    """The areas shown without their reason, for a printed map: [{"code", "polygons", "state"}]. The state is empty for a feature of the baseline."""
+    told = ((o.a.get("withheld") or {}).get("entries") or {}).get("areas") or {}
+    return [{"code": q["code"], "polygons": q["polygons"], "state": (told.get(q["code"]) or {}).get("state", "")} for q in o.places["areas"]]
 
 
 def _ids(ids: list) -> str:

@@ -341,6 +341,11 @@ def start_text(key: str, fmt: int = 2) -> str:
     return "not known: ask" if fmt >= 2 and key in ASK_FIRST else buffer_rule_text(BY_KEY[key].buffer)
 
 
+def unknown_text(n: int) -> str:
+    """How many distances nobody has given, as it stands beside a figure for the land left."""
+    return f"{n:,} distance{'' if n == 1 else 's'} not known"
+
+
 class Distances(dict):
     """A project's own distances by category. start: what it keeps of the starting distances of format 1, where a feature gives none of
     its own: a project made before format 2 loses no distance when its baseline is written again. open: the categories somebody has

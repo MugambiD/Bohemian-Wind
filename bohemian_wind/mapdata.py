@@ -406,6 +406,7 @@ def _study_layers(project, out_=None) -> list:
     from PIL import Image  # noqa: PLC0415
 
     from . import baselines  # noqa: PLC0415
+    from .environment.baseline import unknown_text  # noqa: PLC0415
     a, land, b = baselines.assessment(project) if out_ is None else (out_.a, out_.land, out_.b)
     tag = "" if out_ is None else "_out"
     pic, mark_ = kept(project) / f"study_left{tag}.png", kept(project) / f"study_left{tag}.json"
@@ -421,7 +422,7 @@ def _study_layers(project, out_=None) -> list:
             rgba[left] = (0, 122, 116, 105)
             _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").save(p))
             _put(mark_, lambda p: p.write_text(json.dumps(now), encoding="utf-8"))
-    out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km²" + (f"; {a['not_known']['n']} distances not known" if a["not_known"]["n"] else "") + ")", "picture", **_at(pic, now), bounds=bounds_of(grid), swatch="land_left",
+    out = [layer("study_left", "Land", f"Land left by the baseline ({a['left_km2']:.1f} km², before slope and wind" + (f"; {unknown_text(a['not_known']['n'])}" if a["not_known"]["n"] else "") + ")", "picture", **_at(pic, now), bounds=bounds_of(grid), swatch="land_left",
                  note="After the distances of the baseline and the stated ones. Slope, wind and the search radius come on top in Micrositing and energy.")]
     from .environment import restrictions as restr  # noqa: PLC0415
     out += _register_layers(project, a, land, project.restrictions(b) if out_ is None else out_.rows)
@@ -488,6 +489,8 @@ def _baseline_areas(project, b, out_=None) -> list:
 def _land_left(project, grid, out_=None) -> list:
     """The land the layout's rules left for turbines, as a picture over the wind map's area."""
     from PIL import Image  # noqa: PLC0415
+
+    from .environment.baseline import unknown_text  # noqa: PLC0415
     f, lay = project.folder / "layout" / "buildable.npz", project.result("layout")
     if not lay or not f.is_file():
         return []
@@ -509,7 +512,7 @@ def _land_left(project, grid, out_=None) -> list:
             _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").resize((mask.shape[1] * 3, mask.shape[0] * 3), Image.NEAREST).save(p))
             _put(about, lambda p: p.write_text(json.dumps({"mark": mark}), encoding="utf-8"))
     km2 = (lay.get("constraints") or {}).get("buildable_km2")
-    return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km²" + (f"; {lay['constraints']['not_known']} distances not known" if lay["constraints"].get("not_known") else "") + ")" if km2 is not None else ""), "picture", **_at(pic, mark), bounds=bounds_of(g),
+    return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km², after slope and wind" + (f"; {unknown_text(lay['constraints']['not_known'])}" if lay["constraints"].get("not_known") else "") + ")" if km2 is not None else ""), "picture", **_at(pic, mark), bounds=bounds_of(g),
                   swatch="land_left", note="What the siting rules of the last layout left.")]
 
 

@@ -31,6 +31,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **All stops and quiet modes on one clock.** A new tool puts the stops for wildlife, the calendar of flicker stops, the plan of quiet modes and the operating rules of the register together, minute by minute. A turbine that stands for two reasons at once is counted once.
 - **The land by domain and by kind of works,** and the energy of one restriction both ways: what it takes by itself, and what comes back when it alone is taken out.
 - **The tool *Restrictions register*,** and `bohemian-wind restrictions` on the command line: list it, check what is open in it, write it out.
+- **Closed areas can be counted from the blade tip.** The form for an outline asks from where it is counted; the tower stays the starting choice. Where the blades of a turbine reach into closed ground that its tower keeps out of, the page and the Word record name the turbine and the metres.
 
 - **Ask Bohemian knows the restrictions register.** How many entries it holds, which are active, disputed or not known, who set them and on which paper, and the land they take by themselves, alone and all together. Every figure is the register's own or the assessment's. A confidential entry is counted and never named.
 - **Ask Bohemian asks back.** Where a question fits two kinds it says "Did you mean … or …?" with two buttons, and answers nothing until you choose. "And T12?" is read with the question before it, for as long as the panel is open; nothing of it is written. *What it can answer* lists the 32 kinds of question. It still needs no language model.
@@ -48,6 +49,15 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Fixed
 - **A vane that stands still is left out for the whole spell, also when single records are missing.** The check wanted six hours without a gap, so a vane that had failed came back into the wind rose after every missing record. No limit changed. On public masts nothing else is touched: three of 40 have such spells. In the demonstration *Adigala* the share of the north sector falls from 5.4 to 4.4 % of the records; the mean wind stays, and the net energy changes by less than 0.1 %. A project you have keeps its results until its mast data are run again.
 - **Ask Bohemian reads whole words.** Letters inside another word no longer count as a word, a few other words for the same thing are known, and one slip of the keys in a long word is put right. What you are typing stays when the panel is drawn again.
+- **Shadow flicker on sites with more than 500 homes.** The page said "No home was in reach of the screening" beside homes with many hours of flicker, and a limit in hours a year in the register was called kept. Both read the full table now. A screening that holds no hours is "not known".
+- **The *Restrictions record* counts the entries it shows without their reason.** It said "0 entries" while one was in force. Now it says how many there are, how the layout stands to them, and draws each with its code on the map. The credit line under that map is no longer cut.
+- **The form for a new feature promises no distance the program does not keep.** For graves, nests, protected areas and the six others it says "not known: ask", and whom.
+- **The page no longer slides up.** With the guide open, a jump to a form could push the top bar out of the window.
+- **The mouse wheel moves the page, not the map.** It zooms the map with Ctrl, or after a click into the map.
+- **A tool that was open before the project's data were there** fills in its files when they are.
+- **The land left says what is still to be taken off,** wherever it stands: before slope, wind and the search radius, and what the layout had after them.
+- **"Whom to ask, and what to study" begins with whom to ask.**
+- **A report, a map file or a pack made with a trial build says so.**
 - **The foot line names the background of the maps from the start.** It said "terrain only" until the first map was drawn, also on a computer where streets from the internet were switched on.
 - **The guide keeps to the task you chose.** *Worth looking into* gives a question of that task, or nothing: it no longer speaks of homes and shadow flicker while you analyse wind data. "In any order" is said only where there are three modules or more, and a calculation at work is shown as *Being calculated*, not offered again.
 - **The overview no longer lists the modules three times.** In the guide they are one line there, and open when you want them.

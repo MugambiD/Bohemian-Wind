@@ -842,8 +842,17 @@ class App:
         from .. import assumptions, baselines, environment_page  # noqa: PLC0415
         from ..environment import baseline, baseline_study  # noqa: PLC0415
         p = self.need_project()
+        own = p.distances(2)
+
+        def kept(c) -> str:
+            """What the program keeps round a feature of this category that is added without a distance."""
+            if own.get(c.key) not in (None, ""):
+                return f"{float(own[c.key]):,.0f} m, your own distance"
+            if c.key in baseline.ASK_FIRST and own.start.get(c.key) is not None:
+                return f"{own.start[c.key]:,.0f} m, the working value of the earlier format"
+            return baseline.start_text(c.key)
         out = {"stamp": self.study_stamp(), "has": bool(p.s["layout"].get("baseline_file")), "boundary": bool(p.s["layout"].get("boundary_file")), "kept": baselines.settings(p),
-               "categories": [{"key": c.key, "label": c.label, "group": c.group, "kinds": c.kinds, "default": baseline.buffer_rule_text(c.buffer), "nobuild": c.nobuild, "receptor": c.receptor, "note": c.note}
+               "categories": [{"key": c.key, "label": c.label, "group": c.group, "kinds": c.kinds, "default": kept(c), "ask": baseline_study.WHO.get(c.key, "") if kept(c) == "not known: ask" else "", "nobuild": c.nobuild, "receptor": c.receptor, "note": c.note}
                               for c in baseline.CATEGORIES],
                "sources": [n for n, _ in baseline.SOURCES if n != "Other"], "tenure": list(baseline.TENURE), "asked": list(baseline.ASKED), "roles": baseline_study.ROLES, "kinds": list(assumptions.KINDS),
                "profiles": [], "history": [{k: v for k, v in h.items() if k != "written"} for h in baselines.history(p)], "assessment": None, "why": ""}

@@ -97,13 +97,14 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- the frame: top bar, left panel, canvas, right panel, status line ---------- */
 body { overflow: hidden; }
-#app { display: grid; grid-template-rows: var(--top) minmax(0, 1fr) var(--foot); height: 100vh; height: 100dvh; }
+/* The page itself never scrolls: only its three columns do. What is placed freely inside a column (.sr) belongs to that column, or it would stretch the page. */
+#app { position: relative; display: grid; grid-template-rows: var(--top) minmax(0, 1fr) var(--foot); height: 100vh; height: 100dvh; overflow: clip; }
 #shell { display: grid; grid-template-columns: var(--rail) 0 minmax(0, 1fr) 0 var(--side); min-height: 0; }
 #shell.no-left { grid-template-columns: 0 0 minmax(0, 1fr) 0 var(--side); }
 #shell.no-right { grid-template-columns: var(--rail) 0 minmax(0, 1fr) 0 0; }
 #shell.no-left.no-right { grid-template-columns: 0 0 minmax(0, 1fr) 0 0; }
 #rail { grid-column: 1; } .split.l { grid-column: 2; } #main { grid-column: 3; } .split.r { grid-column: 4; } #inspector { grid-column: 5; }
-#shell > * { grid-row: 1; }
+#shell > * { grid-row: 1; position: relative; }
 #shell.no-left #rail, #shell.no-right #inspector, #shell.no-left .split.l, #shell.no-right .split.r { display: none; }
 .split { position: relative; z-index: 15; width: 0; }
 .split::after { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
@@ -472,7 +473,7 @@ ul.findings li::before { background: var(--warning); }
   #rail, #foot, #toast, .runbar, details.settings { display: none; }
   #topbar, #inspector, .split, .canvas-bar { display: none; }
   body { overflow: visible; }
-  #app, #shell { display: block; height: auto; }
+  #app, #shell { display: block; height: auto; overflow: visible; }
   #main { overflow: visible; }
   body { background: #fff; color: #000; }
 }
@@ -657,7 +658,6 @@ figure.mapcard figcaption { font-size: 12px; color: var(--muted); margin-top: 6p
 .ov-fig small { font-size: 13px; font-weight: 400; color: var(--muted); }
 .ov-src { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .next-inv { border-left: 3px solid var(--signal); padding-left: 12px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 details.ask > summary { list-style: none; cursor: pointer; }
 details.ask > summary::-webkit-details-marker { display: none; }
 details.ask > summary h2 { display: inline; }
@@ -1086,6 +1086,9 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 .bm-swipe input { width: 100%; margin: 0; }
 .bm-note { margin: 9px 0 0; color: var(--muted); font-size: 11.5px; }
 .bm-link { all: unset; cursor: pointer; color: var(--teal-light); text-decoration: underline; }
+.hint + .counted { margin-top: 12px; }
+.bm-wheel { position: absolute; left: 50%; bottom: max(40px, calc(var(--credit, 0px) + 12px)); transform: translateX(-50%); z-index: 785; max-width: calc(100% - 24px); padding: 5px 11px; border-radius: 9px; background: rgba(40, 40, 42, .92); color: #fff; font-size: 12.5px; pointer-events: none; }
+.bm-wheel[hidden] { display: none; }
 .bm-strip { position: absolute; top: 48px; left: 52px; z-index: 780; max-width: min(420px, calc(100% - 64px)); padding: 8px 12px; border-radius: 9px; background: var(--float); color: var(--float-ink); font-size: 12.5px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
 .bm-sheet { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 900; width: min(430px, calc(100% - 24px)); max-height: calc(100% - 70px); overflow-y: auto; box-sizing: border-box; padding: 14px 16px; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 0.5px rgba(0,0,0,.16), 0 10px 34px rgba(0,0,0,.3); font-size: 13.5px; line-height: 1.45; }
 .bm-sheet form { display: grid; gap: 10px; }

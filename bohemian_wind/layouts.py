@@ -42,7 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import APP_NOTICE, __version__
+from . import APP_NOTICE, __version__, trial
 
 FOLDER = "layouts"
 MOVED_M = 1.0              # a turbine counts as moved beyond this
@@ -544,7 +544,7 @@ def write_comparison(project, a: str, b: str) -> dict:
     c = compare(project, a, b)
     base = f"compare_{_slug(a)}_vs_{_slug(b)}"
     lines = [f"# Layout comparison: {c['a']} and {c['b']}", "", f"{project.s.get('name') or ''} · {datetime.now():%d %B %Y} · Bohemian Wind "
-             f"{__version__}", "", f"> **[COMPLIANCE]** {APP_NOTICE}", "", c["headline"], ""]
+             f"{trial.version()}", "", f"> **[COMPLIANCE]** {APP_NOTICE}", "", c["headline"], ""]
     lines += [f"> **Caution.** {w}" for w in c["warnings"]] + ([""] if c["warnings"] else [])
     lines += [f"| | {c['a']} | {c['b']} | Change | Change, % |", "|---|---|---|---|---|"]
     for label, r in c["rows"].items():

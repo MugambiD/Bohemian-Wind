@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime
 from html import escape
 
-from . import __version__, decide, provenance
+from . import decide, provenance, trial
 from . import evidence as ev
 
 STAGES = (("explore", "Explore: the site"), ("measure", "Measure: the wind"), ("design", "Design: the layout"), ("decide", "Decide"))
@@ -255,7 +255,7 @@ def report(project, made: datetime | None = None) -> dict:
 h1{{font-size:21px;margin:0 0 2px}}h2{{font-size:15px;margin:22px 0 6px}}table{{border-collapse:collapse;width:100%}}
 td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}}small,.small{{color:#555;font-size:12px}}
 .notice{{border:1px solid #c9b26a;background:#fbf6e3;padding:8px 10px;margin:12px 0}}s{{color:#888}}</style></head><body>
-<h1>{e(project.s['name'])}: consolidated report</h1><div class="small">Written {made:%d %B %Y, %H:%M} by Bohemian Wind {e(__version__)}. Stage by stage, with the trace of every figure.</div>
+<h1>{e(project.s['name'])}: consolidated report</h1><div class="small">Written {made:%d %B %Y, %H:%M} by Bohemian Wind {e(trial.version())}. Stage by stage, with the trace of every figure.</div>
 {issuer.line_html(issuer.details(project))}
 <div class="notice">{e(APP_NOTICE)}</div>
 <h2>Open points</h2>

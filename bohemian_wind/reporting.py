@@ -246,7 +246,7 @@ def _from_now(html: str, project) -> str:
 
 def _page(project, title: str, body: str, points: list) -> str:
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731
-    from . import __version__  # noqa: PLC0415
+    from . import trial  # noqa: PLC0415
     pts = "".join(f"<li>{e(p)}</li>" for p in points) or "<li>None recorded.</li>"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{e(project.s['name'])}: {e(title)}</title>
 <style>body{{font:13px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#1b1f24;max-width:980px;margin:24px auto;padding:0 20px}}
@@ -254,7 +254,7 @@ h1{{font-size:21px;margin:0 0 2px}}h2{{font-size:15px;margin:22px 0 6px}}table{{
 td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}}small,.small{{color:#555;font-size:12px}}
 .notice{{border:1px solid #c9b26a;background:#fbf6e3;padding:8px 10px;margin:12px 0}}.open{{border-left:3px solid #8a6d1a;padding-left:10px}}
 img{{max-width:100%}}</style></head><body>
-<h1>{e(project.s['name'])}: {e(title)}</h1><div class="small">Written {datetime.now():%d %B %Y, %H:%M} by Bohemian Wind {e(__version__)}.</div>
+<h1>{e(project.s['name'])}: {e(title)}</h1><div class="small">Written {datetime.now():%d %B %Y, %H:%M} by Bohemian Wind {e(trial.version())}.</div>
 {issuer.line_html(issuer.details(project))}
 <div class="notice">{e(APP_NOTICE)}</div>
 <h2>Open points</h2><ul class="open">{pts}</ul>

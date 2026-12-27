@@ -14,6 +14,7 @@ from pathlib import Path
 from ..environment import baseline as bl
 from ..environment import baseline_study as bs
 from ..environment import restrictions as R
+from ..confidential import WITHHELD
 from .kit import NOTICE, Report
 
 FLAG = ("A restrictions record is prepared by its user. It lists what authorities, specialists, financiers and neighbours have asked for, and what the developer has promised, as it was entered, each with its paper. "
@@ -34,6 +35,8 @@ def _state(r: dict) -> str:
     if x and x["state"] in ("kept", "not kept", "not known"):
         near = "; ".join(str(t["id"]) for t in x["too_near"][:8]) + (" ..." if len(x["too_near"]) > 8 else "")
         out.append(x["state"] + (f": {near}" if near else ""))
+        if x["blades"]:
+            out.append("blades reach in: " + ", ".join(f"{t['id']} ({t['m']} m)" for t in x["blades"][:8]))
     c = r.get("value_check")
     if c:
         out.append(c["state"] + (f": {'; '.join(q['name'] for q in c['named'][:4])}" if c["named"] else f" ({c['why']})" if c["why"] and c["state"] != "kept" else ""))
@@ -62,13 +65,22 @@ def _asks(r: dict) -> str:
     return f"{r['limit_text']}: {rule}. Holds for {r['applies_text']}" + (f". {r['window']}" if r["window"] and r["window"] not in rule else "") + (f". {r['said'][0].upper()}{r['said'][1:]}" if r["said"] else "") + "."
 
 
+def _dark_state(q: dict | None) -> str:
+    """How the present layout and the works stand to an area that is shown without its reason."""
+    if not q or not q["state"]:
+        return ""
+    return q["state"] + (f": {'; '.join(q['turbines'][:8])}" + (" ..." if len(q["turbines"]) > 8 else "") if q["turbines"] else "") + (f", not kept by {', '.join(R.WORKS[w] for w in q['works'])}" if q["works"] else "")
+
+
 def write(path, a: dict, picture, std: dict, clock: dict | None, domains: list, changes: list, *, name: str, doc_id: str, date: datetime | None = None, by: dict | None = None) -> Path:
     """The record as a Word file. a: the assessment as it leaves the project; std: standards.page(); domains: environment_page.domains()."""
     date, G = date or datetime.now(), a["register"]
     rows, nm = a["restrictions"], a.get("name") or {}
     held = [r for r in rows if r["status"] != "superseded"]
+    dark = (a.get("withheld") or {}).get("entries") or {"n": 0, "live": 0, "text": "", "areas": {}}      # the confidential entries: counted, and not named
+    of_shown = " among the entries shown here" if dark["n"] else ""
     doc = Report("Restrictions Record", name, doc_id, [f"Register, revision {G['rev']}" if G["file"] else "Register, no revision kept yet"], date, by=by)
-    doc.control(basis=[("Register", f"{G['file'] or 'not written yet'}: {len(rows)} entr{'y' if len(rows) == 1 else 'ies'}, {G['active']} active, {G['disputed']} disputed, {G['superseded']} superseded"),
+    doc.control(basis=[("Register", f"{G['file'] or 'not written yet'}: {G['n']} entr{'y' if G['n'] == 1 else 'ies'}{', ' + dark['text'] if dark['n'] else ''}; {G['active']} active, {G['disputed']} disputed, {G['superseded']} superseded"),
                        ("Baseline", f"{a['file']}, revision {nm.get('rev', '?')}, {'checked in the field' if a['stage'] == 'field' else 'from a desk: nobody has checked it on the ground'}"),
                        ("Turbine", f"{a['tip_m']:g} m to the blade tip, rotor {a['rotor_m']:g} m"),
                        ("Layout", f"{a['layout']['turbines']} turbines" + (", out of date" if a["layout"]["stale"] else "") if a["layout"]["turbines"] else "none yet"),
@@ -89,6 +101,8 @@ def write(path, a: dict, picture, std: dict, clock: dict | None, domains: list, 
         doc.bullets(told)
     else:
         doc.p("Nothing that the program can work out. That says nothing about the entries whose value is not known, or that are only recorded." if a["layout"]["turbines"] else "There is no layout yet to hold against the register.")
+    if over := next((f["text"] for f in a["findings"] if f["key"] == "blades"), ""):
+        doc.p(over)
 
     doc.h1("The land that is left")
     doc.p(f"Of {bl.km2_text(a['area_km2'])} km² of project area, {a['left_km2']:.2f} km² is left for turbines with every constraint of the baseline and every active entry of this register, each piece of ground counted once."
@@ -98,15 +112,19 @@ def write(path, a: dict, picture, std: dict, clock: dict | None, domains: list, 
     if a.get("withheld"):
         doc.p(a["withheld"]["text"])
         if a["withheld"]["areas"]:
-            doc.table(["Area", "km²"], [[q["name"], _km2(q["km2"])] for q in a["withheld"]["areas"][:MOST]], widths=[12.0, 3.9], caption="Restricted areas shown without their reason", numeric_from=1)
+            doc.table(["Area", "km²", "The layout"], [[q["name"], _km2(q["km2"]), _dark_state(dark["areas"].get(q["code"]))] for q in a["withheld"]["areas"][:MOST]], widths=[8.6, 2.2, 5.1], caption="Restricted areas shown without their reason", numeric_from=None)
     doc.figure(picture, "The project area, the land left, and the restrictions that have a place", 15.0)
     doc.table(["Domain", f"{bs.BY}, km²", f"{bs.ONLY}, km²", "Restrictions"], [[f"{d['key']} {d['label']}".strip(), _km2(d["takes_km2"]), _km2(d["alone_km2"]), str(len(d["restrictions"]))] for d in a["domains"] if d["takes_km2"] or d["restrictions"]]
-              + [[bs.ALL, _km2(a["area_km2"] - a["left_km2"]), "", str(len(held))]], widths=[8.4, 2.5, 2.7, 2.3], caption="The land by domain, with what the baseline holds of it", numeric_from=1)
+              + [[bs.ALL, _km2(a["area_km2"] - a["left_km2"]), "", str(len(held) + dark["live"])]], widths=[8.4, 2.5, 2.7, 2.3], caption="The land by domain, with what the baseline holds of it", numeric_from=1)
+    if dark["live"]:
+        doc.small(f"The last line counts {dark['live']} entr{'y' if dark['live'] == 1 else 'ies'} that no domain names here.")
     doc.small(bs.WHY_THREE)
 
     doc.h1("The restrictions, by domain")
-    if not rows:
+    if not G["n"]:
         doc.p("The register holds nothing yet.")
+    elif dark["n"]:
+        doc.p(f"The register holds {G['n']} entr{'y' if G['n'] == 1 else 'ies'}, {dark['text']}." + ("" if rows else " None is listed by its domain, because a domain would give the reason away."))
     for d in [*domains, {"key": "", "label": "No domain given"}]:
         mine = [r for r in rows if (r["domain"] or "") == d["key"]]
         if not mine:
@@ -125,14 +143,20 @@ def write(path, a: dict, picture, std: dict, clock: dict | None, domains: list, 
                   widths=[7.6, 5.6, 2.7], caption="Whom to ask", numeric_from=None)
         if len(nk) > MOST:
             doc.small(f"{len(nk) - MOST} more in the program.")
-    else:
+    if (more := a["not_known"]["n"] - len(nk)) > 0:
+        doc.p(f"{more} {'more ' if nk else ''}distance{'s are' if more != 1 else ' is'} not known, for {'entries that are' if more != 1 else 'an entry that is'} not shown here.")
+    elif not nk:
         doc.p("None.")
 
     doc.h1("Roads, cables and the other works")
     W = a.get("works") or {}
-    doc.table(["Works", "From", "Closed, km²", "Left, km²", "Not kept"], [[f"{g['label'][0].upper()}{g['label'][1:]}", ("the present layout" if a["layout"]["turbines"] else "no layout yet") if g["works"] == "turbines" else (W.get(g["works"]) or {}).get("from") or "not held by the project: not checked",
-                                                                           _km2(g["closed_km2"]), _km2(g["left_km2"]), "; ".join(r["name"] for r in held if any(w["works"] == g["works"] and w["state"] == "not kept" for w in r.get("works") or [])) if g["works"] != "turbines" else
-                                                                           "; ".join(r["name"] for r in held if any(q["now"] and q["state"] == "not kept" for q in r["layouts"]))] for g in a["by_works"]], widths=[2.6, 4.6, 2.0, 2.0, 4.7], caption="Each kind of works by itself", numeric_from=None)
+    def not_kept(works: str) -> str:
+        """The entries that these works do not keep, by name, and the confidential ones by their code."""
+        mine = [r["name"] for r in held if (any(q["now"] and q["state"] == "not kept" for q in r["layouts"]) if works == "turbines" else any(w["works"] == works and w["state"] == "not kept" for w in r.get("works") or []))]
+        return "; ".join(mine + [f"{WITHHELD} ({code})" for code, q in dark["areas"].items() if (q["turbines"] if works == "turbines" else works in q["works"])])
+    doc.table(["Works", "From", "Closed, km²", "Left, km²", "Not kept"],
+              [[f"{g['label'][0].upper()}{g['label'][1:]}", ("the present layout" if a["layout"]["turbines"] else "no layout yet") if g["works"] == "turbines" else (W.get(g["works"]) or {}).get("from") or "not held by the project: not checked",
+                _km2(g["closed_km2"]), _km2(g["left_km2"]), not_kept(g["works"])] for g in a["by_works"]], widths=[2.6, 4.6, 2.0, 2.0, 4.7], caption="Each kind of works by itself", numeric_from=None)
     doc.small("An area without turbines does not stop a road. An area without any works stops everything.")
 
     doc.h1("Stops and quiet modes")
@@ -145,7 +169,7 @@ def write(path, a: dict, picture, std: dict, clock: dict | None, domains: list, 
                   + [[bs.ALL, f"{clock['all_mwh_a_year']:,.0f}", f"{clock['all_pct']:.2f}", "", ""]], widths=[6.3, 2.8, 1.8, 3.2, 1.8], caption="The energy the stops take, predicted", numeric_from=1)
         doc.small("Each step of time is counted once in the last line. A loss that is measured at the turbines is another thing.")
     elif not op:
-        doc.p("None entered, and none worked out.")
+        doc.p(f"None entered{of_shown}, and none worked out.")
     else:
         doc.small("Their energy has not been worked out together yet.")
 
@@ -168,7 +192,7 @@ def write(path, a: dict, picture, std: dict, clock: dict | None, domains: list, 
                   widths=[1.2, 6.6, 5.2, 2.9], caption="Entries that are agreed, or a condition of somebody", numeric_from=None)
         doc.small("In force, or past its date, by the dates on the paper. A mark is no reminder.")
     else:
-        doc.p("None in the register yet.")
+        doc.p(f"None{of_shown or ' in the register yet'}.")
 
     doc.h1("Revisions")
     if G["history"]:
@@ -197,6 +221,6 @@ def restrictions(project, path, date: datetime | None = None) -> Path:
     with tempfile.TemporaryDirectory(prefix="bw_record_") as tmp:
         pic = Path(tmp) / "restrictions.png"
         baseline_picture.draw(pic, o.b, o.land, a, f"Restrictions: {name}", f"Register, revision {a['register']['rev']}" if a["register"]["file"] else "Register, no revision kept yet", turbines, [R.to_stated(r) for r in o.rows if R.is_plain(r)],
-                              dk.credit_line(o.b), entries_=baselines.register_shapes(project, a, o.land, o.rows))
+                              dk.credit_line(o.b), entries_=baselines.register_shapes(project, a, o.land, o.rows), withheld=confidential.drawn(o))
         return write(path, a, pic, standards.page(project, o.rows, True), environment_page.clock(project), environment_page.domains(), [c for c in environment_page._changes(project, MOST) if c["id"] in shown],      # noqa: SLF001
                      name=name, doc_id=f"RES-{_slug(name)}-{date:%Y%m%d}", date=date, by=issuer.details(project))

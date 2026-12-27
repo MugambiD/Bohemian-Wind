@@ -129,7 +129,7 @@ def write(path, a: dict, b: bl.Baseline, picture, *, name: str, doc_id: str, dat
           + (f" {a['not_known']['text'][0].upper()}{a['not_known']['text'][1:]}." if a["not_known"]["n"] else ""))
     doc.kv([("Project area", f"{bl.km2_text(a['area_km2'])} km²"), ("No-build area", f"{a['no_build_km2']:.2f} km²: nothing may be built here, not even a road"),
             ("No-turbine area", f"{a['no_turbine_km2']:.2f} km²: the features, and the distance kept round each"),
-            ("Edge of the project area", f"{a['edge_alone_km2']:.2f} km² more: the rotor stays {a['rotor_m'] / 2:g} m inside"), ("Land left, all together", f"{a['left_km2']:.2f} km²" + (f"; {a['not_known']['n']} distances not known" if a["not_known"]["n"] else "")),
+            ("Edge of the project area", f"{a['edge_alone_km2']:.2f} km² more: the rotor stays {a['rotor_m'] / 2:g} m inside"), ("Land left, all together", f"{a['left_km2']:.2f} km²" + (f"; {bl.unknown_text(a['not_known']['n'])}" if a["not_known"]["n"] else "")),
             *([("Land left without the disputed", f"{a['left_without_disputed_km2']:.2f} km²")] if a.get("left_without_disputed_km2") is not None else [])], caption="The land, by what may stand on it")
     if a.get("withheld"):
         doc.p(a["withheld"]["text"])
@@ -258,7 +258,7 @@ def site_baseline(project, path, date: datetime | None = None) -> Path:
     with tempfile.TemporaryDirectory(prefix="bw_record_") as tmp:
         pic = Path(tmp) / "baseline.png"
         baseline_picture.draw(pic, b, land, a, f"Baseline assessment: {name}", f"{'Field' if a['stage'] == 'field' else 'Desk'} baseline, revision {nm.get('rev', '?')}, {_day(nm)}", turbines, [restr.to_stated(r) for r in o.rows if restr.is_plain(r)],
-                              dk.credit_line(b), entries_=baselines.register_shapes(project, a, land, o.rows))
+                              dk.credit_line(b), entries_=baselines.register_shapes(project, a, land, o.rows), withheld=confidential.drawn(o))
         return write(path, a, b, pic, name=name, doc_id=f"BAS-{_slug(name)}-{date:%Y%m%d}", date=date, by=issuer.details(project), photos=project.folder / "constraints" / "photos",
                      visit=a.get("visit"), views=a.get("views"), history=a.get("history"),
                      layout=(f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW, of {lay.get('at', '')}" + (", out of date" if project.stale_reason("layout") else "")) if turbines else "")

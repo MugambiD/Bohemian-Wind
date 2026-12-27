@@ -209,7 +209,8 @@ def fact(project, key) -> str:
     if key == "land" and lay:
         left = (lay.get("constraints") or {}).get("buildable_km2")
         open_ = (lay.get("constraints") or {}).get("not_known")
-        return f"{left:.1f} km² left for turbines" + (f"; {open_} distances not known" if open_ else "") if left is not None else ""
+        from .environment.baseline import unknown_text  # noqa: PLC0415
+        return f"{left:.1f} km² left for turbines" + (f"; {unknown_text(open_)}" if open_ else "") if left is not None else ""
     if key == "measurement" and d:
         if d.get("measured") is False:
             return f"{d['mean_ws']:.2f} m/s at {d['height_m']:.0f} m, not measured"
