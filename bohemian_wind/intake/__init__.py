@@ -201,14 +201,15 @@ def _plain(text: str) -> str:
 
 def run_checks(path, out_root, site_name: str | None = None, settings_path=None, log=print,
                sympro_path=None, password: str = "", channels: dict | None = None, clock: list | None = None,
-               work_height=None, exclusions=None) -> dict:
+               work_height=None, exclusions=None, other_heights: bool = True) -> dict:
     """Run step 1 on a data folder. Outputs go to <out_root>/runs/<name>_<time>/. Returns summarise(run folder).
     channels: sensor heights and vane offsets by logger port or channel, for formats whose files do not carry them
     or carry them wrongly (Nomad2 ports such as A4, NRG Symphonie channels such as CH7).
     clock: logger clock corrections for periods a logger's clock was wrong (loggers.toa5_mast.clock_rules).
     work_height: the measurement height every later step works from (none given: the highest; see heights.py).
     exclusions: a CSV of the exclusions and corrections an engineer decided, applied after the automatic checks
-    (bohemian_wind/exclusions.py); none given: every result is what the checks alone make it."""
+    (bohemian_wind/exclusions.py); none given: every result is what the checks alone make it.
+    other_heights: leave out the records of a cup that do not fit the other heights (odd_cup.py). Off, they are used, and named."""
     if exclusions:                               # a mistake in it is said before a long run, not after
         from ..exclusions import ExclusionError, read  # noqa: PLC0415
         try:
@@ -262,7 +263,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         from ..pipeline import PipelineError, run  # noqa: PLC0415
         try:
             out = run(path, out_root, sympro_path=sympro_path, password=password, site_name=site_name,
-                      settings_path=settings_path, log=log, work_height=work_height, exclusions=exclusions, unopened=det["unopened"])
+                      settings_path=settings_path, log=log, work_height=work_height, exclusions=exclusions, unopened=det["unopened"], other_heights=other_heights)
         except PipelineError as e:
             raise IntakeError(str(e)) from e
         run_dir = Path(out["run_dir"])
@@ -280,7 +281,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
         args += ["--out", str(out_root)]
         if site_name:
             args += ["--name", site_name]
-        if channels or clock or work_height not in (None, ""):      # this reader takes these in the same file as the site settings
+        if channels or clock or work_height not in (None, "") or not other_heights:      # this reader takes these in the same file as the site settings
             merged = json.loads(Path(settings_path).read_text(encoding="utf-8")) if settings_path and Path(settings_path).is_file() else {}
             if channels:
                 merged["channels"] = channels
@@ -288,6 +289,8 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
                 merged["clock_corrections"] = clock
             if work_height not in (None, ""):
                 merged["work_height_m"] = float(work_height)
+            if not other_heights:
+                merged["other_heights"] = False
             settings_path = out_root / "runs" / "reader_settings.json"
             settings_path.parent.mkdir(parents=True, exist_ok=True)
             settings_path.write_text(json.dumps(merged, indent=1), encoding="utf-8")

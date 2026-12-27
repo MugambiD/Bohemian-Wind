@@ -1371,11 +1371,12 @@
             ['Files with no sensor heights (Nomad2), or with a wrong height or vane offset', 'Choose the folder, then give them under "Sensor heights and vane offsets, sensor by sensor" below.'],
           ].map(r => r.map(c => `<span style="white-space:normal">${esc(c)}</span>`)))}</details>`
         + fText('name', 'name', 'Name on the report')
-        + `<details class="more"${ok(S.project.site.lat) || ok(S.project.site.elevation_m) || Number(S.project.data.direction_offset_deg) || ok(S.project.data.shear_alpha) || ok(S.project.data.work_height_m) || S.project.data.exclusions_file ? ' open' : ''}><summary>Mast position, height to work from, vane and shear</summary>
+        + `<details class="more"${ok(S.project.site.lat) || ok(S.project.site.elevation_m) || Number(S.project.data.direction_offset_deg) || ok(S.project.data.shear_alpha) || ok(S.project.data.work_height_m) || S.project.data.other_heights === false || S.project.data.exclusions_file ? ' open' : ''}><summary>Mast position, height to work from, vane and shear</summary>
            <div class="row2">${fNum('site', 'lat', 'Latitude', { placeholder: 'from the logger' })}${fNum('site', 'lon', 'Longitude', { placeholder: 'from the logger' })}</div>
            ${fNum('site', 'elevation_m', 'Ground elevation, m', { placeholder: 'from the logger', help: 'Fill these in only to replace what the logger files say, or when they say nothing.' })}
            <div class="row2">${fNum('data', 'direction_offset_deg', 'Vane correction, degrees', { min: -360, max: 360 })}${fNum('data', 'shear_alpha', 'Shear exponent to use', { min: -0.2, max: 0.8, placeholder: 'measured' })}</div>
            ${fNum('data', 'work_height_m', 'Height to work from, m', { min: 1, max: 300, placeholder: 'the highest', help: 'The anemometer every later step starts from. Leave it empty for the highest; the result says when another height has the better record.' })}
+           <label class="check"><input type="checkbox" data-s="data" data-k="other_heights"${S.project.data.other_heights === false ? '' : ' checked'}><span>Leave out records in which a cup does not fit the other heights: ice or wear can leave it turning at a small part of the wind for weeks. Switched off, they are used, and still named. Experimental.</span></label>
            ${fText('data', 'exclusions_file', 'Records to leave out or correct (CSV)', { pick: 'file', help: 'Your own decisions beside the automatic checks: one line each, with the sensor, the period, a reason and who decided. An unsigned line is refused. The report shows the mean with and without them.' })}
            <p class="hint">The vane correction is added to every wind direction from the wind map onwards, for a vane mounted off north. Leave the shear exponent empty to use the measured one.</p></details>`
         + channelsEditor() + clockEditor());
@@ -1630,7 +1631,7 @@
       const d = P.data, ch = Object.keys(d.channels || {}).length, ck = (d.clock_corrections || []).length;
       return join([d.folder ? `Logger files in ${shortPath(d.folder, 48)}` : 'No folder chosen yet',
         Number(d.direction_offset_deg) ? `vane turned ${num(d.direction_offset_deg, 0)}°` : '', ok(d.shear_alpha) ? `shear exponent ${num(d.shear_alpha, 2)} entered` : '',
-        ok(d.work_height_m) ? `working from ${num(d.work_height_m, 1).replace(/\.0$/, '')} m` : '', ch ? `${ch} sensor${ch > 1 ? 's' : ''} corrected` : '', ck ? `${ck} clock correction${ck > 1 ? 's' : ''}` : '', (P.intake || {}).watching ? 'daily intake on' : '']);
+        ok(d.work_height_m) ? `working from ${num(d.work_height_m, 1).replace(/\.0$/, '')} m` : '', d.other_heights === false ? 'check against the other heights switched off' : '', ch ? `${ch} sensor${ch > 1 ? 's' : ''} corrected` : '', ck ? `${ck} clock correction${ck > 1 ? 's' : ''}` : '', (P.intake || {}).watching ? 'daily intake on' : '']);
     }
     if (key === 'longterm') {
       const l = P.longterm;
@@ -1696,7 +1697,7 @@
         </div>`;
       }
       const findings = r.findings.filter(f => f !== r.height_warning && !/^Data-quality screening .*accredited or bankable assessment/.test(f));     // the notice, today's or an earlier version's, is no finding
-      const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike', 'profile', 'availability'];
+      const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike', 'profile', 'availability', 'other_heights'];
       const used = flagCols.filter(c => (r.flags || []).some(f => f[c] > 0));
       const flags = (r.flags || []).length ? table(['Sensor', 'Valid, %'].concat(used.map(c => c.replace('_', ' '))),
         r.flags.map(f => [esc(f.sensor), num(f['valid_%'], 1)].concat(used.map(c => f[c] ? num(f[c], 0) : ''))), [1].concat(used.map((_, i) => i + 2))) : '';

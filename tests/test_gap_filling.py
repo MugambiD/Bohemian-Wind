@@ -172,13 +172,13 @@ def test_the_tool_lists_every_gap_with_its_reason_and_offers_the_one_at_the_edge
     gaps_ = next(t for t in out["tables"] if t["title"].startswith("The gaps"))["rows"]
     top = next(r for r in gaps_ if r[0] == "80 m")
     assert top[3:5] == ["8,640", "0"] and top[5] == "before the first good record: rebuilt only when asked for; longer than 31 days" and gaps_[0] == top
-    assert any("80 m: silent from the first day of the mast" in c and "(60 days)" in c and "set the longest gap to 60 days or more" in c for c in out["cautions"])
+    assert any("80 m: no good record from the first day of the mast" in c and "(60 days)" in c and "set the longest gap to 60 days or more" in c for c in out["cautions"])
     assert any(f"60 m: {int(low.sum()):,} records do not fit the other cups" in c and "nothing was learned from them" in c for c in out["cautions"])
     assert "lie before a cup began or after it ended" in out["headline"] and "40 m" not in "".join(r[0] for r in gaps_)
     two = toolbox.run("gap_filling", {"timeseries": str(f), "blocks": 2, "edges": True, "longest_days": 61}, out=tmp_path / "b", log=quiet)["result"]
     d = pd.read_csv(tmp_path / "b" / "series_with_rebuilt.csv", index_col=0)
     assert two["data"]["heights"]["ws_80m"]["rebuilt_at_edge"] == 8640 and (d["ws_80m_is_rebuilt"].iloc[:8640] == 2).all() and set(d["ws_60m_is_rebuilt"]) == {0, 1, 2}
-    assert not any("silent from the first day" in c for c in two["cautions"]) and any("carry the mark 2" in n for n in two["notes"])
+    assert not any("no good record from the first day" in c for c in two["cautions"]) and any("carry the mark 2" in n for n in two["notes"])
     assert abs(d["ws_80m_with_rebuilt"].iloc[:8640].mean() / true["ws_80m"].iloc[:8640].mean() - 1) < 0.02
     assert "60 m silent in" in next(t for t in two["tables"] if t["title"].startswith("How each way"))["note"]
 

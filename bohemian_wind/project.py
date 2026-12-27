@@ -109,6 +109,7 @@ FEEDS = {
                        "clock": s["data"].get("clock_corrections") or [],
                        **({"work_height_m": s["data"]["work_height_m"]} if s["data"].get("work_height_m") not in (None, "") else {}),
                        **({"exclusions_file": s["data"]["exclusions_file"]} if s["data"].get("exclusions_file") else {}),
+                       **({"other_heights": "off"} if s["data"].get("other_heights") is False else {}),
                        **({"source": {k: s["data"].get(k) for k in ("source", "atlas_dir", "atlas_height_m", "rose",
                                                                      "rose_file", "table_file")}}
                           if (s["data"].get("source") or "mast") != "mast" else {})},
@@ -355,6 +356,8 @@ def defaults() -> dict:
                  "shear_alpha": None,
                  # the measurement height every later step works from (empty = the highest; heights.py says what the record favours)
                  "work_height_m": None,
+                 # leave out the records in which a cup does not fit the other heights (odd_cup.py); off, they are used, and named
+                 "other_heights": True,
                  # what an engineer decided to leave out or correct, line by line and signed (exclusions.py; empty = nothing)
                  "exclusions_file": "",
                  # for loggers whose files carry no sensor heights (Nomad2): {"A4": {"height_m": 78, "direction_offset_deg": -28}}
@@ -1698,7 +1701,8 @@ class Project:
                                     channels=self.s["data"].get("channels") or None,
                                     clock=self.s["data"].get("clock_corrections") or None,
                                     work_height=_num(self.s["data"].get("work_height_m"), "Height to work from", 1, 300, True),
-                                    exclusions=self.resolve(self.s["data"]["exclusions_file"]) if self.s["data"].get("exclusions_file") else None)
+                                    exclusions=self.resolve(self.s["data"]["exclusions_file"]) if self.s["data"].get("exclusions_file") else None,
+                                    other_heights=self.s["data"].get("other_heights") is not False)
         except intake.IntakeError as e:
             raise ProjectError(str(e)) from e
         if not out.get("climate"):

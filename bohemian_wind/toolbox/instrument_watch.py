@@ -135,9 +135,9 @@ _models.register(_models.Model(
     "third_height", "measurement", "Which of two heights is wrong, told by a third",
     "Two heights whose ratio no wind profile gives cannot both be right. The one that agreed with the other cups less than half as often over the day before is named, or the one they spoke against in the last hour.",
     "Ten-minute wind speeds at three heights or more.",
-    "Most cups of the mast are right. Where most of them are wrong, a healthy one can be named.",
+    "Most cups of the mast are right. Where most of them are wrong, a healthy one can be named. Two cups at one height that freeze together pass.",
     "Seconds.", "MIT (part of Bohemian Wind)", "bohemian_wind/odd_cup.py", label="Experimental",
-    evidence_ref="docs/methods/instrument-watch.md", evidence="Planted faults on invented masts (tests/test_which_cup_is_wrong.py). Its limits were chosen on public masts whose faults no engineer has confirmed yet.",
+    evidence_ref="docs/methods/instrument-watch.md", evidence="Planted faults on invented masts (tests/test_which_cup_is_wrong.py, tests/test_a_cup_against_the_other_heights.py). Its limits were chosen on public masts whose faults no engineer has confirmed yet. In the check of the mast data it moved a mean on 4 of 37 public masts.",
     default=False, bundled=True, version=lambda: "1"))
 
 register(Tool(

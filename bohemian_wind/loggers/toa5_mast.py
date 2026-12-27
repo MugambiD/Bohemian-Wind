@@ -66,7 +66,7 @@ from .. import __version__ as QC_VERSION
 from .. import report as rp
 from ..analysis import analyse, rose, sector, ti_bins, weibull_fit
 from .. import heights as _heights
-from .. import jsonout
+from .. import jsonout, odd_cup
 from .. import paths as _paths
 from .. import stopping
 from .. import unopened as _unopened
@@ -984,6 +984,10 @@ def main(argv=None, log=None, unopened=()):
         for lab, why in left.items():
             points_table.loc[points_table["point"] == lab, "analysed"] = f"no: {why}"
         say("  Left out after the checks: " + "; ".join(f"{lab} ({why})" for lab, why in left.items()) + ".")
+    against = settings.get("other_heights") is not False        # the check of each cup against the other heights: on, unless it was switched off
+    odd = odd_cup.flag(data, sensors, qcr, on=against)
+    for n in odd_cup.told(odd):
+        say(f"  {n}")
     if not any(s.kind == "wind_speed" for s in sensors):
         raise SystemExit("No anemometer in these files has data that can be used"
                          + (": " + "; ".join(f"{lab} ({why})" for lab, why in left.items()) if left else "") + ".")
@@ -1133,6 +1137,7 @@ def main(argv=None, log=None, unopened=()):
         say(f"  {F[0]}")
     if advice["warning"]:
         F.append(advice["warning"])
+    F += odd_cup.told(odd)
     F += L["notes"] + (layer.notes + layer.cautions if layer else [])
     for g0, g1, nrec in sorted(tq["gaps"], key=lambda g: -g[2]):
         if nrec >= 144:
@@ -1295,7 +1300,7 @@ def main(argv=None, log=None, unopened=()):
               "Shear": shear_tab, "Shear by hour": shear_hourly.reset_index(names="hour"),
               "Shear test": an["shear_test"], f"TI {hub_h:g} m": ti_hub.reset_index(),
               f"Rose {hub_h:g} m": rose_hub.reset_index() if rose_hub is not None else pd.DataFrame(),
-              "Mast wake": wake, "Height relabel check": reloc, "Dead sensor spells": spells,
+              "Mast wake": wake, "Height relabel check": reloc, "Dead sensor spells": spells, "Against the other heights": odd,
               "Sensors left out": dropped, "Campaign and checks": layers, "Campaign remarks": remarks.head(20000),
               "Flag summary": flag_summary(qcr), "Flag periods": flag_periods(qcr),
               "Recovery % by month": rec.reset_index().rename(columns={"index": "sensor"}),

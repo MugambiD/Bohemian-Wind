@@ -50,7 +50,7 @@ def _chart(by_hour, by_sector, by_month, pair) -> str:
 
 def run(a: dict, out: Path, log) -> dict:
     try:
-        m = mastdata.open_mast(a["data"], out, log=log, exclusions=a.get("exclusions"))
+        m = mastdata.open_mast(a["data"], out, log=log, exclusions=a.get("exclusions"), other_heights=a.get("other_heights") is not False)
     except mastdata.MastError as e:
         raise ToolError(str(e)) from e
     if (a.get("hub_m") is None) != (a.get("rotor_m") is None):
@@ -254,6 +254,8 @@ register(Tool(
      Param("lat", "Latitude", "number", low=-90, high=90, advanced=True, help="Only if the files do not carry it. For day and night."),
      Param("lon", "Longitude", "number", low=-180, high=180, advanced=True),
      Param("utc_offset_h", "Logger's clock, hours from UTC", "number", low=-12, high=14, advanced=True, help="Only if the files do not say. 3 for East Africa."),
+     Param("other_heights", "Leave out records that do not fit the other heights", "bool", default=True, advanced=True,
+           help="Ice or wear can leave a cup turning at a small part of the wind for weeks. Such records are named either way."),
      Param("exclusions", "Exclusions already decided", "file", advanced=True, help="The CSV of the mast analysis: the wind is then described with it applied.")],
     run, gives="Tables of shear, veer, turbulence, density and coverage, the exponent of every record in a file, and the rotor-equivalent wind speed.",
     label="Experimental", example=_example))

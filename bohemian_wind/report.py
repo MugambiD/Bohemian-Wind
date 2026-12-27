@@ -17,7 +17,7 @@ import pandas as pd  # noqa: E402
 import matplotlib.dates as mdates  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from . import APP_NAME, DISCLAIMER, __version__, jsonout, stopping, trial  # noqa: E402
+from . import APP_NAME, DISCLAIMER, __version__, jsonout, odd_cup, stopping, trial  # noqa: E402
 from . import unopened as _unopened  # noqa: E402
 from .points import VISIT_PAD  # noqa: E402
 from .qc import (FLAG_ORDER, FLAG_TEXT, NO_SIGNAL_V, PRESSURE_BAND_HPA, STUCK_RECORDS,  # noqa: E402
@@ -257,6 +257,8 @@ def findings(ctx: dict) -> list[str]:
                    + (f" Source: {html.escape(src)}." if src else " No source given: add one to the file."))
     if (ctx.get("height_advice") or {}).get("warning"):
         out.append("<b>Height to work from</b>: " + html.escape(ctx["height_advice"]["warning"]))
+    if ctx.get("other_heights") is not None:
+        out += [html.escape(x) for x in odd_cup.told(ctx["other_heights"])]
     out += [html.escape(x) for x in (ctx.get("exclusions") or {}).get("notes", []) + (ctx.get("exclusions") or {}).get("cautions", [])]
     chk = ds.site_checks
     if chk.get("spread_m", 0) > SAME_PLACE_M:
@@ -625,6 +627,8 @@ def write_excel(path: Path, ctx: dict) -> None:
     sheets["Findings"] = pd.DataFrame({"finding": [html.unescape(re.sub("<[^>]+>", "", x)) for x in findings(ctx)]})
     if len(ctx["ds"].conflicts):
         sheets["Conflicting records"] = ctx["ds"].conflicts
+    if ctx.get("other_heights") is not None and len(ctx["other_heights"]):
+        sheets["Against the other heights"] = ctx["other_heights"]
     if ctx.get("exclusions"):
         sheets["Exclusions by an engineer"] = pd.DataFrame(ctx["exclusions"]["lines"])
         sheets["Wind without exclusions"] = pd.DataFrame(ctx["exclusions"]["effect"])

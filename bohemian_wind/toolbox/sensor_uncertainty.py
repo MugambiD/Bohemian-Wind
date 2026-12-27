@@ -94,6 +94,8 @@ register(Tool(
      Param("calibration_correlation", "How alike two certificates err", "number", default=su.CORRELATION["calibration"], low=0, high=1, advanced=True,
            help="0: two unrelated wind tunnels. 1: the same error in both. One tunnel lies between."),
      Param("booms", "Boom directions", "text", advanced=True, help="V1=0, V2=180: where each boom points, degrees from north."),
+     Param("other_heights", "Leave out records that do not fit the other heights", "bool", default=True, advanced=True,
+           help="Ice or wear can leave a cup turning at a small part of the wind for weeks. Such records are named either way."),
      Param("exclusions", "Exclusions already decided", "file", advanced=True, help="The CSV of the mast analysis. The budget is then made for the records it leaves.")],
     run, gives="The standard uncertainty of the wind speed at each height, every part of it with its source, and which parts are generic.",
     label="Experimental", example=_example))

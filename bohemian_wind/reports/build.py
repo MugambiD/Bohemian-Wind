@@ -413,8 +413,8 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
           "nothing is deleted or filled in.")
     fl = d.get("flags") or []
     if fl:
-        keys = [k for k in ("sensor", "records", "missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "profile", "availability", "valid_%")
-                if k in fl[0] and (k != "availability" or any(r.get(k) for r in fl))]       # a LiDAR's check, shown for a LiDAR
+        keys = [k for k in ("sensor", "records", "missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "profile", "availability", "other_heights", "valid_%")
+                if k in fl[0] and (k not in ("availability", "other_heights") or any(r.get(k) for r in fl))]       # shown where it found something
         doc.table([k.replace("_", " ") for k in keys], [[(f"{r[k]:.1f}" if k == "valid_%" else f"{r[k]:,}" if isinstance(r[k], (int, float)) else r[k])
                                                          for k in keys] for r in fl], caption="Records flagged by each check, by sensor",
                   size=7, widths=[3.4] + [1.25] * (len(keys) - 1))

@@ -189,7 +189,7 @@ def main(argv=None) -> int:
         if kept is not None and kept.is_file():
             m = pickle.load(open(kept, "rb"))                      # noqa: S301 (the user's own files)
         elif r["file"] in found:
-            m = mastdata.open_mast(found[r["file"]], a.out.parent, log=lambda s: None)
+            m = mastdata.open_mast(found[r["file"]], a.out.parent, log=lambda s: None, other_heights=False)
         else:
             print(f"{r['file']}: not in the folder, skipped")
             continue

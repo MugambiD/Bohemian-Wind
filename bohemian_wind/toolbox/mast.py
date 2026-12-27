@@ -38,7 +38,7 @@ def run(a: dict, out: Path, log) -> dict:
         settings.write_text(json.dumps(vals, indent=1), encoding="utf-8")
     try:
         r = intake.run_checks(src, out, site_name=a.get("name") or None, settings_path=settings, log=log, work_height=a.get("work_height_m"),
-                              exclusions=a.get("exclusions"))
+                              exclusions=a.get("exclusions"), other_heights=a.get("other_heights") is not False)
     except intake.IntakeError as e:
         raise ToolError(str(e)) from e
     if not r.get("climate"):
@@ -105,6 +105,8 @@ register(Tool(
      Param("lon", "Longitude of the mast", "number", low=-180, high=180, advanced=True),
      Param("work_height_m", "Height to work from", "number", unit="m", low=1, high=300, advanced=True,
            help="Leave empty for the highest. The result says when another height has the better record."),
+     Param("other_heights", "Leave out records that do not fit the other heights", "bool", default=True, advanced=True,
+           help="Ice or wear can leave a cup turning at a small part of the wind for weeks. Such records are named either way."),
      Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=6000, advanced=True),
      Param("exclusions", "Exclusions and corrections you decided", "file", advanced=True,
            help="A CSV with one decision a line: from, to, sensor, action (leave out, use other cup, scale, vane offset), factor, offset, "

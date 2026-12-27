@@ -46,7 +46,7 @@ def farm() -> tuple:
 
 def one(path: Path, tab: np.ndarray, free: np.ndarray) -> dict | None:
     with tempfile.TemporaryDirectory() as tmp:
-        m = mastdata.open_mast(path, tmp, log=lambda s: None)
+        m = mastdata.open_mast(path, tmp, log=lambda s: None, other_heights=False)
         c = sorted(m.cups(), key=lambda s: (-s.height, -int(m.qc["valid"][s.label].sum())))[0]
         wd = analysis.direction_series(m.ds.data, m.qc["valid"], c.height, m.vanes())
         j = pd.concat([m.series(c), m.series(c, "SD"), wd], axis=1, keys=["u", "s", "d"]).astype(float).dropna()

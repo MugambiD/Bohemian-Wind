@@ -47,7 +47,7 @@ PROFILE_MIN_DAY_RECORDS = 12  # records in a day for its median to count
 # height, as a cup's record in a flagged spell is. A provisional working value: no record of the device's own advice.
 LIDAR_MIN_AVAILABILITY_PCT = 80.0
 FLAG_ORDER = ("missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "profile",
-              "availability")
+              "availability", "other_heights")
 FLAG_TEXT = {
     "missing": "No value recorded",
     "conflict": "Overlapping logger files hold different records for this timestamp (part-interval records "
@@ -64,6 +64,8 @@ FLAG_TEXT = {
                "-0.3 to 1.0, which wind does not do (a scaling, wiring or height-label fault)",
     "availability": f"LiDAR: valid data for less than {LIDAR_MIN_AVAILABILITY_PCT:g} % of the ten minutes at this height, as the "
                     "instrument itself reports",
+    "other_heights": "Does not fit the other heights: for an hour or more a cup read less than half of the others, or more than double, "
+                     "while they agreed among themselves (ice, wear, a stuck bearing). The check can be switched off",
 }
 
 
@@ -258,6 +260,7 @@ def run_qc(ds: Dataset, sensors: list[Sensor]) -> dict:
             f["availability"] = x.notna() & (data[av] < LIDAR_MIN_AVAILABILITY_PCT)
         else:
             f["availability"] = pd.Series(False, index=x.index)
+        f["other_heights"] = pd.Series(False, index=x.index)    # set after every other check (odd_cup.flag)
         for k in f:
             f[k] = f[k].fillna(False).astype(bool)
         bad = pd.Series(False, index=x.index)

@@ -3,6 +3,7 @@
 Checked against hand counts on an invented mast whose faults are known: what each line touches, the mean with and without
 the layer, that the logger files and the logged columns stay as they are, that a run without a file is what it was, and
 that a file with a mistake, or without a name, is refused with the line and the reason."""
+import inspect
 import json
 import sys
 from pathlib import Path
@@ -215,4 +216,4 @@ def test_the_mast_tool_shows_the_figure_with_and_without(tmp_path):
     assert r["data"]["mean_ws"] == pytest.approx(e[60.0]["mean_with"], abs=1e-6) and e[60.0]["mean_with"] > e[60.0]["mean_without"]
     assert len(rec["input_files"]["exclusions"]["sha256"]) == 64 and any(t["title"].startswith("With and without") for t in r["tables"])
     assert "exclusions_applied.csv" in " ".join(x["file"] for x in r["files"])
-    assert pipeline.run.__defaults__[-1] is None                                         # off unless asked for
+    assert inspect.signature(pipeline.run).parameters["exclusions"].default is None       # off unless asked for

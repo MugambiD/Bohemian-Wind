@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import odd_cup
 from . import unopened as _unopened
 from .qc import build_sensors, run_qc
 from .sympro import Dataset
@@ -95,7 +96,7 @@ def _num(v):
     return x if x == x else None
 
 
-def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = None) -> Mast:
+def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = None, other_heights: bool = True) -> Mast:
     """Read and check a mast's logger files (a folder, one file or an archive). work_dir: where archives are unpacked."""
     from . import intake, paths  # noqa: PLC0415
     from .intake import summary, unpack  # noqa: PLC0415
@@ -123,6 +124,7 @@ def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = N
     log(f"Logger format: {det['label']} ({det['found']}).")
     m = _sympro(folders, log) if det["format"] == "sympro" else _others(det["read_files"] if det["format"] in intake.FILE_LISTED else folders, log)
     m.format = det["label"]
+    m.notes += odd_cup.told(odd_cup.flag(m.ds.data, m.sensors, m.qc, on=other_heights))
     shut = _unopened.finding(_unopened.rows([*det["unopened"], *m.ds.unread]))
     if shut:
         m.notes.insert(0, shut)

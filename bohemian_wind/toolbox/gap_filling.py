@@ -136,7 +136,7 @@ def run(a: dict, out: Path, log) -> dict:
                    "mean_measured_ms": mean0, "mean_with_rebuilt_ms": mean1, "error_pct": q["mean_abs_error_pct"]}
     for c, g in offer:
         days = g["records"] / 144.0
-        cautions.append(f"{m.heights[c]:g} m: silent {'from the first day of the mast' if g['edge'] == gp.START else 'to the last day of the mast'}, {g['from']:%Y-%m-%d} to {g['to']:%Y-%m-%d} ({days:.0f} days), while other cups turned. It is not rebuilt. "
+        cautions.append(f"{m.heights[c]:g} m: no good record {'from the first day of the mast' if g['edge'] == gp.START else 'to the last day of the mast'}, {g['from']:%Y-%m-%d} to {g['to']:%Y-%m-%d} ({days:.0f} days), while other cups turned. It is not rebuilt. "
                         f"To have it rebuilt, tick “Also before a cup began and after it ended”" + (f" and set the longest gap to {int(np.ceil(days))} days or more" if g["records"] > longest else "") + ". Those records then carry a mark of their own.")
     if not frame:
         raise ToolError("No height could be tested: " + " ".join(cautions))

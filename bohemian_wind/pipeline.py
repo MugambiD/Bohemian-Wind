@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import APP_NAME, __version__
 from . import heights as _heights
-from . import paths
+from . import odd_cup, paths
 from . import settings as site_settings
 from . import unopened as _unopened
 from .analysis import analyse
@@ -108,7 +108,7 @@ def write_inventory(path: Path, input_dir: Path, converted_dir: Path, txt_files,
 
 def run(input_dir, output_root=None, sympro_path=None, password: str = "", convert: bool = True,
         export_timeseries: bool = True, site_name: str | None = None, settings_path=None,
-        log=print, progress=None, work_height=None, unopened=(), exclusions=None) -> dict:
+        log=print, progress=None, work_height=None, unopened=(), exclusions=None, other_heights: bool = True) -> dict:
     t0 = time.time()
     input_dir = Path(input_dir)
     single = input_dir if input_dir.is_file() else None               # one export given by itself
@@ -225,6 +225,9 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     spells = still_spells(ds.data, sensors, qcr)                    # a dead cup in a calm hour too: every reader has this check
     for r in spells[spells["days"] >= 1.0].to_dict("records") if len(spells) else []:
         say(f"  {r['sensor']}: dead or fixed for {r['days']:.1f} days from {r['from']:%d %b %Y}, reading {r['reading']}")
+    odd = odd_cup.flag(ds.data, sensors, qcr, on=other_heights)     # a cup that the other heights speak against
+    for n in odd_cup.told(odd):
+        say(f"  {n}")
     layer = None
     if exclusions:                                                  # what an engineer decided, after the automatic checks (exclusions.py)
         from . import exclusions as _exclusions  # noqa: PLC0415
@@ -252,7 +255,7 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
            "generated": f"{datetime.now():%Y-%m-%d %H:%M}", "conversion": conversion,
            "recovery": recovery_by_month(qcr, sensors), "flag_summary": flag_summary(qcr),
            "flag_periods": flag_periods(qcr), "changes": channel_changes(ds.channel_history),
-           "log_path": log_path, "height_advice": advice, "unopened": shut, **({"exclusions": layer.record()} if layer else {})}
+           "log_path": log_path, "height_advice": advice, "unopened": shut, "other_heights": odd, **({"exclusions": layer.record()} if layer else {})}
     say("Writing report ...")
     out = {"run_dir": run_dir, "report": run_dir / "report.html", "excel": run_dir / "summary.xlsx"}
     write_html(out["report"], ctx)

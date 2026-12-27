@@ -373,7 +373,7 @@ def overview(project) -> dict:
         clim = project.climate()
         from .intake import watch  # noqa: PLC0415
         st = watch.load_status(project)
-        flagged = [f["sensor"] for f in d.get("flags") or [] if any((f.get(k) or 0) > 0 for k in ("stuck", "spike", "range", "inconsistent", "no_signal", "profile", "availability"))]
+        flagged = [f["sensor"] for f in d.get("flags") or [] if any((f.get(k) or 0) > 0 for k in ("stuck", "spike", "range", "inconsistent", "no_signal", "profile", "availability", "other_heights"))]
         campaign = {"measured": project.measured(clim), "recovery_pct": d.get("recovery_pct"), "period": d.get("period"),
                     "months": int(clim.get("calendar_months") or 0), "last_data": (d.get("period") or [None, None])[1],
                     "last_checked": (st.get("history") or [{}])[-1].get("at") if st.get("history") else None,

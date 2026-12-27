@@ -244,7 +244,7 @@ def data_quality(project, q: str, ids=None) -> dict:
     for w in (d.get("height_warning"), d.get("shear_warning")):
         if w:
             figs.append(_fig(str(w), run, stale))
-    kinds = {"no_signal": "no signal", "stuck": "stuck", "range": "out of range", "spike": "a spike", "inconsistent": "inconsistent", "conflict": "in conflict", "profile": "against the profile"}
+    kinds = {"no_signal": "no signal", "stuck": "stuck", "range": "out of range", "spike": "a spike", "inconsistent": "inconsistent", "conflict": "in conflict", "profile": "against the profile", "other_heights": "against the other heights"}
     flags = []
     for f in d.get("flags") or []:
         why = {name: int(f.get(k) or 0) for k, name in kinds.items() if int(f.get(k) or 0)}

@@ -44,7 +44,7 @@ def _example(folder: Path) -> dict:
 def open_for(a: dict, out: Path, log) -> mastdata.Mast:
     """The mast of a tool that asks for logger files, boom directions and exclusions."""
     try:
-        return mastdata.open_mast(a["data"], out, log=log, exclusions=a.get("exclusions"), booms=mastdata.parse_booms(a.get("booms")))
+        return mastdata.open_mast(a["data"], out, log=log, exclusions=a.get("exclusions"), booms=mastdata.parse_booms(a.get("booms")), other_heights=a.get("other_heights") is not False)
     except (mastdata.MastError, ValueError) as e:
         raise ToolError(str(e)) from e
 
@@ -208,6 +208,8 @@ register(Tool(
     "Sets each cup and vane against its companions: where the mast shades a cup, when one stepped or wore, a vane that slipped, dropouts, copied records and the logger's clock. It recommends and drafts; it changes nothing.",
     [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True, help="One mast per folder: the same files the mast analysis reads."),
      Param("booms", "Boom directions", "text", help="Where each boom points from the mast, in degrees from north: V1=0, V2=180. Leave empty if the files carry them or you do not know them."),
+     Param("other_heights", "Leave out records that do not fit the other heights", "bool", default=True, advanced=True,
+           help="Ice or wear can leave a cup turning at a small part of the wind for weeks. Such records are named either way."),
      Param("exclusions", "Exclusions already decided", "file", advanced=True, help="The CSV of the mast analysis: the sensors are then compared with it applied.")],
     run, gives="What to look at and what to do about it, which cup to use by wind direction, and a draft of exclusions that does nothing until you sign it.",
     label="Experimental", example=_example))

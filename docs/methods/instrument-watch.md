@@ -35,6 +35,19 @@ It also lists the times at which several sensors went silent at the same record.
 
 **Alerts** on one sensor less than a day apart are one line.
 
+## Which of two heights is wrong
+
+The same question stands behind three things: the third height above, the check of *Mast data* that leaves out a cup which [does not fit the other heights](../workflow.md#mast-data), and the learning of [Gaps in the record](gap-filling.md). *Instrument watch* answers it record by record, as a daily check would. *Mast data* looks at the whole record and takes a spell only when all of this holds:
+
+- for an hour of windy records or more (4 m/s) the ratio to another height is beyond any wind profile;
+- the other cups agree among themselves. Where only two cups turn, the lower reading is the one left out;
+- over the whole spell the cup reads less than half of its neighbours, or more than double;
+- no twin at its own height reads the same: on some nights the wind really is stronger at 40 m than at 80.
+
+It was tried on 37 public masts. On 33 the mean at every height stayed the same to a hundredth of a m/s. On four a mean moved, by 6 % at most: three had a cup that read next to nothing in a wind of 3 to 17 m/s, one a cup that read 12 m/s where the others read 4. No engineer has confirmed these faults, so the check is Experimental.
+
+**What it lets pass:** two cups at one height that freeze together, a cup that reads some per cent low, and anything on a mast where most cups are wrong. A LiDAR is left alone.
+
 ## An example
 
 The demonstration **Mpika, Zambia** (a public mast, World Bank / ESMAP, CC BY 4.0) has two cups at each of four heights, so every check on cups can run. Twelve months of records give two alerts:

@@ -8,6 +8,8 @@ Two things rest on it. *Instrument watch* names one cup in place of two. *Gaps i
 records in which a cup reads a small part of its neighbours: a cup that is iced up or worn still gives numbers, and a relation
 learned from them is a relation to a fault.
 
+And the check of the mast data (flag) leaves the same records out of the statistics, under a mark of its own that can be switched off.
+
 Nothing is changed in the data. A cup that is named is a cup to look at.
 
 [COMPLIANCE] A screening aid, Experimental. Not a calibration, and not for financing decisions.
@@ -86,7 +88,7 @@ def judge(df: pd.DataFrame, heights: dict, wind: float = WIND) -> tuple:
     return tuple(pd.DataFrame(x, index=df.index, columns=cols) for x in (named, either, well))
 
 
-def doubtful(df: pd.DataFrame, heights: dict) -> pd.DataFrame:
+def doubtful(df: pd.DataFrame, heights: dict, run: int = RUN) -> pd.DataFrame:
     """The spells in which a cup is not to be believed beside its neighbours: named by a third cup, or the lower one where only two turn, in
     every windy record for an hour of them or more, and in all of them together less than half of what the others read, or more than double.
     The light winds between belong to the spell. A single record is let pass: a gust front may reach one height before the other. So is a
@@ -100,12 +102,12 @@ def doubtful(df: pd.DataFrame, heights: dict) -> pd.DataFrame:
         beside = rest.where(well.drop(columns=c)).median(axis=1).fillna(rest.median(axis=1)).to_numpy(float)
         twins = [rest[o].to_numpy(float) for o in rest if abs(heights[c] - heights[o]) <= SAME_HEIGHT]
         same = [np.abs(np.nan_to_num(x - y, nan=np.inf)) <= np.maximum((TWIN_AGREE - 1) * np.nan_to_num(np.fmax(x, y)), NEAR) for y in twins]
-        out[c] = _spells(bad, well[c].to_numpy(), x, beside, np.any(same, axis=0) if same else np.zeros(len(x), bool)) & np.isfinite(x)
+        out[c] = _spells(bad, well[c].to_numpy(), x, beside, np.any(same, axis=0) if same else np.zeros(len(x), bool), run) & np.isfinite(x)
     return pd.DataFrame(out, index=df.index)
 
 
-def _spells(bad: np.ndarray, well: np.ndarray, x: np.ndarray, beside: np.ndarray, twin: np.ndarray) -> np.ndarray:
-    """From the last record in which the cup was well to the next one, where RUN bad records or more lie between with none that was well,
+def _spells(bad: np.ndarray, well: np.ndarray, x: np.ndarray, beside: np.ndarray, twin: np.ndarray, run: int = RUN) -> np.ndarray:
+    """From the last record in which the cup was well to the next one, where so many (run) bad records or more lie between with none that was well,
     the cup read far from its neighbours in them (PART), and no twin at its own height read the same."""
     out = np.zeros(len(bad), bool)
     told = np.flatnonzero(bad | well)
@@ -115,7 +117,7 @@ def _spells(bad: np.ndarray, well: np.ndarray, x: np.ndarray, beside: np.ndarray
     e = np.flatnonzero(np.diff(np.r_[0, b.astype(np.int8), 0]))
     for i, j in zip(e[::2], e[1::2]):
         k = told[i:j]
-        if j - i >= RUN and twin[k].mean() < 0.5 and not PART * beside[k].sum() <= x[k].sum() <= beside[k].sum() / PART:
+        if j - i >= run and twin[k].mean() < 0.5 and not PART * beside[k].sum() <= x[k].sum() <= beside[k].sum() / PART:
             out[(told[i - 1] + 1 if i else 0):(told[j] if j < len(told) else len(bad))] = True
     return out
 
@@ -127,6 +129,46 @@ def spells(flag: pd.Series, apart: int = 144) -> list:
         return []
     cut = np.flatnonzero(np.diff(k) > apart)
     return [(flag.index[a[0]], flag.index[a[-1]], len(a)) for a in np.split(k, cut + 1)]
+
+
+# ---------- in the check of the mast data ----------
+
+FLAG = "other_heights"
+COLUMNS = ("sensor", "from", "to", "records", "reading_ms", "others_ms", "mean_without_ms", "mean_with_ms", "left_out")
+
+
+def flag(data: pd.DataFrame, sensors: list, qcr: dict, on: bool = True) -> pd.DataFrame:
+    """Leave out the spells in which a cup does not fit the other heights: flag FLAG of qc.run_qc's result, after every other check, on the records
+    those let through. Returns one row a cup. on=False: the rows are the same, and the records stay in use. A LiDAR is left alone: one
+    instrument reads all its heights, and has no cup that freezes."""
+    cups = [s for s in sensors if s.kind == "wind_speed" and s.height and s.avg_col in data and s.label in qcr["valid"]]
+    if len({s.height for s in cups}) < 2 or any(s.cols.get("Avail") for s in cups):
+        return pd.DataFrame(columns=COLUMNS)
+    df = pd.DataFrame({s.label: pd.to_numeric(data[s.avg_col], errors="coerce").where(qcr["valid"][s.label]) for s in cups})
+    doubt = doubtful(df, {s.label: float(s.height) for s in cups}, max(RUN, int(np.ceil(3600.0 / float(qcr["time"].get("interval_s") or 600.0)))))
+    good, rows = df.mask(doubt), []
+    for c in df.columns:
+        d = doubt[c]
+        if not d.any():
+            continue
+        k = np.flatnonzero(d.to_numpy())
+        rows.append({"sensor": c, "from": d.index[k[0]], "to": d.index[k[-1]], "records": len(k), "reading_ms": float(df[c][d].median()),
+                     "others_ms": float(good.drop(columns=c)[d].median(axis=1).median()), "mean_without_ms": float(good[c].mean()), "mean_with_ms": float(df[c].mean()), "left_out": bool(on)})
+        if on:
+            qcr["flags"][c][FLAG] = d.copy()
+            qcr["valid"][c] = qcr["valid"][c] & ~d
+    return pd.DataFrame(rows, columns=COLUMNS)
+
+
+def told(rows: pd.DataFrame) -> list:
+    """One sentence a cup, for the findings of a run."""
+    out = []
+    for r in rows.to_dict("records"):
+        n, one = r["records"], r["records"] == 1
+        out.append(f"{r['sensor']}: {n:,} record{'' if one else 's'} between {r['from']:%d %b %Y} and {r['to']:%d %b %Y} do{'es' if one else ''} not fit the other heights: {r['reading_ms']:.1f} m/s where they read "
+                   f"{r['others_ms']:.1f}. " + (f"Left out. The mean of this cup is {r['mean_without_ms']:.2f} m/s without them and {r['mean_with_ms']:.2f} with them. To use them, switch off the check against the other heights."
+                                                 if r["left_out"] else f"They are used, because the check against the other heights is switched off. The mean of this cup is {r['mean_with_ms']:.2f} m/s with them and {r['mean_without_ms']:.2f} without them."))
+    return out
 
 
 # ---------- as a daily check would have seen it ----------

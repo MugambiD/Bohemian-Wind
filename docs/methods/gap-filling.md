@@ -45,7 +45,7 @@ The table names every gap of each height, the ones before a cup's first good rec
 
 **Where the cups do not agree, nothing is rebuilt.** If the hidden stretches of a height come out more than 5 % off on average, a fault in the record is likelier than wind. The tool says so and leaves that height alone. You can still choose a way yourself.
 
-**Records that do not fit teach nothing.** A cup that is iced up or worn can go on giving numbers for weeks, at a small part of the wind, and pass the usual checks. A relation learned from them is a relation to a fault. So a spell is left out of the learning, of this cup and of the others, when:
+**Records that do not fit teach nothing.** A cup that is iced up or worn can go on giving numbers for weeks, at a small part of the wind. A relation learned from them is a relation to a fault. *Mast data* leaves such spells out already, unless you switched that off; a file from elsewhere may still hold them. So a spell is left out of the learning, of this cup and of the others, when:
 
 - for an hour of windy records or more (4 m/s) the ratio to another height is beyond any wind profile (shear exponents from -1.5 to 2.5), or cups at one height are four times apart;
 - the other cups agree among themselves, which tells which one is wrong. Where only two cups turn, the lower one is left out;
