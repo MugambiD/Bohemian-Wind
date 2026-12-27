@@ -94,9 +94,93 @@ def test_the_gaps_are_listed_with_what_the_others_measured():
     m = mast()
     m.speeds.iloc[8000:8500, 0] = np.nan
     m.speeds.iloc[8200:8300] = np.nan
-    m.speeds.iloc[:50, 0] = np.nan                                            # before the cup began: no gap
+    m.speeds.iloc[:50, 0] = np.nan                                            # before the cup began, and after it ended
+    m.speeds.iloc[-20:, 0] = np.nan
     g = gp.gaps(m.speeds["ws_80m"], m.speeds.drop(columns="ws_80m"))
-    assert len(g) == 1 and g[0]["records"] == 500 and g[0]["others_turned"] == 400
+    assert [(q["records"], q["others_turned"], q["edge"]) for q in g] == [(50, 50, "start"), (500, 400, ""), (20, 20, "end")]
+
+
+# ---------- a cup that began late, a cup that reads next to nothing, and the test that is like the gap ----------
+
+def late_and_low(seed=5):
+    """A mast of eight months: the top cup is silent for its first two months, the 60 m cup is silent now and again in them, and reads a
+    thirtieth of the wind in between. (the mast as recorded, the true wind, the low records)"""
+    m = mast(240, seed)
+    m.speeds["ws_20m"], m.heights["ws_20m"] = np.round(m.speeds["ws_40m"] * 0.93, 2), 20.0
+    true, n = m.speeds.copy(), 8000
+    m.speeds.iloc[:n + 640, 0] = np.nan
+    low = np.zeros(len(true), bool)
+    for a in range(400, n, 1100):
+        low[a:a + 60] = True
+    k = m.speeds.columns.get_loc("ws_60m")
+    m.speeds.iloc[:n, k] = np.where(low[:n], np.round(true["ws_60m"].iloc[:n] / 30, 2), np.nan)
+    return m, true, low
+
+
+def test_a_gap_at_the_start_is_listed_and_rebuilt_only_when_asked_for():
+    m, true, _ = late_and_low()
+    n = 8640
+    got = gp.fill(m, "ws_80m", "all cups")
+    assert not got["rebuilt"].any() and gp.gaps(m.speeds["ws_80m"], m.speeds.drop(columns="ws_80m"))[0]["edge"] == "start"
+    got = gp.fill(m, "ws_80m", "all cups", edges=True)
+    assert got["rebuilt"].iloc[:n].all() and got["at_edge"].sum() == got["rebuilt"].sum() == n and gp.fill(m, "ws_80m", "all cups", longest=n - 1, edges=True)["rebuilt"].sum() == 0
+    assert abs(got["with_rebuilt"].iloc[:n].mean() / true["ws_80m"].iloc[:n].mean() - 1) < 0.02
+    inside = gp.fill(m, "ws_60m", "all cups")
+    assert inside["rebuilt"].sum() and not inside["at_edge"].any()             # its first good record was a low one: what follows lies inside
+
+
+@pytest.mark.parametrize("method", gp.ORDER)
+def test_records_that_read_next_to_nothing_teach_nothing_and_still_count_as_measured(method):
+    m, true, low = late_and_low()
+    assert np.array_equal(m.doubt["ws_60m"].to_numpy(), low) and not m.doubt.drop(columns="ws_60m").to_numpy().any()
+    got = gp.fill(m, "ws_60m", method, edges=True)
+    kept = m.speeds["ws_60m"].notna().to_numpy()
+    assert np.array_equal(got["with_rebuilt"].to_numpy()[kept], m.speeds["ws_60m"].to_numpy()[kept]) and gp.recovery(got["measured"]) == 100 * kept.mean()
+    r = got["rebuilt"].to_numpy()
+    clean = gp.Mast(m.speeds.mask(pd.DataFrame({c: low if c == "ws_60m" else False for c in m.speeds}, index=m.speeds.index)), m.heights, m.direction)
+    assert np.allclose(gp.fill(clean, "ws_60m", method, edges=True)["with_rebuilt"].to_numpy()[r], got["with_rebuilt"].to_numpy()[r])      # as if the low records had never been
+    assert abs(got["with_rebuilt"].to_numpy()[r].mean() / true["ws_60m"].to_numpy()[r].mean() - 1) < 0.02
+    top = gp.fill(m, "ws_80m", method, edges=True)["with_rebuilt"].to_numpy()       # nor is a value rebuilt from one of them
+    assert abs(top[low].mean() / true["ws_80m"].to_numpy()[low].mean() - 1) < 0.05
+
+
+def test_the_error_comes_from_stretches_in_which_the_same_cups_were_silent():
+    m, _, _ = late_and_low()
+    like = gp.silences(m, "ws_80m", gp.wanted(m, "ws_80m", edges=True))
+    assert like[0][0] == ("ws_60m",) and like[0][1] > 0.8 and sum(w for _, w in like) == pytest.approx(1)
+    rows = gp.try_out(m, "ws_80m", {"1 day": 144, "1 week": 1008}, 6, ("one factor", "all cups"), like=like)
+    assert sum(r["silent"] == ["ws_60m"] for r in rows) >= 0.7 * len(rows)
+    whole = gp.judge(gp.try_out(m, "ws_80m", {"1 day": 144, "1 week": 1008}, 6, ("one factor", "all cups")))["methods"]
+    same = gp.judge(rows)["methods"]
+    assert same["one factor"]["rmse_ms"] > 1.1 * whole["one factor"]["rmse_ms"]         # from 40 m and not from 60 m: a harder thing, and the error says so
+    y = m.speeds["ws_80m"].to_numpy()
+    want = np.zeros(len(y), bool)
+    want[20000:20144] = True
+    blind = gp.Mast(m.speeds.copy(), m.heights, m.direction)
+    blind.speeds.iloc[20000:20144, m.speeds.columns.get_loc("ws_60m")] = np.nan
+    for k in gp.ORDER:                                                          # silent in the test is silent, to the last digit
+        assert np.allclose(gp.rebuild(m, "ws_80m", ~want & np.isfinite(y), want, k, silent=("ws_60m",))[want], gp.rebuild(blind, "ws_80m", ~want & np.isfinite(y), want, k)[want]), k
+    assert gp.silences(m, "ws_80m", np.zeros(len(y), bool)) == [((), 1.0)]
+    assert gp._dealt([(("a",), 0.75), ((), 0.25)], 8).count(("a",)) == 6
+
+
+def test_the_tool_lists_every_gap_with_its_reason_and_offers_the_one_at_the_edge(tmp_path):
+    m, true, low = late_and_low()
+    f = tmp_path / "t.csv"
+    m.speeds.rename_axis("t").to_csv(f)
+    out = toolbox.run("gap_filling", {"timeseries": str(f), "blocks": 2}, out=tmp_path / "a", log=quiet)["result"]
+    gaps_ = next(t for t in out["tables"] if t["title"].startswith("The gaps"))["rows"]
+    top = next(r for r in gaps_ if r[0] == "80 m")
+    assert top[3:5] == ["8,640", "0"] and top[5] == "before the first good record: rebuilt only when asked for; longer than 31 days" and gaps_[0] == top
+    assert any("80 m: silent from the first day of the mast" in c and "(60 days)" in c and "set the longest gap to 60 days or more" in c for c in out["cautions"])
+    assert any(f"60 m: {int(low.sum()):,} records do not fit the other cups" in c and "nothing was learned from them" in c for c in out["cautions"])
+    assert "lie before a cup began or after it ended" in out["headline"] and "40 m" not in "".join(r[0] for r in gaps_)
+    two = toolbox.run("gap_filling", {"timeseries": str(f), "blocks": 2, "edges": True, "longest_days": 61}, out=tmp_path / "b", log=quiet)["result"]
+    d = pd.read_csv(tmp_path / "b" / "series_with_rebuilt.csv", index_col=0)
+    assert two["data"]["heights"]["ws_80m"]["rebuilt_at_edge"] == 8640 and (d["ws_80m_is_rebuilt"].iloc[:8640] == 2).all() and set(d["ws_60m_is_rebuilt"]) == {0, 1, 2}
+    assert not any("silent from the first day" in c for c in two["cautions"]) and any("carry the mark 2" in n for n in two["notes"])
+    assert abs(d["ws_80m_with_rebuilt"].iloc[:8640].mean() / true["ws_80m"].iloc[:8640].mean() - 1) < 0.02
+    assert "60 m silent in" in next(t for t in two["tables"] if t["title"].startswith("How each way"))["note"]
 
 
 @pytest.fixture(scope="module")

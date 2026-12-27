@@ -155,7 +155,7 @@ def test_a_mast_without_twins_says_that_the_newest_checks_could_not_run(tmp_path
     demo.write_toa5(df.drop(columns=[c for c in df.columns if c.startswith(("V2_", "D2_"))]), tmp_path / "m")
     r = toolbox.run("instrument_watch", {"data": str(tmp_path / "m")}, out=tmp_path / "o", log=lambda s: None)["result"]
     assert r["data"]["twins"] == [] and "No two cups stand at one height" in r["cautions"][0]
-    assert [x[3] for x in r["tables"][1]["rows"]] == ["yes", "yes", "no: it needs two cups at one height", "no: it needs two cups at one height", "no: it needs two vanes", "no: it needs two vanes"]
+    assert [x[3] for x in r["tables"][1]["rows"]] == ["yes", "yes", "yes", "yes", "no: it needs two cups at one height", "no: it needs two cups at one height", "no: it needs two vanes", "no: it needs two vanes"]
 
 
 def test_the_limits_are_those_of_the_page():

@@ -6,17 +6,18 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import paths
+from .. import models as _models
+from .. import odd_cup, paths
 from ..ai import comparison as cmp
 from ..ai import diagnostics as dg
 from ..ai import pair_checks as pc
 from . import Param, Tool, ToolError, common, register
 from .sensor_health import open_for
 
-CHECKS = {"rules": "Rules: at zero, or the very same value, for an hour or more; a value out of range",
-          "ratio": "Ratio between two heights: beyond any wind profile for an hour or more", "drop": "Drop: a cup at a quarter or less of its twin at the same height",
+CHECKS = {"rules": "Rules: at zero, or the very same value, for an hour or more; a value out of range", "silent": "Silence: no record for a day or more, while other sensors of the mast wrote",
+          "odd": "Third height: two heights beyond any wind profile for an hour or more, and the others say which cup is wrong", "ratio": "Ratio between two heights: the same, where no third cup could say", "drop": "Drop: a cup at a quarter or less of its twin at the same height",
           "level": "Level: eight hours low against its twin, by more than the pair ever wandered", "vane turned": "Vanes: another angle between the two than before", "vane still": "A vane that stood still while the other turned"}
-SEEN = {"rules": "at zero, stuck or out of range", "ratio": "no wind profile gives this ratio between the two heights", "drop": "read a quarter or less of its twin", "level": "read low against its twin",
+SEEN = {"rules": "at zero, stuck or out of range", "silent": "gave no record while others did", "odd": "does not fit the other heights, which agree among themselves", "ratio": "no wind profile gives this ratio between two heights, and no third cup says which is wrong", "drop": "read a quarter or less of its twin", "level": "read low against its twin",
         "vane turned": "the angle between the two vanes changed", "vane still": "stood still while the other vane turned"}
 
 
@@ -73,7 +74,8 @@ def run(a: dict, out: Path, log) -> dict:
     heights = {s.label: float(s.height) for s in cups}
     log(f"{len(cups)} cups, {len(wanes)} vane{'' if len(wanes) == 1 else 's'}, {len(q):,} records: looking at each week with what was known before it")
     pairs = pc.twins(heights)
-    flags = {"rules": dg.simple_rules(df), "ratio": dg.physical(df, heights, cmp.SHEAR[cmp.JUDGED]), "drop": pc.drops(df, heights), "level": pc.level(df, heights, pc.one_direction(dirs))}
+    odd, ratio = odd_cup.on_the_day(df, heights, lambda x, y: dg.physical(df[[x, y]], heights, cmp.SHEAR[cmp.JUDGED])[x].to_numpy())
+    flags = {"rules": dg.simple_rules(df), "odd": odd, "ratio": ratio, "drop": pc.drops(df, heights), "level": pc.level(df, heights, pc.one_direction(dirs))}
     if len(wanes) >= 2:
         flags.update(pc.vanes(dirs, df[max(heights, key=heights.get)]))
     months = float(df.notna().sum(axis=1).ge(2).sum() / cmp.MONTH_RECORDS)
@@ -82,6 +84,7 @@ def run(a: dict, out: Path, log) -> dict:
         for c in f.columns:
             for x in cmp.alerts(f[c]):
                 alerts.append({"check": what, "sensor": c, "raised": x["raised"][0], "from": x["from"], "to": x["to"], "records": x["records"]})
+    alerts += [{"check": "silent", **x} for x in odd_cup.silences(q)]
     alerts.sort(key=lambda x: (x["raised"], x["sensor"], x["check"]))
     # one line for a sensor and a time, with every check that spoke
     lines = []
@@ -101,8 +104,8 @@ def run(a: dict, out: Path, log) -> dict:
                "rows": [[f"{x['raised']:%Y-%m-%d %H:%M}", x["sensor"], "; ".join(SEEN[k] for k in x["checks"]), f"{x['to']:%Y-%m-%d %H:%M}", f"{x['records']:,}"] for x in lines if id(x) in keep],
                "note": ("" if len(lines) <= 200 else f"The 200 longest of {len(lines):,}. Every one is in alerts.csv. ") + "Alerts on one sensor less than a day apart are one line. Nothing was removed from the data."},
               {"title": "What each check said", "head": ["Check", "Alerts", "In a month", "Runs here"],
-               "rows": [[CHECKS[k], str(sum(x["check"] == k for x in alerts)) if k in flags else "", f"{sum(x['check'] == k for x in alerts) / months:.2f}" if k in flags else "",
-                         "yes" if k in ("rules", "ratio") or (k in ("drop", "level") and pairs) or (k.startswith("vane") and len(wanes) >= 2) else "no: it needs " + ("two vanes" if k.startswith("vane") else "two cups at one height")] for k in CHECKS]}]
+               "rows": [[CHECKS[k], str(sum(x["check"] == k for x in alerts)) if k in flags or k == "silent" else "", f"{sum(x['check'] == k for x in alerts) / months:.2f}" if k in flags or k == "silent" else "",
+                         "yes" if k in ("rules", "silent", "ratio") or (k == "odd" and len(set(heights.values())) >= 3) or (k in ("drop", "level") and pairs) or (k.startswith("vane") and len(wanes) >= 2) else "no: it needs " + ("two vanes" if k.startswith("vane") else "cups at three heights" if k == "odd" else "two cups at one height")] for k in CHECKS]}]
     if together:
         together.sort(key=lambda x: -x["records"])
         tables.append({"title": "Sensors lost together", "head": ["From", "To", "Records", "Sensors"], "rows": [[f"{x['from']:%Y-%m-%d %H:%M}", f"{x['to']:%Y-%m-%d %H:%M}", f"{x['records']:,}", ", ".join(x["sensors"])] for x in together[:40]],
@@ -112,23 +115,33 @@ def run(a: dict, out: Path, log) -> dict:
     for x in lines:
         worst[x["sensor"]] = worst.get(x["sensor"], 0) + 1
     top = max(worst, key=worst.get) if worst else None
+    where = "" if not worst else f", all on {top}" if len(worst) == 1 else f", most of them on {top}" if 2 * worst[top] > len(lines) else f", on {len(worst)} sensors"
     return {
-        "headline": (f"{len(lines)} alert{'' if len(lines) == 1 else 's'} in {months:.1f} months of records, most of them on {top}. Nothing was changed." if lines else
+        "headline": (f"{len(lines)} alert{'' if len(lines) == 1 else 's'} in {months:.1f} months of records{where}. Nothing was changed." if lines else
                      f"No alert in {months:.1f} months of records. That is not proof that every instrument was well."),
         "tiles": [{"k": "Alerts", "v": str(len(lines)), "s": "less than a day apart count as one"}, {"k": "In a month", "v": f"{len(lines) / months:.1f}", "s": "over all sensors"},
                   {"k": "Twin cups", "v": str(len(pairs)), "s": f"pair{'' if len(pairs) == 1 else 's'} at one height"}],
         "tables": tables, "cautions": cautions,
         "notes": ["Each check used only what was on record at its own time, so this is what would have been seen while the mast stood.",
-                  "An alert is a reason to look at the record, the site log and the other instruments. Of twin cups the lower one is named; a twin that reads high looks the same.",
+                  "An alert is a reason to look at the record, the site log and the other instruments. Of twin cups the lower one is named; a twin that reads high looks the same. Of two heights that cannot both be right, the one is named that the others speak against, and both where no other cup turned.",
                   "Experimental. The settings were chosen on public masts whose faults no person has confirmed yet. Sensor health looks at the whole record at once, and sees smaller changes."] + m.notes,
         "files": [{"file": "alerts.csv", "what": "Every alert of every check"}],
-        "data": {"alerts": len(lines), "months": months, "by_check": {k: sum(x["check"] == k for x in alerts) for k in flags}, "twins": [list(p) for p in pairs], "lost_together": len(together)},
-        "models_used": ["ai:pair_checks"],
+        "data": {"alerts": len(lines), "months": months, "by_check": {k: sum(x["check"] == k for x in alerts) for k in ("silent", *flags)}, "twins": [list(p) for p in pairs], "lost_together": len(together)},
+        "models_used": ["ai:pair_checks", "measurement:third_height"],
     }
 
 
+_models.register(_models.Model(
+    "third_height", "measurement", "Which of two heights is wrong, told by a third",
+    "Two heights whose ratio no wind profile gives cannot both be right. The one that agreed with the other cups less than half as often over the day before is named, or the one they spoke against in the last hour.",
+    "Ten-minute wind speeds at three heights or more.",
+    "Most cups of the mast are right. Where most of them are wrong, a healthy one can be named.",
+    "Seconds.", "MIT (part of Bohemian Wind)", "bohemian_wind/odd_cup.py", label="Experimental",
+    evidence_ref="docs/methods/instrument-watch.md", evidence="Planted faults on invented masts (tests/test_which_cup_is_wrong.py). Its limits were chosen on public masts whose faults no engineer has confirmed yet.",
+    default=False, bundled=True, version=lambda: "1"))
+
 register(Tool(
     "instrument_watch", "Instrument watch", "Measure",
-    "Goes through the logger files as they came in and says what a daily check of the mast would have reported, and when: a cup that is dead, drops out now and then or reads low against its twin, a vane that turned or stood still. It suggests, it never changes the data.",
+    "Goes through the logger files as they came in and says what a daily check of the mast would have reported, and when: a cup that is dead or silent, does not fit the other heights, drops out now and then or reads low against its twin, a vane that turned or stood still. It suggests, it never changes the data.",
     [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True, help="One mast per folder: the same files the mast analysis reads.")],
     run, gives="The alerts in the order they would have come, what each check said, sensors that went silent together, and a file of them.", label="Experimental", example=_example))

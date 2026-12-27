@@ -15,7 +15,9 @@ bohemian-wind tool run instrument_watch --data "my mast"
 | Check | Raised when | Needs |
 |---|---|---|
 | Rules | A cup at zero, or the very same value, for an hour. A value outside 0 to 60 m/s | One cup |
-| Ratio between two heights | The ratio stays beyond any wind profile for an hour (shear exponents from -1.5 to 2.5, above 4 m/s) | Two heights |
+| Silence | A cup or a vane gives no record for a day, counted in records in which another sensor wrote. Also from the first day | Two sensors |
+| Third height | Two heights stay beyond any wind profile for an hour (shear exponents from -1.5 to 2.5, above 4 m/s), and the other cups agree with one of them. The other one is named | Three heights |
+| Ratio between two heights | The same, where no third cup turned that could say. Both are named | Two heights |
 | Drop | A cup reads a quarter or less of its twin, while the twin reads 3 m/s or more. One record is enough | Two cups at one height |
 | Level | Over eight hours a cup reads low against its twin: 6 % or more, and ten times what the pair usually wanders | Two cups at one height, four weeks of wind |
 | Vanes | Over eight hours the angle between two vanes is 20 degrees or more off its usual value, and ten times what it usually wanders | Two vanes, four weeks |
@@ -29,15 +31,27 @@ It also lists the times at which several sensors went silent at the same record.
 
 **How much is too much.** The usual scatter is taken from the pair's own past: the median absolute deviation of its eight-hour values. So a nervous pair is not called faulty for being nervous.
 
-**Which one.** Of twin cups the lower one is named, because dirt, ice and friction slow a cup. A twin that reads high looks the same. Of two vanes that part, both are named.
+**Which one.** When two heights cannot both be right, a third often tells. Each cup is counted against the others: how often did it agree with one of them in the wind? A cup that agreed less than half as often as the other over the day up to that record is named. Where the day does not tell, as at the start of a fault, the last hour decides. The healthy cup is left alone. With no third cup turning, both are named and the table says so. Of twin cups the lower one is named, because dirt, ice and friction slow a cup. A twin that reads high looks the same. Of two vanes that part, both are named.
 
 **Alerts** on one sensor less than a day apart are one line.
 
+## An example
+
+The demonstration **Mpika, Zambia** (a public mast, World Bank / ESMAP, CC BY 4.0) has two cups at each of four heights, so every check on cups can run. Twelve months of records give two alerts:
+
+| Seen on | Sensor | What was seen |
+|---|---|---|
+| 3 December 2016, 16:20 | One of the 60 m cups | Read a quarter or less of its twin, for one record |
+| 3 March 2017, 01:10 | The other 60 m cup | Read low against its twin, for 60 records |
+
+Both are short: 61 records in a year. Such a mast shows what the tool is for: a quiet list, and a day to look up in the site log. A mast on which cups stood dead for months shows long alerts instead, and there [Gaps in the record](gap-filling.md) is the next tool.
+
 ## What it cannot see
 
+- Which cup is right, on a mast where most of them are wrong. The third height is a vote.
 - A fault that both twins share.
-- A fault that was there from the first day: it is part of what is usual. [Sensor health](sensor-health.md) looks at the whole record at once and sees smaller changes.
-- Anything in the first two to four weeks of a mast, except by the rules, the ratio and the drop.
+- A fault that was there from the first day, unless the cup is silent or another height speaks against it: it is part of what is usual. [Sensor health](sensor-health.md) looks at the whole record at once and sees smaller changes.
+- Anything in the first two to four weeks of a mast, except by the rules, the silence, the heights and the drop.
 - Faults in light wind.
 
 ## How it was tested
