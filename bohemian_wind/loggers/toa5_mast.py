@@ -31,7 +31,8 @@ Rules
 - Two checks are added for loggers that keep writing while a sensor is dead:
   * cup or vane outage: standard deviation exactly 0 (cups: or a reading below 0.5 m/s, the cup's offset) for 6 h
     or more while the other cups read 3 m/s or more;
-  * vane fixed at one reading: 10-minute averages within 1 deg for 6 h or more while the cups read 3 m/s or more.
+  * vane fixed at one reading: 10-minute averages within 1 deg for 6 h of records or more while the cups read
+    3 m/s or more; missing records in between do not end the spell.
   Either flags the whole still spell as 'stuck', calm hours included.
 - A cup or vane that is dead or fixed for more than half of the records it logged, and never clear of an outage
   for 60 days in a row, is left out of the statistics altogether: a sensor that keeps dropping out is not
@@ -603,15 +604,16 @@ def still_spells(data: pd.DataFrame, sensors: list, qcr: dict) -> pd.DataFrame:
         if s.kind == "wind_speed":  # a dead cup sits at its offset, sometimes with a stray pulse
             still |= x < NEAR_OFFSET_MS
         if s.kind == "wind_direction":
+            there = x.dropna()                          # a missing record says nothing of the vane: the window runs over the others
             ranges = []
-            for y in (x % 360.0, (x + 180.0) % 360.0):  # either view avoids the 0/360 wrap
+            for y in (there % 360.0, (there + 180.0) % 360.0):  # either view avoids the 0/360 wrap
                 roll = y.rolling(STILL_RECORDS, min_periods=STILL_RECORDS)
                 ranges.append(roll.max() - roll.min())
             flat_end = (np.minimum(ranges[0], ranges[1]) < VANE_STILL_DEG).fillna(False)
             flat = flat_end.copy()
             for k in range(1, STILL_RECORDS):
                 flat |= flat_end.shift(-k, fill_value=False)
-            still |= flat
+            still |= flat.reindex(x.index, fill_value=False)
         still &= x.notna()
         live = x.notna() & ~still
         for a, b, _n in _runs(~live):
