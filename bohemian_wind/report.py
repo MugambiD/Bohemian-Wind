@@ -17,7 +17,7 @@ import pandas as pd  # noqa: E402
 import matplotlib.dates as mdates  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from . import APP_NAME, DISCLAIMER, __version__, jsonout, stopping  # noqa: E402
+from . import APP_NAME, DISCLAIMER, __version__, jsonout, stopping, trial  # noqa: E402
 from . import unopened as _unopened  # noqa: E402
 from .points import VISIT_PAD  # noqa: E402
 from .qc import (FLAG_ORDER, FLAG_TEXT, NO_SIGNAL_V, PRESSURE_BAND_HPA, STUCK_RECORDS,  # noqa: E402
@@ -512,7 +512,7 @@ def write_html(path: Path, ctx: dict) -> None:
 
     parts = [f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>{html.escape(name)} – met mast data screening</title><style>{CSS}</style></head><body><main>",
              f"<h1>{html.escape(name)}: met mast data screening</h1>",
-             f"<p class='muted'>{APP_NAME} v{__version__} · generated {ctx['generated']}</p>",
+             f"<p class='muted'>{APP_NAME} v{trial.version()} · generated {ctx['generated']}</p>",
              f"<div class='flag'><b>[COMPLIANCE]</b> {html.escape(DISCLAIMER)}</div>",
              f"<div class='cards'>{card_html}</div>",
              ("<h2>Findings to check</h2><div class='find'><ul>" + "".join(f"<li>{x}</li>" for x in find) + "</ul></div>"
@@ -588,7 +588,7 @@ def write_html(path: Path, ctx: dict) -> None:
              "<li>Shear model test: chronological 80/20 split of concurrent valid records (both heights at 3 m/s or more); "
              "the exponent from the first part predicts the top-height speed in the second; baseline: no shear.</li>"
              "<li>Turbulence reference curves: IEC 61400-1 normal turbulence model, I_ref 0.18/0.16/0.14/0.12 for classes A+/A/B/C. Air density from measured temperature, pressure and humidity where available.</li>"
-             f"<li>Software: {APP_NAME} v{__version__}; pandas {pd.__version__}; numpy {np.__version__}; matplotlib {matplotlib.__version__}.</li>"
+             f"<li>Software: {APP_NAME} v{trial.version()}; pandas {pd.__version__}; numpy {np.__version__}; matplotlib {matplotlib.__version__}.</li>"
              f"<li>Files read: {len(ds.files)}; unreadable: {len(ds.read_errors)}.</li></ul>",
              _table(pd.DataFrame({"unreadable file": ds.read_errors}), max_rows=20) if ds.read_errors else "",
              f"<div class='flag'><b>[COMPLIANCE]</b> {html.escape(DISCLAIMER)} Client data: use only for the assignment it was provided for.</div>",

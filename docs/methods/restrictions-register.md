@@ -40,6 +40,8 @@ Every distance says both.
 | Its centre | The middle of the outline |
 | A surface or a volume | One height over an outline; an outline with a lower and an upper height; or a straight link between two points with their heights and a half-width |
 
+**An outline is counted from the tower, unless you choose otherwise.** The form asks: from the tower, from the edge of the foundation, or from the blade tip in plan. Counted from the tower, a turbine is kept out while its blades may stand over the area. The page and the *Restrictions record* then name it: which turbine, and how many metres its blades reach in. The same is said of an area of the baseline where nothing may be built and round which less than half the rotor is kept, such as a protected area whose distance nobody knows yet.
+
 Two examples with a rotor of 150 m. 200 m to the blade tip in plan puts the tower 275 m away. A clearance of 50 m in three dimensions, on a hub of 120 m, puts the tower 67.8 m from a tree line 15 m high, because the blades turn above the trees: √((50 + 75)² − (120 − 15)²). To the ground beside it the same clearance gives 35.0 m. The two ways are never swapped, and a change of the rotor or the hub works both out again.
 
 A height says its datum. Above sea level each tip is counted from the ground height the project holds. Where it holds none, the answer is "not known".
@@ -81,6 +83,7 @@ A nest, a grave or a shrine can be marked confidential, as a feature of the base
 It holds for everything that leaves the project: map files, tables, the picture that the map saves, Word records, the permitting pack, the rules named in a layout, the noise and flicker tables, and what the command line and the assistant are given.
 
 - **Every figure stays true.** Land, megawatts and energy are worked out with every entry. A file says how many entries it does not show as they are, and that the land it shows as free is then more than the land left. A category without a mapped feature says "none shown here" in place of "none mapped".
+- **The number of entries is always whole.** The *Restrictions record* says how many the register holds and how many of them it does not show as they are: "1 entry, 1 of them shown without its reason (A1)". An area without its reason is drawn on the map of the record with that code beside it.
 - **A turbine that a confidential entry does not want** is named where the area is shown. Elsewhere the file gives the number of such turbines, and the page names them. The same holds for every scenario, and for roads, cables and a value that is not kept. No file says that all is well when it is so only without the confidential entries.
 - **A layout or a screening made before an entry was marked** may still name it. The program then asks for a new run before it writes a report from it.
 - **Inside the project the full record stays.** The project folder holds everything: pass on what is written out, not the folder. A file written before an entry was marked stays as it was.

@@ -845,7 +845,8 @@ ROUND_M = 0.5                                    # a position is given to a metr
 
 def against(rows: list, turbines: list, to_xy, T: Turbine, z=None, ground=None) -> list:
     """Every record against one set of turbines ({"id", "lat", "lon"}), by the exact distance of each and not by cells:
-    [{"id", "state", "why", "nearest", "nearest_m", "need_m", "too_near": [{"id", "m", "short_m"}], "unknown": [ids]}].
+    [{"id", "state", "why", "nearest", "nearest_m", "need_m", "too_near": [{"id", "m", "short_m"}], "unknown": [ids], "blades": [{"id", "m"}]}].
+    blades: the turbines whose tower keeps out of an outline while their blades reach so many metres into it.
 
     state: "kept", "not kept", "not known" (a value or a ground height is missing), "recorded" (the program does not check it), or ""
     where it asks nothing of a turbine: it holds for other works, was replaced, or waits for nothing any more."""
@@ -855,7 +856,7 @@ def against(rows: list, turbines: list, to_xy, T: Turbine, z=None, ground=None) 
         x, y = np.atleast_1d(np.asarray(x, dtype=float)), np.atleast_1d(np.asarray(y, dtype=float))
     for r in rows:
         ok, why = how(r)
-        row = {"id": r["id"], "state": "", "why": why, "nearest": None, "nearest_m": None, "need_m": None, "too_near": [], "unknown": []}
+        row = {"id": r["id"], "state": "", "why": why, "nearest": None, "nearest_m": None, "need_m": None, "too_near": [], "unknown": [], "blades": []}
         out.append(row)
         if r["status"] == "superseded":
             row["why"] = "superseded"
@@ -890,6 +891,9 @@ def against(rows: list, turbines: list, to_xy, T: Turbine, z=None, ground=None) 
         row["too_near"] = [{"id": turbines[k]["id"], "m": round(float(m[k]), 0 if is_plain(r) else 1), "short_m": int(math.ceil((need if need is not None else 0.0) - float(m[k])))}
                            for k in np.argsort(np.where(bad, m, np.inf), kind="stable") if bad[k]]
         row["unknown"] = [turbines[k]["id"] for k in np.flatnonzero(got["unknown"])]
+        if r["form"] == "outline" and added_m(r, T) < T.radius:
+            over = T.radius - added_m(r, T) - m                                            # how far the blade tip reaches in, in plan
+            row["blades"] = [{"id": turbines[k]["id"], "m": round(float(over[k]))} for k in np.argsort(-over, kind="stable") if over[k] >= 0.5 and not bad[k]]
         row["state"] = "not kept" if row["too_near"] else "not known" if row["unknown"] else "kept"
         row["why"] = "the project holds no ground height there" if row["state"] == "not known" else ""
     return out
@@ -901,10 +905,15 @@ def at_text(r: dict) -> str:
     return f"{what} at {r['name']}" if r["limit"] in ("no_works", "no_turbine") else f"{r['name']} ({what})"
 
 
+def far_text(m: float) -> str:
+    """How far a turbine stands by the rule's own measuring line. Counted from the blade tip it can be less than nothing."""
+    return f"reaches {m_text(-m)} in" if m < 0 else m_text(m)
+
+
 def not_kept_text(r: dict, row: dict, where: str) -> str:
     """One record that a layout does not keep, with the turbines to move or drop."""
     near = row["too_near"]
-    ids = ", ".join(str(t["id"]) + ("" if row["need_m"] is None else f" ({m_text(t['m'])})") for t in near[:12]) + (f" and {len(near) - 12} more" if len(near) > 12 else "")
+    ids = ", ".join(str(t["id"]) + ("" if row["need_m"] is None else f" ({far_text(t['m'])})") for t in near[:12]) + (f" and {len(near) - 12} more" if len(near) > 12 else "")
     paper = ", ".join(x for x in (who_text(r), r["paper"], r["date"]) if x)
     return f"A restriction is not kept in {where}: {at_text(r)}, {rule_text(r)}, by {paper}." + (" It is disputed." if r["status"] == "disputed" else "") + f" To move or drop: {ids}."
 

@@ -6,7 +6,7 @@ import html
 import json
 from pathlib import Path
 
-from .. import APP_NAME, DISCLAIMER, __version__
+from .. import APP_NAME, DISCLAIMER, trial
 from ..report import CSS
 
 FIGURE_TITLES = [("01_recovery", "Valid data by month and sensor"), ("02_monthly_ws", "Monthly mean wind speed"),
@@ -53,7 +53,7 @@ def write_report(run_dir) -> Path:
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(name)} – {APP_NAME}</title>
 <style>{CSS}.card b{{font-size:17px}}</style></head><body><main>
 <h1>{html.escape(name)}: met mast data screening</h1>
-<p class="muted">{APP_NAME} v{__version__}. Run {html.escape(run_dir.name)}.</p>
+<p class="muted">{APP_NAME} v{trial.version()}. Run {html.escape(run_dir.name)}.</p>
 <div class="flag"><b>[COMPLIANCE]</b> {html.escape(DISCLAIMER)}</div>
 <div class="cards">{card_html}</div>
 <h2>Findings</h2>

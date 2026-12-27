@@ -9,6 +9,7 @@ from . import baseline as bl
 from .baseline_study import Land
 
 INK, GREY = "#1a1a1a", "#5b6470"
+EDGE, FOOT_PT = 0.02, 5.8
 LEFT, NO_TURBINE, NO_BUILD = "#a9d8c9", "#f0d3a6", "#c98b7c"
 FAMILY = {"People": "#1f5fbf", "Structures": "#5b4bb3", "Roads and lines": "#5b4636", "Water": "#1779b5", "Nature and land": "#2f7d4f", "Other": "#6b7280"}
 LINE = {"highway": (2.4, "-"), "main_road": (1.9, "-"), "minor_road": (1.4, "-"), "track": (0.9, "--"), "railway": (1.8, ":"), "transmission_line": (1.5, "-."), "distribution_line": (1.1, "-."),
@@ -16,8 +17,9 @@ LINE = {"highway": (2.4, "-"), "main_road": (1.9, "-"), "minor_road": (1.4, "-")
 MARK = {"house": "o", "building_unknown": "o", "school": "p", "health": "P", "worship": "h", "lodge": "D", "tower": "^", "substation": "s", "heritage": "d", "biodiversity": "*", "airfield": "X", "viewpoint": "v"}
 
 
-def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = "", turbines: list | None = None, stated: list | None = None, credit: str = "", dpi: int = 150, entries_: list | None = None):
-    """Write the picture (PNG). Drawn to the project area and a little round it: what lies beyond is cut at the frame, not left out."""
+def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = "", turbines: list | None = None, stated: list | None = None, credit: str = "", dpi: int = 150, entries_: list | None = None, withheld: list | None = None):
+    """Write the picture (PNG). Drawn to the project area and a little round it: what lies beyond is cut at the frame, not left out.
+    withheld: the areas shown without their reason, [{"code", "polygons", "state"}], each with its code beside it."""
     import matplotlib  # noqa: PLC0415
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt  # noqa: PLC0415
@@ -82,6 +84,14 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
                 ax.plot(*xy(c), marker="D", ms=5.5, mfc="none", mec=ways[e["state"]]["color"], mew=1.2, ls="", zorder=6)
             for ring in c if kind == "polygon" else [c] if kind == "line" else []:
                 ax.plot(*xy(ring), **ways[e["state"]], zorder=6)
+    grey = {"color": INK, "lw": 1.6}
+    for q in withheld or []:                                               # an area without its reason: its outline and its code, so that the reader can find it
+        look = ways["not kept"] if q["state"] == "not kept" else grey
+        for poly in q["polygons"]:
+            for ring in poly:
+                ax.plot(*xy(ring), **look, zorder=6)
+        x, y = xy(max((poly[0] for poly in q["polygons"]), key=len))
+        ax.annotate(q["code"], (x.max(), (y.min() + y.max()) / 2), xytext=(4, 0), textcoords="offset points", ha="left", va="center", fontsize=7.6, fontweight="bold", color=look["color"], zorder=9, path_effects=_edge(), annotation_clip=True)
     for t in turbines or []:
         x, y = xy([(t["lat"], t["lon"])])
         ax.plot(x, y, marker="o", ms=8.5, mfc="#0F2742", mec="white", mew=1.0, ls="", zorder=7)
@@ -96,7 +106,7 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
         s.set_color("#c8ccd1")
     ax.annotate("N", xy=(0.965, 0.965), xytext=(0.965, 0.90), xycoords="axes fraction", textcoords="axes fraction", ha="center", va="center", fontsize=9, fontweight="bold",
                 arrowprops={"arrowstyle": "-|>", "color": INK, "lw": 1.4}, color=INK, zorder=9)
-    entries = [Patch(fc=LEFT, ec="none", label=f"Land left ({a['left_km2']:.1f} km²" + (f"; {a['not_known']['n']} distances not known" if (a.get("not_known") or {}).get("n") else "") + ")"), Patch(fc=NO_TURBINE, ec="none", label=f"No-turbine area ({a['no_turbine_km2']:.1f} km²)"),
+    entries = [Patch(fc=LEFT, ec="none", label=f"Land left ({a['left_km2']:.1f} km²" + (f"; {bl.unknown_text(a['not_known']['n'])}" if (a.get("not_known") or {}).get("n") else "") + ")"), Patch(fc=NO_TURBINE, ec="none", label=f"No-turbine area ({a['no_turbine_km2']:.1f} km²)"),
                Patch(fc=NO_BUILD, ec="none", label=f"No-build area ({a['no_build_km2']:.1f} km²)"), Line2D([], [], color=INK, lw=2.0, label="Project area"),
                Line2D([], [], color=INK, lw=0.9, ls=(0, (6, 4)), label="Study area")]
     if turbines:
@@ -108,6 +118,9 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
     for state, words in (("kept", "Restriction"), ("not kept", "Restriction, not kept"), ("open", "Restriction without land")):
         if any(e["state"] == state for e in entries_ or []):
             entries.append(Line2D([], [], **ways[state], label=words))
+    for bad, words in ((False, "Restricted area, reason withheld"), (True, "Restricted area, reason withheld, not kept")):
+        if any((q["state"] == "not kept") == bad for q in withheld or []):
+            entries.append(Line2D([], [], **(ways["not kept"] if bad else grey), label=words))
     room = 20 - len(entries)
     top = sorted(used.values(), key=lambda q: -next((r["takes_km2"] for r in a["categories"] if r["key"] == q[0].key), 0.0))
     for c, kind in top[:room]:
@@ -119,16 +132,34 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
             entries.append(Line2D([], [], color=colour, lw=lw, ls=ls, label=c.label))
         else:
             entries.append(Line2D([], [], marker=MARK.get(c.key, "s"), ms=4 if c.key in ("house", "building_unknown") else 5.6, mfc="white" if c.key == "building_unknown" else colour, mec=colour, ls="", label=c.label))
-    fig.legend(handles=entries, loc="lower left", bbox_to_anchor=(0.02, 0.028), ncol=4, fontsize=6.6, frameon=False, handlelength=1.9, columnspacing=1.3, labelspacing=0.5)
+    # the lines at the foot are broken where the page ends, and the legend and the map stand above them
+    foot = [(line, INK) for line in _lines(fig, (a.get("withheld") or {}).get("text") or "", FOOT_PT)] + [(line, GREY) for line in _lines(fig, MAP_FOOT + (" " + credit if credit else ""), FOOT_PT)]
+    step = FOOT_PT * 1.35 / 72.0 / fig.get_figheight()
+    for i, (line, colour) in enumerate(reversed(foot)):
+        fig.text(EDGE, 0.010 + i * step, line, fontsize=FOOT_PT, color=colour)
+    up = max(0.0, 0.010 + len(foot) * step + 0.004 - 0.028)
+    ax.set_position([0.075, 0.185 + up, 0.90, 0.725 - up])
+    fig.legend(handles=entries, loc="lower left", bbox_to_anchor=(0.02, 0.028 + up), ncol=4, fontsize=6.6, frameon=False, handlelength=1.9, columnspacing=1.3, labelspacing=0.5)
     fig.text(0.02, 0.972, title, fontsize=12.5, fontweight="bold", color=INK, va="top")
     if subtitle:
         fig.text(0.02, 0.940, subtitle, fontsize=8.4, color=GREY, va="top")
-    if a.get("withheld"):
-        fig.text(0.02, 0.020, a["withheld"]["text"], fontsize=5.8, color=INK)
-    fig.text(0.02, 0.010, MAP_FOOT + (" " + credit if credit else ""), fontsize=5.8, color=GREY)
     fig.savefig(path, facecolor="white")
     plt.close(fig)
     return path
+
+
+def _lines(fig, text: str, points: float) -> list:
+    """The text in lines that fit between the two edges of the page, measured as they are drawn."""
+    out: list = []
+    probe, pen = fig.text(0, 0, "", fontsize=points), fig.canvas.get_renderer()
+    for word in text.split():
+        probe.set_text(f"{out[-1]} {word}" if out else word)
+        if out and probe.get_window_extent(pen).width <= (1.0 - 2 * EDGE) * fig.bbox.width:
+            out[-1] += f" {word}"
+        else:
+            out.append(word)
+    probe.remove()
+    return out
 
 
 def _edge() -> list:

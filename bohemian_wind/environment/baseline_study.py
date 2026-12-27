@@ -326,6 +326,34 @@ def check_turbines(b: bl.Baseline, turbines: list, to_xy, tip_m: float, rotor_m:
     return sorted(out, key=lambda r: (r["m"] - r["distance_m"], str(r["turbine"])))
 
 
+def blades_over(b: bl.Baseline, turbines: list, to_xy, tip_m: float, rotor_m: float, overrides: dict | None = None, rows: list = ()) -> list:
+    """The turbines whose tower keeps out of a closed area while their blades reach over it, the farthest first: [{"turbine", "id", "place", "m"}].
+    Closed areas are the outlines of the register that are counted from the tower (rows: its entries as the page has them), and the areas of the
+    baseline where nothing may be built and round which less than half the rotor is kept."""
+    out = [{"turbine": t["id"], "id": f"restriction:{r['id']}", "place": r["name"], "m": t["m"]} for r in rows for x in r["layouts"] if x["now"] for t in x["blades"]]
+    told, centre = {f for r in rows if r["form"] == "outline" and r["status"] != "superseded" for f in r["features"]}, bl.middle(b)
+    if turbines:
+        x, y = (np.atleast_1d(v) for v in to_xy(np.array([t["lat"] for t in turbines], dtype=float), np.array([t["lon"] for t in turbines], dtype=float)))
+        for it in b.items:
+            keep = bl.buffer_of(it, overrides, tip_m, rotor_m)[0]
+            if it.kind != "polygon" or not it.nobuild or it.status == "Not found" or it.id in told or keep >= rotor_m / 2.0:
+                continue
+            d = point_gaps(it, x, y, to_xy)
+            what = bl.said(it.name, bl.BY_KEY[it.category].label, bl.whereabouts(b, it, centre))
+            out += [{"turbine": turbines[k]["id"], "id": f"feature:{it.id}", "place": what, "m": round(float(rotor_m / 2.0 - d[k]))} for k in np.flatnonzero((d > keep) & (rotor_m / 2.0 - d >= 0.5))]
+    return sorted(out, key=lambda r: (-r["m"], str(r["turbine"])))
+
+
+def blades_text(rows: list, unseen: int = 0) -> str:
+    """The sentence on blades_over(). unseen: turbines over ground that is not shown here, counted and not named."""
+    n = len({str(r["turbine"]) for r in rows})
+    each = "; ".join(f"{r['turbine']}, {_km(r['m'])} into {r['place']}" for r in rows[:8]) + (f"; and {len(rows) - 8} more" if len(rows) > 8 else "")
+    said = f"The blades of {_plural(n, 'turbine')} reach into closed ground, though {'its tower keeps' if n == 1 else 'their towers keep'} out of it: {each}." if rows else ""
+    if unseen:
+        said += (" " if said else "") + f"The blades of {_plural(unseen, 'turbine')}{' more' if rows else ''} reach into ground that is not shown here."
+    return said + " An area is counted from the tower. Where no blade may stand over it, count its restriction from the blade tip in plan."
+
+
 def check_edge(b: bl.Baseline, turbines: list, to_xy, rotor_m: float) -> list:
     """The turbines that stand outside the project area, and those inside it whose rotor would reach over its edge:
     [{"turbine", "outside", "m"}], m from that edge. A border between two outlines of the area is no edge."""
@@ -363,7 +391,7 @@ def where_they_stand(on: list, edge: list, stated: list, rotor_m: float, more: l
     for r in more:
         for q in [q for q in r["layouts"] if q["now"] and not r["plain"]]:
             for t in q["too_near"]:
-                rows.setdefault(t["id"], {"text": [], "features": []})["text"].append(f"{restr.at_text(r)}: {r['rule']}" + ("" if q["need_m"] is None else f" ({_km(max(t['m'], 0.0))} here)"))
+                rows.setdefault(t["id"], {"text": [], "features": []})["text"].append(f"{restr.at_text(r)}: {r['rule']}" + ("" if q["need_m"] is None else f" ({restr.far_text(t['m'])})" if t["m"] < 0 else f" ({_km(t['m'])} here)"))
     by: dict = {}
     for r in on:
         by.setdefault(r["turbine"], []).append(r)
@@ -658,6 +686,7 @@ def assess(b: bl.Baseline, tip_m: float = 200.0, rotor_m: float = 160.0, overrid
     out["turbines_out"] = check_turbines(b, now["turbines"], grid.to_xy, tip_m, rotor_m, overrides) if now else []
     out["turbines_edge"] = check_edge(b, now["turbines"], grid.to_xy, rotor_m) if now else []
     out["turbines_stand"] = where_they_stand(out["turbines_out"], out["turbines_edge"], next((k["rows"] for k in checks if k["now"]), []), rotor_m, out["restrictions"])
+    out["blades"] = blades_over(b, now["turbines"], grid.to_xy, tip_m, rotor_m, overrides, out["restrictions"]) if now else []
     out["stage"] = "field" if nm.get("n") == 2 or any(i.status in GROUND for i in b.items) else "desk"
     out["about"], out["joined"] = {k: v for k, v in b.about.items() if k != "gone"}, joined_text(_joined_now(b))
     out["gone"] = list(b.about.get("gone") or [])
@@ -925,6 +954,8 @@ def findings(b: bl.Baseline, a: dict) -> list:
     if over:
         out.append({"level": "look", "key": "turbines_edge", "text": f"The rotor{'s' if len(over) > 1 else ''} of {_plural(len(over), 'turbine')} of the present layout would reach over the edge of the project area: "
                     f"{_names([str(r['turbine']) + ' (' + _km(r['m']) + ' from it)' for r in over], 12)}. Half the rotor, {_km(a['rotor_m'] / 2.0)}, is kept inside."})
+    if a["blades"]:
+        out.append({"level": "look", "key": "blades", "text": blades_text(a["blades"])})
     if a["replaced"]:
         out.append({"level": "look", "key": "replaced", "text": bl.replaced_text(a["replaced"])})
     if a["counts_differ"]:

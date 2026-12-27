@@ -177,6 +177,21 @@
     el.focus = p => HTMLElement.prototype.focus.call(el, { ...p, preventScroll: true });       // without this the page jumps when the map is first pressed, and the click misses
     const map = L.map(el, { zoomControl: !o.small, attributionControl: true, zoomSnap: 0.25, maxZoom: 19, minZoom: 3, wheelPxPerZoomLevel: 90, dragging: !o.small, scrollWheelZoom: !o.small, doubleClickZoom: !o.small, boxZoom: !o.small, keyboard: !o.small, touchZoom: !o.small });
     map.attributionControl.setPrefix('');
+    // The wheel moves the page, also with the pointer over the map. It zooms the map with Ctrl held down, after a click into the map until the
+    // pointer leaves it, and where there is nothing to scroll. A wheel that does not zoom says once how it would
+    const scrolls = () => { let a = el.parentElement; while (a && !(a.scrollHeight > a.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(a).overflowY))) a = a.parentElement; return !!a; };
+    if (!o.small) {
+      const word = L.DomUtil.create('div', 'bm-wheel', el); word.hidden = true; word.textContent = 'Click the map, or hold Ctrl, to zoom with the wheel';
+      let gone = 0;
+      el.addEventListener('pointerdown', () => { keep.hot = true; word.hidden = true; }, true);
+      el.addEventListener('pointerleave', () => { keep.hot = false; word.hidden = true; });
+      el.addEventListener('wheel', e => {
+        if (keep.hot || e.ctrlKey || e.metaKey || !scrolls()) return;
+        e.stopImmediatePropagation();                       // the page scrolls, as anywhere else on it
+        if (keep.told || e.target.closest('.bm-panel')) return;
+        keep.told = true; word.hidden = false; clearTimeout(gone); gone = setTimeout(() => { word.hidden = true; }, 2600);
+      }, true);
+    }
     map.createPane('bwGround').style.zIndex = 150; map.createPane('bwPictures').style.zIndex = 250;
     ['bwGround', 'bwPictures'].forEach(p => { map.getPane(p).style.pointerEvents = 'none'; });
     const paper = L.canvas({ padding: 0.35, tolerance: 4 }), drawn = {}, M = { map, el, data: d, turbines: [], paper, opt: o, keep };

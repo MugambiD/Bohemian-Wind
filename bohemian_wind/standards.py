@@ -207,7 +207,7 @@ def numbers(project, outward: bool = False) -> list:
     for key, field, unit in (("flicker_year", "h_year", "h"), ("flicker_day", "min_day", "min")):
         rows = [q for q in (got.get("flicker") or []) if q[field] is not None] if ready else []
         if not rows:
-            out.append(_row(key, vals[key], NOT_KNOWN, old if not ready else "no home was in reach of the screening"))
+            out.append(_row(key, vals[key], NOT_KNOWN, old if not ready else "no home was in reach of the screening" if not got.get("flicker") else "the screening holds no shadow flicker for its homes: run it again"))
             continue
         top, limit = max(rows, key=lambda q: q[field]), float(vals[key]["value"])
         bad = sorted((q for q in rows if q[field] > limit + 1e-9), key=lambda q: -q[field])

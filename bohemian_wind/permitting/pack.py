@@ -8,7 +8,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from .. import __version__, issuer, notices
+from .. import issuer, notices, trial
 from .. import climate as _climate
 from ..environment.baseline import home_told
 from ..folders import fresh_folder
@@ -275,7 +275,7 @@ def build(project, log=print) -> dict:
     rows_t = [[p["id"], f"{p['lat']:.6f}", f"{p['lon']:.6f}", p["utm_zone"], f"{p['easting']:.0f}", f"{p['northing']:.0f}",
                f"{p['ground_elev_m']:.0f}", f"{p['tip_amsl_m']:.0f}"] for p in lay["positions"]]
     sec = [f"""<header><div>{f'<img src="logo.png" alt="{_e(issuer.who(by))}">' if by["logo"] else f'<b>{_e(by["organisation"] or by["name"])}</b>'}</div>
-<p>Permitting support pack{f'<br>{_e(by["prefix"])}PACK-{_e(stamp)}' if by["prefix"] else f'<br>{_e(stamp)}'}<br>Prepared by: {_e(issuer.who(by))}<br>Made with Bohemian Wind v{_e(__version__)}</p></header>
+<p>Permitting support pack{f'<br>{_e(by["prefix"])}PACK-{_e(stamp)}' if by["prefix"] else f'<br>{_e(stamp)}'}<br>Prepared by: {_e(issuer.who(by))}<br>Made with Bohemian Wind v{_e(trial.version())}</p></header>
 <h1>{_e(name)}</h1><p class="lead">Indicative wind farm layout and screening results, prepared to open discussions with
 authorities and consultants.</p>
 <div class="flag"><b>[COMPLIANCE]</b> {_e(notices.estimate_note(lay))} The noise and shadow flicker figures are screening
@@ -419,7 +419,7 @@ sun, {"no tree or wall in between; the hills taken into account" if fl.get("terr
 <li>Land agreements, grid connection study and the energy regulator's licences.</li></ul>
 <p>The list is a reminder, not legal advice: requirements differ by country and change.</p>
 <h3>Files in this pack</h3>{_table(["File", "What it holds"], [[Path(f["file"]).name, f["what"]] for f in files])}
-<footer>{f'{_e(by["footer"])}<br>' if by["footer"] else ''}Prepared by: {_e(issuer.who(by))}. Made with Bohemian Wind v{_e(__version__)}, free open-source software.</footer>""")
+<footer>{f'{_e(by["footer"])}<br>' if by["footer"] else ''}Prepared by: {_e(issuer.who(by))}. Made with Bohemian Wind v{_e(trial.version())}, free open-source software.</footer>""")
     page = (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>{_e(name)}: permitting support pack</title>"
             f"<style>{CSS}</style></head><body><main>{''.join(sec)}</main></body></html>")
     index = out_dir / "index.html"

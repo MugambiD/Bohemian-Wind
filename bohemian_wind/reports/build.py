@@ -14,7 +14,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .. import __version__, issuer
+from .. import issuer, trial
 from .. import climate as _climate
 from ..energy.wakes import WAKE_MODELS
 from ..terrain import utm
@@ -238,7 +238,7 @@ def _basis(src: Source) -> list:
         rows.append(("Long-term reference", f"{src.lt.get('method', 'monthly index')}; {src.lt.get('credit', '')}"))
     if src.map:
         rows.append(("Terrain and flow model", "; ".join((src.map.get("credits") or [])[:1]) + f" {ENGINES.get(src.map['engine'], src.map['engine'])}."))
-    rows.append(("Software", f"Bohemian Wind v{__version__} (open source, MIT licence)"))
+    rows.append(("Software", f"Bohemian Wind v{trial.version()} (open source, MIT licence)"))
     rows.append(("Results of", ", ".join(f"{k} {src.p.result(k)['at']}" for k in ("data", "longterm", "map", "layout", "environment")
                                          if src.p.result(k) and src.p.result(k).get("at"))))
     return rows
@@ -366,7 +366,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
           "statistics of the measured period, the correction to the long term, the shear between the measured heights, "
           "and the uncertainty of the result.")
     doc.p("What this report is, and is not. " + SCOPE_NOT)
-    doc.p(f"All figures come from Bohemian Wind v{__version__}. The checks and the statistics can be repeated from the logger "
+    doc.p(f"All figures come from Bohemian Wind v{trial.version()}. The checks and the statistics can be repeated from the logger "
           "files: the run folder keeps a fingerprint of every input file, the flags set on every record and the tables behind "
           "each figure (summary.xlsx).")
 
@@ -569,7 +569,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
     doc.h1(titles[14])
     credits = list(dict.fromkeys(([lt["credit"]] if lt and lt.get("credit") else []) + ((src.map or {}).get("credits") or [])))
     doc.bullets([f"Mast data: {d.get('format', 'logger files')}, supplied for this project. Input fingerprint and file list: inputs.csv in the run folder."]
-                + credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence)."])
+                + credits + [f"Software: Bohemian Wind v{trial.version()}, open source (MIT licence)."])
     _annex(doc, project, ("data", "longterm"))
     doc.flag(NOTICE)
     return doc.save(path)
@@ -889,7 +889,7 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
     doc.bullets([f"Mast data: {t['source']}, as monthly summary tables. The file entered and its fingerprint: inputs.csv in the run folder."]
                 + ([f"Wind directions: {t['direction']}."] if not c.get("no_direction") else [])
                 + ([f"Second long-term reference: {lt['second']['what']}."] if (lt or {}).get("second") else [])
-                + credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence)."])
+                + credits + [f"Software: Bohemian Wind v{trial.version()}, open source (MIT licence)."])
     _annex(doc, src.p, ("data", "longterm"))
     doc.flag(NOTICE)
     return doc.save(path)
@@ -1123,7 +1123,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     files.append(("permitting/", "Environmental and permitting evidence, once it has been created from Reports"))
     doc.table(["In the project folder", "What it holds"], [list(x) for x in files], widths=[5.5, 10.4], caption="Files that go with this report", numeric_from=None)
     credits = list(dict.fromkeys((wm.get("credits") or []) + ([src.lt["credit"]] if src.lt and src.lt.get("credit") else [])))
-    doc.bullets(credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence); wake models through PyWake (DTU Wind Energy, MIT licence)."])
+    doc.bullets(credits + [f"Software: Bohemian Wind v{trial.version()}, open source (MIT licence); wake models through PyWake (DTU Wind Energy, MIT licence)."])
     _annex(doc, project, ("map", "layout", "environment"))
     doc.flag(NOTICE)
     return doc.save(path)

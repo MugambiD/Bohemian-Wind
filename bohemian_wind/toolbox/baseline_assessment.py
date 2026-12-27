@@ -162,7 +162,7 @@ def run(a: dict, out: Path, log) -> dict:
     return {
         "headline": ("Desk baseline: nobody has checked it on the ground. " if r["stage"] == "desk" else "") + (acts[0] + " " if acts and r["findings"][0]["level"] == "act" else "") + f"{r['left_km2']:.1f} of {bl.km2_text(r['area_km2'])} km² is left after the baseline ({r['left_pct']:.0f} %), before slope and wind."
                     + (f" {c['label']} costs the most: {c['alone_km2']:.2f} km² come back without it." if c else "") + (f" {r['not_known']['text']}." if r["not_known"]["n"] else ""),
-        "tiles": [{"k": "Land left", "v": f"{r['left_km2']:.1f} km²", "s": f"{r['left_pct']:.0f} % of the project area" + (f"; {r['not_known']['n']} distances not known" if r["not_known"]["n"] else "")}, {"k": "No-turbine area", "v": f"{r['no_turbine_km2']:.1f} km²", "s": "features and the distance kept from each"},
+        "tiles": [{"k": "Land left", "v": f"{r['left_km2']:.1f} km²", "s": f"{r['left_pct']:.0f} % of the project area" + (f"; {bl.unknown_text(r['not_known']['n'])}" if r["not_known"]["n"] else "")}, {"k": "No-turbine area", "v": f"{r['no_turbine_km2']:.1f} km²", "s": "features and the distance kept from each"},
                   {"k": "No-build area", "v": f"{r['no_build_km2']:.1f} km²", "s": "nothing may be built here"},
                   {"k": "Homes", "v": f"{rec['homes']:,}", "s": f"and {rec['possible_homes']:,} possible: known only from a map"},
                   {"k": "Stated distances", "v": f"{len(r['stated'])}", "s": ("none given" if not stated else "no turbines given" if not turbines else f"{sum(1 for s in r['stated'] if any(x['kept'] is False for x in s['layouts']))} not kept")}],

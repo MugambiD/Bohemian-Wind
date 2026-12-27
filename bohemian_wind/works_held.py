@@ -187,7 +187,8 @@ def allowance(r: dict, foot: dict | None) -> dict:
 
 def levels(project, outward: bool = False) -> dict:
     """What the noise and shadow flicker screening gives for every home: {"noise": [{"name", "lat", "lon", "db", "nearest", "m"}], "flicker":
-    [{"name", "lat", "lon", "h_year", "min_day", "turbines"}], "at", "stale"}; {} before there is one."""
+    [{"name", "lat", "lon", "h_year", "min_day", "turbines"}], "at", "stale"}; {} before there is one. The result keeps the first 500 homes.
+    Where there are more, all are read from its table, whose columns have names of their own."""
     e = project.result("environment")
     if not e:
         return {}
@@ -206,9 +207,9 @@ def levels(project, outward: bool = False) -> dict:
                 return float(q[k])
         return None
     name = lambda q: bl.told(str(q.get("name") or q.get("home") or q.get("receptor") or ""), str(q.get("called") or q.get("what") or q.get("what_it_is") or ""), str(q.get("where") or ""))      # noqa: E731
-    return {"noise": rows(nz, e.get("noise_csv"), lambda q: {"name": name(q), "id": str(q.get("id") or ""), "lat": num(q, "lat", "latitude"), "lon": num(q, "lon", "longitude"), "db": num(q, "level_dba_precise", "level_dba"), "nearest": str(q.get("nearest_turbine") or ""),
+    return {"noise": rows(nz, e.get("noise_csv"), lambda q: {"name": name(q), "id": str(q.get("id") or ""), "lat": num(q, "lat", "latitude"), "lon": num(q, "lon", "longitude"), "db": num(q, "level_dba_precise", "level_dba_2_decimals", "level_dba"), "nearest": str(q.get("nearest_turbine") or ""),
                                                              "m": num(q, "distance_m")}),
-            "flicker": rows(fl, e.get("flicker_csv"), lambda q: {"name": name(q), "id": str(q.get("id") or ""), "lat": num(q, "lat", "latitude"), "lon": num(q, "lon", "longitude"), "h_year": num(q, "hours_per_year"), "min_day": num(q, "max_minutes_per_day"),
+            "flicker": rows(fl, e.get("flicker_csv"), lambda q: {"name": name(q), "id": str(q.get("id") or ""), "lat": num(q, "lat", "latitude"), "lon": num(q, "lon", "longitude"), "h_year": num(q, "hours_per_year", "hours_per_year_worst_case"), "min_day": num(q, "max_minutes_per_day"),
                                                                  "turbines": q.get("turbines") if isinstance(q.get("turbines"), list) else [t for t in str(q.get("turbines") or "").replace(";", " ").split() if t]}),
             "at": e.get("at") or "", "stale": bool(project.stale_reason("environment"))}
 
@@ -223,6 +224,8 @@ def threshold(r: dict, got: dict, to_xy) -> dict:
         return {"state": "not known", "why": "noise and shadow flicker have not been worked out for this layout, or no home is known", "named": []}
     if got["stale"]:
         return {"state": "not known", "why": "the noise and flicker screening is older than the layout: run it again", "named": []}
+    if all(q[which[1]] is None for q in rows):
+        return {"state": "not known", "why": f"the screening holds no {'level' if which[0] == 'noise' else 'shadow flicker'} for its homes: run it again", "named": []}
     missing = []
     if r["shapes"]:
         x, y = (np.atleast_1d(v) for v in to_xy(np.array([q["lat"] for q in rows], dtype=float), np.array([q["lon"] for q in rows], dtype=float)))
