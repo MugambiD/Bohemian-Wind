@@ -139,7 +139,11 @@ def test_the_printed_map_draws_and_names_the_area_and_no_line_is_cut(ridge, monk
     fig = kept[0]
     pen, ax = fig.canvas.get_renderer(), fig.axes[0]
     foot = [t for t in fig.texts if t.get_position()[1] < 0.15]
-    assert credit in " ".join(t.get_text() for t in sorted(foot, key=lambda t: -t.get_position()[1])) and len(foot) >= 4
+    said = " ".join(t.get_text() for t in sorted(foot, key=lambda t: -t.get_position()[1]))
+    assert credit in said and long["withheld"]["text"].strip() in said                                     # every word is there
+    probe = fig.text(0, 0, long["withheld"]["text"], fontsize=foot[0].get_fontsize())                      # in one line it would run out of the page, in any font
+    assert probe.get_window_extent(pen).width > fig.bbox.width and len(foot) >= 3
+    probe.remove()
     boxes = [t.get_window_extent(pen) for t in foot]
     assert all(b.x0 >= 0 and b.x1 <= fig.bbox.width and b.y0 >= 0 for b in boxes)                         # whole, from edge to edge
     boxes.sort(key=lambda b: b.y0)
