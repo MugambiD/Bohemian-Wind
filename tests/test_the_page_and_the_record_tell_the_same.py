@@ -395,3 +395,39 @@ def test_a_tool_that_was_open_before_the_data_is_filled_in_when_the_data_is_ther
         on_screen.appears(page, app, "() => document.querySelector('#tp-timeseries').value.endsWith('timeseries_by_height.csv')", 15)
         assert not page.faults
         page.context.close()
+
+
+@pytest.mark.screen
+def test_an_answer_from_before_a_change_does_not_bring_the_old_figures_back(ridge, chrome, tmp_path):
+    """The window looks now and then whether another program has changed the project. Such a look, asked before a change and answered after
+    it, showed the page as it was before, with the new distance gone, until the next look."""
+    folder = shutil.move(str(ridge.folder), str(tmp_path / "projects" / "ridge"))
+    with on_screen.Program(tmp_path, Path(folder), **CUT) as app:
+        page = on_screen.page_of(chrome, app.url)
+        page.evaluate(HOOK)
+        on_screen.go(page, "baseline")
+        new_figures(page)
+        part(page, "ask")
+        late = []
+        page.route("**/api/state*", lambda route: late.append((route, route.fetch())))                       # asked now, on its way for a while
+        page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+        on_screen.until(lambda: page.wait_for_timeout(50) or late, 20, "the window did not look")
+
+        def figures(route):
+            if route.request.method == "GET" and late:
+                first, answer = late.pop()
+                first.fulfill(response=answer)                                                              # and here it is, between the change and its figures
+            route.continue_()
+        page.route("**/api/study", figures)
+        row = 'tr[data-asked="cemetery"]'
+        page.click(f'{row} [data-base="edit"]')
+        page.fill("#bd-m", "150")
+        page.click('[data-base="distance"]')
+        on_screen.until(lambda: page.wait_for_timeout(50) or not late, 20, "the page did not ask for its figures")
+        page.wait_for_timeout(1500)
+        part(page, "there")
+        part(page, "ask")
+        new_figures(page)
+        assert "150 m" in page.inner_text(row) and "Not known" not in page.inner_text(row)
+        assert not page.faults
+        page.context.close()

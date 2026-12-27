@@ -40,6 +40,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The page no longer slides up.** With the guide open, a jump to a form could push the top bar out of the window.
 - **The mouse wheel moves the page, not the map.** It zooms the map with Ctrl, or after a click into the map.
 - **A tool that was open before the project's data were there** fills in its files when they are.
+- **A change on the environmental page no longer seems lost for some seconds.** The window looks now and then whether another program has changed the project. A look that began before a change could bring the old figures back to the screen until the next one. The project itself was right.
 - **The land left says what is still to be taken off,** wherever it stands: before slope, wind and the search radius, and what the layout had after them.
 - **"Whom to ask, and what to study" begins with whom to ask.**
 - **A report, a map file or a pack made with a trial build says so.**

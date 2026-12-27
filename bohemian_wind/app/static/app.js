@@ -2991,11 +2991,14 @@
 
   // a project run from QGIS or the command line while this window is open: the window takes the file as it now is
   let reloadedSeen = null;
+  // A look in the background. What was asked before a change and answered after it is old news: it is dropped (null), and the next look asks again.
+  async function glance() { const was = S, r = await api('/api/state'); return S === was && !job ? r : null; }
   async function freshen() {
     if (job || !S || !S.project || document.hidden) return;
     if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     try {
-      const r = await api('/api/state');
+      const r = await glance();
+      if (!r) return;
       const at = (r.app || {}).reloaded_at;
       S = r;
       if (at && at !== reloadedSeen) { reloadedSeen = at; OV.data = null; SM.cacheFor = null; render(true); toast('This project was changed by another program (a run from QGIS or the command line). The window now shows it as it is.'); }
@@ -3009,7 +3012,7 @@
   setInterval(async () => {
     if (job || !S || !S.project || document.hidden || !(S.project.intake || {}).watching) return;
     if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
-    try { S = await api('/api/state'); render(true); } catch (e) { /* the next tick tries again */ }
+    try { const r = await glance(); if (r) { S = r; render(true); } } catch (e) { /* the next tick tries again */ }
   }, 30000);
 
   // Started from the Start menu, the application stops a few seconds after its last window is closed: tell it.
