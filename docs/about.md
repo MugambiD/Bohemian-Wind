@@ -2,7 +2,7 @@
 
 Everything the [front page](../README.md) leaves out: what each module does, which models are inside, how they are tested, and what the program does not do.
 
-[Why](#why-bohemian-wind) · [What you can do](#what-you-can-do) · [Open models](#open-models-side-by-side) · [How it is checked](#how-it-is-checked) · [Download](#download) · [Your data](#your-data-stays-yours) · [Honest status](#honest-status-in-full-070-dev) · [For developers](#for-developers) · [Licence and credits](#licence-credits-and-citing)
+[Why](#why-bohemian-wind) · [What you can do](#what-you-can-do) · [Open models](#open-models-side-by-side) · [How it is checked](#how-it-is-checked) · [Download](#download) · [Your data](#your-data-stays-yours) · [Honest status](#honest-status-in-full-080-dev) · [For developers](#for-developers) · [Licence and credits](#licence-credits-and-citing)
 
 ## Why Bohemian Wind
 
@@ -28,17 +28,19 @@ Commercial wind software costs a licence fee and months of learning. The open-so
 
 New in this version:
 
-- **Compare several sites** with the same check, in one table. Nothing is scored or ranked.
-- **Size a battery** beside the wind farm, hour by hour.
-- **Find the break-even tariff** from your own costs. Not a financial model.
-- **Your earlier results stay** when you run a calculation again.
+- **Environmental and social screening on one page,** in seven parts, from what is there to the conditions you promised to keep.
+- **A register of every restriction:** what is limited, who set it, on which paper and until when. The layout keeps every active one it can work out.
+- **Instrument watch:** what a daily look at the logger files would have reported, and when.
+- **Gaps in the record,** rebuilt from the other cups of the mast, with the error tried on your own data first. Every rebuilt record is marked.
+
+All four are labelled Experimental.
 
 | Workspace | The question | What you get |
 |---|---|---|
 | **Explore** | Is this site worth a closer look? | A site check from a KML, KMZ or GeoJSON boundary: land left after buildings, roads, power lines, protected areas and steep ground, a capacity range with its assumptions, the nearest substation and a wind indication. Works without a mast. |
 | **Measure** | What did my mast really record? | Logger files read as they arrive: faults flagged with reasons, wind speed, shear, turbulence, wind rose and a report. Long-term correction to a 20-year average. A folder watch that warns when data stops. Where to put the next mast. |
 | **Design** | What can I build here? | Wind maps by three methods (a linear terrain model, the Global Wind Atlas, or CFD with OpenFOAM). Turbines placed on the land left after your exclusion zones and buffers. Wakes, losses and P50 to P90, or the P50 alone where a turbine stands in complex terrain. Noise and shadow flicker at every home. Road and cable lengths. |
-| **Decide** | Which option should I take? | Layouts kept as scenarios and compared side by side: energy, homes affected, land, lengths and cost of energy. Generation against a demand profile. A project overview that names the next thing to investigate and why. Twelve reports, each listing the points still open on its first page; one traces every figure back to its inputs. |
+| **Decide** | Which option should I take? | Layouts kept as scenarios and compared side by side: energy, homes affected, land, lengths and cost of energy. Generation against a demand profile. A project overview that names the next thing to investigate and why. Thirteen reports, each listing the points still open on its first page; one traces every figure back to its inputs. |
 
 <table>
 <tr>
@@ -51,7 +53,7 @@ New in this version:
 </tr>
 </table>
 
-**Also inside:** hourly output for hybrid solar and battery tools · two baselines compared · a field checklist · a one-page decision record · Word and PDF reports · Google Earth (KMZ) and GIS files that open in QGIS · environmental and permitting evidence, one of twelve reports · light and dark themes · every tool from the command line and from AI assistants.
+**Also inside:** hourly output for hybrid solar and battery tools · two baselines compared · a field checklist · a one-page decision record · Word and PDF reports · Google Earth (KMZ) and GIS files that open in QGIS · environmental and permitting evidence, one of thirteen reports · light and dark themes · every tool from the command line and from AI assistants.
 
 **Reads what your loggers send:** NRG SymphoniePRO and Symphonie, Campbell Scientific TOA5, SecondWind Nomad2, WindPRO exports, and the World Bank's public mast and LiDAR data, straight from the folder or from ZIP, RAR, 7z and tar archives.
 
@@ -105,12 +107,12 @@ Bohemian Wind runs on your computer. Your measurements and results stay there, a
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.
 
-## Honest status in full (0.7.0-dev)
+## Honest status in full (0.8.0-dev)
 
 Bohemian Wind is for the work before an independent assessment: finding sites, checking measurements, testing layouts and deciding what to investigate next. When a lender needs an energy yield assessment, that comes from an accredited assessor; Bohemian Wind prepares you for it.
 
 - **Not in it:** turbine loads and the maker's own suitability check, manufacturer power curves (the program ships a generic curve and public reference turbines; you can bring in your own on your computer), detailed electrical and civil design, a lender's financial model, and any figure for a financing decision. Roads, foundations, cables, grid and cash flow are first estimates on your own costs.
-- **Know before you rely on it:** the default wind map is labelled Experimental and is not for steep terrain; the CFD map is a screening run; the wake models and the energy were compared with three operating wind farms, and [several of the marks set beforehand were missed](validation/wakes-operating-farms.md); most tools are labelled Experimental, and the baseline assessment, new in this version, has not been compared with a study made by others; no model is labelled Measurement-validated yet; the site check depends on how well the public maps cover your area, and an empty map is never read as an empty site.
+- **Know before you rely on it:** the default wind map is labelled Experimental and is not for steep terrain; the CFD map is a screening run; the wake models and the energy were compared with three operating wind farms, and [several of the marks set beforehand were missed](validation/wakes-operating-farms.md); most tools are labelled Experimental; the baseline assessment and the restrictions register have not been compared with a study made by others; no model is labelled Measurement-validated yet; the site check depends on how well the public maps cover your area, and an empty map is never read as an empty site.
 
 [What changed in this version](../CHANGELOG.md) · [How each calculation works](workflow.md)
 

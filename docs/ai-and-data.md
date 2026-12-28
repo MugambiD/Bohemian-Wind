@@ -9,14 +9,16 @@ used with it, where it may not, and what leaves your computer.
 
 ## Every figure comes from the engine
 
-No AI takes part in a calculation. The same inputs give the same figures every time, and `provenance.json` in each
-project records what those inputs were. Two features inside the program use or resemble AI. Both work offline and can be
+No AI takes part in the calculations of a project. The same inputs give the same figures every time, and `provenance.json` in each
+project records what those inputs were. Four features inside the program use or resemble AI. All work offline and can be
 ignored:
 
 | Feature | What it does | What it never does |
 |---|---|---|
 | **Ask Bohemian** | Recognises a question by its words and answers by quoting your completed runs, or says the evidence is insufficient. If you give it the address of a language model running on this same computer, that model may help recognise the question | Supply a figure, change a project without your approval, or use a model on another computer |
 | **Instrument diagnostics** (Experimental) | A learned check of each anemometer against the others, beside the rule-based checks, with its own scoreboard | Change or remove a record |
+| **Instrument watch** (Experimental) | Sets twin cups and the two vanes against what was usual for them, as a daily check would have | Change or remove a record |
+| **Gaps in the record** (Experimental) | One of its five ways learns from the most similar records of the same mast. It is used only where it wins on hidden stretches of that mast | Change the measured record. Every rebuilt record is marked |
 
 An outside assistant can be useful at the edges:
 

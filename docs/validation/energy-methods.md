@@ -11,6 +11,8 @@ The program's yearly energy rests on a Weibull distribution fitted in each direc
 
 On the two masts with calms for more than a tenth of the time the fit fails outright. On the other 26 it is off by 1.6 % on average and by 3.7 % at most, too high as often as too low. The program's default has not been changed.
 
+**With the checks of 0.8.0-dev,** which leave out more records of a frozen cup and of a vane that stands still, nothing here changes its answer. 37 of the 47 masts were read again. Of the 28 masts counted, two move: Sitapur from +3.2 to +1.8 % as measured, Sure by 0.1 points at 7.5 m/s. Of those not counted, Saptami goes from -8.1 to -8.6 %, and Tangbe from +29 to -7.5 %: a frozen cup was all it had in one month, and the yardstick still gives a month with ten records its full weight.
+
 ## The method
 
 Fixed on 23 December 2026, before any result:

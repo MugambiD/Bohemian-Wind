@@ -11,6 +11,8 @@ Two questions, each asked of public World Bank masts, with the pass mark written
 
 Errors are mean absolute errors of the mean wind speed. Figures of version 0.5.1-dev, run on 23 December 2026.
 
+**With the checks of 0.8.0-dev,** which leave out more records of a frozen cup and of a vane that stands still: 37 of the 47 masts were read again on 27 and 28 December 2026. Three errors move by more than 0.05 points: Sitapur -1.5 to -1.3 %, Sure -0.2 to -0.3 %, Saptami -0.3 to -0.4 %. The mean error stays 1.1 %. The ten others, in Pakistan, are kept for a later test of the instrument checks and were not read again.
+
 [The data](#the-data) · [From 60 to 80 m](#1-from-60-to-80-m-47-masts) · [The run that failed](#the-run-that-failed) · [From one mast to another](#2-from-one-mast-to-another-five-pairs) · [What these tests do not show](#what-these-tests-do-not-show) · [Repeat them](#repeat-them)
 
 ## The data

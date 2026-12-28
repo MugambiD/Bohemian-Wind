@@ -6,10 +6,18 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
-### In short
-**One change of defaults: nine categories of the site baseline have no starting distance any more.** Protected areas (500 m until now), nests and other sensitive habitat (500 m), graves (100 m), sacred sites (200 m), heritage sites (100 m), airports (3,000 m), radar (5,000 m), military areas (500 m) and quarries (300 m): in a baseline made from now on their distance is "not known: ask". Their own ground stays ruled out, and the number of distances not known stands beside the land left. **No land comes free in a project you have:** it keeps every distance it had, as its own working value, and a file named `Baseline1` or `Baseline2` is read as before.
+## [0.8.0-dev] - 2026-12-28
 
-**Before you go back to an older version:** 0.7.0-dev opens such a project and does not know its restrictions register. Its layout keeps only the simple stated distances from it, and says nothing about the rest: drawn areas, height limits, areas without any works. It also gives the nine categories their old starting distances again. Projects made with 0.7.0-dev open here as they are and keep every distance they had.
+### In short
+The environmental and social work in one place, with a register of every restriction. Two new tools for the mast: *Instrument watch* and *Gaps in the record*. Everything new is labelled Experimental.
+
+**Three changes of what the program does by itself.** The first two can move a figure when *Mast data* runs again; the third holds for a new baseline:
+
+1. **Mast data leaves out a cup that does not fit the other heights.** An iced-up or worn cup can read next to nothing in a strong wind for weeks. On 4 of 37 public masts this moved a mean, by up to 6 %. The findings name the records, and a switch turns it off.
+2. **A vane that stands still is left out for the whole spell,** also when single records are missing. On 3 of 40 public masts and LiDARs.
+3. **Nine categories of the site baseline have no starting distance any more.** Protected areas (500 m until now), nests and other sensitive habitat (500 m), graves (100 m), sacred sites (200 m), heritage sites (100 m), airports (3,000 m), radar (5,000 m), military areas (500 m) and quarries (300 m): in a baseline made from now on their distance is "not known: ask". Their own ground stays ruled out, and the number of distances not known stands beside the land left. **No land comes free in a project you have:** it keeps every distance it had, as its own working value, and a file named `Baseline1` or `Baseline2` is read as before.
+
+**Before you go back to an older version:** 0.7.0-dev opens such a project and does not know its restrictions register. Its layout keeps only the simple stated distances from it, and says nothing about the rest: drawn areas, height limits, areas without any works. It also gives the nine categories their old starting distances again. *Mast data* run there takes the records of a frozen cup in again. Projects made with 0.7.0-dev open here as they are and keep every distance they had.
 
 ### Changed
 - **Mast data leaves out a cup that does not fit the other heights (Experimental).** Ice or wear can leave a cup turning at a small part of the wind for weeks, and the checks let it pass. Now such records are left out, and the findings say how many, when, and the mean with them and without. **This can change the mean of a mast:** on 4 of 37 public masts it did, by up to 6 %. A switch beside the height to work from turns it off. A result you have stays as it is until *Mast data* runs again.
@@ -33,7 +41,6 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The land by domain and by kind of works,** and the energy of one restriction both ways: what it takes by itself, and what comes back when it alone is taken out.
 - **The tool *Restrictions register*,** and `bohemian-wind restrictions` on the command line: list it, check what is open in it, write it out.
 - **Closed areas can be counted from the blade tip.** The form for an outline asks from where it is counted; the tower stays the starting choice. Where the blades of a turbine reach into closed ground that its tower keeps out of, the page and the Word record name the turbine and the metres.
-
 - **Ask Bohemian knows the restrictions register.** How many entries it holds, which are active, disputed or not known, who set them and on which paper, and the land they take by themselves, alone and all together. Every figure is the register's own or the assessment's. A confidential entry is counted and never named.
 - **Ask Bohemian asks back.** Where a question fits two kinds it says "Did you mean … or …?" with two buttons, and answers nothing until you choose. "And T12?" is read with the question before it, for as long as the panel is open; nothing of it is written. *What it can answer* lists the 32 kinds of question. It still needs no language model.
 - **No verdict on compliance or approval.** Asked whether something is compliant, approved, permitted or lawful, Ask Bohemian says that this is for the authority to say, and shows what the register holds.
@@ -561,6 +568,7 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
 [Unreleased]: https://github.com/MugambiD/bohemian-wind/commits/main
+[0.8.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.8.0-dev
 [0.7.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.7.0-dev
 [0.6.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.6.0-dev
 [0.5.1-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.5.1-dev
