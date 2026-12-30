@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .. import checked
 from ..turbines import TurbineError, definition, density, energy, formats, invented, library, operation, series
 from ..turbines import suitability as su
 from . import Param, Tool, ToolError, common, register, remark
@@ -442,7 +443,7 @@ def _run_series(p) -> Path | None:
     d = p.result("data") or {}
     if not d.get("run_dir"):
         return None
-    return next((p.path(d["run_dir"]) / n for n in ("timeseries_by_height.csv", "timeseries_with_flags.csv") if (p.path(d["run_dir"]) / n).is_file()), None)
+    return checked.find(p.path(d["run_dir"]))
 
 
 def _record(a: dict, project) -> series.Record:

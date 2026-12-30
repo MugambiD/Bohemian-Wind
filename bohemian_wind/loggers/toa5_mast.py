@@ -1334,21 +1334,8 @@ def main(argv=None, log=None, unopened=()):
     if len(remarks):
         (run_dir / "campaign_remarks.csv").write_bytes(remarks.to_csv(index=False, lineterminator="\n").encode("utf-8"))
         layers.to_csv(run_dir / "campaign_and_checks.csv", index=False)
-    ts = pd.DataFrame(index=data.index)
-    for h in sorted(hs, reverse=True):
-        ts[f"ws_{h:g}m"] = hs[h]["ws"].round(3)
-        ts[f"sd_{h:g}m"] = hs[h]["sd"].round(3)
-    for s in sensors_all:
-        if s.kind == "wind_direction":
-            ts[f"wd_{s.height:g}m"] = data[s.avg_col].where(qcr["valid"][s.label]).round(1)
-    for s in sensors:
-        if s.kind in ("temperature", "humidity", "pressure"):
-            ts[f"{s.label.replace(' ', '_')}"] = data[s.avg_col].where(qcr["valid"][s.label]).round(2)
-    for s in sensors_all:
-        ts[f"valid_{s.label.replace(' ', '_')}"] = qcr["valid"][s.label].astype(int)
-    ts.index.name = "Timestamp"
-    with open(run_dir / "timeseries_by_height.csv", "wb") as fh:
-        fh.write(ts.to_csv(lineterminator="\n").encode("utf-8"))
+    from bohemian_wind import checked as _checked  # noqa: PLC0415
+    _checked.write(run_dir / _checked.NAME, _checked.table(data, hs, sensors_all, qcr["valid"], used=sensors))
     meta = {"reader": READER, "qc_version": QC_VERSION, "generated": f"{datetime.now():%Y-%m-%d %H:%M}",
             "inputs": inputs, "folders": [str(f) for f in folders], "settings": settings, "programs": programs,
             "gps": pos, "visits": len(windows), "figures": figs, "seconds": round(time.time() - t0, 1)}

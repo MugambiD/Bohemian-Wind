@@ -15,7 +15,7 @@ import pandas as pd
 from ..energy import EnergyError, methods
 from ..energy.turbine import RHO_SCALE_HEIGHT
 from . import Param, Tool, ToolError, common, register
-from .. import tables
+from .. import checked, tables
 
 ADEQUATE_PCT = 2.0            # the mark set for the public masts (docs/validation/energy-methods.md)
 
@@ -46,7 +46,7 @@ def read_mast(path, height_m: float | None) -> dict:
     """Wind speed, direction, density and turbulence from a mast data run's timeseries_by_height.csv."""
     p = Path(path)
     try:
-        df = pd.read_csv(tables.source(p), index_col=0)
+        df = checked.read(p)
     except (OSError, ValueError) as e:
         raise ToolError(f"{p.name} could not be read as a time series: {e}") from e
     df.index = pd.DatetimeIndex(tables.times(df.index, p.name))
@@ -64,8 +64,8 @@ def read_mast(path, height_m: float | None) -> dict:
     d = None
     for z in sorted(wd, key=lambda z: abs(z - h)):                          # the nearest vane, its gaps filled from the others
         d = wd[z] if d is None else d.fillna(wd[z])
-    first = lambda pre: next((pd.to_numeric(df[c], errors="coerce") for c in df.columns if str(c).startswith(pre + "_")), None)  # noqa: E731
-    ta, pa = first("TA"), first("PA")
+    first = lambda what: next((pd.to_numeric(df[c], errors="coerce") for c in checked.of_kind(df.columns, what)), None)  # noqa: E731
+    ta, pa = first("T"), first("P")
     rho = pa * 100.0 / (287.05 * (ta + 273.15)) if ta is not None and pa is not None else None
     ti = float((sd[h] / ws[h])[(ws[h] >= 3) & sd[h].notna()].mean()) if h in sd else None
     return {"ws": ws[h], "wd": d, "rho": rho if rho is not None and rho.notna().sum() > 100 else None, "height_m": h, "ti": ti if ti and np.isfinite(ti) else None, "all": ws}

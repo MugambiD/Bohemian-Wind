@@ -261,8 +261,11 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     write_html(out["report"], ctx)
     write_excel(out["excel"], ctx)
     if export_timeseries:
-        out["timeseries"] = run_dir / "timeseries_with_flags.csv"
+        from . import checked as _checked  # noqa: PLC0415
+        out["timeseries"] = run_dir / _checked.FLAGS
         write_timeseries(out["timeseries"], ctx)
+        if an.get("heights"):                                       # and in the shape every tool reads, as for any other logger
+            _checked.write(run_dir / _checked.NAME, _checked.table(ds.data, an["heights"], sensors, qcr["valid"]))
     write_meta(run_dir / "run.json", ctx)
     (run_dir / "flags.json").write_text(ctx["flag_summary"].to_json(orient="records"), encoding="utf-8")
     try:  # hand-off for the later steps (long-term, maps, layout, yield); never stops a run

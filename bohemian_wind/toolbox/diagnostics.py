@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .. import checked
 from ..ai import diagnostics as dg
 from . import Param, Tool, ToolError, common, register
 from .. import tables as tablefile
@@ -25,7 +26,7 @@ def _example(folder: Path) -> dict:
 
 def run(a: dict, out: Path, log) -> dict:
     try:
-        raw = pd.read_csv(tablefile.source(a["timeseries"]), index_col=0)
+        raw = checked.read(a["timeseries"])
     except (OSError, ValueError) as e:
         raise ToolError(f"{Path(a['timeseries']).name} could not be read as a time series: {e}") from e
     raw.index = pd.DatetimeIndex(tablefile.times(raw.index, Path(a["timeseries"]).name))

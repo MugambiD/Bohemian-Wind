@@ -10,6 +10,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The mouse wheel no longer changes a figure.** Turned over a number field that had the cursor, it stepped the value, and the program saved it without a word: an elevation, a hub height. Now the page scrolls and the figure stays.
 - **What you are typing stays when the page is drawn again.** After a run, a saved setting or inputs filled in late, the field keeps the cursor and the text typed so far. A saved setting no longer takes away what stands typed in another field.
 - **A finished calculation is kept when another program has the project file open.** Windows does not let such a file be replaced, and the result was taken away again ("Access is denied"). The program now asks again for some seconds. If the file stays closed, the result and its files stay, the new project file waits beside the old one, and the page says so until it is in its place.
+- **Every tool that measures now takes a mast with NRG's logger files.** The mast data check left such a mast's records in a shape of their own, and the long-term methods, the gaps in the record, the cross-check between masts and the instrument check refused the project. It now writes the same file for every kind of logger. A project checked earlier is read as well: nobody has to check the mast again. The sensor tools find the text files that the check made of the .rld files.
+- **The energy methods use the mast's own air temperature and pressure** whatever the logger calls its sensors. For some masts they fell back to a standard density. **This can change that tool's figures.**
+- **A record too short for the long-term methods is told so in words,** not with an error.
 - **A project file cut off in the middle of being written** opens from the whole copy beside it.
 - **A result file that is open in Excel or Word** is named when a run cannot write it, with what to do.
 

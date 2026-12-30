@@ -14,7 +14,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .. import issuer, trial
+from .. import checked, issuer, trial
 from .. import climate as _climate
 from ..energy.wakes import WAKE_MODELS
 from ..terrain import utm
@@ -96,11 +96,11 @@ class Source:
         """The valid wind speeds by height (columns ws_<height>m), when the run kept its time series; else None."""
         if self._speeds is False:
             self._speeds = None
-            f = self.run_dir / "timeseries_by_height.csv" if self.run_dir else None
-            if f and f.is_file() and self.clim:
+            f = checked.find(self.run_dir) if self.run_dir else None
+            if f and self.clim:
                 try:
-                    import pandas as pd  # noqa: PLC0415
-                    self._speeds = pd.read_csv(f, usecols=lambda c: str(c).startswith("ws_"))
+                    q = checked.read(f)
+                    self._speeds = q[[c for c in q.columns if str(c).startswith("ws_")]].reset_index(drop=True)
                 except Exception:  # noqa: BLE001
                     self._speeds = None
         return self._speeds

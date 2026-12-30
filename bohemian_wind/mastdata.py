@@ -122,7 +122,7 @@ def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = N
         raise MastError(f"This folder holds files of more than one kind ({det['found']}). Choose the files of one mast in one format.")
     folders = [path] + ([opened["dest"]] if opened and opened["dest"] != path and Path(opened["dest"]).is_dir() else [])
     log(f"Logger format: {det['label']} ({det['found']}).")
-    m = _sympro(folders, log) if det["format"] == "sympro" else _others(det["read_files"] if det["format"] in intake.FILE_LISTED else folders, log)
+    m = _sympro(folders, log, _converted(path, work_dir)) if det["format"] == "sympro" else _others(det["read_files"] if det["format"] in intake.FILE_LISTED else folders, log)
     m.format = det["label"]
     m.notes += odd_cup.told(odd_cup.flag(m.ds.data, m.sensors, m.qc, on=other_heights))
     shut = _unopened.finding(_unopened.rows([*det["unopened"], *m.ds.unread]))
@@ -147,13 +147,26 @@ def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = N
     return m
 
 
-def _sympro(folders: list, log) -> Mast:
+def _converted(path: Path, work_dir) -> Path | None:
+    """The text files that the mast data check made of a folder of .rld files, in the project this tool runs in (work_dir lies in its tools folder)."""
+    from .pipeline import safe_name  # noqa: PLC0415
+    work = Path(work_dir).resolve()
+    return next((d for root in [work, *work.parents][:4] if (d := root / "converted" / safe_name(path.name)).is_dir()), None) if path.is_dir() else None
+
+
+def _sympro(folders: list, log, converted: Path | None = None) -> Mast:
     from .loggers.toa5_mast import still_spells  # noqa: PLC0415
     from .sympro import find_exports, read_dataset  # noqa: PLC0415
     files = [p for f in folders for p in ([Path(f)] if Path(f).is_file() else find_exports(f))]
+    if converted is not None:                                     # as the mast data check reads them: the exports given, and the converted ones not among them
+        there = {p.name.lower() for p in files}
+        more = [p for p in find_exports(converted) if p.name.lower() not in there]
+        if more:
+            log(f"{len(more)} text files that the mast data check made of the .rld files are read from {converted}.")
+            files += more
     if not files:
-        raise MastError("These are raw .RLD files. Run the mast analysis on them first: it converts them to text with NRG's free SymPRO Desktop. "
-                        "Then choose its 'converted' folder here.")
+        raise MastError("These are raw .RLD files. Run Mast data on them in a project first: it converts them to text with NRG's free SymPRO Desktop, and this tool then "
+                        "finds them in the project. Without a project, choose the 'converted' folder of a mast analysis.")
     try:
         ds = read_dataset(files, log=log)
     except ValueError as e:

@@ -20,7 +20,7 @@ import json
 import re
 from pathlib import Path
 
-from . import modules
+from . import checked, modules
 from .reporting import REPORTS
 
 CALCS = ("data", "longterm", "map", "layout", "environment")     # the project's calculations, in order
@@ -415,8 +415,9 @@ def from_project(project) -> dict:
         found["other_heights"] = False
     if s.get("data", {}).get("folder"):
         found["data"] = _file(project, s["data"]["folder"])
-    if d and d.get("run_dir") and (f / d["run_dir"] / "timeseries_by_height.csv").is_file():
-        found["timeseries"] = str(f / d["run_dir"] / "timeseries_by_height.csv")
+    records = checked.find(f / d["run_dir"]) if d and d.get("run_dir") else None
+    if records:
+        found["timeseries"] = str(records)
     h = (lay or {}).get("hourly") or {}
     found["generation"] = _file(project, h.get("typical_csv")) or _file(project, h.get("measured_csv"))
     try:

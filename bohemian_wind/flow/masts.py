@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .. import tables
+from .. import checked, tables
 from .crosscheck import CrossCheckError, Mast
 
 HEIGHT_TOL_M = 3.0
@@ -21,9 +21,9 @@ def _series_file(where: Path) -> Path:
     if where.is_file():
         return where
     if where.is_dir():
-        hits = sorted(where.glob("timeseries_by_height.csv")) or sorted(where.glob("runs/*/timeseries_by_height.csv"), key=lambda p: p.stat().st_mtime)
-        if hits:
-            return hits[-1]
+        hit = checked.find(where) or max((f for d in where.glob("runs/*") if (f := checked.find(d))), key=lambda p: p.stat().st_mtime, default=None)
+        if hit:
+            return hit
     raise CrossCheckError(f"No series was found at {where}: give a CSV with a time column, wind speeds named ws_80m and directions named wd_78m, or a folder of a mast analysis.")
 
 
@@ -58,7 +58,7 @@ def files(path) -> list:
 def series(where, height: float, name: str = "") -> tuple:
     """(wind speed, direction, the height the speed was measured at) of one mast, nearest to the height asked for."""
     f = _series_file(Path(where))
-    df = pd.read_csv(tables.source(f), index_col=0)
+    df = checked.read(f)
     df.index = pd.DatetimeIndex(tables.times(df.index, f.name))
     h, wc = _nearest(df.columns, "ws_", height)
     _, dc = _nearest(df.columns, "wd_", height)

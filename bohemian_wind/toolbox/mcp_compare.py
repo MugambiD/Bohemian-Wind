@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import longterm
+from .. import checked, longterm
 from ..longterm import mcp, reference_check as rc, references, testing
 from . import Param, Tool, ToolError, common, register
 from .. import tables
@@ -65,10 +65,9 @@ def _mast_file(a: dict) -> tuple:
             except ProjectError as e:
                 raise ToolError(str(e)) from e
             if path is None and d.get("run_dir"):
-                path = folder / d["run_dir"] / "timeseries_by_height.csv"
+                path = checked.find(folder / d["run_dir"])
         else:
-            found = sorted(folder.rglob("timeseries_by_height.csv"), key=lambda f: f.stat().st_mtime)
-            path = path or (found[-1] if found else None)
+            path = path or checked.newest(folder)
         if path is None or not path.is_file():
             raise ToolError("No checked records were found in that folder. Run the mast data check first, or give its timeseries_by_height.csv.")
     if path is None:
@@ -87,21 +86,21 @@ def _mast_table(path: Path, height_m) -> tuple:
     """(speed, direction or None, height) of the mast's records, on the logger's own clock."""
     from ..energy import EnergyError, hourly  # noqa: PLC0415
     import re  # noqa: PLC0415
-    head = pd.read_csv(tables.source(path), nrows=0).columns
+    df = checked.read(path)
+    head = df.columns
     heights = sorted(float(m.group(1)) for c in head if (m := re.fullmatch(r"ws_([\d.]+)m", str(c))))
     if not heights:
         raise ToolError(f"{path.name} has no wind speed columns named like ws_80m. The mast data check writes timeseries_by_height.csv in that shape.")
     h = heights[-1] if height_m is None else min(heights, key=lambda z: abs(z - float(height_m)))
     if height_m is not None and abs(h - float(height_m)) > 0.6:
         raise ToolError(f"The mast has no wind speed at {float(height_m):g} m. Its heights are {', '.join(f'{z:g}' for z in heights)} m.")
-    if path.name == hourly.TIMESERIES[0]:
+    if path.name in hourly.TIMESERIES:
         try:
             ws, wd, _ = hourly._read_series(path.parent, h)                                 # noqa: SLF001 (the reader of the hourly output)
             return ws, wd, h
         except EnergyError as e:
             raise ToolError(str(e)) from e
-    df = pd.read_csv(tables.source(path))
-    t = pd.DatetimeIndex(tables.times(df.iloc[:, 0], path.name))
+    t = pd.DatetimeIndex(tables.times(df.index, path.name))
     ok = t.notna()
     vanes = {float(m.group(1)): c for c in head if (m := re.fullmatch(r"wd_([\d.]+)m", str(c)))}
     column = lambda c: pd.Series(pd.to_numeric(df[c], errors="coerce").to_numpy()[ok], t[ok])  # noqa: E731
@@ -110,12 +109,11 @@ def _mast_table(path: Path, height_m) -> tuple:
 
 def _thermometer(path: Path) -> pd.Series | None:
     """The mast's temperature, where the time series carries it: the sun's day tells the logger's clock better than the wind does."""
-    head = [str(c) for c in pd.read_csv(tables.source(path), nrows=0).columns]
-    c = next((c for c in head if c.startswith("TA")), None)
+    df = checked.read(path)
+    c = next(iter(checked.of_kind(df.columns, "T")), None)
     if c is None:
         return None
-    df = pd.read_csv(tables.source(path), usecols=[head[0], c])
-    t = pd.DatetimeIndex(tables.times(df[head[0]], path.name))
+    t = pd.DatetimeIndex(tables.times(df.index, path.name))
     v = pd.Series(pd.to_numeric(df[c], errors="coerce").to_numpy()[t.notna()], t[t.notna()])
     return v if v.notna().sum() > 1000 else None
 
@@ -341,6 +339,9 @@ def run(a: dict, out: Path, log) -> dict:
         return testing.uncertainty(r["method"], spread, share["weeks"], ref_for[(good or names)[0] if r["method"] == "none" else use[0]], months, calendar, apart.get(r["method"], apart.get("linear") if len(use) > 1 else None), share["seasons"])
     row_of = {(r["method"], r["reference"]): r for r in main["rows"] if not r["refused"]}
     first = testing.recommend(main, rejected)
+    if first["method"] is None:                                       # a short record: a part held back for the test leaves too little to learn from
+        why = next((r["refused"] for r in main["rows"] if r["refused"]), "")
+        raise ToolError(f"Mast and references share {c.days} days. That is too few to test any way on time it has not seen" + (f": with a part of them held back, {why}" if why else "") + ". Come back with a longer record.")
     budgets = {}
     for key in dict.fromkeys([("none", "none"), (first["method"], first["reference"]), *[("monthly_index", n) for n in names]]):
         if key in row_of:

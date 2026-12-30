@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .. import checked
 from .. import gaps as gp
 from .. import models as _models
 from .. import odd_cup
@@ -39,7 +40,7 @@ def read(path) -> gp.Mast:
     """The mast in a table with a time column, wind speeds named ws_80m and directions named wd_78m."""
     name = Path(path).name
     try:
-        raw = pd.read_csv(tablefile.source(path), index_col=0, low_memory=False)
+        raw = checked.read(path)
     except (OSError, ValueError) as e:
         raise ToolError(f"{name} could not be read as a time series: {e}") from e
     raw.index = pd.DatetimeIndex(tablefile.times(raw.index, name))
