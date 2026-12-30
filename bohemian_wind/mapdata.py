@@ -498,7 +498,7 @@ def _land_now(project, out_=None) -> list:
     from . import landnow  # noqa: PLC0415
     from .environment.baseline import unknown_text  # noqa: PLC0415
     d = landnow.now(project)
-    if d is None:
+    if d is None or landnow.empty(d):
         return []
     with np.load(d["file"]) as z:
         mask = z["mask"] if out_ is None else z["seen"]

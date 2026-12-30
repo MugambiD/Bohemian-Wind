@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bohemian_wind import terrain, toolbox  # noqa: E402
 from bohemian_wind.civil import earthworks as ew  # noqa: E402
 from bohemian_wind.civil import profile  # noqa: E402
+from bohemian_wind.toolbox import civilkit  # noqa: E402
 
 quiet = lambda m: None  # noqa: E731
 BARE = ew.Soil(swell=0.25, shrink=0.0, topsoil_m=0.0, side_cut=1.0, side_fill=1.5)
@@ -133,6 +134,21 @@ def test_the_tool_adds_up_and_says_what_the_terrain_cannot(tmp_path):
     for t, p in d["each_pad"].items():
         last = [q for q in rows if q["road"] == f"Road to {t}"][-1]
         assert abs(float(last["road_m"]) - p["level"]) < 0.02 or t == "none"
+
+
+def test_the_range_of_the_volumes_is_told_first(tmp_path):
+    """Found on 30 December 2026: a design told 6,275 m³ of cut, and the tool's own redraws of the heights gave 25,297 to 36,345 m³."""
+    r = toolbox.run("earthworks", {"redraws": 6}, out=tmp_path / "e", example=True, log=quiet)["result"]
+    b, d = r["data"]["bands"], r["data"]
+    low, high = (civilkit.three(b["Cut in all"][k]) for k in ("p10", "p90"))
+    assert r["headline"].startswith(f"{low} to {high} m³ of cut and ") and f"{d['cut_m3']:,.0f}" in r["headline"] and "a lower figure" in r["headline"]
+    assert r["tiles"][0]["v"] == f"{low} to {high} m³" and r["tiles"][0]["s"].startswith(f"{d['cut_m3']:,.0f} ")
+    assert r["tables"][0]["title"].startswith("What the error of the heights does") and {"Fill in all", "Topsoil", "Left over, a minus is to bring in"} <= set(b)
+    assert b["Cut in all"]["given"] == pytest.approx(d["cut_m3"]) and b["Topsoil"]["given"] == pytest.approx(d["topsoil_m3"]) and b["Left over, a minus is to bring in"]["given"] == pytest.approx(d["spare_m3"])
+    one = toolbox.run("earthworks", {"redraws": 0}, out=tmp_path / "o", example=True, log=quiet)["result"]
+    assert one["headline"].startswith(f"{d['cut_m3']:,.0f} m³ of cut") and one["data"]["bands"] == {}
+    assert [civilkit.three(v) for v in (25297, 36345, 0, 999.6, 5.222, 0.0412, -326.4)] == ["25,300", "36,300", "0", "1,000", "5.22", "0.04", "-326"]
+    assert civilkit.span(6251.0, 6254.0, "m³") == "6,250 m³"
 
 
 def test_flat_ground_needs_only_its_topsoil_and_a_road_of_another_site_is_refused(tmp_path):

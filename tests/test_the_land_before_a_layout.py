@@ -110,6 +110,15 @@ def test_a_project_without_a_position_says_what_is_missing(ridge, tmp_path):
 
 
 @pytest.mark.screen
+def test_where_nothing_is_known_no_land_is_called_free(tmp_path):
+    p = Project.create(tmp_path / "p", "Hill", 1.0, 36.0, 1000)
+    got = landnow.told(p)
+    assert got["land"] is None and "Nothing is loaded yet that takes land" in got["why"] and "land_left" not in layers(p)
+    fetched(p)                                             # the first thing that takes land, and it is told
+    got = landnow.told(p)
+    assert got["land"] and 0 < got["land"]["constraints"]["buildable_km2"] < got["land"]["constraints"]["steps"][0]["left_km2"] and "land_left" in layers(p)
+
+
 def test_the_page_of_the_land_shows_it_without_a_run(ridge, tmp_path):
     import on_screen
     p = copy(ridge, tmp_path / "Demo Ridge")

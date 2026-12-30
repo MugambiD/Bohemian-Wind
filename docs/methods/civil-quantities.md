@@ -27,7 +27,8 @@ cost (input "Bill of the civil works").
 | Crossings | those marked in the roads file, or the number you type |
 
 The total is the sum of the items with a rate × (1 + contingency). When earthwork rates are typed, the earthworks are
-repeated on redraws of the terrain with the error of the public heights, and the band of the total is shown.
+repeated on redraws of the terrain with the error of the public heights, and the total is told as that range first. The
+bill gives the range beside every quantity of soil. Its quantities and amounts stand on the heights as given.
 
 ## Starting values
 

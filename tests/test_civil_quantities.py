@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bohemian_wind import toolbox  # noqa: E402
 from bohemian_wind.civil import CivilError, bill  # noqa: E402
+from bohemian_wind.toolbox import civilkit  # noqa: E402
 
 quiet = lambda m: None  # noqa: E731
 
@@ -82,6 +83,12 @@ def test_the_example_balances_its_soil_and_its_total_reaches_the_cost_of_energy(
     used = sum(q.get((p, w), 0) for p, w in (("Roads", "Fill, compacted"), ("Crane pads", "Fill, compacted"), ("Foundations", "Backfill"))) / 0.9
     assert q.get(("Soil", "Taken away"), 0) - q.get(("Soil", "Brought in"), 0) == pytest.approx(dug - used, abs=0.01)
     assert not d["without_rate"] and d["band"][0] <= d["band"][1] and d["total"] == pytest.approx(1.2 * d["works"])
+    # the range that the heights give is told first, and the figure on the heights as given beside it
+    said, bill = rec["result"]["headline"], rec["result"]["tables"][0]
+    low, high = (civilkit.three(v) for v in d["band"])
+    assert f"{low} to {high} USD" in said and f"{d['total']:,.0f} USD" in said and rec["result"]["tiles"][-1]["v"] == f"{low} to {high} USD"
+    at = bill["head"].index("With the error of the heights")
+    assert all((" to " in row[at]) == (row[1] in ("Cut", "Fill, compacted", "Taken away", "Brought in")) for row in bill["rows"]) and all(len(row) == len(bill["head"]) for row in bill["rows"])
     base = {"capacity_mw": 30.0, "energy_gwh": 100.0, "capex_per_mw": 1_000_000.0, "opex_per_mw_year": 40_000.0}
     e = lambda k, **x: toolbox.run("project_economics", {**base, **x}, out=tmp_path / k, log=quiet)["result"]      # noqa: E731
     plain, typed, linked = e("a"), e("b", other_capex=d["total"]), e("c", civil_bill=str(tmp_path / "q" / "bill_of_quantities.csv"))

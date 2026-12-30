@@ -118,8 +118,22 @@ def compute(a: dict, turbines: list, grid, log) -> dict:
             z = grid.elev + ew.random_error(grid.shape, grid.res, rng, float(a["height_error_m"]), float(a["error_length_m"]))
             p2 = {t["name"]: ew.pad_works(here(t, z), pad, soil, turns=[pads[t["name"]]["turn"]], cell=2 * PAD_CELL_M) for t in turbines}
             w2 = road_works(roads, grid, p2, soil, grade, width, vertical, values=z, weights={w["road"]["id"]: w["weight"] for w in works})
-            draws.append([sum(w["cut"].sum() for w in w2), sum(w["fill"].sum() for w in w2), sum(p["cut"] for p in p2.values()), sum(p["fill"] for p in p2.values())])
-    return {"soil": soil, "pad": pad, "pads": pads, "works": works, "draws": np.array(draws).reshape(-1, 4)}
+            draws.append([sum(w["cut"].sum() for w in w2), sum(w["fill"].sum() for w in w2), sum(p["cut"] for p in p2.values()), sum(p["fill"] for p in p2.values()),
+                          sum(w["strip"].sum() for w in w2) + sum(p["strip"] for p in p2.values()), sum(w["area_m2"] for w in w2) + sum(p["area_m2"] for p in p2.values())])
+    return {"soil": soil, "pad": pad, "pads": pads, "works": works, "draws": np.array(draws).reshape(-1, 6)}
+
+
+def bands_of(draws, given: dict, soil) -> dict:
+    """The band of every sum over the redraws, with the sum on the heights as given beside it: {name: {p10, p50, p90, given}}. given: cut
+    and fill of the roads and of the pads, the topsoil and the ground opened. Without redraws there is none."""
+    d = np.asarray(draws, dtype=float)
+    if not len(d):
+        return {}
+    cut, fill = given["cut"], given["fill"]
+    of = {"Road cut": (d[:, 0], cut[0]), "Road fill": (d[:, 1], fill[0]), "Pad cut": (d[:, 2], cut[1]), "Pad fill": (d[:, 3], fill[1]), "Cut in all": (d[:, 0] + d[:, 2], sum(cut)),
+          "Fill in all": (d[:, 1] + d[:, 3], sum(fill)), LEFT: (d[:, 0] + d[:, 2] - (d[:, 1] + d[:, 3]) / (1 - soil.shrink), sum(cut) - sum(fill) / (1 - soil.shrink)),
+          "Topsoil": (d[:, 4], sum(given["strip"])), "Ground opened, m²": (d[:, 5], sum(given["area"]))}
+    return {k: {**ew.band(v), "given": float(base)} for k, (v, base) in of.items() if base or v.any()}
 
 
 def _example(folder: Path) -> dict:
@@ -131,6 +145,9 @@ def _example(folder: Path) -> dict:
     p = road_tool.plan(kit, turbines, extra[0], grid, lambda m: None)
     civilkit.write_map(folder, "roads", "Access roads", [civilkit.line_feature(grid, r.line.x, r.line.y, {"part": "Road", "name": f"Road to {r.name}"}) for r in p["routes"] if r.line is not None])
     return {"turbines": a["turbines"], "terrain": "project", "project": a["project"], "roads": str(folder / "roads.geojson")}
+
+
+LEFT = "Left over, a minus is to bring in"
 
 
 def run(a: dict, out: Path, log) -> dict:
@@ -173,8 +190,8 @@ def run(a: dict, out: Path, log) -> dict:
                      [[str(v).replace(",", "") for v in row] for row in pad_rows])
     cut, fill = sum(tot["cut"]), sum(tot["fill"])
     h = ew.haul(cut, fill, soil)
-    images, bands = [], {}
-    tables = []
+    images, tables = [], []
+    bands = bands_of(c["draws"], tot, soil)
     if road_rows:
         tables.append({"title": "Roads", "head": ["Road", "Length, m", "Cut, m³", "Fill, m³", "Left over, m³", "Topsoil, m³", "Deepest cut, m", "Highest fill, m", "Steepest, %"], "rows": road_rows,
                        "note": "Cut in the ground, fill as compacted. Left over: cut less what the fill needs; a minus is soil to bring in. The stretch on a pad is counted with the pad."})
@@ -186,17 +203,10 @@ def run(a: dict, out: Path, log) -> dict:
         images.append({"file": civilkit.save(fig, out / "soil_balance.png"), "alt": "Running balance of cut and fill along the longest road"})
     tables.append({"title": "Crane pads", "head": ["Turbine", "Level, m", "Pad lies towards, °", "Ground slope, %", "Cut, m³", "Fill, m³", "Left over, m³", "Topsoil, m³", "Cut and fill in the worst direction, m³"], "rows": pad_rows,
                    "note": "Each pad is turned to move the least soil" + (", out of 24 directions" if a.get("pad_direction_deg") is None else ", as you set it") + ", at the level where its cut feeds its fill."})
-    if len(c["draws"]):
-        d = c["draws"]
-        cols = [("Road cut", d[:, 0], tot["cut"][0]), ("Road fill", d[:, 1], tot["fill"][0]), ("Pad cut", d[:, 2], tot["cut"][1]), ("Pad fill", d[:, 3], tot["fill"][1]), ("Cut in all", d[:, 0] + d[:, 2], cut)]
-        rows = []
-        for k, v, base in cols:
-            if base == 0 and not v.any():
-                continue
-            b = bands[k] = {**ew.band(v), "given": base}
-            rows.append([k, vol(base), vol(b["p10"]), vol(b["p50"]), vol(b["p90"])])
-        tables.append({"title": "What the error of the heights does, m³", "head": ["", "On the terrain as given", "1 in 10 below", "Middle", "1 in 10 above"], "rows": rows,
-                       "note": f"{len(d)} redraws of the terrain with a random error of {float(a['height_error_m']):g} m (one deviation) that holds together over {float(a['error_length_m']):g} m. "
+    if bands:
+        tables.insert(0, {"title": "What the error of the heights does, m³", "head": ["", "1 in 10 below", "Middle", "1 in 10 above", "On the heights as given"],
+                       "rows": [[k, vol(b["p10"]), vol(b["p50"]), vol(b["p90"]), vol(b["given"])] for k, b in bands.items()],
+                       "note": f"{len(c['draws'])} redraws of the terrain with a random error of {float(a['height_error_m']):g} m (one deviation) that holds together over {float(a['error_length_m']):g} m. "
                                "The redraws lie above the first figure because an error makes ground rougher. Banks, gullies and rock smaller than a cell are in neither."})
     tables.append(assumptions(a))
     cautions = []
@@ -205,20 +215,29 @@ def run(a: dict, out: Path, log) -> dict:
     else:
         text = f"Public heights with cells of {grid.res:.0f} m cannot give the volume of one pad or one bend: use the totals to compare options."
         if bands:
-            q = bands["Cut in all"]
-            text += f" With the published height error alone, the cut in all lies between {vol(q['p10'])} and {vol(q['p90'])} m³ in 8 of 10 redraws."
+            text += " The first figures are the range of 8 of 10 redraws of the heights with their published error. The tables of the roads and the pads stand on the heights as given" + (
+                ", which are smooth between their cells: they add up to a lower figure." if cut < bands["Cut in all"]["p10"] else ".")
         cautions.append(text)
     if lost:
         cautions.append("The side slopes of these pads run on further than was looked at, on steep ground: " + ", ".join(lost) + ". Their volume is a lower figure, and a wall or another place may be needed.")
     walls = [w["road"]["name"] for w in c["works"] if w["open_m"] > 0]
     if walls:
         cautions.append("Along part of these roads a side slope does not meet the ground within 40 m: " + ", ".join(walls) + ". They would need a wall or another line.")
+    what = (f"{len(c['works'])} roads and " if c["works"] else "") + f"{len(turbines)} crane pads"
+    tiles = None
+    if bands:                                                             # the range first: one figure would say more than the heights can
+        tell = lambda k, unit="m³", by=1.0: civilkit.span(bands[k]["p10"] / by, bands[k]["p90"] / by, unit) if k in bands else f"0 {unit}"      # noqa: E731
+        headline = (f"{tell('Cut in all')} of cut and {tell('Fill in all')} of fill for {what}, in 8 of 10 redraws of the heights with their error. The heights as given, without it, make {vol(cut)} and {vol(fill)} m³"
+                    + (": a lower figure." if cut < bands["Cut in all"]["p10"] else "."))
+        given = lambda v: f"{vol(v)} on the heights as given"      # noqa: E731
+        tiles = [{"k": "Cut", "v": tell("Cut in all"), "s": given(cut)}, {"k": "Fill, compacted", "v": tell("Fill in all"), "s": given(fill)}, {"k": LEFT, "v": tell(LEFT), "s": given(h["spare"])},
+                 {"k": "Topsoil", "v": tell("Topsoil"), "s": "stripped and kept apart; " + given(sum(tot["strip"]))},
+                 {"k": "Ground opened", "v": tell("Ground opened, m²", "ha", 1e4), "s": f"roads, pads and their slopes; {sum(tot['area']) / 1e4:.1f} on the heights as given"}]
+    else:
+        headline = f"{vol(cut)} m³ of cut and {vol(fill)} m³ of fill for {what}; " + (f"{vol(h['spare'])} m³ left over." if h["spare"] >= 0 else f"{vol(-h['spare'])} m³ to bring in.")
     return {
-        "headline": f"{vol(cut)} m³ of cut and {vol(fill)} m³ of fill for " + (f"{len(c['works'])} roads and " if c["works"] else "") + f"{len(turbines)} crane pads; "
-                    + (f"{vol(h['spare'])} m³ left over." if h["spare"] >= 0 else f"{vol(-h['spare'])} m³ to bring in.")
-                    + (f" The error of the heights makes the cut {vol(bands['Cut in all']['p10'])} to {vol(bands['Cut in all']['p90'])} m³: ground given as smooth is a lower figure."
-                       if bands and cut < bands["Cut in all"]["p10"] else ""),
-        "tiles": [{"k": "Cut", "v": f"{vol(cut)} m³", "s": f"roads {vol(tot['cut'][0])}, pads {vol(tot['cut'][1])}"}, {"k": "Fill, compacted", "v": f"{vol(fill)} m³", "s": f"roads {vol(tot['fill'][0])}, pads {vol(tot['fill'][1])}"},
+        "headline": headline,
+        "tiles": tiles or [{"k": "Cut", "v": f"{vol(cut)} m³", "s": f"roads {vol(tot['cut'][0])}, pads {vol(tot['cut'][1])}"}, {"k": "Fill, compacted", "v": f"{vol(fill)} m³", "s": f"roads {vol(tot['fill'][0])}, pads {vol(tot['fill'][1])}"},
                   {"k": "Left over" if h["spare"] >= 0 else "To bring in", "v": f"{vol(abs(h['spare']))} m³", "s": f"{vol(abs(h['loose_spare']))} m³ on trucks"},
                   {"k": "Topsoil", "v": f"{vol(sum(tot['strip']))} m³", "s": "stripped and kept apart"}, {"k": "Ground opened", "v": f"{sum(tot['area']) / 1e4:.1f} ha", "s": "roads, pads and their slopes"}],
         "tables": tables, "cautions": cautions, "images": images,

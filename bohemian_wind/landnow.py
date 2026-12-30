@@ -101,11 +101,19 @@ def now(project) -> dict | None:
     return {**d, "file": cells}
 
 
+def empty(d: dict) -> bool:
+    """Whether nothing that takes land is known yet: no terrain, no boundary, no homes, no closed area. The whole circle would then stand
+    there as land left, and say that a place nobody has looked at is free."""
+    return d["before"].startswith("slope") and len(d["report"]["steps"]) < 2
+
+
 def told(project) -> dict:
     """What the page of the land shows before a layout, or beside one that is out of date."""
     d = now(project)
     if d is None:
         return {"land": None, "why": "The land left needs the position of the site: check the mast data or enter it first."}
+    if empty(d):
+        return {"land": None, "why": "Nothing is loaded yet that takes land: no terrain, boundary, homes or closed areas. Give one of them, or press Get buildings, and the land left shows here."}
     return {"land": {"constraints": d["report"], "before": d["before"], "receptor_origin": d["receptor_origin"], "receptors_in_area": d["receptors_in_area"]}, "why": ""}
 
 

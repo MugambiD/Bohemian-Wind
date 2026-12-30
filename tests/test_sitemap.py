@@ -23,8 +23,9 @@ def test_map_works_offline_and_a_dragged_turbine_is_saved_and_the_layout_rerun(t
     monkeypatch.setattr(urllib.request, "urlopen", no_network)
     p = demo.create(tmp_path / "Demo Ridge", today=date(2026, 11, 18))
     layers = lambda d: {x["key"]: x for x in d["layers"]}      # noqa: E731
-    d = sitemap.data(p)                                   # before any step: the terrain, the site's shapes, no turbines
-    assert {"relief", "contours", "boundary", "homes"} <= set(layers(d)) and not {"wind", "turbines", "land_left"} & set(layers(d))
+    d = sitemap.data(p)                                   # before any step: the terrain, the site's shapes, the land the rules leave, no turbines
+    assert {"relief", "contours", "boundary", "homes", "land_left"} <= set(layers(d)) and not {"wind", "turbines"} & set(layers(d))
+    assert layers(d)["land_left"]["note"] == "No turbine is placed on it yet."
     assert d["turbines"] == [] and d["bounds"][0][0] < d["bounds"][1][0]
     assert len(layers(d)["homes"]["points"]) == 40 and len(layers(d)["boundary"]["features"]) == 1
     for step in ("data", "longterm", "map", "layout"):

@@ -154,3 +154,18 @@ def invented_site(folder: Path) -> dict:
     t.write_text("name,latitude,longitude\n" + "".join(rows), encoding="utf-8")
     la, lo = g.to_latlon(-2200.0, -300.0)
     return {"turbines": str(t), "terrain": "project", "project": str(folder / "invented site"), "entrance_lat": round(float(la), 6), "entrance_lon": round(float(lo), 6)}
+
+
+def three(v: float) -> str:
+    """A figure to three digits, as a range that comes from chance deserves: 25,297 is 25,300."""
+    if not v:
+        return "0"
+    d = 2 - int(np.floor(np.log10(abs(float(v)))))
+    r = round(float(v), d)
+    return f"{r:,.0f}" if d <= 0 or r == int(r) else f"{r:,.{min(d, 2)}f}"
+
+
+def span(low: float, high: float, unit: str = "") -> str:
+    """A range in words, "25,300 to 36,300 m³"; one figure where both ends round to the same."""
+    a, b = three(low), three(high)
+    return (a if a == b else f"{a} to {b}") + (f" {unit}" if unit else "")

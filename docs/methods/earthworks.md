@@ -9,7 +9,7 @@ stability check in them, and they must not be used for financing decisions.
 
 It gives the cut, the fill and the topsoil of the access roads and of a level crane pad at every turbine. For each pad it
 finds the direction and the level that move the least soil. It then repeats the whole sum on terrain with the published
-error of the public heights, and shows the band.
+error of the public heights. The result tells that range first, 8 of 10 redraws, and the volume on the heights as given beside it.
 
 ## Method
 
@@ -57,7 +57,7 @@ itself a finding: on gentle ground, the volume read from public heights is mostl
 
 ## How it was tested
 
-`tests/test_earthworks.py`, 9 tests:
+`tests/test_earthworks.py`, 10 tests:
 
 | Case | Known answer | Got |
 |---|---|---|

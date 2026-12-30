@@ -65,10 +65,13 @@ def run(a: dict, out: Path, log) -> dict:
     s = bill.add_up(lines, float(a["contingency_pct"]))
     priced = any(x.rate is not None for x in lines)
     money = lambda v: f"{v:,.0f}"      # noqa: E731
-    rows = [[x.part, x.what, x.unit, f"{x.quantity:,.0f}", "no rate" if x.rate is None else f"{x.rate:,.2f}", "–" if x.amount is None else money(x.amount)] for x in lines]
+    ranges = _earth(e, spare, sum(v["cut"] - v["fill"] / (1 - soil.shrink) for v in (road, pads) if v))
+    more = lambda x: [ranges.get((x.part, x.what), "")] if ranges else []      # noqa: E731
+    rows = [[x.part, x.what, x.unit, f"{x.quantity:,.0f}", *more(x), "no rate" if x.rate is None else f"{x.rate:,.2f}", "–" if x.amount is None else money(x.amount)] for x in lines]
     table = [[x.part, x.what, x.unit, round(x.quantity, 2), "" if x.rate is None else x.rate, "" if x.amount is None else round(x.amount, 2), cur] for x in lines]
     if priced:
-        rows += [["", "Works", "", "", "", money(s["works"])], ["", f"Contingency, {float(a['contingency_pct']):g} %", "", "", "", money(s["contingency"])], ["", TOTAL, "", "", "", money(s["total"])]]
+        gap = [""] * (1 + bool(ranges))
+        rows += [["", "Works", "", *gap, "", money(s["works"])], ["", f"Contingency, {float(a['contingency_pct']):g} %", "", *gap, "", money(s["contingency"])], ["", TOTAL, "", *gap, "", money(s["total"])]]
         table += [["", "Works", "", "", "", round(s["works"], 2), cur], ["", "Contingency", "%", float(a["contingency_pct"]), "", round(s["contingency"], 2), cur], ["", TOTAL, "", "", "", round(s["total"], 2), cur]]
     common.write_csv(out / BILL, ["part", "item", "unit", "quantity", "rate", "amount", "currency"], table)
     band = None
@@ -93,23 +96,39 @@ def run(a: dict, out: Path, log) -> dict:
     if a["terrain"] == "flat":
         cautions.append("No terrain heights were used, so there is no cut or fill.")
     elif band:
-        cautions.append(f"With the error of the public heights alone, the total lies between {money(band[0])} and {money(band[1])} {cur} in 8 of 10 redraws of the terrain. An error makes ground rougher, so the band lies above the first figure on gentle ground.")
+        cautions.append(f"The range of the total is that of 8 of 10 redraws of the heights with their published error, and of nothing else: not of your rates. The amounts in the bill stand on the heights as given, {money(s['total'])} {cur}"
+                        + (", which are smooth between their cells: a lower figure." if s["total"] < band[0] else "."))
     else:
-        cautions.append(f"The cut and fill come from heights with cells of {grid.res:.0f} m: see the earthworks tool for how far they can be trusted.")
-    tables = [{"title": "Bill of quantities", "head": ["Part", "Item", "Unit", "Quantity", f"Your rate, {cur}", f"Amount, {cur}"], "rows": rows,
-               "note": "Every rate is yours. Left out: land, public roads and bridges, fences, buildings, cables and their trenches, the substation, design, supervision and tax."}]
+        cautions.append(f"The cut and fill come from heights with cells of {grid.res:.0f} m" + (": the bill gives the range of 8 of 10 redraws with their published error beside each." if ranges else
+                                                                                               ": see the earthworks tool for how far they can be trusted."))
+    tables = [{"title": "Bill of quantities", "head": ["Part", "Item", "Unit", "Quantity", *(["With the error of the heights"] if ranges else []), f"Your rate, {cur}", f"Amount, {cur}"], "rows": rows,
+               "note": ("The quantities and the amounts stand on the heights as given. " if ranges else "") + "Every rate is yours. Left out: land, public roads and bridges, fences, buildings, cables and their trenches, the substation, design, supervision and tax."}]
     if priced:
         tables.append({"title": "By part", "head": ["Part", f"Amount, {cur}", "Share, %"], "rows": [[k, money(v), f"{100 * v / s['works']:.0f}" if s["works"] else "–"] for k, v in s["parts"].items()]})
     tables.append(assumptions(a))
-    return {"headline": (f"The civil works for {n} turbines come to {money(s['total'])} {cur} with your rates and {float(a['contingency_pct']):g} % contingency" + (", without the items that have no rate." if s["without_rate"] else ".")) if priced else
+    total = f"{civilkit.span(*band)} {cur}" if band else f"{money(s['total'])} {cur}"
+    return {"headline": (f"The civil works for {n} turbines come to {total} with your rates and {float(a['contingency_pct']):g} % contingency" + (", without the items that have no rate" if s["without_rate"] else "")
+                         + (f": the range is that of the heights, which as given make {money(s['total'])} {cur}." if band else ".")) if priced else
             f"Quantities of the civil works for {n} turbines: {road_m / 1000:.1f} km of road, {n} crane pads" + (f" and {n * size['concrete_m3']:,.0f} m³ of concrete." if size else "."),
             "tiles": [{"k": "Roads", "v": f"{road_m / 1000:.2f} km", "s": f"{crossings} stream crossing(s)"}, {"k": "Stone", "v": f"{sum(x.quantity for x in lines if x.rate_key == 'rate_stone_m3'):,.0f} m³", "s": "roads and pads"},
                       {"k": "Concrete", "v": f"{n * size['concrete_m3']:,.0f} m³" if size else "not given", "s": f"{n * size['steel_t']:,.0f} t of steel" if size else ""},
-                      {"k": "Total", "v": f"{money(s['total'])} {cur}" if priced else "no rates typed", "s": f"{money(s['total'] / n)} a turbine" if priced else ""}],
+                      {"k": "Total", "v": total if priced else "no rates typed", "s": (f"{money(s['total'])} on the heights as given" if band else f"{money(s['total'] / n)} a turbine") if priced else ""}],
             "tables": tables, "cautions": cautions, "files": [{"file": BILL, "what": "The bill, for a spreadsheet and for the cost of energy tool"}],
             "notes": [f"The cost of energy tool can add this total to the capital cost: give it this {BILL}. Then leave the civil works out of the cost per MW you type there."],
             "data": {"lines": [{**x.__dict__, "amount": x.amount} for x in lines], **s, "currency": cur, "band": band, "road_m": road_m, "crossings": crossings, "pad_m2": pad_m2, "turbines": n},
             "models_used": ["civil:earthworks"] + (["civil:gravity_base"] if size and a.get("concrete_m3") is None else [])}
+
+
+def _earth(e: dict, spare: float, ground: float) -> dict:
+    """The range of the lines that rest on the heights, in words: {(part, item): text}. spare: the soil left over in all; ground: the share
+    of it that the roads and pads leave, for the rest does not change with the heights."""
+    d = e["draws"]
+    if not len(d):
+        return {}
+    left = d[:, 0] + d[:, 2] - (d[:, 1] + d[:, 3]) / (1 - e["soil"].shrink) + spare - ground
+    of = {("Roads", "Cut"): d[:, 0], ("Roads", "Fill, compacted"): d[:, 1], ("Crane pads", "Cut"): d[:, 2], ("Crane pads", "Fill, compacted"): d[:, 3],
+          ("Soil", "Taken away"): np.maximum(left, 0.0), ("Soil", "Brought in"): np.maximum(-left, 0.0)}
+    return {k: civilkit.span(np.quantile(v, 0.1), np.quantile(v, 0.9)) for k, v in of.items()}
 
 
 def assumptions(a: dict) -> dict:
