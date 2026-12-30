@@ -1154,6 +1154,7 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             self._api(lambda: {"tool": (q.get("tool") or [""])[0],
                                "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0]),
+                               "from": workflows.carried_over(self.app.need_project(), (q.get("tool") or [""])[0])[1],
                                "why_not": workflows.not_filled(self.app.need_project(), (q.get("tool") or [""])[0])})
         elif path == "/api/scenario":         # what restoring a kept scenario would change
             name = (urllib.parse.parse_qs(url.query).get("name") or [""])[0]

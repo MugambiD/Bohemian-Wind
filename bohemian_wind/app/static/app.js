@@ -2520,7 +2520,8 @@
   const inWords = (p, v) => (p.words || {})[v] || v;       // what a choice is called, where its code alone says too little
   function toolField(t, p, vals) {
     const id = 'tp-' + p.key, v = vals[p.key] ?? (p.default ?? '');
-    const why = v === '' && (NOT_FILLED[t.key] || {})[p.key], help = (why ? `<p class="note warn">${esc(why)}</p>` : '') + (p.help ? `<small>${esc(p.help)}</small>` : '');
+    const why = v === '' && (NOT_FILLED[t.key] || {})[p.key], of = (FROM[t.key] || {})[p.key],
+      help = (why ? `<p class="note warn">${esc(why)}</p>` : '') + (of && of.value === String(v) ? `<small class="from-run">${esc(of.text)}. </small>` : '') + (p.help ? `<small>${esc(p.help)}</small>` : '');
     const lab = `<label for="${id}">${esc(p.label)}${p.unit ? ', ' + esc(p.unit) : ''}${p.required ? '' : ' <small>optional</small>'}</label>`;
     if (p.kind === 'bool') return `<div class="field check"><label><input id="${id}" type="checkbox" data-tp="${esc(p.key)}"${v === true || v === 'true' ? ' checked' : ''}> ${esc(p.label)}</label>${help}</div>`;
     if (p.kind === 'choice') return `<div class="field">${lab}<select id="${id}" data-tp="${esc(p.key)}">${p.choices.map(c => `<option value="${esc(c)}"${String(v) === String(c) ? ' selected' : ''}>${esc(inWords(p, c))}</option>`).join('')}</select>${help}</div>`;
@@ -2593,16 +2594,17 @@
 
   // A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly
   // output, time series, boundary, position and settings. Only what exists, and never over what was typed.
-  const PREFILLED = {}, NOT_FILLED = {};      // what was asked for already; and what a project could not give a tool, with the reason
+  // What another tool of this project was given before (the line, the costs, the tariff) comes from its newest run, and the form says from which.
+  const PREFILLED = {}, NOT_FILLED = {}, FROM = {}, EMPTIED = new Set();      // what was asked for already; what a project could not give, with the reason; what came from an earlier run; what the user has emptied
   async function prefillTool(key) {
-    const p = S.project, mark = p ? [key, p.folder, ...(p.inputs || [])].join('|') : '';      // asked again once the project has more to give: a step has run since
+    const p = S.project, mark = p ? [key, p.folder, p.map_mark].join('|') : '';      // asked again once the project has more to give: a step or a tool has run since
     if (!p || PREFILLED[mark]) return;
     PREFILLED[mark] = true;
     let r;
     try { r = await api('/api/prefill?tool=' + encodeURIComponent(key)); } catch (e) { return; }
     const vals = toolValues[key] || (toolValues[key] = {});
     let n = 0;
-    Object.entries(r.values || {}).forEach(([k, v]) => { if (vals[k] === undefined || vals[k] === '') { vals[k] = v; n++; } });
+    Object.entries(r.values || {}).forEach(([k, v]) => { if ((vals[k] === undefined || vals[k] === '') && !EMPTIED.has(key + '|' + k)) { vals[k] = v; n++; if ((r.from || {})[k]) (FROM[key] || (FROM[key] = {}))[k] = { text: r.from[k], value: String(v) }; } });
     NOT_FILLED[key] = r.why_not || {};
     if (!n && Object.keys(NOT_FILLED[key]).length && view === 'tool:' + key) render(true);
     if (n && view === 'tool:' + key) { toast(`Filled in from ${p.name}: ${n} input${n > 1 ? 's' : ''}. Change any of them before running.`); render(true); }
@@ -3116,7 +3118,7 @@
   main.addEventListener('change', e => {
     const el = e.target;
     if (el.closest('.sitemap')) return;          // the map's own controls (map.js)
-    if (el.dataset.tp && view.startsWith('tool:')) { (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); if ($('#tool-places')) loadToolMap(); }
+    if (el.dataset.tp && view.startsWith('tool:')) { EMPTIED[el.type !== 'checkbox' && !el.value.trim() ? 'add' : 'delete'](view.slice(5) + '|' + el.dataset.tp); (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); if ($('#tool-places')) loadToolMap(); }
     if (el.id === 'watch-on' || el.id === 'watch-min' || el.id === 'watch-stale') {
       act(async () => {
         try { S = await api('/api/watch', { on: $('#watch-on').checked, minutes: $('#watch-min').value, stale_hours: $('#watch-stale').value }); }

@@ -1,0 +1,145 @@
+"""What an earlier run of a tool in this project was given, and what it found, for the next tool that asks the same.
+
+The length of the line, the cost table, the tariff, the demand, the parcels: several tools of one project need them, and each asked
+for them again. A form that opens takes them from the newest run that had them, and says from which. Only the inputs named here are
+carried, where they mean the same in both tools; what a project holds itself (its turbines, its homes, its own hourly output) comes
+from the project and never from a run.
+"""
+from __future__ import annotations
+
+import csv
+import re
+from pathlib import Path
+
+# one input under each name it has in the tools: {family: {tool: input}}
+_ECON = ("cash_flow", "economics_study", "compare_projects")
+_COSTS = ("design_chain", "cost_table", *_ECON)
+_LAND = ("parcels", "owner_change", "signed_land", "scenarios", "layout_search", "turbine_count", "layout_quiet_modes")
+FAMILIES = {
+    "costs": {t: "costs" for t in _COSTS},
+    **{k: {t: k for t in _ECON} for k in ("tariff_years", "after_per_mwh", "tariff_table", "tariff_rise_pct", "inflation_pct", "running_rise_pct", "start_year", "years", "ageing_pct", "build_pct",
+                                          "first_years_pct", "curtailment_pct")},
+    **{k: {t: k for t in ("design_chain", *_ECON)} for k in ("tariff_per_mwh", "return_pct")},
+    "real_or_nominal": {t: "terms" for t in _ECON},
+    "link_costs": {t: "link_costs" for t in ("economics_study", "compare_projects")},
+    "line_km": {"design_chain": "line_km", "grid_connection": "length_km", "compare_projects": "line_km"},
+    "voltages_kv": {"design_chain": "voltages_kv", "grid_connection": "voltages_kv"},
+    "connection_lat": {"design_chain": "connection_lat"}, "connection_lon": {"design_chain": "connection_lon"},
+    "connections": {"grid_connection": "alternatives"},
+    "generation": {"storage": "generation", "generation_vs_demand": "generation", "line_rating": "generation", "hybrid_connection": "wind"},
+    "generation_utc_offset_h": {"storage": "generation_utc_offset_h", "generation_vs_demand": "generation_utc_offset_h", "hybrid_connection": "wind_utc_offset_h"},
+    "demand": {"storage": "demand", "generation_vs_demand": "demand"}, "demand_utc_offset_h": {"storage": "demand_utc_offset_h", "generation_vs_demand": "demand_utc_offset_h"},
+    **{k: {"storage": k, "hybrid_connection": k} for k in ("power_mw", "energy_mwh", "round_trip_pct")},
+    "solar": {"hybrid_connection": "solar"}, "solar_utc_offset_h": {"hybrid_connection": "solar_utc_offset_h"},
+    "parcels": {t: "parcels" for t in _LAND},
+    "owners_table": {t: "terms" for t in _LAND if t != "scenarios"}, "status_words": {t: "status_words" for t in _LAND if t != "scenarios"},
+    "entrance_lat": {"access_roads": "entrance_lat", "design_chain": "entrance_lat", "layout_search": "access_lat"},
+    "entrance_lon": {"access_roads": "entrance_lon", "design_chain": "entrance_lon", "layout_search": "access_lon"},
+    "existing_roads": {"access_roads": "existing_roads", "design_chain": "existing_roads"},
+    "masts": {"several_masts": "masts", "mast_cross_check": "masts"},
+    "neighbours": {t: "neighbours" for t in ("noise_receptors", "flicker_schedule", "visibility", "wake_study")},
+    "viewpoints": {"visibility": "viewpoints"},
+}
+# what a run leaves behind that another tool takes as an input: {tool: {input: (the tool that made it, its file)}}
+MADE = {t: {"quantities": ("design_chain", "quantities.csv"), "civil_bill": ("design_chain", "4 Civil quantities/bill_of_quantities.csv")} for t in ("cost_table", "cash_flow", "economics_study")}
+# the clock of a series goes with the series, and with no other
+CLOCK_OF = {"generation_utc_offset_h": "generation", "demand_utc_offset_h": "demand", "solar_utc_offset_h": "solar"}
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _runs(project) -> dict:
+    """{tool: the folder of its newest run in the project}; runs on invented data are passed over."""
+    from . import workflows  # noqa: PLC0415
+    out = {}
+    for t in sorted({t for f in FAMILIES.values() for t in f}):
+        rec = workflows.latest_tool_run(project, t)
+        if rec:
+            out[t] = rec
+    return out
+
+
+def _folder(project, rec: dict) -> Path:
+    """The folder of a run, in the project's folder wherever that stands now."""
+    return project.folder / "tools" / (re.split(r"[\\/]", str(rec.get("folder") or "").rstrip("\\/"))[-1] or "-")
+
+
+def _when(rec: dict) -> str:
+    """The run in words: its tool, and the day and the time."""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})", str(rec.get("at") or ""))
+    return f"“{rec.get('title') or rec.get('tool')}”" + (f", {int(m.group(3))} {MONTHS[int(m.group(2)) - 1]}, {m.group(4)}" if m else "")
+
+
+def _file(project, path: str) -> str | None:
+    """A file of the user's own that still is where it was, or was found after a move. Not one of the project: that one comes from the
+    project itself, as it stands now."""
+    from . import places  # noqa: PLC0415
+    p = Path(path)
+    if not p.exists():
+        p = places.look(project, path) or p
+    try:
+        return None if not p.exists() or p.resolve().is_relative_to(project.folder.resolve()) else str(p)
+    except OSError:
+        return None
+
+
+def _line_found(project, rec: dict) -> float | None:
+    """The length of the line as the design worked it out along its route."""
+    try:
+        with open(_folder(project, rec) / "quantities.csv", newline="", encoding="utf-8") as fh:
+            return next((round(float(r["quantity"]), 1) for r in csv.DictReader(fh) if r.get("item") == "line" and r.get("unit") == "km"), None)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def of(project, tool: str, own=()) -> tuple:
+    """({input: value}, {input: where it is from}) that earlier runs in this project have for a tool. own: the inputs that the project
+    itself gives this tool."""
+    from . import toolbox  # noqa: PLC0415
+    params = {p["key"]: p for t in toolbox.listing() if t["key"] == tool for p in t["params"]}
+    mine = {fam: names[tool] for fam, names in FAMILIES.items() if tool in names and names[tool] in params}
+    made = {k: v for k, v in MADE.get(tool, {}).items() if k in params}
+    if not mine and not made:
+        return {}, {}
+    runs, values, said, by = _runs(project), {}, {}, {}
+    for fam, key in sorted(mine.items(), key=lambda q: q[0] in CLOCK_OF):            # a series first, then its clock
+        if key in own or (fam in CLOCK_OF and CLOCK_OF[fam] not in by):
+            continue
+        best = None
+        for t, name in FAMILIES[fam].items():
+            rec = runs.get(t)
+            if fam in CLOCK_OF and rec is not by[CLOCK_OF[fam]]:
+                continue
+            v = (rec.get("inputs") or {}).get(name) if rec else None
+            if rec and fam == "line_km" and t == "design_chain":
+                v = _line_found(project, rec) or v                      # along the route, where a place was given and no length
+            if v in (None, "") or (best and str(rec.get("at") or "") <= str(best[1].get("at") or "")):
+                continue
+            kind = params[key]["kind"]
+            if kind in ("file", "folder"):
+                v = _file(project, str(v))
+            elif kind in ("number", "integer"):
+                try:
+                    v = int(float(v)) if kind == "integer" else float(v)
+                except (TypeError, ValueError):
+                    v = None
+                lo, hi = params[key].get("low"), params[key].get("high")
+                if v is not None and ((lo is not None and v < lo) or (hi is not None and v > hi)):
+                    v = None
+            elif kind == "choice" and v not in params[key]["choices"]:
+                v = None
+            if v not in (None, "") and v != params[key].get("default"):
+                best = (v, rec)
+        if best:
+            values[key], said[key], by[fam] = best[0], f"As in {_when(best[1])}", best[1]
+    if "connection_lat" in values and "connection_lon" in values:       # the place says it: a length beside it would be a second answer
+        values.pop("line_km", None), said.pop("line_km", None)
+    if values.get("alternatives"):
+        values.pop("length_km", None), said.pop("length_km", None)
+    at = str((project.result("layout") or {}).get("at") or "")
+    for key, (t, name) in made.items():
+        rec = runs.get(t)
+        if key not in own and rec and str(rec.get("at") or "") > at and not project.stale_reason("layout"):      # worked out for the layout of now, and for no other
+            f = _folder(project, rec) / name
+            if f.is_file():
+                values[key], said[key] = str(f), f"Made by {_when(rec)}"
+    return values, said

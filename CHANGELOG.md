@@ -11,6 +11,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A scenario or a draft can be deleted,** with a question first; `bohemian-wind layout delete` does the same on the command line. The one in use stays.
 - **A typical year for a mast that missed a calendar month.** *Layout and energy*, *Hour by hour*, now offers to fill the month from the long-term reference: hour by hour from ERA5 or another hourly series, else by the ratio of the monthly means. It is done only when you ask, every filled hour is marked as filled, and it can be taken out again. The yearly energy stays as it is.
 
+- **What one tool was given need not be given again to the next.** A tool that opens in a project takes the cost table, the tariff, the length of the line, the hourly files, the parcels, the masts and more from the newest run that had them, and says under the field which run that was. *Alternatives side by side* has a field for the length of the line, so two layouts are compared without an extra file. A field you empty stays empty.
+
 ### Fixed
 - **The mouse wheel no longer changes a figure.** Turned over a number field that had the cursor, it stepped the value, and the program saved it without a word: an elevation, a hub height. Now the page scrolls and the figure stays.
 - **What you are typing stays when the page is drawn again.** After a run, a saved setting or inputs filled in late, the field keeps the cursor and the text typed so far. A saved setting no longer takes away what stands typed in another field.

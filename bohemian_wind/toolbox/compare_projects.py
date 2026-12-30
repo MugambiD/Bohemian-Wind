@@ -93,6 +93,11 @@ def gather(a: dict, table: costs.Table, notes: list) -> tuple:
     common_q = econkit.rotor_area(by.pop("", {}))
     if "energy" in common_q or "energy p90" in common_q:
         raise ToolError("The energy is given for all the alternatives at once. Give each its own row.")
+    if a.get("line_km"):
+        if "line" in common_q or any("line" in q for q in by.values()):
+            notes.append(f"The length of the line is in the file of the alternatives: that one counts, and not the {float(a['line_km']):g} km of the form.")
+        else:
+            common_q["line"] = costs.Quantity("line", float(a["line_km"]), "km", "the length given in the form, the same for every alternative")
     p, found, words = None, [], ""
     if a.get("project"):
         p = econkit.open_project(a["project"])
@@ -252,6 +257,7 @@ register(Tool(
                                                           "A row can name another file under 'file', such as a layout's own bill of quantities."),
      Param("project", "Project folder", "folder", help="Optional: compares the layouts kept in it. The file above can then add quantities to each."),
      Param("names", "Layouts to compare", "text", help="With a project: their names, with semicolons between them. Leave empty for all, up to six."),
+     Param("line_km", "Length of the line to the grid", "number", unit="km", low=0, high=500, help="The same for every alternative. Needed where your cost table has an amount per km of line."),
      Param("own_error_pct", "Error of each energy that is its own", "number", default=OWN_PCT, unit="%", low=0, high=30, help="One deviation, in per cent of the energy: the wakes (1 %) and the losses (2 %) of the program's own uncertainty budget."),
      Param("curve_error_pct", "Error of a turbine's power curve", "number", default=CURVE_PCT, unit="%", low=0, high=30, help="One deviation, from the same budget. Alternatives with the same turbine share it."),
      Param("link_costs", "How far the cost items go together", "number", default=0.5, low=0, high=1, help="0: each on its own. 1: all in step. A provisional value half way.")]

@@ -381,16 +381,56 @@ def _whole_year(project) -> bool:
 
 
 def prefill(project, tool_key: str) -> dict:
-    """The inputs a tool can take from the project. Only what exists is given; the user can change any of it before
-    running the tool."""
+    """The inputs a tool can take from the project, and from the tools that ran in it before. Only what exists is given; the user can
+    change any of it before running the tool."""
+    out = _from_the_project(project, tool_key)
+    return {**carried_over(project, tool_key, out)[0], **out}
+
+
+def _from_the_project(project, tool_key: str) -> dict:
     from . import toolbox  # noqa: PLC0415
-    keys = {p["key"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
-    out = {k: v for k, v in from_project(project).items() if k in keys}
+    keys = {p["key"]: p["kind"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
+
+    def fits(k: str, v) -> bool:                   # "turbines" is a file of positions in one tool and their number in another
+        if keys[k] not in ("number", "integer"):
+            return True
+        try:
+            return float(v) == float(v)
+        except (TypeError, ValueError):
+            return False
+    out = {k: v for k, v in from_project(project).items() if k in keys and fits(k, v)}
     if "generation" in out and tool_key in WHOLE_YEAR and not _whole_year(project):
         out.pop("generation")                      # only the measured months: these tools need every hour of a year, or take the project's own load instead
     if tool_key == "mast_position" and (project.folder / "terrain" / "grid.npz").is_file():
         out["terrain"] = "project"                 # the terrain its energy rests on: the uncertainty then is the one the energy step would give
+    out.update({k: v for k, v in _of_the_layout(project, tool_key).items() if k in keys})
     return out
+
+
+def carried_over(project, tool_key: str, own: dict | None = None) -> tuple:
+    """({input: value}, {input: from which run}) of what earlier runs in the project were given or found (carried.py)."""
+    from . import carried  # noqa: PLC0415
+    try:
+        return carried.of(project, tool_key, _from_the_project(project, tool_key) if own is None else own)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):       # a run record of another version, or cut off: the form opens without it
+        return {}, {}
+
+
+def _of_the_layout(project, tool_key: str) -> dict:
+    """The size of the farm and its turbine, for the tools that ask for them by a name that means something else in other tools."""
+    lay = project.result("layout") or {}
+    t = lay.get("turbine") or {}
+    out = {}
+    if tool_key == "grid_connection" and lay.get("capacity_mw"):
+        out["farm_mw"] = round(float(lay["capacity_mw"]), 3)
+    if tool_key == "collector_network" and t.get("rated_kw"):
+        out["rated_mw"] = round(float(t["rated_kw"]) / 1000.0, 3)
+    if tool_key in ("turbine_operation", "turbine_density", "turbine_suitability") and str(project.s["layout"].get("turbine") or "").endswith("]"):
+        out["turbine"] = project.s["layout"]["turbine"]
+    if tool_key == "wildlife_stops":
+        site = project.s.get("site") or {}
+        out.update({"latitude": site.get("lat"), "longitude": site.get("lon")})
+    return {k: v for k, v in out.items() if v not in (None, "")}
 
 
 def not_filled(project, tool_key: str) -> dict:
@@ -427,6 +467,7 @@ def from_project(project) -> dict:
     found.update({"hub_m": L.get("hub_m"), "rotor_m": L.get("rotor_m"), "sound_power_dba": E.get("sound_power_dba"),
                   "limit_dba": E.get("noise_limit_dba"), "limit_hours_year": E.get("flicker_hours_limit"),
                   "limit_min_day": E.get("flicker_minutes_limit")})
+    found["atlas_dir"] = _file(project, (s.get("map") or {}).get("gwa_dir")) or _file(project, (s.get("data") or {}).get("atlas_dir"))
     C = L.get("costs") or {}
     found.update({"capex_per_mw": C.get("capex_per_mw"), "opex_per_mw_year": C.get("opex_per_mw_year"), "link_per_m": C.get("link_per_m"),
                   "years": C.get("years"), "return_pct": C.get("discount_pct"), "currency": C.get("currency")})

@@ -264,6 +264,7 @@ details.settings[open] .sf-act::before { transform: rotate(-135deg) translateY(-
 .field:last-child { margin-bottom: 0; }
 .field label, .field .lab { font-size: 13px; color: var(--ink-2); }
 .field small { color: var(--muted); font-size: 12px; }
+.field small.from-run { display: block; color: var(--signal); }
 .field input[type=text], .field input[type=number], .field select { width: 100%; background: var(--field); border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 10px; min-height: 38px; }
 .field input:hover, .field select:hover { border-color: var(--muted); }
 .field input:disabled, .field select:disabled { opacity: 0.55; }
