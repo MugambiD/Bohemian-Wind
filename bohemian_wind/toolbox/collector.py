@@ -32,7 +32,23 @@ def duration_of(a: dict, rated_mw: float) -> flow.Duration:
         if mw.max() > 1.02 * rated_mw:
             raise ToolError(f"{Path(a['generation']).name} goes up to {mw.max():.1f} MW, more than the {rated_mw:g} MW of these turbines: are the number and the rated power right?")
         return flow.from_hours(mw, rated_mw)
+    if a.get("project"):                                              # no year of hours given: what the project itself knows of its output
+        from ..energy import EnergyError, spread  # noqa: PLC0415
+        from ..project import Project, ProjectError  # noqa: PLC0415
+        try:
+            s = spread.of_project(Project.open(a["project"]))
+        except (ProjectError, EnergyError, ValueError, KeyError) as e:
+            raise ToolError(f"The output of the project's layout could not be read: {e} Give an hourly generation, or take the project out to use a wind you type.") from e
+        return flow.from_shares(s.share, s.hours, s.source)
     return flow.from_weibull(float(a["weibull_a"]), float(a["weibull_k"]), rated=float(a["rated_speed_ms"]))
+
+
+def typed_wind(dur: flow.Duration) -> str:
+    """What the first line of a result says when the losses over the year rest on no project's output."""
+    return f" The losses over the year rest on {dur.typed}, typed in the form and not taken from a project." if dur.typed else ""
+
+
+PROJECT = Param("project", "Or a project", "folder", help="Optional: its layout's own output through the year, when there is no hourly file of a whole year. The year's energy is then that of the layout.")
 
 
 def cables_of(a: dict, kv: float) -> tuple:
@@ -177,7 +193,7 @@ def run(a: dict, out: Path, log) -> dict:
                "rows": [[t, f"{data[k]['charging_mvar']:.2f}", f"{data[k]['q_full_mvar']:+.2f}", f"{data[k]['q_idle_mvar']:+.2f}"] for k, t in LAYOUTS]},
               assumptions(a, b["own"])]
     return {
-        "headline": f"{n} turbines of {mw:g} MW need {first['cable_m'] / 1000:.1f} km of cable in branches or {data['strings']['cable_m'] / 1000:.1f} km in strings, losing {first['loss_year_pct']:.2f} and {data['strings']['loss_year_pct']:.2f} % of the energy a year.",
+        "headline": f"{n} turbines of {mw:g} MW need {first['cable_m'] / 1000:.1f} km of cable in branches or {data['strings']['cable_m'] / 1000:.1f} km in strings, losing {first['loss_year_pct']:.2f} and {data['strings']['loss_year_pct']:.2f} % of the energy a year.{typed_wind(q)}",
         "tiles": [{"k": "Turbines to a cable", "v": f"at most {b['most']}", "s": f"{mw:g} MW each at {kv:g} kV"}, {"k": "Branches", "v": f"{first['cable_m'] / 1000:.2f} km", "s": f"{first['loss_year_mwh']:,.0f} MWh lost a year"},
                   {"k": "Strings", "v": f"{data['strings']['cable_m'] / 1000:.2f} km", "s": f"{data['strings']['loss_year_mwh']:,.0f} MWh lost a year"}, {"k": "Shortest tree", "v": f"{data['tree']['trench_m'] / 1000:.2f} km", "s": "the least trench"},
                   {"k": "Load over the year", "v": f"{100 * q.capacity_factor:.0f} %", "s": q.source}],
@@ -225,8 +241,9 @@ register(Tool(
      Param("cables", "Your cables", "file", help="Optional: a CSV with name, r_ohm_per_km, x_ohm_per_km, c_nf_per_km, ampacity_a, and price_per_m if you like. Without it, invented example cables are used."),
      Param("roads", "Roads to follow", "file", help="Optional: the roads.geojson of the access roads tool. The cables then run along the roads; the substation must be on one of them."),
      keepout.param("Without roads to follow, the cables go round its areas without any works."),
-     Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv, for the losses over the year. Without it a wind climate is used."),
-     Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file."),
+     Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv, for the losses over the year. Without it the project below is used, and without a project the wind climate you type."),
+     PROJECT,
+     Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
      Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6),
      Param("voltage_kv", "Voltage", "number", default=33.0, unit="kV", low=1, high=150),
      Param("loss_value", "Value of a lost MWh", "number", low=0, high=1e6, help="Optional, with prices in the cable table: each stretch then gets the cable that costs least over the life."),

@@ -1121,7 +1121,8 @@ class Handler(BaseHTTPRequestHandler):
             from .. import workflows  # noqa: PLC0415
             q = urllib.parse.parse_qs(url.query)
             self._api(lambda: {"tool": (q.get("tool") or [""])[0],
-                               "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0])})
+                               "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0]),
+                               "why_not": workflows.not_filled(self.app.need_project(), (q.get("tool") or [""])[0])})
         elif path == "/api/study":
             self._api(self.app.study)
         elif path == "/api/overview":
@@ -1184,6 +1185,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/layout": lambda: app.layout_action(body),
             "/api/attach": lambda: app.change(lambda p: p.attach(str(body.get("kind")), body.get("path") or "")),
             "/api/baseline": lambda: app.baseline_action(body),
+            "/api/hours": lambda: app.change(lambda p: p.fill_hours(bool(body.get("fill")), log=lambda m: None)),
             "/api/study": lambda: app.study_action(body),
             "/api/study/look": lambda: app.study_look(body),
             "/api/run": lambda: app.run_workflow(body) if body.get("workflow") is not None else app.start(body.get("steps") or [body.get("step")]),

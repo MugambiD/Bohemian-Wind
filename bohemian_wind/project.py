@@ -103,6 +103,9 @@ def _feed_map(s: dict) -> dict:
             "shear_alpha": s["data"].get("shear_alpha")}
 
 
+# What stands among the layout's settings and changes no turbine and no yearly energy: the hours are written again by themselves (fill_hours)
+NOT_THE_LAYOUT = ("fill_months",)
+
 # The settings each step works from. When one of them, or a file it names, changes after the step ran, the result no
 # longer belongs to the settings on the screen and the step is out of date. Settings that reach a step only through
 # an earlier one are left to that one: the position of the mast is in step 1, and everything rests on step 1.
@@ -117,7 +120,7 @@ FEEDS = {
                           if (s["data"].get("source") or "mast") != "mast" else {})},
     "longterm": _feed_longterm,
     "map": _feed_map,
-    "layout": lambda s: {**_without_unset(s["layout"], {"objective": ("energy", None, ""), "costs": ({}, None)}),
+    "layout": lambda s: {**_without_unset({k: v for k, v in s["layout"].items() if k not in NOT_THE_LAYOUT}, {"objective": ("energy", None, ""), "costs": ({}, None)}),
                          # the distances stated for a named place are rules of the layout as soon as there is one
                          **({"stated": [{k: x.get(k) for k in ("id", "kind", "coords", "distance_m", "feature")} for x in s["study"]["stated"]]} if (s.get("study") or {}).get("stated") else {}),
                          # and so are the other restrictions of the register that keep land clear
@@ -2383,7 +2386,7 @@ class Project:
     def _hourly(self, table, other, res: dict, clim: dict, turbine, alpha: float, scale: float, log=print) -> dict:
         """The farm's output hour by hour (energy.hourly), written beside the turbine table; never stops the step."""
         from .energy import EnergyError, hourly  # noqa: PLC0415
-        for old in hourly.FILES:                   # a file from an earlier layout must not stand beside this one
+        for old in (*hourly.FILES, hourly.TABLE):  # a file from an earlier layout must not stand beside this one
             (self.folder / "layout" / old).unlink(missing_ok=True)
         if table is None:
             return {"error": "No output table was made for this layout."}
@@ -2393,22 +2396,90 @@ class Project:
         try:
             if not data.get("run_dir"):
                 raise EnergyError("Mast data left no run folder: check the mast data again.")
-            out = hourly.write(self.path("layout", "x").parent, self.path(data["run_dir"]), table,
-                               climate_height_m=float(clim["height_m"]), hub_m=turbine.hub_m, alpha=float(alpha),
-                               scale=float(scale), vane_offset_deg=self.vane_offset()[0], other=float(other),
-                               capacity_mw=float(res["capacity_mw"]), p50_gwh=float(res["p50_gwh"]),
-                               site_name=self.s.get("name") or "", log=log, library=turbine.library)
+            how = {"climate_height_m": float(clim["height_m"]), "hub_m": float(turbine.hub_m), "alpha": float(alpha), "scale": float(scale), "vane_offset_deg": float(self.vane_offset()[0]),
+                   "other": float(other), "capacity_mw": float(res["capacity_mw"]), "p50_gwh": float(res["p50_gwh"]), "library": turbine.library}
+            np.savez_compressed(self.path("layout", hourly.TABLE), **table, how=json.dumps({**how, "run_dir": data["run_dir"]}))
+            out = self._write_hours(table, data["run_dir"], how, log)
         except EnergyError as e:
             log(f"Hourly output not written: {e}")
             return {"error": str(e)}
         except Exception as e:  # noqa: BLE001  (the annual energy stands without it)
             log(f"Hourly output not written: {e}")
             return {"error": f"The hourly output could not be made: {e}"}
+        for c in out["cautions"]:
+            res["warnings"].append("Hourly output: " + c)
+        return out
+
+    def _write_hours(self, table: dict, run_dir: str, how: dict, log=print) -> dict:
+        from .energy import hourly  # noqa: PLC0415
+        fill = self._made_months if self.s["layout"].get("fill_months") else None
+        out = hourly.write(self.path("layout", "x").parent, self.folder / run_dir, table, **how, site_name=self.s.get("name") or "", log=log, fill=fill)
         for k in ("typical_csv", "measured_csv", "readme"):
             if out.get(k):
                 out[k] = f"layout/{out[k]}"
-        for c in out["cautions"]:
-            res["warnings"].append("Hourly output: " + c)
+        return out
+
+    def _made_months(self, h, gone: list) -> tuple:
+        """The calendar months that were not measured, from the long-term reference this project already has: hour by hour where its file
+        has the hours, else from its monthly means (energy.months). Nothing is downloaded."""
+        from . import longterm  # noqa: PLC0415
+        from .energy import months  # noqa: PLC0415
+        from .longterm import references  # noqa: PLC0415
+        cfg, why = self.s["longterm"], ""
+        second = self.resolve(cfg.get("second_file"))
+        if second is not None and second.is_file():
+            try:
+                site = self.site()
+                r = references.read(second, near=(site["lat"], site["lon"]))
+                if r.step_h <= 1.0:
+                    made, said, facts = months.from_hours(h, r.table, gone)
+                    return made, {m: f"{r.name}, {t}" for m, t in said.items()}, {**facts, "reference": r.name}
+                why = f"{r.name} has no hours"
+            except (ValueError, ProjectError) as e:              # months.CannotFill is one of them
+                why = str(e).rstrip(".")
+        own = [self.resolve(cfg.get("monthly_file")) if cfg.get("source") == "file" else None, self.folder / "longterm" / "power_monthly.json"]
+        f = next((x for x in own if x is not None and x.is_file()), None)
+        ref = longterm.read_power(f) if f is not None else longterm.read_reference_file(second)[0] if second is not None and second.is_file() else None
+        if ref is None:
+            raise months.CannotFill("this project has no long-term reference yet. Run Long-term reference first.")
+        made, said, facts = months.from_months(h, ref, gone)
+        name = longterm.POWER_CREDIT.split(": ", 1)[-1].rstrip(".") if f is not None else second.name
+        return made, {m: f"{t} (ratio of the reference's monthly means)" for m, t in said.items()}, {**facts, "reference": name, **({"why_no_hours": why} if why else {})}
+
+    def fill_hours(self, on: bool, log=print) -> dict:
+        """Have the calendar months that the mast did not measure filled from the long-term reference, or take the filled hours out again.
+        The turbines, the wakes and the yearly energy stay as they are; only the hourly files are written again."""
+        from .energy import EnergyError, hourly  # noqa: PLC0415
+        lay = self.result("layout")
+        if not lay:
+            raise ProjectError("There is no layout yet: run Layout and energy first.")
+        if self.stale_reason("layout"):
+            raise ProjectError(f"The layout is out of date ({self.stale_reason('layout')}). Run Layout and energy first.")
+        f = self.folder / "layout" / hourly.TABLE
+        if not f.is_file():
+            raise ProjectError("This layout was made by an earlier version, which did not keep what the hours are made from. Run Layout and energy once more, then fill the month.")
+        L = self.s["layout"]
+        was = L.get("fill_months")
+        try:
+            with np.load(f) as z:
+                table, how = {k: z[k] for k in z.files if k != "how"}, json.loads(str(z["how"]))
+            run_dir = how.pop("run_dir")
+            L["fill_months"] = "reference" if on else ""
+            out = self._write_hours(table, run_dir, how, log)
+            refused = out.get("cannot_fill") if on else None
+            if refused:                                # as it was, and the reason in words
+                L["fill_months"] = was
+                self._write_hours(table, run_dir, how, log)
+                raise ProjectError(f"The hours could not be filled: {refused}")
+        except (EnergyError, OSError, ValueError, KeyError) as e:
+            L["fill_months"] = was
+            raise ProjectError(f"The hourly files could not be written again: {e}") from e
+        lay["hourly"] = out
+        lay["warnings"] = [w for w in lay.get("warnings") or [] if not str(w).startswith("Hourly output: ")] + ["Hourly output: " + c for c in out["cautions"]]
+        place = self.folder / "layout" / "layout.json"
+        if place.is_file():                        # the same record beside the files
+            place.write_text(jsonout.dumps({**json.loads(place.read_text(encoding="utf-8")), "hourly": out, "warnings": lay["warnings"]}, indent=1), encoding="utf-8")
+        self.save()
         return out
 
     # ---------- step 5: noise and shadow flicker ----------

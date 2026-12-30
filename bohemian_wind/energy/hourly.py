@@ -36,6 +36,7 @@ import pandas as pd
 from .. import climate as _climate
 from ..notices import HOURLY_NOTE as NOTICE
 from . import EnergyError
+from . import months as months_
 from .. import tables
 
 WS_STEP = 0.5
@@ -48,6 +49,7 @@ FACTOR_CAUTION = 0.05         # a calibration factor further than this from 1 is
 FILLED_CAUTION_PCT = 10.0
 TIMESERIES = ("timeseries_by_height.csv", "timeseries_with_flags.csv")
 FILES = ("hourly_output_typical_year.csv", "hourly_output_measured.csv", "hourly_output_README.txt")
+TABLE = "farm_table.npz"      # the farm's output for every wind, kept with the layout: the hours can be written again without the wakes being worked out again
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
 
@@ -135,8 +137,10 @@ def hours(ws: pd.Series, wd: pd.Series | None) -> pd.DataFrame:
     return out
 
 
-def typical_year(h: pd.DataFrame) -> tuple:
-    """(8,760 hours with ws, wd and source, {month number: 'YYYY-MM' it came from})."""
+def typical_year(h: pd.DataFrame, made: dict | None = None, said: dict | None = None) -> tuple:
+    """(8,760 hours with ws, wd and source, {month number: 'YYYY-MM' it came from}). made, said: the calendar months that were not measured
+    and that the user asked to have filled (energy.months); their hours are marked "filled"."""
+    made, said = made or {}, said or {}
     h = h[h["ws"].notna()]
     if h.empty:
         raise EnergyError("No hour of the mast record has enough valid records.")
@@ -147,7 +151,7 @@ def typical_year(h: pd.DataFrame) -> tuple:
         c = counts[[p.month == m for p in counts.index]]
         if len(c):
             chosen[m] = max(c.index, key=lambda p: (int(c[p]), p.year))       # most hours; the later year on a tie
-        else:
+        elif m not in made:
             missing.append(MONTHS[m - 1])
     if missing:
         raise EnergyError(f"The mast record holds no hour in {', '.join(missing)}: a typical year needs every calendar "
@@ -163,6 +167,13 @@ def typical_year(h: pd.DataFrame) -> tuple:
     for m in range(1, 13):
         sel = ref.month == m
         idx = ref[sel]
+        if m not in chosen:                                        # not measured: made from the reference
+            got = made[m].reindex(pd.MultiIndex.from_arrays([idx.day, idx.hour]))
+            by_hour = made[m]["ws"].groupby(level=1).mean()
+            out.iloc[np.flatnonzero(sel), 0] = np.where(got["ws"].notna(), got["ws"], by_hour.reindex(idx.hour).fillna(made[m]["ws"].mean()).to_numpy())
+            out.iloc[np.flatnonzero(sel), 1] = got["wd"].to_numpy()
+            out.iloc[np.flatnonzero(sel), 2] = f"filled, {said.get(m, 'reference')}"
+            continue
         first = chosen[m].year
         for yi, y in enumerate([first] + [y for y in years_by_month[m] if y != first]):
             todo = sel & (out["source"] == "").to_numpy()
@@ -189,7 +200,7 @@ def typical_year(h: pd.DataFrame) -> tuple:
             out.iloc[rows, 2] = "hour-of-day mean"
     out["ws"] = out["ws"].astype(float)
     out["wd"] = out["wd"].astype(float)
-    return out, {m: str(chosen[m]) for m in range(1, 13)}
+    return out, {m: str(chosen[m]) if m in chosen else f"filled, {said.get(m, 'reference')}" for m in range(1, 13)}
 
 
 def output(ws, wd, table: dict) -> tuple:
@@ -236,9 +247,10 @@ def calibrate(ws, wd, table: dict, other: float, target_mwh: float) -> tuple:
 
 def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float, alpha: float, scale: float,
           vane_offset_deg: float, other: float, capacity_mw: float, p50_gwh: float, site_name: str = "",
-          log=lambda m: None, library: str = "") -> dict:
+          log=lambda m: None, library: str = "", fill=None) -> dict:
     """Write the hourly files into folder (the project's layout folder) and return what they hold. library: the turbine of the
-    user's library the layout was made with; empty for the generic one."""
+    user's library the layout was made with; empty for the generic one. fill: asked for the calendar months that were not measured,
+    with the mast's hours and the list of those months; it gives (made, said, facts) of energy.months, or raises CannotFill."""
     folder = Path(folder)
     for old in FILES:
         (folder / old).unlink(missing_ok=True)
@@ -252,11 +264,24 @@ def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float
     out = {"factor": 1.0, "carry": float(carry), "source_file": source_file, "notes": notes, "cautions": cautions,
            "measured_csv": None, "typical_csv": None, "readme": None, "capacity_mw": float(capacity_mw)}
     target = p50_gwh * 1000.0 * HOURS_YEAR / HOURS_P50
-    ty, months = None, {}
+    ty, months, made, said = None, {}, {}, {}
+    gone = months_.missing(h)
+    if gone and len(gone) < 12:
+        out["missing_months"] = [MONTHS[m - 1] for m in gone]
+        if fill is not None:
+            try:
+                made, said, out["filled_with"] = fill(h, gone)
+            except months_.CannotFill as e:
+                out["cannot_fill"] = str(e)
+                cautions.append(f"{months_.in_words(gone)} could not be filled: {e}")
     try:
-        ty, months = typical_year(h)
+        ty, months = typical_year(h, made, said)
     except EnergyError as e:
         notes.append(str(e))
+    if made and ty is not None:
+        out["filled_months"] = [MONTHS[m - 1] for m in sorted(made)]
+        notes.append(f"{months_.in_words(sorted(made))} {'was' if len(made) == 1 else 'were'} not measured. " + ("Its" if len(made) == 1 else "Their") + " hours are made from the long-term reference and are marked "
+                     f"\"filled\" in the file ({'; '.join(said[m] for m in sorted(made))}). They give the year its shape and are no measurement; the P50 is the same with and without them.")
     if ty is not None:
         s, e = calibrate(ty["ws"].to_numpy(), ty["wd"].to_numpy(), table, other, target)
         raw = float(output(ty["ws"].to_numpy(), ty["wd"].to_numpy(), table)[1].sum() * other)
@@ -270,7 +295,7 @@ def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float
         out["filled_pct"] = round(filled, 1)
         if filled > FILLED_CAUTION_PCT:
             cautions.append(f"{filled:.0f} % of the typical year's hours were not measured in the month chosen for them "
-                            "and were filled from another year or from the month's mean day: the hour-to-hour "
+                            f"and were filled from {'the long-term reference, ' if made else ''}another year or from the month's mean day: the hour-to-hour "
                             "swings there are smoother than real ones.")
         ws_ty = ty["ws"].to_numpy() * s
         g, n = output(ws_ty, ty["wd"].to_numpy(), table)
@@ -286,7 +311,7 @@ def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float
         out["months_used"] = {MONTHS[m - 1]: v for m, v in months.items()}
         out["typical_gwh"] = float(net.sum() / 1000.0)
         out["capacity_factor"] = float(net.mean() / capacity_mw)
-        out["by_month"] = [{"month": MONTHS[m - 1][:3], "gwh": round(float(net[ty.index.month == m].sum()) / 1000.0, 2),
+        out["by_month"] = [{"month": MONTHS[m - 1][:3], **({"filled": True} if m in made else {}), "gwh": round(float(net[ty.index.month == m].sum()) / 1000.0, 2),
                             "capacity_factor": round(float(net[ty.index.month == m].mean() / capacity_mw), 3)}
                            for m in range(1, 13)]
         by_hour = pd.Series(net).groupby(ty.index.hour).mean()
@@ -338,8 +363,8 @@ def _readme(o: dict, site_name: str, top: float, hub: float, alpha: float, scale
              "  after_wake_mw       after the wakes of the other turbines",
              "  net_mw              after wakes and the other losses of the table of assumptions",
              f"  capacity_factor     net_mw over the installed {capacity:g} MW",
-             "  source              (typical year) measured YYYY-MM, other year YYYY-MM (same hour, another year), or "
-             "hour-of-day mean (that month's mean day)", "",
+             "  source              (typical year) measured YYYY-MM, other year YYYY-MM (same hour, another year), "
+             "hour-of-day mean (that month's mean day)" + (", or filled (no measurement: made from the long-term reference)" if o.get("filled_months") else ""), "",
              "How it was made",
              f"  Speeds: the records at {top:g} m averaged to hours (two thirds of an hour's records needed), carried to "
              f"{hub:g} m with shear exponent {alpha:.3f}, times the speed scale {scale:.3f} the annual energy rests on "

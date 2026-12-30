@@ -77,7 +77,13 @@ def run(a: dict, out: Path, log) -> dict:
     folder = str(p.folder)
     common.write_csv(out / "turbines.csv", ["name", "latitude", "longitude"], [[q["id"], f"{q['lat']:.6f}", f"{q['lon']:.6f}"] for q in pos])
     turbines = str((out / "turbines.csv").resolve())
-    hourly = p.folder / "layout" / "hourly_output_typical_year.csv"
+    from ..energy import spread  # noqa: PLC0415
+    from ..project import ProjectError  # noqa: PLC0415
+    try:                                                              # how the layout's own energy is spread over the year: the losses in cables and line rest on it
+        year, no_year = spread.of_project(p).source, ""
+    except (ProjectError, ValueError, KeyError) as e:
+        year, no_year = "", str(e)
+    output = {"project": folder} if year else {}
     made, why = {}, {}
 
     def stage(key: str, values: dict, needs: str = "") -> dict | None:
@@ -114,7 +120,7 @@ def run(a: dict, out: Path, log) -> dict:
     b = stage("bill", {"turbines": turbines, "roads": roads, "max_gradient_pct": a["max_gradient_pct"], "crossings": len(r["data"]["crossings"]) if r else None, **size, **soil, **ground})
 
     # 5 cables, 6 the line to the grid
-    c = stage("cables", {"turbines": turbines, "rated_mw": size["rated_mw"], "substation_lat": a.get("substation_lat"), "substation_lon": a.get("substation_lon"), "generation": str(hourly) if hourly.is_file() else None, **kept})
+    c = stage("cables", {"turbines": turbines, "rated_mw": size["rated_mw"], "substation_lat": a.get("substation_lat"), "substation_lon": a.get("substation_lon"), **output, **kept})
     cab = (c or {}).get("data", {}).get("layouts", {}).get(CABLE_LAYOUT) if c else None
     g, km = None, a.get("line_km")
     if km is None and c and a.get("connection_lat") is not None and a.get("connection_lon") is not None:
@@ -122,7 +128,7 @@ def run(a: dict, out: Path, log) -> dict:
         from ..terrain import metres_per_degree  # noqa: PLC0415
         mx, my = metres_per_degree(s["lat"])
         km = 1.1 * (((a["connection_lat"] - s["lat"]) * my) ** 2 + ((a["connection_lon"] - s["lon"]) * mx) ** 2) ** 0.5 / 1000.0          # a line is seldom straight: the grid tool's own factor
-    g = stage("grid", {"farm_mw": lay["capacity_mw"], "length_km": km, "voltages_kv": a["voltages_kv"], "generation": str(hourly) if hourly.is_file() else None, "collector_mvar": cab["charging_mvar"] if cab else None},
+    g = stage("grid", {"farm_mw": lay["capacity_mw"], "length_km": km, "voltages_kv": a["voltages_kv"], **output, "collector_mvar": cab["charging_mvar"] if cab else None},
               "" if km else "Give the connection point, or the length of the line.")
     con = min(g["data"]["connections"].items(), key=lambda kv: kv[1]["lost_mwh"] if not kv[1]["held_back_mwh"] else float("inf")) if g else None
 
@@ -170,6 +176,9 @@ def run(a: dict, out: Path, log) -> dict:
             cautions.append(f"{title}: {w}")
     if a["losses"] == DESIGN and not own_gwh:
         cautions.append("The electrical losses stay as the layout assumed them: " + ("the line would hold energy back, and that is no loss of a cable." if held else "they need both the cables and the line to the grid."))
+    typed = "" if year or not (cab or con) else " The electrical losses do not rest on this project's output but on a wind of A 8 m/s and k 2."
+    if typed:
+        cautions.insert(0, f"The output of this layout through the year could not be read ({no_year}). The losses in the cables and the line stand on a wind that is not this project's.")
     cur = m["data"]["currency"] if m else ""
     done = [title for key, title, _ in STAGES if key in made]
     figures = {"turbines": len(pos), "capacity_mw": lay["capacity_mw"], "energy_gwh": lay["p50_gwh"], "road_km": r["data"]["total_m"] / 1000 if r else None, "unreached": r["data"]["unreached"] if r else None,
@@ -178,7 +187,7 @@ def run(a: dict, out: Path, log) -> dict:
                "capital": m["data"]["capital"] if m else None, "cost_of_energy": m["data"]["cost_of_energy"] if m else None, "irr_pct": m["data"]["irr_pct"] if m else None, "currency": cur or None}
     end = f"{figures['cost_of_energy']:.1f} {cur} per MWh on your costs{', with the roads as straight lines' if straight else ''}" if m else "no cost of energy yet, the table below says why"
     bits = [("no road to any turbine" if len(missed) == len(pos) else f"{figures['road_km']:.1f} km of road" + (f", and none to {len(missed)} of the turbines" if missed else "")) if r else "", f"{figures['cable_km']:.1f} km of cable" if cab else "", f"{km:.1f} km of line" if g else ""]
-    return {"headline": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW: " + ", ".join(x for x in bits if x) + ("; " if any(bits) else "") + end + ".",
+    return {"headline": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW: " + ", ".join(x for x in bits if x) + ("; " if any(bits) else "") + end + "." + typed,
             "tiles": [{"k": "Net energy, P50" if lay.get("uncertainty") else "Net energy, indication", "v": f"{lay['p50_gwh']:.0f} GWh a year", "s": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW"},
                       *([{"k": "Roads", "v": f"{figures['road_km']:.1f} km", "s": f"steepest stretch {r['data']['steepest_pct']:.0f} %"}] if r else []),
                       *([{"k": "Cables", "v": f"{figures['cable_km']:.1f} km", "s": f"{cab['loss_year_pct']:.2f} % of the energy lost"}] if cab else []),
@@ -191,7 +200,7 @@ def run(a: dict, out: Path, log) -> dict:
                                             "The costs are yours. The program holds no price list."],
             "files": [{"file": "turbines.csv", "what": "The positions every stage was given"}, *([{"file": "losses.csv", "what": "The layout's losses with the electrical ones of this design"}] if own_gwh else []), *([{"file": "quantities.csv", "what": "Lengths handed to the cost table"}] if quantities else [])]
             + [{"file": f"{i + 1} {title}/run.json", "what": f"{title}: the full record"} for i, (key, title, _) in enumerate(STAGES) if key in made],
-            "data": {**figures, "stages": {key: key in made for key, *_ in STAGES}, "not_run": why, "done": done}}
+            "data": {**figures, "year_from": year or None, "stages": {key: key in made for key, *_ in STAGES}, "not_run": why, "done": done}}
 
 
 register(Tool(

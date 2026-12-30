@@ -1527,8 +1527,14 @@
       body += `<p class="note">A typical year of 8,760 hours gives ${num(h.typical_gwh, 1)} GWh, a capacity factor of ${num(100 * h.capacity_factor, 1)} %: the P50, spread over the hours as the mast measured them. `
         + `Every hourly wind speed was multiplied by ${num(h.factor, 3)} to meet the P50, and ${num(h.filled_pct, 1)} % of the hours were filled from another year or the month's mean day. `
         + (bh.length ? `On average the output is highest at ${String(hi).padStart(2, '0')}:00 (${num(bh[hi], 1)} MW) and lowest at ${String(lo).padStart(2, '0')}:00 (${num(bh[lo], 1)} MW), logger time.` : '') + '</p>'
-        + table(['Month', 'GWh', 'Capacity factor, %'], (h.by_month || []).map(m => [esc(m.month), num(m.gwh, 1), num(100 * m.capacity_factor, 1)]), [1, 2]);
+        + table(['Month', 'GWh', 'Capacity factor, %'], (h.by_month || []).map(m => [esc(m.month) + (m.filled ? ' <small>filled, not measured</small>' : ''), num(m.gwh, 1), num(100 * m.capacity_factor, 1)]), [1, 2]);
     }
+    // a calendar month the mast did not measure: filled only when it is asked for, and named as filled wherever it stands
+    const gone = h.missing_months || [], names = gone.length > 1 ? gone.slice(0, -1).join(', ') + ' and ' + gone[gone.length - 1] : gone[0];
+    if (gone.length && !(job && job.status === 'running')) body += (h.filled_months || []).length
+      ? `<div class="links"><button class="btn small" type="button" data-act="fill-hours" data-fill="">Take the filled hours of ${esc(names)} out again</button></div>`
+      : `<p class="note">The mast has no hour in ${esc(names)}, so there is no typical year yet. The long-term reference can stand in: its hours are marked as filled in the file, and the yearly energy stays as it is.</p>
+        <div class="links"><button class="btn" type="button" data-act="fill-hours" data-fill="1">Fill ${esc(names)} from the reference</button></div>`;
     body += `<p class="hint">${(h.notes || []).map(esc).join(' ')} For hybrid design tools that size solar and batteries beside the wind farm. ${((st.result || {}).turbine || {}).library ? 'Your own turbine data' : 'Generic turbine'}; a screening estimate.</p>`;
     return card('Hour by hour', body + `<div class="links" style="margin-top:12px">${links}</div>`);
   }
@@ -2385,7 +2391,7 @@
   const inWords = (p, v) => (p.words || {})[v] || v;       // what a choice is called, where its code alone says too little
   function toolField(t, p, vals) {
     const id = 'tp-' + p.key, v = vals[p.key] ?? (p.default ?? '');
-    const help = p.help ? `<small>${esc(p.help)}</small>` : '';
+    const why = v === '' && (NOT_FILLED[t.key] || {})[p.key], help = (why ? `<p class="note warn">${esc(why)}</p>` : '') + (p.help ? `<small>${esc(p.help)}</small>` : '');
     const lab = `<label for="${id}">${esc(p.label)}${p.unit ? ', ' + esc(p.unit) : ''}${p.required ? '' : ' <small>optional</small>'}</label>`;
     if (p.kind === 'bool') return `<div class="field check"><label><input id="${id}" type="checkbox" data-tp="${esc(p.key)}"${v === true || v === 'true' ? ' checked' : ''}> ${esc(p.label)}</label>${help}</div>`;
     if (p.kind === 'choice') return `<div class="field">${lab}<select id="${id}" data-tp="${esc(p.key)}">${p.choices.map(c => `<option value="${esc(c)}"${String(v) === String(c) ? ' selected' : ''}>${esc(inWords(p, c))}</option>`).join('')}</select>${help}</div>`;
@@ -2458,7 +2464,7 @@
 
   // A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly
   // output, time series, boundary, position and settings. Only what exists, and never over what was typed.
-  const PREFILLED = {};
+  const PREFILLED = {}, NOT_FILLED = {};      // what was asked for already; and what a project could not give a tool, with the reason
   async function prefillTool(key) {
     const p = S.project, mark = p ? [key, p.folder, ...(p.inputs || [])].join('|') : '';      // asked again once the project has more to give: a step has run since
     if (!p || PREFILLED[mark]) return;
@@ -2468,6 +2474,8 @@
     const vals = toolValues[key] || (toolValues[key] = {});
     let n = 0;
     Object.entries(r.values || {}).forEach(([k, v]) => { if (vals[k] === undefined || vals[k] === '') { vals[k] = v; n++; } });
+    NOT_FILLED[key] = r.why_not || {};
+    if (!n && Object.keys(NOT_FILLED[key]).length && view === 'tool:' + key) render(true);
     if (n && view === 'tool:' + key) { toast(`Filled in from ${p.name}: ${n} input${n > 1 ? 's' : ''}. Change any of them before running.`); render(true); }
   }
   function viewTool(key) {
@@ -2920,6 +2928,11 @@
       if (!job || job.stopping) return;
       job.stopping = true; SM.cancelAsked = true; freshStops();
       try { await api('/api/stop', {}); } catch (e) { if (job) { job.stopping = false; freshStops(); } throw e; }
+    });
+    else if (what === 'fill-hours') act(async () => {
+      const on = !!a.dataset.fill; a.disabled = true; a.textContent = 'Working ...';
+      try { S = await api('/api/hours', { fill: on }); toast(on ? 'Filled from the long-term reference, and marked as filled. There is a typical year now.' : 'The filled hours are out again.'); }
+      finally { render(true); }
     });
     else if (what === 'left-seen') act(async () => { await api('/api/left', {}); S.left = []; render(true); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));

@@ -6,11 +6,15 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **A typical year for a mast that missed a calendar month.** *Layout and energy*, *Hour by hour*, now offers to fill the month from the long-term reference: hour by hour from ERA5 or another hourly series, else by the ratio of the monthly means. It is done only when you ask, every filled hour is marked as filled, and it can be taken out again. The yearly energy stays as it is.
+
 ### Fixed
 - **The mouse wheel no longer changes a figure.** Turned over a number field that had the cursor, it stepped the value, and the program saved it without a word: an elevation, a hub height. Now the page scrolls and the figure stays.
 - **What you are typing stays when the page is drawn again.** After a run, a saved setting or inputs filled in late, the field keeps the cursor and the text typed so far. A saved setting no longer takes away what stands typed in another field.
 - **A finished calculation is kept when another program has the project file open.** Windows does not let such a file be replaced, and the result was taken away again ("Access is denied"). The program now asks again for some seconds. If the file stays closed, the result and its files stay, the new project file waits beside the old one, and the page says so until it is in its place.
 - **Every tool that measures now takes a mast with NRG's logger files.** The mast data check left such a mast's records in a shape of their own, and the long-term methods, the gaps in the record, the cross-check between masts and the instrument check refused the project. It now writes the same file for every kind of logger. A project checked earlier is read as well: nobody has to check the mast again. The sensor tools find the text files that the check made of the .rld files.
+- **The electrical losses rest on the project's own output.** Without a typical year, *From the layout to its cost* took a wind of A 8 m/s and k 2 that belongs to no project, and a report could show two yearly energies for one layout. It now uses the hours that were measured, weighted to the layout's energy, or the project's own wind climate. The two cable tools take a project too. A wind that was typed in the form is named in the first line of the result. **This changes the electrical losses, and with them the cost of energy where the design's own losses are used.**
 - **The energy methods use the mast's own air temperature and pressure** whatever the logger calls its sensors. For some masts they fell back to a standard density. **This can change that tool's figures.**
 - **A record too short for the long-term methods is told so in words,** not with an error.
 - **A project file cut off in the middle of being written** opens from the whole copy beside it.

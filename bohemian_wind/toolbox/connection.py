@@ -8,7 +8,7 @@ import numpy as np
 from ..electrical import ElectricalError, collector
 from ..electrical import export as ex
 from . import Param, Tool, ToolError, civilkit, common, register
-from .collector import duration_of
+from .collector import PROJECT, duration_of, typed_wind
 from .. import tables
 
 COLUMNS = ("name", "voltage_kv", "length_km", "latitude", "longitude", "aluminium_mm2", "r_ohm_per_km", "x_ohm_per_km", "c_nf_per_km", "ampacity_a", "circuits", "bundle", "spacing_m",
@@ -186,8 +186,8 @@ def run(a: dict, out: Path, log) -> dict:
               {"title": "Reactive power, Mvar", "head": ["Connection", "Reaches the grid at full load", "With no wind", f"Wanted for a power factor of {pf:g}", "Add at the busbar to give it", "Add to take it", "Add with no wind for none", "Short of giving", "Short of taking"], "rows": react,
                "note": f"Turbines at unity in the first two columns. Plus gives reactive power (capacitors), minus takes it (reactors). Short: what is left after the turbines give or take what a power factor of {float(a['turbine_pf']):g} allows them."},
               {"title": "What only a grid study can say", "head": ["Point", "Why"], "rows": [list(r) for r in STUDY]}, assumptions(a)]
-    return {"headline": f"{len(data)} connections for {farm:g} MW lose between {first['loss_year_pct']:.1f} and {last['loss_year_pct']:.1f} % of the energy a year." if len(data) > 1 else
-            f"{next(iter(data))}: {first['delivered_mwh'] / 1000:,.1f} GWh a year reach the grid and {first['loss_year_pct']:.1f} % is lost on the way.",
+    return {"headline": (f"{len(data)} connections for {farm:g} MW lose between {first['loss_year_pct']:.1f} and {last['loss_year_pct']:.1f} % of the energy a year." if len(data) > 1 else
+            f"{next(iter(data))}: {first['delivered_mwh'] / 1000:,.1f} GWh a year reach the grid and {first['loss_year_pct']:.1f} % is lost on the way.") + typed_wind(dur),
             "tiles": [{"k": k, "v": f"{d['delivered_mwh'] / 1000:,.1f} GWh", "s": f"a year; {d['loss_year_pct']:.1f} % lost, {d['km']:.0f} km at {d['kv']:g} kV"} for k, d in list(data.items())[:5]],
             "tables": tables, "cautions": cautions, "images": [image],
             "notes": ["The energy is what the farm feeds into the collector busbar. Losses in the collector cables come before it: see the collector network tool.",
@@ -204,8 +204,9 @@ register(Tool(
      Param("length_km", "Or the length of the line", "number", unit="km", low=0, high=600, help="Without a file: one length, at each voltage below."),
      Param("voltages_kv", "Voltages to compare", "text", default="66, 132", help="kV, with commas between them. Used without a file."),
      Param("aluminium_mm2", "Aluminium in each conductor", "number", default=240.0, unit="mm²", low=25, high=1000, help="For the example conductor, when none is given in the file."),
-     Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv. Without it a wind climate is used."),
-     Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file."),
+     Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv. Without it the project below is used, and without a project the wind climate you type."),
+     PROJECT,
+     Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
      Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6),
      Param("power_factor", "Power factor wanted at the connection", "number", default=0.95, low=0.8, high=1.0),
      Param("turbine_pf", "Power factor the turbines can hold", "number", default=1.0, low=0.8, high=1.0, help="1: they give no reactive power. 0.95 is common; the maker says."),

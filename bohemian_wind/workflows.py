@@ -373,15 +373,34 @@ def _file(project, rel) -> str | None:
     return str(p) if p and Path(p).exists() else None
 
 
+WHOLE_YEAR = ("collector_network", "grid_connection", "storage", "generation_vs_demand", "line_rating")
+
+
+def _whole_year(project) -> bool:
+    return bool(_file(project, ((project.result("layout") or {}).get("hourly") or {}).get("typical_csv")))
+
+
 def prefill(project, tool_key: str) -> dict:
     """The inputs a tool can take from the project. Only what exists is given; the user can change any of it before
     running the tool."""
     from . import toolbox  # noqa: PLC0415
     keys = {p["key"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
     out = {k: v for k, v in from_project(project).items() if k in keys}
+    if "generation" in out and tool_key in WHOLE_YEAR and not _whole_year(project):
+        out.pop("generation")                      # only the measured months: these tools need every hour of a year, or take the project's own load instead
     if tool_key == "mast_position" and (project.folder / "terrain" / "grid.npz").is_file():
         out["terrain"] = "project"                 # the terrain its energy rests on: the uncertainty then is the one the energy step would give
     return out
+
+
+def not_filled(project, tool_key: str) -> dict:
+    """{input: why the project cannot fill it}, for an input that a tool cannot do without and that the project could have."""
+    lay = project.result("layout")
+    if tool_key not in WHOLE_YEAR or tool_key in ("collector_network", "grid_connection") or not lay or _whole_year(project):
+        return {}
+    gone = (lay.get("hourly") or {}).get("missing_months") or []
+    return {"generation": f"The mast has no hour in {' and '.join(gone) if len(gone) < 3 else str(len(gone)) + ' calendar months'}, so this layout has no year of hours. Have it filled from the long-term reference under Layout and energy, Hour by hour."
+            if gone else "This layout has no year of hours. Layout and energy says why, under Hour by hour."}
 
 
 def from_project(project) -> dict:

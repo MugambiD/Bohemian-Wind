@@ -87,6 +87,7 @@ class Duration:
     share: np.ndarray            # load levels, 0 to 1
     hours: np.ndarray            # hours a year at each
     source: str
+    typed: str = ""              # the wind that somebody typed, or that a form came with: it belongs to no project, and the first line of a result says so
 
     @property
     def capacity_factor(self) -> float:
@@ -100,14 +101,19 @@ class Duration:
 
 def from_hours(mw, rated_mw: float, levels: int = 101) -> Duration:
     """From an hourly output: each hour is shared between the two levels beside it, so energy is kept."""
-    f = np.clip(np.asarray(mw, dtype=float) / rated_mw, 0.0, 1.0)
+    return from_shares(np.asarray(mw, dtype=float) / rated_mw, np.ones(np.size(mw)), f"hourly output ({np.size(mw):,} hours)", levels)
+
+
+def from_shares(share, hours, source: str, levels: int = 101) -> Duration:
+    """From the output as a share of the installed power, with the hours a year it stands for. The hours are brought to 8,760."""
+    f, w = np.clip(np.asarray(share, dtype=float), 0.0, 1.0), np.asarray(hours, dtype=float)
     x = np.linspace(0, 1, levels)
     pos = f * (levels - 1)
     lo = np.minimum(pos.astype(int), levels - 2)
     h = np.zeros(levels)
-    np.add.at(h, lo, 1 - (pos - lo))
-    np.add.at(h, lo + 1, pos - lo)
-    return Duration(x, h * 8760.0 / len(f), f"hourly output ({len(f):,} hours)")
+    np.add.at(h, lo, w * (1 - (pos - lo)))
+    np.add.at(h, lo + 1, w * (pos - lo))
+    return Duration(x, h * 8760.0 / w.sum(), source)
 
 
 def from_weibull(scale: float, shape: float, *, cut_in: float = 3.0, rated: float = 12.0, cut_out: float = 25.0, levels: int = 101) -> Duration:
@@ -121,4 +127,5 @@ def from_weibull(scale: float, shape: float, *, cut_in: float = 3.0, rated: floa
     h = np.zeros(levels)
     np.add.at(h, lo, pdf * (1 - (pos - lo)))
     np.add.at(h, lo + 1, pdf * (pos - lo))
-    return Duration(x, h * 8760.0 / h.sum(), f"Weibull wind (A {scale:g} m/s, k {shape:g}) through a plain power curve")
+    return Duration(x, h * 8760.0 / h.sum(), f"Weibull wind (A {scale:g} m/s, k {shape:g}) through a plain power curve",
+                    f"a wind of A {scale:g} m/s and k {shape:g}")
