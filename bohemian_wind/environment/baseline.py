@@ -34,6 +34,7 @@ import difflib
 import io
 import json
 import math
+import pickle
 import re
 import tempfile
 import zipfile
@@ -649,11 +650,22 @@ def _seg_dist(px: np.ndarray, py: np.ndarray, a: np.ndarray, b: np.ndarray) -> n
 
 
 def _dist_to_line(x, y, xy: np.ndarray) -> np.ndarray:
-    d = np.full(np.shape(x), np.inf)
+    """The distance of each point to the nearest place of a line. For few points all stretches are taken in one go: a map asks this
+    for every feature, and thousands of short calls were most of the time it took. The figures are the same to the last digit."""
+    if len(xy) == 1:
+        return np.hypot(x - xy[0, 0], y - xy[0, 1])
+    d, at_once = np.full(np.shape(x), np.inf), 20_000 // max(np.size(x), 1)
+    if at_once > 1 and len(xy) > 2:
+        px, py = np.asarray(x, dtype=float)[..., None], np.asarray(y, dtype=float)[..., None]
+        for i in range(0, len(xy) - 1, at_once):
+            a, b = xy[i:i + at_once + 1][:-1], xy[i:i + at_once + 1][1:]
+            dx, dy = b[:, 0] - a[:, 0], b[:, 1] - a[:, 1]
+            L2 = dx * dx + dy * dy
+            t = np.where(L2 == 0, 0.0, np.clip(((px - a[:, 0]) * dx + (py - a[:, 1]) * dy) / np.where(L2 == 0, 1.0, L2), 0, 1))
+            d = np.minimum(d, np.hypot(px - (a[:, 0] + t * dx), py - (a[:, 1] + t * dy)).min(axis=-1))
+        return d
     for a, b in zip(xy[:-1], xy[1:]):
         d = np.minimum(d, _seg_dist(x, y, a, b))
-    if len(xy) == 1:
-        d = np.hypot(x - xy[0, 0], y - xy[0, 1])
     return d
 
 
@@ -786,6 +798,26 @@ def parse_name(name: str) -> dict | None:
     tag = m.group("n").upper()
     return {"date": m.group("date"), "code": m.group("code"), "n": {"1A": 1, "1B": 2}.get(tag) or int(tag), "rev": int(m.group("rev")),
             "ext": m.group("ext").lower(), **({"format": 2} if tag in ("1A", "1B") else {})}
+
+
+_READ: dict = {}                         # the last baselines read, each as it came out of its file
+
+
+def read_again(path, mark: str) -> Baseline:
+    """read() of a project's own baseline, for the many who ask for it in a moment: one map asks four times, and a file of some hundred
+    features takes a third of a second each time. mark: what tells this content of the file from another one. Everybody gets a copy
+    of his own, to change as he likes."""
+    key = (str(path), mark)
+    kept = _READ.get(key) if mark else None
+    if kept is None:
+        b = read(path, check_name=False)
+        if not mark:
+            return b
+        kept = pickle.dumps(b, protocol=pickle.HIGHEST_PROTOCOL)
+        for old in list(_READ)[:-3]:
+            _READ.pop(old, None)
+        _READ[key] = kept
+    return pickle.loads(kept)            # noqa: S301  (written two lines above, in this memory)
 
 
 def read(path, check_name: bool = True) -> Baseline:
@@ -1353,19 +1385,20 @@ def receptor_groups(b: Baseline) -> list:
             lat, lon = b.latlon(*_densify(xy).T)
             g["points"].extend(zip(lat.tolist(), lon.tolist()))
     # receptor points named differently but standing on an outline: the same receptor
-    for key in list(groups):
-        g = groups.get(key)
-        if g is None or g["outline"] is not None or not g["points"]:
-            continue
-        x, y = b.xy(*np.array(g["points"]).T)
-        for ok_ in outlines:
+    loose = [k for k, g in groups.items() if g["outline"] is None and g["points"]]
+    if loose and outlines:                     # every point against each outline at once; the first outline that holds all points of a receptor has it
+        x, y = b.xy(*np.array([p for k in loose for p in groups[k]["points"]]).T)
+        first = np.concatenate([[0], np.cumsum([len(groups[k]["points"]) for k in loose])[:-1]]).astype(int)
+        stands = np.full(len(loose), -1)
+        for j, ok_ in enumerate(outlines):
             o = groups[ok_]["outline"]
-            d = np.where(_in_poly(np.atleast_1d(x), np.atleast_1d(y), [o]), 0.0, _dist_to_line(np.atleast_1d(x), np.atleast_1d(y), o))
-            if (d <= MERGE_M).all():
-                groups[ok_]["points"].extend(g["points"])
-                groups[ok_]["called"] = groups[ok_]["called"] or g["called"]
-                del groups[key]
-                break
+            on = np.logical_and.reduceat(_in_poly(x, y, [o]) | (_dist_to_line(x, y, o) <= MERGE_M), first)
+            stands[(stands < 0) & on] = j
+        for key, j in zip(loose, stands.tolist()):
+            if j >= 0:
+                g, to = groups.pop(key), groups[outlines[j]]
+                to["points"].extend(g["points"])
+                to["called"] = to["called"] or g["called"]
     return [g for g in groups.values() if g["points"]]
 
 

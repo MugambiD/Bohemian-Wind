@@ -836,7 +836,7 @@ class Project:
         if not f.is_file():
             raise ProjectError(f"The site baseline is missing from the project: {rel}. Choose it again.")
         from .environment import baseline  # noqa: PLC0415
-        b = baseline.read(f, check_name=False)
+        b = baseline.read_again(f, _file_mark(f))
         if not b.ok:
             raise ProjectError(f"The site baseline {f.name} no longer passes its check: {baseline.first_errors(b, 3)}")
         return b

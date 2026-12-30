@@ -976,10 +976,13 @@
     // an up-to-date layout says what its rules left; without one the same is worked out for the rules as they stand
     const own = r && r.constraints && st.status === 'done' ? r : null;
     if (!own && !busy) loadLand();
-    const ln = own || LN.stamp !== lnStamp() ? null : LN.data, q = own || (ln && ln.land) || null;
+    const ln = own || LN.stamp !== lnStamp() ? null : LN.data;
+    // until the answer for the rules of now is there, the last figure stays, and says so
+    const last = own || ln ? null : LN.folder === S.project.folder && LN.data && LN.data.land ? LN.data.land : r && r.constraints ? r : null;
+    const q = own || (ln ? ln.land : last);
     const steps = q ? q.constraints.steps : null;
     const first = steps && steps.length ? steps[0].removed_km2 + steps[0].left_km2 : null;
-    const now_ = own ? 'up to date' : `by the rules as they stand now${q && q.before ? `, before ${q.before}` : ''}`;
+    const now_ = own ? 'up to date' : last ? (busy ? 'from before the last change' : 'being worked out again after your change ...') : `by the rules as they stand now${q && q.before ? `, before ${q.before}` : ''}`;
     const head = `${busy ? workingPanel() : alerts}${homesNote()}
       ${steps ? `<div class="tiles">${tile('Land left for turbines', `${num(q.constraints.buildable_km2, 1)} <small>km²</small>`, `of ${num(first, 1)} km² looked at; ${esc(now_)}`, true)}
           ${homesKnown(q) ? tile('Kept from homes', `${num(L.rules.receptor_setback_m, 0)} <small>m</small>`, 'a screening value you can change') : tile('Kept from homes', '<span class="tile-words">No homes loaded</span>', 'no distance was kept from any')}
@@ -1300,7 +1303,7 @@
     try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (['home', 'mod:land'].includes(view) && S.project) renderMain(true); if (S.project && UI.right && UI.tab === 'guide') renderInspector(); } catch (e) { OV.data = null; }
   }
   // the land left by the rules as they stand, asked for once for each state of the rules, homes and files
-  const LN = { data: null, stamp: '', asked: '' };
+  const LN = { data: null, stamp: '', asked: '', folder: '' };
   const lnStamp = () => { const p = S.project, L = p.layout; return JSON.stringify([p.folder, L.rules, L.turbine, L.hub_m, L.rated_kw, L.rotor_m, L.baseline_file, L.baseline_buffers, L.baseline_open, L.exclusions_file, L.boundary_file,
     L.receptors_file, L.buildings_file, (p.buildings || {}).at, (p.map || {}).half_km, p.study, p.steps.map(x => (x.result || {}).at)]); };
   async function loadLand() {
@@ -1310,7 +1313,7 @@
     let got;
     try { got = await api('/api/land'); } catch (e) { got = { land: null, why: e.message }; }
     if (LN.asked !== stamp) return;                 // the rules changed meanwhile: the newer question answers
-    LN.data = got; LN.stamp = stamp; LN.asked = '';
+    LN.data = got; LN.stamp = stamp; LN.asked = ''; LN.folder = S.project ? S.project.folder : '';
     if (view === 'mod:land' && S.project && lnStamp() === stamp) renderMain(true);
   }
   const ASM = { rows: null, open: false };
@@ -2226,12 +2229,23 @@
   }
 
   const MAP_OF = { map: 'flow', layout: 'turbines', environment: 'environment', home: 'overview', sitemap: 'sitemap' };      // the module whose layers a page starts with
+  // earlier: the map as it was a moment ago, to look at until the one of now is ready. Nothing is moved or drawn on it
+  function putMap(el, d, earlier) {
+    const full = view === 'sitemap', of = (el.closest('[data-map-of]') || {}).dataset, module = of ? of.mapOf : MAP_OF[view] || 'overview';
+    drawMap(el, d, view, { on: (d.defaults || {})[module] || [], small: view === 'home', open: view === 'home' ? () => { view = 'sitemap'; render(); } : null,
+      drag: full && !earlier ? () => smDragged() : null, press: earlier ? null : full ? smPress : view === 'baseline' ? BASE.press : null });
+  }
   async function loadSiteMap() {
-    const full = view === 'sitemap', forView = view;
+    const full = view === 'sitemap', forView = view, hole = document.getElementById('sitemap');
     SM.stamp = smStamp();
+    if (hole && !hole.children.length && window.L && SM.cache && SM.cacheFor !== SM.stamp && SM.cacheFor.startsWith(S.project.folder + '|')) {
+      putMap(hole, SM.cache, true); SM.sig = 'earlier';
+      hole.insertAdjacentHTML('beforeend', '<p class="map-wait" role="status">Bringing the map up to date ...</p>');
+    }
     let d;
     try { d = await mapData(); } catch (e) {
       const box = document.getElementById('sitemap');
+      if (box) box.querySelectorAll('.map-wait').forEach(w => w.remove());
       if (box && view === forView && !box.children.length) box.innerHTML = `<p class="note">The map could not be drawn. ${esc(e.message)}</p>`;
       toast(e.message, true); return;
     }
@@ -2240,9 +2254,7 @@
     if (!d) { loadSiteMap(); return; }                                     // ask for the map of now, or wait with the one who has
     if (SM.m && SM.m.el === el && SM.sig === mapSig() && view !== 'sitemap') { applySelection('render'); return; }      // drawn already, by an earlier call for the same page
     SM.moved = false;
-    const of = (el.closest('[data-map-of]') || {}).dataset, module = of ? of.mapOf : MAP_OF[view] || 'overview';
-    drawMap(el, d, view, { on: (d.defaults || {})[module] || [], small: view === 'home', open: view === 'home' ? () => { view = 'sitemap'; render(); } : null,
-      drag: full ? () => smDragged() : null, press: full ? smPress : view === 'baseline' ? BASE.press : null });
+    putMap(el, d);
     if (view === 'baseline') BASE.mapDrawn();
     const note = document.getElementById('sm-note');
     if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run Layout and energy to place them.' : '');
@@ -2538,11 +2550,25 @@
   async function runTool(key, example) {
     const values = example ? {} : readToolForm(key);
     toolError = null; delete settingsOpen['tool:' + key];
-    try { job = await api('/api/tool', { key, values, example }); } catch (e) { toolError = { tool: key, message: e.message }; render(true); return; }
-    logLines = []; toolResult = null; poll(); render(true); main.scrollTop = 0;      // the work goes on at the top of the page
+    try { await begin(() => api('/api/tool', { key, values, example }), ['tool:' + key], key); } catch (e) { toolError = { tool: key, message: e.message }; render(true); }
   }
 
   // ---------- runs ----------
+  // A run shows at the click. The program answers when it has read the inputs and what the calculation needs, and on a busy computer that took
+  // half a minute in which the page stood still. "Stop" pressed before the answer is passed on with it.
+  const painted = () => new Promise(done => { const t = setTimeout(done, 80); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); done(); }, 0)); });
+  async function begin(ask, steps, tool = null) {
+    const mine = job = { id: '', starting: true, status: 'running', steps, titles: null, tool, current: null, done: [], log: [] };
+    logLines = []; heard = Date.now(); freshStops(); render(true); main.scrollTop = 0;       // the work goes on at the top of the page
+    await painted();
+    let got;
+    try { got = await ask(); } catch (e) { if (job === mine) job = null; SM.cancelAsked = false; freshStops(); quietBar(); render(true); throw e; }
+    if (job !== mine) return;                                                        // the program ended meanwhile
+    job = got;
+    if (tool) toolResult = null;
+    if (mine.stopping) { job.stopping = true; api('/api/stop', {}).catch(() => {}); }
+    poll(); render(true); main.scrollTop = 0;
+  }
   // Turbines are about to be placed and no home is known: ask once for each project, before the run and not after it.
   const homesAsked = new Set();
   function homesFirst(go) {
@@ -2560,11 +2586,7 @@
   async function runSteps(steps) {
     if (steps.includes('layout') && !steps.includes('buildings') && homesFirst(get => runSteps(get ? ['buildings', ...steps] : steps))) return;
     lastError = null;
-    try { job = await api('/api/run', { steps }); } catch (e) { toast(e.message, true); return; }
-    logLines = [];
-    poll();
-    render(true);
-    main.scrollTop = 0;
+    try { await begin(() => api('/api/run', { steps }), steps); } catch (e) { toast(e.message, true); }
   }
 
   async function poll() {
@@ -2617,6 +2639,7 @@
   function refreshStatus() {
     renderRail(); renderTop(); renderFoot(); renderInspector();
     const cev = $('#canvas-ev'); if (cev && $('#canvas')) cev.innerHTML = evidenceLine(evidenceFor($('#canvas').dataset.canvasOf));
+    if (S.project && view === 'mod:land') { renderMain(true); return; }      // the land left and the map follow a rule at once; what is being typed stays
     if (!S.project || !STEP[view] || view === 'buildings' || view === 'home') return;
     const st = stepOf(view), bar = $('#runbar'), sum = $('#settings-sum'), res = $('#results');
     if (bar) {      // the status line is updated in place, so that a screen reader announces the change
@@ -2883,7 +2906,7 @@
     if (what === 'demos-open') { demoPicker = !demoPicker || need !== null; need = null; startPanel = null; if (S.project) { view = 'home'; } render(true); const d = $('#demos'); if (d) d.scrollIntoView({ block: 'nearest' }); }
     else if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demonstration: copying its public records.'); S = await api('/api/project', { action: 'demo', site: a.dataset.site || '' }); demoPicker = false; view = land('home'); lastError = null; if (isToolView() && !TB) { render(); loadToolbox(); return; } render(); });
     else if (what === 'retry') { const steps = lastError ? lastError.steps || [lastError.step] : []; if (steps.length) runSteps(steps); }
-    else if (what === 'lineup') act(async () => { job = await api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }); logLines = []; toolResult = null; poll(); render(true); });
+    else if (what === 'lineup') act(() => begin(() => api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }), ['tool:model_lineup'], 'model_lineup'));
     else if (what === 'work-height') act(async () => { await saveSettings('data', { work_height_m: Number(a.dataset.h) }); runSteps(['data']); });
     else if (what === 'dismiss-error') { lastError = null; render(true); }
     else if (what === 'choose-data') act(async () => {
@@ -2936,9 +2959,10 @@
     else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; SEL = null; render(); });
     else if (what === 'runall') runSteps(ORDER);
     else if (what === 'run-workflow' || what === 'run-workflow-again') {
-      const go = buildings => act(async () => {
-        lastError = null; job = await api('/api/run', { workflow: S.project.workflow.key, again: what === 'run-workflow-again', buildings });
-        logLines = []; poll(); render(true); main.scrollTop = 0;
+      const go = buildings => act(() => {
+        const W = S.project.workflow, again = what === 'run-workflow-again', todo = again || !W.todo.length ? W.items.filter(i => i.kind === 'calc').map(i => i.key) : W.todo;
+        lastError = null;
+        return begin(() => api('/api/run', { workflow: W.key, again, buildings }), buildings ? ['buildings', ...todo] : todo.length ? todo : ['data']);
       });
       const places = S.project.workflow.items.some(i => i.key === 'layout');
       if (!(places && homesFirst(go))) go(false);
@@ -2949,6 +2973,7 @@
     else if (what === 'halt') act(async () => {
       if (!job || job.stopping) return;
       job.stopping = true; SM.cancelAsked = true; freshStops();
+      if (job.starting) return;                       // begin() passes it on with the answer
       try { await api('/api/stop', {}); } catch (e) { if (job) { job.stopping = false; freshStops(); } throw e; }
     });
     else if (what === 'adopt-turbine') act(async () => { S = await api('/api/turbine', {}); toast('The turbine is in the library on this computer too.'); render(true); });

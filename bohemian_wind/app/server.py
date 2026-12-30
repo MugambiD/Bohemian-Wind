@@ -1255,6 +1255,9 @@ def serve(port: int = 8765, open_browser: bool = True, project=None, quiet: bool
     `asks`: the start watches for the closing of the last window and asks what is to become of a run (desktop.py).
     """
     loading.take_turns()                          # the page asks several things at once: no thread meets what another has half loaded
+    # A thread that waits for its turn gets it every 5 ms as Python comes, and opening a file gives the turn away. Reading in the modules of
+    # a tool opens some thousand of them: beside a run or a map that took ten seconds, for what takes a tenth of a second alone.
+    sys.setswitchinterval(0.0005)
     app = App()
     app.asks = asks
     app.tidied.clear()
