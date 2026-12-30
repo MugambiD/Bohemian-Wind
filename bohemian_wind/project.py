@@ -1511,8 +1511,8 @@ class Project:
         x, y = np.atleast_1d(np.asarray(x, dtype=float)), np.atleast_1d(np.asarray(y, dtype=float))
         return float(np.min(h - np.maximum(np.abs(x - cx), np.abs(y - cy))))
 
-    def wind_field(self, height_m: float, log=lambda m: None):
-        """Wind field at height_m: the stored one if it matches, else computed from the stored terrain."""
+    def _field_key(self, height_m: float) -> tuple:
+        """(what a stored wind field has to agree with, the climate, the factor to the long term, the shear, the turn of the vane)."""
         from .flow import fields  # noqa: PLC0415
         m = self.s["map"]
         clim = self.climate()
@@ -1531,10 +1531,31 @@ class Project:
             rough = self.roughness_settings()
             key["roughness"] = {**{k: v for k, v in rough.items() if not k.endswith(("_file", "_table"))},
                                 **{k: _file_mark(v) if v else None for k, v in rough.items() if k.endswith(("_file", "_table"))}}
+        return key, clim, factor, alpha, offset
+
+    def _field_kept(self, height_m: float, key: dict):
+        """The file of the wind field at this height when it was made for this key; None otherwise."""
         store, meta = self.folder / "maps" / f"windfield_{height_m:g}m.npz", self.folder / "maps" / f"windfield_{height_m:g}m.json"
         stored = self._stored_key(meta) if store.is_file() else {}
-        if stored and (stored == key or ({**stored, "cfd": None} == {**key, "cfd": None} and "cfd" in key
-                                         and self._same_cfd(stored.get("cfd"), key["cfd"]))):
+        same = stored and (stored == key or ({**stored, "cfd": None} == {**key, "cfd": None} and "cfd" in key and self._same_cfd(stored.get("cfd"), key["cfd"])))
+        return store if same else None
+
+    def stored_wind(self, height_m: float) -> tuple:
+        """(the wind field at this height, its file) when one that still fits is stored; (None, None) otherwise. Nothing is computed."""
+        from .flow import fields  # noqa: PLC0415
+        try:
+            store = self._field_kept(height_m, self._field_key(height_m)[0]) if self.result("map") else None
+        except ProjectError:
+            store = None
+        return (fields.WindField.load(store), store) if store else (None, None)
+
+    def wind_field(self, height_m: float, log=lambda m: None):
+        """Wind field at height_m: the stored one if it matches, else computed from the stored terrain."""
+        from .flow import fields  # noqa: PLC0415
+        m = self.s["map"]
+        key, clim, factor, alpha, offset = self._field_key(height_m)
+        store, meta = self.folder / "maps" / f"windfield_{height_m:g}m.npz", self.folder / "maps" / f"windfield_{height_m:g}m.json"
+        if self._field_kept(height_m, key):
             return fields.WindField.load(store)
         grid = self.grid()
         if m["engine"] == "cfd":

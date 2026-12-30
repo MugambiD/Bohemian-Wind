@@ -973,20 +973,25 @@
     const o = OV.data && OV.stamp === ovStamp() ? OV.data : null;
     if (!o) loadOverview();
     const alerts = lastError && lastError.step === 'buildings' ? errorPanel() : '';
-    const steps = r && r.constraints ? r.constraints.steps : null;
+    // an up-to-date layout says what its rules left; without one the same is worked out for the rules as they stand
+    const own = r && r.constraints && st.status === 'done' ? r : null;
+    if (!own && !busy) loadLand();
+    const ln = own || LN.stamp !== lnStamp() ? null : LN.data, q = own || (ln && ln.land) || null;
+    const steps = q ? q.constraints.steps : null;
     const first = steps && steps.length ? steps[0].removed_km2 + steps[0].left_km2 : null;
+    const now_ = own ? 'up to date' : `by the rules as they stand now${q && q.before ? `, before ${q.before}` : ''}`;
     const head = `${busy ? workingPanel() : alerts}${homesNote()}
-      ${steps ? `<div class="tiles">${tile('Land left for turbines', `${num(r.constraints.buildable_km2, 1)} <small>km²</small>`, `of ${num(first, 1)} km² looked at; ${st.status === 'done' ? 'up to date' : 'out of date'}`, true)}
-          ${homesKnown(r) ? tile('Kept from homes', `${num(L.rules.receptor_setback_m, 0)} <small>m</small>`, 'a screening value you can change') : tile('Kept from homes', '<span class="tile-words">No homes loaded</span>', 'no distance was kept from any')}
+      ${steps ? `<div class="tiles">${tile('Land left for turbines', `${num(q.constraints.buildable_km2, 1)} <small>km²</small>`, `of ${num(first, 1)} km² looked at; ${esc(now_)}`, true)}
+          ${homesKnown(q) ? tile('Kept from homes', `${num(L.rules.receptor_setback_m, 0)} <small>m</small>`, 'a screening value you can change') : tile('Kept from homes', '<span class="tile-words">No homes loaded</span>', 'no distance was kept from any')}
           ${tile('Steepest ground used', `${num(L.rules.slope_max_pct, 0)} <small>%</small>`, 'steeper ground is ruled out')}
           ${o && o.land ? tile('Land rights', `<span class="tile-words">${esc(o.land.state)}</span>`, esc(o.land.note || '')) : ''}</div>`
-        : `<p class="note">${ICON.ring}The land left is worked out when the layout runs. Set what is kept clear here first.</p>`}`;
+        : `<p class="note">${ICON.ring}${ln && ln.why ? esc(ln.why) : busy ? 'The land left is worked out when the calculation has finished.' : 'The land left is being worked out ...'}</p>`}`;
     const body = `
       ${card('Baseline assessment <small>what is there, and what it rules out</small>', `<p class="note">${BL ? `${num(BL.features, 0)} features in ${esc(BL.file)}. What each takes from the land, what is not known, and which stated distances the layout keeps.` : 'Start it from open data, bring a baseline file, or add the first feature on the map.'}</p><div class="links"><button class="btn small" type="button" data-go="baseline">${BL ? 'Open the assessment' : 'Start the assessment'}</button></div>`)}
       ${st.status === 'stale' ? `<section class="card warnbox"><h2>${ICON.warn}The layout is out of date</h2><p class="note">Something it rests on has changed since it ran.</p><div class="links"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div></section>` : ''}
       <details class="settings" data-fold="land"${(settingsOpen.land ?? !r) ? ' open' : ''}><summary><span class="sf-t">What is kept clear</span><span class="sf-sum">${esc(landLine())}</span><span class="sf-act" aria-hidden="true"></span></summary>
         <div class="settings-grid">${layoutParts().land}</div></details>
-      ${steps ? card(`What each rule takes <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, table(['Rule', 'Removed, km²', 'Left, km²'], steps.map(s => [esc(s.rule), num(s.removed_km2, 2), num(s.left_km2, 2)]), [1, 2])) : ''}
+      ${steps ? card(`What each rule takes <small>${num(q.constraints.buildable_km2, 1)} km² left${own ? '' : ', ' + esc(now_)}</small>`, table(['Rule', 'Removed, km²', 'Left, km²'], steps.map(s => [esc(s.rule), num(s.removed_km2, 2), num(s.left_km2, 2)]), [1, 2])) : ''}
       ${baselineResult()}${buildingsCard()}
       ${o ? card('What is known about the land', table(['Topic', 'State'], o.constraints.concat(o.land ? [o.land] : []).map(x => [esc(x.topic), state_(/confirmed|adequate/.test(x.state) ? 'ok' : 'near', x.state)])) + '<p class="hint">Unknown means nobody has checked. "None mapped" is never "none there".</p>') : ''}`;
     return { head, body };
@@ -1293,6 +1298,20 @@
     const stamp = ovStamp();
     if (OV.stamp === stamp && OV.data) return;
     try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (['home', 'mod:land'].includes(view) && S.project) renderMain(true); if (S.project && UI.right && UI.tab === 'guide') renderInspector(); } catch (e) { OV.data = null; }
+  }
+  // the land left by the rules as they stand, asked for once for each state of the rules, homes and files
+  const LN = { data: null, stamp: '', asked: '' };
+  const lnStamp = () => { const p = S.project, L = p.layout; return JSON.stringify([p.folder, L.rules, L.turbine, L.hub_m, L.rated_kw, L.rotor_m, L.baseline_file, L.baseline_buffers, L.baseline_open, L.exclusions_file, L.boundary_file,
+    L.receptors_file, L.buildings_file, (p.buildings || {}).at, (p.map || {}).half_km, p.study, p.steps.map(x => (x.result || {}).at)]); };
+  async function loadLand() {
+    const stamp = lnStamp();
+    if (LN.stamp === stamp || LN.asked === stamp) return;
+    LN.asked = stamp;
+    let got;
+    try { got = await api('/api/land'); } catch (e) { got = { land: null, why: e.message }; }
+    if (LN.asked !== stamp) return;                 // the rules changed meanwhile: the newer question answers
+    LN.data = got; LN.stamp = stamp; LN.asked = '';
+    if (view === 'mod:land' && S.project && lnStamp() === stamp) renderMain(true);
   }
   const ASM = { rows: null, open: false };
   async function loadAssumptions(box) {

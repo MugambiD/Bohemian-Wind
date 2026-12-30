@@ -488,14 +488,42 @@ def _baseline_areas(project, b, out_=None) -> list:
             (("no_turbine", "No-turbine area"), ("no_build", "No-build area")) if d.get(k)]
 
 
-def _land_left(project, grid, out_=None) -> list:
-    """The land the layout's rules left for turbines, as a picture over the wind map's area."""
+def _land_picture(mask, folder: Path, name: str, mark: str) -> Path:
+    """The land left as a picture, made again only for another mark."""
     from PIL import Image  # noqa: PLC0415
+    pic, about = folder / f"{name}.png", folder / f"{name}_picture.json"
+    if _held(about).get("mark") != mark or not pic.is_file():
+        rgba = np.zeros(mask.shape + (4,), np.uint8)
+        rgba[mask] = (0, 122, 116, 105)
+        _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").resize((mask.shape[1] * 3, mask.shape[0] * 3), Image.NEAREST).save(p))
+        _put(about, lambda p: p.write_text(json.dumps({"mark": mark}), encoding="utf-8"))
+    return pic
 
+
+def _land_now(project, out_=None) -> list:
+    """The land left by the rules as they stand, while no layout stands for them (landnow)."""
+    from . import landnow  # noqa: PLC0415
+    from .environment.baseline import unknown_text  # noqa: PLC0415
+    d = landnow.now(project)
+    if d is None:
+        return []
+    with np.load(d["file"]) as z:
+        mask = z["mask"] if out_ is None else z["seen"]
+    tag = "" if out_ is None else "_out"
+    with _LOCK:
+        pic = _land_picture(mask, kept(project), f"land_now{tag}", d["mark"] + tag)
+    unknown = f"; {unknown_text(d['report']['not_known'])}" if d["report"].get("not_known") else ""
+    return [layer("land_left", "Land", f"Land left for turbines ({d['report']['buildable_km2']:.1f} km², {landnow.words(d)}{unknown})", "picture", **_at(pic, d["mark"] + tag), bounds=d["bounds"],
+                  swatch="land_left", note="No turbine is placed on it yet." if not project.result("layout") else "The layout is out of date: this is the land that its next run will use.")]
+
+
+def _land_left(project, grid, out_=None) -> list:
+    """The land the layout's rules left for turbines, as a picture over the wind map's area; before a layout, and beside one that is out
+    of date, the land left by the rules as they stand."""
     from .environment.baseline import unknown_text  # noqa: PLC0415
     f, lay = project.folder / "layout" / "buildable.npz", project.result("layout")
-    if not lay or not f.is_file():
-        return []
+    if not lay or not f.is_file() or grid is None or project.stale_reason("layout"):
+        return _land_now(project, out_)
     seen = _seen(f)
     with np.load(f) as z:
         mask = z["seen"] if out_ is not None and "seen" in z.files else z["mask"]
@@ -504,15 +532,11 @@ def _land_left(project, grid, out_=None) -> list:
     if g.shape != mask.shape:                                    # the wind map has another size by now
         return []
     tag = "" if out_ is None else "_out"
-    pic, about, mark = kept(project) / f"land_left{tag}.png", kept(project) / f"land_left{tag}.json", _mark("land", *seen)
+    mark = _mark("land", *seen)
     with _LOCK:
         if _seen(f) != seen:                                     # a run has placed the turbines anew since: the page asks again
             return []
-        if _held(about).get("mark") != mark or not pic.is_file():
-            rgba = np.zeros(mask.shape + (4,), np.uint8)
-            rgba[mask] = (0, 122, 116, 105)
-            _put(pic, lambda p: Image.fromarray(np.flipud(rgba), "RGBA").resize((mask.shape[1] * 3, mask.shape[0] * 3), Image.NEAREST).save(p))
-            _put(about, lambda p: p.write_text(json.dumps({"mark": mark}), encoding="utf-8"))
+        pic = _land_picture(mask, kept(project), f"land_left{tag}", mark)
     km2 = (lay.get("constraints") or {}).get("buildable_km2")
     return [layer("land_left", "Land", "Land left for turbines" + (f" ({km2:.1f} km², after slope and wind" + (f"; {unknown_text(lay['constraints']['not_known'])}" if lay["constraints"].get("not_known") else "") + ")" if km2 is not None else ""), "picture", **_at(pic, mark), bounds=bounds_of(g),
                   swatch="land_left", note="What the siting rules of the last layout left.")]
@@ -681,17 +705,18 @@ def project_layers(project, grid, notes: list, seen: list | None = None, outward
         return got
     add("The site's outlines", land)
     add("The land parcels", lambda: _parcels(project))
-    if grid is not None:
-        add("The land left", lambda: _land_left(project, grid, outward))
+    add("The land left", lambda: _land_left(project, grid, outward))
     add("The site baseline", lambda: _baseline_layers(project, outward))
     add("The baseline assessment", lambda: _study_layers(project, outward))
 
     def homes() -> list:
+        from . import landnow  # noqa: PLC0415
         far: list = []
-        if grid is None:
+        plan = grid if grid is not None else landnow.plain(project)      # fetched buildings and homes are shown before there is a map of the terrain
+        if plan is None:
             rows = [{"lat": f.coords[0][0], "lon": f.coords[0][1], "name": f.name, "source": "own"} for f in project.features("receptors") if f.kind == "point"]
         else:
-            rows, _ = project.receptors(grid, far, (lay or {}).get("positions"))
+            rows, _ = project.receptors(plan, far, (lay or {}).get("positions"))
         if outward is not None:
             from . import confidential  # noqa: PLC0415
             rows, far = ([r for r in q if not confidential.is_dark(r)] for q in (rows, far))

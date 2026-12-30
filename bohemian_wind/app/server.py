@@ -1125,6 +1125,9 @@ class Handler(BaseHTTPRequestHandler):
                                "why_not": workflows.not_filled(self.app.need_project(), (q.get("tool") or [""])[0])})
         elif path == "/api/study":
             self._api(self.app.study)
+        elif path == "/api/land":                                            # the land left by the rules as they stand, before a layout
+            from .. import landnow  # noqa: PLC0415
+            self._api(lambda: landnow.told(self.app.need_project()))
         elif path == "/api/overview":
             from .. import review  # noqa: PLC0415
             self._api(lambda: review.overview(self.app.need_project()))
