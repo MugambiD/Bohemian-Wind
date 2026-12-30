@@ -27,6 +27,7 @@ that was there first (if it was not kept already). A scenario can be renamed; it
     bohemian-wind layout add FOLDER NAME FILE            positions from a file (GeoJSON, KML, CSV) as a draft to use and run
     bohemian-wind layout restore FOLDER NAME             make a kept scenario the project's current result again
     bohemian-wind layout rename FOLDER NAME NEW
+    bohemian-wind layout delete FOLDER NAME --yes        take a kept scenario or a draft out of the project; without --yes it only says what would go
     bohemian-wind layout scenarios FOLDER                every scenario side by side
 
 [COMPLIANCE] Developer estimates. A comparison ranks alternatives; it is not an energy yield assessment.
@@ -345,18 +346,105 @@ def current(project) -> str | None:
     return None
 
 
-def restore(project, name: str) -> dict:
-    """Make a kept scenario's completed run the project's current result again, without a rerun. The layout the
-    project held first is kept as a scenario of its own if it was up to date and not kept already."""
+# the settings a kept run brings back with it, in the words of the pages
+WORDS = {
+    "turbine": "Turbine", "rated_kw": "Rated power, kW", "rotor_m": "Rotor diameter, m", "hub_m": "Hub height, m", "n_turbines": "Number of turbines",
+    "cross_d": "Spacing across the wind, rotors", "along_d": "Spacing along the wind, rotors", "link_m": "Every turbine within, m of another", "wake": "Wake model",
+    "refine": "Fine-tuning", "objective": "Fine-tuning aims at", "costs": "Your costs", "losses": "Losses", "baseline_file": "Site baseline", "baseline_buffers": "Your own distances by category",
+    "baseline_start": "Working distances of the earlier format", "baseline_open": "Categories without a distance", "exclusions_file": "Exclusion zones, roads and lines", "receptors_file": "Homes file",
+    "boundary_file": "Site boundary", "buildings_file": "Buildings from open data", "fill_months": "Months filled from the reference",
+    "rules.radius_km": "Search radius, km", "rules.slope_max_pct": "Steepest ground, %", "rules.exclusion_buffer_m": "Buffer round zones, m", "rules.line_buffer_m": "Buffer along lines, m",
+    "rules.receptor_setback_m": "Setback from homes, m", "rules.min_mean_ws": "Lowest wind speed, m/s", "rules.elevation_max_m": "Highest ground, m",
+    "sound_power_dba": "Sound power, dB(A)", "noise_limit_dba": "Noise level used, dB(A)", "flicker_hours_limit": "Shadow flicker, hours a year", "flicker_minutes_limit": "Shadow flicker, minutes a day",
+    "terrain_corrections": "Terrain corrections for noise", "terrain_flicker": "Terrain in the shadow flicker", "year": "Year of the shadow flicker", "sunshine_share": "Sunshine share",
+    "flicker_budget_hours": "Shadow flicker allowed, hours", "noise_modes": "Quiet modes"}
+
+
+def _in_words(v) -> str:
+    if v in (None, "", {}, []):
+        return "none"
+    if isinstance(v, bool):
+        return "on" if v else "off"
+    if isinstance(v, (int, float)):
+        return f"{v:g}"
+    return Path(v).name if isinstance(v, str) else "values of its own"
+
+
+def _flat(section: dict) -> dict:
+    out = {}
+    for k, v in (section or {}).items():
+        out.update({f"{k}.{j}": w for j, w in v.items()} if k == "rules" and isinstance(v, dict) else {k: v})
+    return out
+
+
+def _run_of(project, name: str) -> tuple:
+    """(the kept record, the folder of its run, what was set aside with it)."""
     k = kept(project, name)
-    key = _key(project, name)
-    src = project.folder / FOLDER / RUNS / key
+    src = project.folder / FOLDER / RUNS / _key(project, name)
     if not (src / "run.json").is_file():
         raise LayoutError(f"'{k['name']}' was kept without its run (by an earlier version, or the copy failed): use its positions "
                           "and run Layout and energy, then Noise and shadow flicker, again instead.")
-    state = json.loads((src / "run.json").read_text(encoding="utf-8"))
+    return k, src, json.loads((src / "run.json").read_text(encoding="utf-8"))
+
+
+def before_restoring(project, name: str) -> dict:
+    """What a restore would change besides the positions, for the question that comes before it: the settings it brings back, with their
+    values now and then, and whether the layout of now is kept. Nothing is changed here."""
+    import copy  # noqa: PLC0415
+
+    from .project import _canon  # noqa: PLC0415
+    k, _, state = _run_of(project, name)
+    changes, then = [], {sec: v for sec, v in (state.get("settings") or {}).items() if v is not None}
+    for sec, values in then.items():
+        a, b = _flat(project.s.get(sec)), _flat(values)
+        for key in sorted(set(a) | set(b), key=lambda q: (list(WORDS).index(q) if q in WORDS else 99, q)):
+            if key == "positions_file" or _canon({key: a.get(key)}) == _canon({key: b.get(key)}):
+                continue
+            if key in ("rated_kw", "rotor_m") and a.get("turbine") != b.get("turbine"):      # the name of the turbine says it
+                continue
+            changes.append({"key": f"{sec}.{key}", "what": WORDS.get(key, key.replace("_", " ")), "now": _in_words(a.get(key)), "then": _in_words(b.get(key))})
+    after = copy.copy(project)                                  # how the layout would stand then: worked out on a copy
+    after.s = {**project.s, **then, "results": {**project.s["results"], **state["results"]}}
+    unkept = bool(project.result("layout")) and project.status("layout") == "done" and current(project) is None
+    return {"name": k["name"], "changes": changes, "unkept": unkept, "why_stale": after.stale_reason("layout") or ""}
+
+
+def delete(project, name: str) -> dict:
+    """Take a kept scenario, or a draft, out of the project: its positions, its figures and the copy of its run. The scenarios made from
+    it stay. The one in use, and the positions the layout takes now, cannot go."""
+    key = _key(project, name)
+    files = [project.folder / FOLDER / f"{key}.{ext}" for ext in ("json", "geojson")]
+    if not any(f.is_file() for f in files):
+        raise LayoutError(f"There is no scenario named '{name}'.")
+    shown = _display(project, name)
+    if str(project.s["layout"].get("positions_file") or "") == f"{FOLDER}/{key}.geojson" or current(project) == shown:
+        raise LayoutError(f"'{shown}' is in use: the layout of the project stands on it now. Restore or use another one first, then delete it.")
+    reg = _registry(project)
+    gone = {key} | {q for q, r in reg.items() if r.get("absorbed_into") == key}       # with the draft it was made from
+    try:
+        shutil.rmtree(project.folder / FOLDER / RUNS / key)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        raise LayoutError(f"The copy of the run of '{shown}' is in use by another program ({e.strerror or e}). Close it and delete the scenario again.") from e
+    for q in gone:
+        if str(project.s["layout"].get("positions_file") or "") == f"{FOLDER}/{q}.geojson":      # a draft the layout takes now: a draft again
+            reg[q].pop("absorbed_into", None)
+            continue
+        for ext in ("json", "geojson"):
+            (project.folder / FOLDER / f"{q}.{ext}").unlink(missing_ok=True)
+        reg.pop(q, None)
+    _write_registry(project, reg)
+    return {"deleted": shown}
+
+
+def restore(project, name: str, keep_first: bool = True) -> dict:
+    """Make a kept scenario's completed run the project's current result again, without a rerun, with the settings it was made with
+    (before_restoring says which change). The layout the project held first is kept as a scenario of its own if it was up to date and
+    not kept already; keep_first=False: somebody has said that it is not wanted."""
+    k, src, state = _run_of(project, name)
     kept_first = None
-    if project.result("layout") and project.status("layout") == "done" and current(project) is None:
+    if keep_first and project.result("layout") and project.status("layout") == "done" and current(project) is None:
         kept_first = f"Before restoring {k['name']}, {datetime.now():%d %b %H.%M}"
         save(project, kept_first)
     upstream_same = all((project.result(n) or {}).get("at") == at for n, at in (state.get("upstream") or {}).items())
@@ -581,11 +669,13 @@ def main(argv, say=print) -> int:
     ap = argparse.ArgumentParser(prog="bohemian-wind layout", description="Keep alternative layouts of a project and compare them.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for cmd, extra in (("save", ["name"]), ("list", []), ("duplicate", ["name", "new"]), ("use", ["name"]), ("compare", ["a", "b"]),
-                       ("design", []), ("restore", ["name"]), ("rename", ["name", "new"]), ("scenarios", [])):
+                       ("design", []), ("restore", ["name"]), ("rename", ["name", "new"]), ("delete", ["name"]), ("scenarios", [])):
         p = sub.add_parser(cmd)
         p.add_argument("folder")
         for e in extra:
             p.add_argument(e)
+        if cmd == "delete":
+            p.add_argument("--yes", action="store_true", help="delete it: this cannot be undone")
     d = sub.add_parser("add")
     for e in ("folder", "name", "file"):
         d.add_argument(e)
@@ -633,7 +723,13 @@ def main(argv, say=print) -> int:
             r = new_scenario(project, args.base, args.new, args.remove, mv)
             say(f"New scenario '{r['name']}' from '{r['parent']}': {'; '.join(r['changes']) or 'no change yet'}. "
                 "The layout now takes its positions as given: run Layout and energy, then Noise and shadow flicker, then keep it (layout save).")
+        elif args.cmd == "delete" and not args.yes:
+            say(f"'{_display(project, args.name)}' would go from the project: its positions, its figures and the copy of its run. Add --yes to delete it: this cannot be undone.")
+        elif args.cmd == "delete":
+            say(f"'{delete(project, args.name)['deleted']}' is deleted.")
         elif args.cmd == "restore":
+            for c in before_restoring(project, args.name)["changes"]:
+                say(f"Comes back with it: {c['what']}: {c['now']} now, {c['then']} then.")
             r = restore(project, args.name)
             say(f"'{r['restored']}' is the project's result again (layout {r['layout']}, screening {r['environment']})."
                 + (f" The layout held before was kept as '{r['kept_first']}'." if r["kept_first"] else "")

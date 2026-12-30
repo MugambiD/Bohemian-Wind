@@ -7,6 +7,7 @@ QGIS, through the plugin.
 from __future__ import annotations
 
 import json
+import math
 import re
 
 import numpy as np
@@ -26,8 +27,40 @@ def data(project, outward: bool = False) -> dict:
     return mapdata.project_map(project, outward)
 
 
-def save_turbines(project, turbines: list) -> dict:
-    """Turbines as they stand on the map become the positions step 4 takes as given. Returns how far each moved."""
+def reach_km(project) -> float:
+    """How far from the mast a turbine is given the mast's wind: the search radius, and never beyond the wind map."""
+    return min(float(project.s["layout"]["rules"].get("radius_km") or 8.0), float(project.s["map"].get("half_km") or 8.0))
+
+
+def too_far(project, turbines: list) -> list:
+    """The turbines beyond it, the farthest first: [{"id", "km"}]. The layout leaves them out."""
+    from .terrain import metres_per_degree  # noqa: PLC0415
+    site = project.site()
+    m_lon, m_lat = metres_per_degree(site["lat"])
+    far = [{"id": str(t["id"]), "km": round(float(np.hypot((float(t["lon"]) - site["lon"]) * m_lon, (float(t["lat"]) - site["lat"]) * m_lat)) / 1000.0, 2)} for t in turbines]
+    return sorted((t for t in far if t["km"] * 1000.0 > reach_km(project) * 1000.0 + 1.0), key=lambda t: -t["km"])
+
+
+def wider(project, far: list) -> dict | None:
+    """What keeps these turbines: the search radius out to the farthest, to the next tenth of a kilometre, and a wind map as wide.
+    None where that is farther than the program looks."""
+    to = math.ceil(max(t["km"] for t in far) * 10.0 + 0.5) / 10.0
+    return {"to_km": to, "map": to > float(project.s["map"].get("half_km") or 8.0)} if to <= 30.0 else None
+
+
+def widen(project, to_km: float) -> dict:
+    """Search radius and, where needed, the wind map go out to to_km. Returns the settings as they were."""
+    was = {"layout": {"rules": {"radius_km": project.s["layout"]["rules"].get("radius_km")}}, "map": {"half_km": project.s["map"].get("half_km")}}
+    if float(was["map"]["half_km"] or 0.0) < to_km:
+        project.update("map", {"half_km": to_km})
+    project.update("layout", {"rules": {"radius_km": to_km}})
+    return was
+
+
+def save_turbines(project, turbines: list, far: str = "") -> dict:
+    """Turbines as they stand on the map become the positions step 4 takes as given. Returns how far each moved. Where one stands
+    farther from the mast than the layout looks, it would be left out: nothing is saved then before somebody has said what is to
+    happen (far: "keep" widens the search and the map, "leave" lets it be left out), and the answer holds the question."""
     from . import layouts  # noqa: PLC0415
     lay = project.result("layout")
     if not lay:
@@ -71,10 +104,19 @@ def save_turbines(project, turbines: list) -> dict:
         pos.append({"id": name, "lat": lat, "lon": lon})
     if not moved and not added:
         return {"moved": [], "added": [], "file": None}
+    out_ = too_far(project, pos)
+    if out_ and far not in ("keep", "leave"):
+        return {"ask": {"far": out_, "reach_km": reach_km(project), "of": len(pos), "wider": wider(project, out_), "engine": project.s["map"].get("engine")}}
+    before = None
+    if out_ and far == "keep":
+        w = wider(project, out_)
+        if w is None:
+            raise SiteMapError(f"{out_[0]['id']} stands {out_[0]['km']:.1f} km from the mast: the program looks 30 km at most.")
+        before = widen(project, w["to_km"])
     f = layouts._path(project, MOVED_NAME, "geojson")      # noqa: SLF001
     f.write_text(json.dumps(layouts._geojson(pos), indent=1), encoding="utf-8")      # noqa: SLF001
     project.update("layout", {"positions_file": project.rel(f)})
-    return {"moved": moved, "added": added, "file": project.rel(f)}
+    return {"moved": moved, "added": added, "file": project.rel(f), **({"settings_before": before} if before else {})}
 
 
 def save_boundary(project, ring: list) -> dict:

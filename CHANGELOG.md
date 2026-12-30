@@ -7,6 +7,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- **A scenario or a draft can be deleted,** with a question first; `bohemian-wind layout delete` does the same on the command line. The one in use stays.
 - **A typical year for a mast that missed a calendar month.** *Layout and energy*, *Hour by hour*, now offers to fill the month from the long-term reference: hour by hour from ERA5 or another hourly series, else by the ratio of the monthly means. It is done only when you ask, every filled hour is marked as filled, and it can be taken out again. The yearly energy stays as it is.
 
 ### Fixed
@@ -19,6 +20,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **Fetched buildings and the land left are there at once.** The buildings from *Get buildings* stand on the site map as soon as they are fetched, also before there is a map of the terrain. *Land and constraints* works the land left out for the rules as they stand, before any turbine is placed, and says which rule could not be applied yet. Beside a layout that is out of date it shows the land that the next run will use.
 - **A run shows at the click.** After *Run* the page could stand still for half a minute while the program read in what the tool needs, most of all when a map was being drawn at the same time. The page now says *Working* at once, *Stop* can be pressed from the first moment, and the reading in takes about a tenth of the time.
 - **The map of a project with a full site baseline comes about ten times as fast.** Until a new one is ready, the last map stays there to look at. A rule changed on *Land and constraints* shows on the map and in the land left without another click.
+- **No turbine is lost without a question.** A turbine dragged farther from the mast than the layout looks was left out of the energy, and a small note said so. The map now says it at once and asks before it runs: keep the turbine, with a wider search and a wider wind map where that is needed, run without it, or go back. A layout that leaves turbines out says so before any figure, with a button that takes them in.
+- **Restoring a scenario says first what it changes.** A kept run comes back with the settings it was made with, and could take the site baseline off the project again without a word. The program now lists each setting that changes, as it is now and as it will be. You can take only the positions and keep the settings of now, and say whether the layout of now is kept first.
 - **The energy methods use the mast's own air temperature and pressure** whatever the logger calls its sensors. For some masts they fell back to a standard density. **This can change that tool's figures.**
 - **A turbine is chosen by a name that the program knows.** A name with a typing mistake was accepted, and the rated power and the rotor of the turbine before it stayed. Such a name is now refused, and the nearest ones are named.
 - **A project carries its turbine with it.** The project kept only the name of a turbine from your library, so on another computer the layout could not be placed again. A copy now lies in the project, and one button adds it to the library there. A turbine marked as private is not copied: the page says that it stays on your computer.

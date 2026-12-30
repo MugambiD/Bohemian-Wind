@@ -114,11 +114,12 @@ class Context:
         return free, net
 
 
-def estimate(ctx: Context, turbines: list) -> dict:
+def estimate(ctx: Context, turbines: list, project=None) -> dict:
     """turbines: [{"id", "lat", "lon"}] as they stand now; a turbine of the completed layout that is not sent has been
     removed: it yields nothing and casts no wake. A turbine sent with "new": true has been added: its preliminary
     energy is the simple model's figure at its place (its wakes included), carried to MWh by the median, over the
-    turbines of the completed run, of their energy before wakes over the simple model's figure before wakes. The preliminary figures, what moved, was removed or added."""
+    turbines of the completed run, of their energy before wakes over the simple model's figure before wakes. The preliminary figures, what moved, was removed or added.
+    project: as it stands now, to say which turbine is farther from the mast than its layout looks."""
     t0 = time.perf_counter()
     by_id = {q["id"]: i for i, q in enumerate(ctx.base)}
     known = [t for t in turbines or [] if not t.get("new")]
@@ -157,6 +158,15 @@ def estimate(ctx: Context, turbines: list) -> dict:
         out = [new_ids[i] for i in np.flatnonzero(~n_in)]
         warnings.append(f"The added turbine{'s' if len(out) > 1 else ''} {', '.join(out)} {'is' if len(out) == 1 else 'are'} beyond the "
                         "edge of the wind map: no preview for it, and Layout and energy would refuse the position.")
+    far: list = []
+    if project is not None:
+        from . import sitemap  # noqa: PLC0415
+        far = sitemap.too_far(project, [{"id": ctx.base[i]["id"], "lat": lat[i], "lon": lon[i]} for i in range(len(ctx.base)) if keep[i] and moved_m[i] >= 1.0]
+                              + [{"id": new_ids[i], "lat": nlat[i], "lon": nlon[i]} for i in range(len(added))])
+    if far:
+        names = [t["id"] for t in far]
+        warnings.append(f"{', '.join(names)} {'stands' if len(far) == 1 else 'stand'} farther from the mast than the {sitemap.reach_km(project):g} km the layout looks "
+                        f"({', '.join(format(t['km'], '.1f') for t in far)} km). Before it runs, the program asks what is to happen with {'it' if len(far) == 1 else 'them'}.")
     moved_m = np.where(keep, moved_m, 0.0)
     ruled_out = []
     if ctx.buildable is not None:                       # a moved turbine on land the last run's rules left out
@@ -230,7 +240,7 @@ def estimate(ctx: Context, turbines: list) -> dict:
             "capacity_mw": round(n * ctx.rated_mw, 1), "turbines_left": n, "warnings": warnings, "method": METHOD,
             "completed_wake_model": ctx.wake_name,
             "out_of_date_for_draft": ["energy", "wakes", "noise", "shadow flicker", "lengths", "cost", "permitting evidence"],
-            "ruled_out": ruled_out,
+            "ruled_out": ruled_out, "too_far": far,
             "not_checked": ("A moved turbine is checked against the buildable area of the last completed run (zones, setbacks, "
                             "slope, boundary); rules changed since then are not checked." if ctx.buildable is not None else
                             "Zones, setbacks and the boundary are not checked by the preview: the full run applies them."),

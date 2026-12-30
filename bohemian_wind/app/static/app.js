@@ -224,6 +224,22 @@
   // The project file is held open by another program: the result is kept beside it, and this says so until it could be put in (project.settle).
   const heldCard = () => S.project && S.project.held ? `<div class="page said" id="held"><section class="card warnbox" role="status"><h2>${ICON.warn}The project file is open in another program</h2><p class="note">${esc(S.project.held)}</p></section></div>` : '';
 
+  // One question in the middle of the window, with a button for each answer; Escape gives the last one. ticks: boxes that go with the answer
+  function askFirst(title, html, buttons, ticks = []) {
+    return new Promise(done => {
+      const box = $('#other');
+      box.dataset.folder = '';
+      box.innerHTML = `<div class="other-card" role="alertdialog" aria-modal="true" aria-labelledby="other-h"><h2 id="other-h">${esc(title)}</h2>${html}
+        ${ticks.map(([k, t]) => `<label class="check"><input type="checkbox" data-tick="${k}" checked><span>${esc(t)}</span></label>`).join('')}
+        <div class="links">${buttons.map(([k, t], i) => `<button type="button" class="btn${i === 0 ? ' primary' : i === buttons.length - 1 ? ' quiet' : ''}" data-answer="${k}">${esc(t)}</button>`).join('')}</div></div>`;
+      box.hidden = false; $('#app').inert = true; box.querySelector('.links button').focus();
+      askFirst.done = k => { const on = Object.fromEntries([...box.querySelectorAll('[data-tick]')].map(x => [x.dataset.tick, x.checked])); askFirst.done = null; box.hidden = true; box.innerHTML = ''; $('#app').inert = false; done({ answer: k, ...on }); };
+      askFirst.last = buttons[buttons.length - 1][0];
+    });
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-answer]'); if (b && askFirst.done) askFirst.done(b.dataset.answer); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && askFirst.done) { e.preventDefault(); askFirst.done(askFirst.last); } });
+
   // Another window opened (or closed) a project. This one stands still and says so until the user has chosen:
   // nothing typed here may reach the other project, and nothing of the other project appears here unasked.
   function otherProject(o) {
@@ -1106,8 +1122,9 @@
         <td class="num">${num(r.capacity_mw, 1)}${r === base ? '' : `<br><small>${signed(r.capacity_mw_change, 1)}</small>`}</td>
         <td class="num">${num(r.p50_gwh, 1)}${r === base ? '' : `<br><small>${signed(r.p50_gwh_change, 1)}</small>`}</td>
         <td class="num">${r.screened ? num(r.noise_homes_over, 0) + `<br><small>${r === base ? 'over ' + num(r.noise_limit_dba, 0) + ' dB(A)' : signed(r.noise_homes_over_change, 0)}</small>` : '<small>Not screened</small>'}</td>
-        <td><div class="links">${r.current ? '' : `<button class="btn" type="button" data-scn="restore" data-name="${esc(r.name)}"${r.restorable ? '' : ' disabled title="Kept by an earlier version without its run: use its positions and run Layout and energy, then Noise and shadow flicker"'}>Restore</button>`}
-          <button class="btn quiet" type="button" data-scn="rename-open" data-name="${esc(r.name)}">Rename</button></div>
+        <td><div class="links scn-acts">${r.current ? '' : `<button class="btn small" type="button" data-scn="restore" data-name="${esc(r.name)}"${r.restorable ? '' : ' disabled title="Kept by an earlier version without its run: use its positions and run Layout and energy, then Noise and shadow flicker"'}>Restore</button>`}
+          <button class="btn quiet small" type="button" data-scn="rename-open" data-name="${esc(r.name)}">Rename</button>
+          ${r.current ? '' : `<button class="btn quiet small" type="button" data-scn="delete" data-name="${esc(r.name)}">Delete</button>`}</div>
           ${SC.rename === r.name ? `<div class="with-btn"><input id="scn-rename" type="text" value="${esc(r.name)}" aria-label="New name for ${esc(r.name)}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="rename" data-name="${esc(r.name)}">Save name</button></div>` : ''}</td></tr>`;
     }).join('');
     const drafts = (T.drafts || []).map(d => {
@@ -1116,7 +1133,7 @@
         ${pv ? `<p class="note"><span class="chip prelim">Preliminary</span> ${pv.total_gwh == null ? 'No preview: a turbine stands off the wind map.' : `about ${num(pv.total_gwh, 1)} GWh a year (${signed(pv.change_gwh, 1)} against the completed run), ${num(pv.capacity_mw, 1)} MW.`} ${esc(pv.method)} Never saved and never in a report.</p>` : ''}
         ${d.in_use ? `<p class="note">The layout takes these positions as given. Until it runs, energy, wakes, noise, flicker, lengths and cost are <b>out of date</b> for this draft, and export holds them back.</p>
           <div class="links"><button class="btn primary" type="button" data-scn="run">Run updated layout</button></div>`
-          : `<div class="links"><button class="btn" type="button" data-lay="use" data-name="${esc(d.name)}">Use these positions</button></div>`}</div>`;
+          : `<div class="links"><button class="btn" type="button" data-lay="use" data-name="${esc(d.name)}">Use these positions</button><button class="btn quiet" type="button" data-scn="delete" data-draft="1" data-name="${esc(d.name)}">Delete</button></div>`}</div>`;
     }).join('');
     const notKept = lay && lay.result && lay.status === 'done' && !T.current;
     const ids = lay && lay.result ? lay.result.positions.map(q => q.id) : [];
@@ -1150,6 +1167,37 @@
     const ids = new Set(d.turbines), turbines = lay.result.positions.filter(q => ids.has(q.id)).map(q => ({ id: q.id, lat: q.lat, lon: q.lon }));
     if (d.changes.some(x => / moved /.test(x)) || !turbines.length) return;     // moves are previewed on the site map
     try { SC.preview = await api('/api/preview', { turbines }); SC.for = d.key; SC.key = key; if (view === 'scenarios') renderMain(true); } catch (e) { SC.preview = null; }
+  }
+
+  // A kept run comes back with the settings it was made with. What that changes is said before it happens, and so is a layout that is not kept
+  async function restoreScenario(name) {
+    const q = await api('/api/scenario?name=' + encodeURIComponent(name)), C = q.changes;
+    let keep = true;
+    if (C.length || q.unkept) {
+      const r = await askFirst(`Restore ${name}?`,
+        (C.length ? `<p>Its completed results come back with the settings they were made with. This changes:</p>
+          <div class="tablewrap"><table><thead><tr><th>Setting</th><th>Now</th><th>With ${esc(name)}</th></tr></thead><tbody>${C.slice(0, 14).map(x => `<tr><td>${esc(x.what)}</td><td>${esc(x.now)}</td><td>${esc(x.then)}</td></tr>`).join('')}</tbody></table></div>
+          ${C.length > 14 ? `<p class="note">And ${C.length - 14} more.</p>` : ''}` : '<p>Its completed results come back. The settings are the same as now.</p>')
+        + (q.why_stale ? `<p class="note">${ICON.warn}The layout is out of date then. ${esc(q.why_stale)}</p>` : '')
+        + (C.length ? '<p class="note">To keep the settings of now, take only its positions: the layout then has to run again.</p>' : ''),
+        [['restore', 'Restore it with its settings'], ...(C.length ? [['use', 'Take only its positions']] : []), ['back', 'Leave everything as it is']],
+        q.unkept ? [['keep', 'Keep the layout of now as a scenario first: it is not kept yet']] : []);
+      if (r.answer === 'back') return;
+      if (r.answer === 'use') { S = await api('/api/layout', { action: 'use', name }); toast(`The layout takes the positions of ${name}, with the settings of now. Run Layout and energy, then Noise and shadow flicker.`); render(true); return; }
+      keep = r.keep !== false;
+    }
+    S = await api('/api/layout', { action: 'restore', name, keep_first: keep });
+    SC.rename = null; SC.preview = null; SC.for = '';
+    toast(`${name} is in use again, with its completed results. Nothing was run.`);
+    render(true);
+  }
+  async function deleteScenario(name, draft) {
+    const { answer } = await askFirst(`Delete ${name}?`, `<p>${draft ? 'Its positions go from the project.' : 'Its positions, its figures and the copy of its completed run go from the project.'} This cannot be undone.</p><p class="note">The layout in use and every other scenario stay as they are.</p>`,
+      [['delete', 'Delete it'], ['back', 'Keep it']]);
+    if (answer !== 'delete') return;
+    S = await api('/api/layout', { action: 'delete', name });
+    toast(`${name} is deleted.`);
+    render(true);
   }
 
   // ---------- model comparison (U5): every model on this site, never ranked without a withheld measurement ----------
@@ -1797,7 +1845,7 @@
       const checks = Object.entries(r.wake_checks).map(([k, v]) => [wrap((S.app.wake_models.find(w => w.key === k) || { name: k }).name), num(v.wake_loss_pct, 1), num(v.p50_gwh, 0)]);
       const short = r.n_placed < r.n_requested;
       return `<div class="tiles">
-          ${tile(u ? 'Net energy, P50' : 'Net energy, indication', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, `${r.n_placed} × ${esc(t.name.replace('Generic ', ''))}, ${num(r.capacity_mw, 1)} MW`, true)}
+          ${tile(u ? 'Net energy, P50' : 'Net energy, indication', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, `${r.n_placed}${(r.beyond_radius || []).length ? ` of ${r.n_placed + r.beyond_radius.length}` : ''} × ${esc(t.name.replace('Generic ', ''))}, ${num(r.capacity_mw, 1)} MW`, true)}
           ${tile('Capacity factor', `${num(100 * r.capacity_factor, 1)} <small>%</small>`, `${num(r.full_load_hours, 0)} full-load hours`)}
           ${tile('Wake loss', `${num(r.wake_loss_pct, 1)} <small>%</small>`, esc(r.wake_model === 'niayifar' ? 'Gaussian wake model' : r.wake_model === 'jensen075' ? 'Jensen wake model' : 'TurbOPark wake model'))}
           ${tile('Other losses', `${num(r.other_loss_pct, 1)} <small>%</small>`, 'availability, electrical, performance')}
@@ -1810,6 +1858,7 @@
           ${r.cost && r.cost.cost_of_energy_per_mwh ? tile('Cost of energy, first figure', `${num(r.cost.cost_of_energy_per_mwh, 1)} <small>${esc(r.cost.currency)} per MWh</small>`, `${num(r.cost.link_m / 1000, 1)} km of cables and roads; not a financial model`) : ''}
           ${tile('Wind at the turbines', `${num(r.mean_free_ws, 2)} <small>m/s</small>`, `mean at ${num(t.hub_m, 0)} m; ${u ? 'mast' : 'reference point'} ${num(r.mast_mean_ws, 2)} m/s`)}
         </div>
+        ${leftOut(r)}
         ${(r.warnings || []).length ? card(`${ICON.warn}Check before relying on this`, list(r.warnings), 'warnbox') : ''}
         ${short ? card(`${ICON.warn}Fewer turbines than asked for`, `<p class="note">${r.n_placed} of ${r.n_requested} fit in the buildable area with this spacing. Loosen a buffer, widen the search, or ask for fewer.</p>`, 'warnbox') : ''}
         ${drawn('The layout as drawn for print, with the buildable area', mapPic(r.map, r.map_print, st.result.at, 'Map of the turbine layout over the wind map, with the buildable area'))}
@@ -1909,6 +1958,15 @@
       return `<section class="card alert"><h2>${ICON.cross}${esc(STEP[lastError.step].title)} did not finish</h2><p class="note">${esc(lastError.message)}</p>
         <p class="hint">It runs before this one, so this one was not run. <a href="#" data-go="${lastError.step}">Open ${esc(STEP[lastError.step].title)}</a> for the working log.</p></section>`;
     return '';
+  }
+  // turbines that were given and are not in the figures: said before any figure, with the way to have them in
+  function leftOut(r) {
+    const far = r.beyond_radius || [], n = far.length, one = n === 1;
+    if (!n) return '';
+    const to = Math.ceil(Math.max(...far.map(b => b.dist_mast_km)) * 10 + 0.5) / 10;
+    return `<section class="card warnbox" id="left-out"><h2>${ICON.warn}${n} of the ${n + r.n_placed} turbines ${one ? 'is' : 'are'} not in these figures</h2>
+      <p class="note">${far.slice(0, 12).map(b => `${esc(b.name)} (${num(b.dist_mast_km, 1)} km)`).join(', ')}${n > 12 ? ' and others' : ''} ${one ? 'stands' : 'stand'} farther from the mast than the ${num(r.rules.radius_km, 1)} km the layout looks, so ${one ? 'it is' : 'they are'} left out of the energy, the capacity and everything after it.</p>
+      ${to <= 30 ? `<div class="links"><button class="btn" type="button" data-act="widen"${job && job.status === 'running' ? ' disabled' : ''}>Take ${one ? 'it' : 'them'} in: look out to ${num(to, 1)} km and run again</button></div><p class="hint">The search radius goes out, and the wind map with it where it is smaller: it then runs first. The wind that far from the mast is less sure.</p>` : ''}</section>`;
   }
   function resultsFor(key, st) {
     const running = job && job.status === 'running';
@@ -2376,12 +2434,22 @@
         toast(`Boundary of ${r.saved.corners} corners saved as the site boundary. Run Layout and energy to place turbines inside it.`);
         render(true);
       } else if (act === 'save') {
-        const r = await api('/api/sitemap', { action: 'turbines', turbines: smPositions() });
+        const at = smPositions();
+        let r = await api('/api/sitemap', { action: 'turbines', turbines: at });
+        if (r.saved.ask) {                              // one of them would be left out: nothing is saved before the user has said what is to happen
+          const q = r.saved.ask, one = q.far.length === 1, they = one ? 'it' : 'them', names = q.far.slice(0, 6).map(t => `${t.id} (${num(t.km, 1)} km)`).join(', ') + (q.far.length > 6 ? ' and others' : '');
+          const { answer } = await askFirst(one ? `${q.far[0].id} stands too far from the mast` : `${q.far.length} turbines stand too far from the mast`,
+            `<p>${esc(names)}. The layout looks ${num(q.reach_km, 1)} km round the mast, because the wind measured there does not stand for the wind much farther out. Left as it is, the layout would hold ${q.of - q.far.length} of ${q.of} turbines.</p>
+             ${q.wider ? `<p class="note">To keep ${they}, the search ${q.wider.map ? 'and the wind map go' : 'goes'} out to ${num(q.wider.to_km, 1)} km${q.wider.map ? `. The wind map runs again first${q.engine === 'cfd' ? ', and a CFD map takes hours' : ''}, and may need the terrain of the wider area from the internet` : ''}. The wind out there is less sure: the uncertainty by distance says how much.</p>` : `<p class="note">The program looks 30 km at most, so ${they} cannot be kept.</p>`}`,
+            [...(q.wider ? [['keep', one ? 'Keep the turbine' : 'Keep the turbines']] : []), ['leave', `Run without ${they}`], ['back', 'Go back to the map']]);
+          if (answer === 'back') { smButtons(); return; }
+          r = await api('/api/sitemap', { action: 'turbines', turbines: at, far: answer });
+        }
         S = r.state || S; SM.runRev = SM.rev; lastError = null;
         const nAdd = (r.saved.added || []).length;
         if (!r.saved.moved.length && !nAdd) { toast('No turbine was moved.'); SM.moved = false; SM.draft = null; SM.preview = null; SM.runRev = null; smButtons(); drawPreview(); return; }
         toast(`${[r.saved.moved.length ? `${r.saved.moved.length} turbine${r.saved.moved.length > 1 ? 's' : ''} moved` : '', nAdd ? `${nAdd} added (${r.saved.added.map(a => a.id).join(', ')})` : ''].filter(Boolean).join(', ')}. Running the full calculation ...`);
-        runSteps(['layout']);
+        runSteps([...(stepOf('layout').redo || []), 'layout']);
       }
     } catch (e) { toast(e.message, true); }
   }
@@ -2851,15 +2919,16 @@
       const what = sc.dataset.scn, val = id => { const x = $('#' + id); return x ? x.value.trim() : ''; };
       if (what === 'rename-open') { SC.rename = SC.rename === sc.dataset.name ? null : sc.dataset.name; renderMain(true); return; }
       if (what === 'run') { runSteps(['layout', 'environment']); return; }
+      if (what === 'restore') { act(() => restoreScenario(sc.dataset.name)); return; }
+      if (what === 'delete') { act(() => deleteScenario(sc.dataset.name, !!sc.dataset.draft)); return; }
       const body = what === 'keep' ? { action: 'save', name: val('scn-keep') || ((S.project.scenarios || {}).scenarios.length ? 'Layout B' : 'Original layout') }
-        : what === 'restore' ? { action: 'restore', name: sc.dataset.name }
         : what === 'rename' ? { action: 'rename', name: sc.dataset.name, new: val('scn-rename') }
         : what === 'remove-selected' ? { action: 'keep_and_remove', new: `Without ${sc.dataset.id}`, remove: [sc.dataset.id] }
         : { action: 'new', base: val('scn-base'), new: val('scn-new') || 'Reduced impact', remove: [...main.querySelectorAll('[data-scn-rm]:checked')].map(x => x.dataset.scnRm) };
       act(async () => {
         S = await api('/api/layout', body);
         SC.rename = null; SC.preview = null; SC.for = '';
-        toast(what === 'keep' ? `Kept as ${body.name}.` : what === 'restore' ? `${body.name} is in use again, with its completed results. Nothing was run.` : what === 'rename' ? `Renamed to ${body.new}.`
+        toast(what === 'keep' ? `Kept as ${body.name}.` : what === 'rename' ? `Renamed to ${body.new}.`
           : `${body.new} made${body.remove.length ? ' without ' + body.remove.join(', ') : ''}. Its parent stays as it was. Run the updated layout to replace the preliminary figures.`);
         if (what === 'remove-selected') { view = 'scenarios'; }
         render(true);
@@ -2968,6 +3037,7 @@
       if (!(places && homesFirst(go))) go(false);
     }
     else if (what === 'homes-then-all') runSteps(['buildings', 'layout', 'environment']);
+    else if (what === 'widen') act(async () => { const r = await api('/api/sitemap', { action: 'widen' }); S = r.state || S; toast(`Looking out to ${num(r.saved.widened_to_km, 1)} km from the mast now.`); runSteps([...(stepOf('layout').redo || []), 'layout']); });
     else if (what === 'create-report') { view = 'reports'; menuOpen = null; render(); const g = S.project && S.project.workflow; setTimeout(() => { const r = g && g.report && document.getElementById('rep-' + g.report.key); if (r) r.scrollIntoView({ block: 'nearest' }); }, 60); }
     else if (what === 'open-points') { const c = $('#still-open'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     else if (what === 'halt') act(async () => {

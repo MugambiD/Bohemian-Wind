@@ -704,14 +704,25 @@ class App:
         try:
             if body.get("action") == "turbines":
                 was = p.s["layout"].get("positions_file") or ""
-                saved = sitemap.save_turbines(p, body.get("turbines") or [])
+                saved = sitemap.save_turbines(p, body.get("turbines") or [], far=str(body.get("far") or ""))
                 if saved.get("file"):                       # remembered while the program runs, so the move can be taken back
-                    self.map_before = {"folder": str(p.folder), "positions_file": was, "saved": saved["file"]}
+                    self.map_before = {"folder": str(p.folder), "positions_file": was, "saved": saved["file"], "settings": saved.pop("settings_before", None)}
+            elif body.get("action") == "widen":             # a layout that left turbines out: search radius and map go out to them
+                far = [{"id": q["name"], "km": q["dist_mast_km"]} for q in (p.result("layout") or {}).get("beyond_radius") or []]
+                w = sitemap.wider(p, far) if far else None
+                if w is None:
+                    raise ProjectError("No turbine is left out of the layout." if not far else "The farthest turbine stands more than 30 km from the mast, and the program looks no farther.")
+                sitemap.widen(p, w["to_km"])
+                saved = {"widened_to_km": w["to_km"], "map": w["map"]}
             elif body.get("action") == "restore":
                 b = getattr(self, "map_before", None)
                 if not b or b["folder"] != str(p.folder) or (p.s["layout"].get("positions_file") or "") != b["saved"]:
                     raise ProjectError("There is no move from the map to take back: the positions the layout uses were set another way.")
                 p.update("layout", {"positions_file": b["positions_file"]})
+                was = b.get("settings") or {}
+                if was and p.status("map") == "stale":          # the wider map has not run: its settings go back with the move
+                    p.update("map", was["map"])
+                    p.update("layout", was["layout"])
                 saved, self.map_before = {"restored": b["positions_file"] or "the layout as the program placed it"}, None
             elif body.get("action") == "boundary":
                 saved = sitemap.save_boundary(p, body.get("ring") or [])
@@ -732,7 +743,7 @@ class App:
             ctx = getattr(self, "_preview_ctx", None)
             if ctx is None or (ctx.folder, ctx.at) != key:
                 ctx = self._preview_ctx = preview.Context(p)
-            out = preview.estimate(ctx, body.get("turbines") or [])
+            out = preview.estimate(ctx, body.get("turbines") or [], p)
         except preview.PreviewError as e:
             raise ProjectError(str(e)) from e
         out["rev"] = body.get("rev")
@@ -810,7 +821,9 @@ class App:
                         layouts.save(p, base)
                     layouts.new_scenario(p, base, str(body.get("new") or ""), [str(t) for t in body.get("remove") or []])
                 elif action == "restore":
-                    self.restored = layouts.restore(p, str(body.get("name") or ""))
+                    self.restored = layouts.restore(p, str(body.get("name") or ""), keep_first=body.get("keep_first") is not False)
+                elif action == "delete":
+                    layouts.delete(p, str(body.get("name") or ""))
                 elif action == "rename":
                     layouts.rename(p, str(body.get("name") or ""), str(body.get("new") or ""))
                 elif action == "compare":
@@ -821,6 +834,14 @@ class App:
             except (layouts.LayoutError, ValueError) as e:
                 raise ProjectError(str(e)) from e
         return self.change(do)
+
+    def before_restoring(self, name: str) -> dict:
+        """What restoring this scenario changes besides the positions: the question that comes before it."""
+        from .. import layouts  # noqa: PLC0415
+        try:
+            return layouts.before_restoring(self.need_project(), name)
+        except (layouts.LayoutError, ValueError, OSError) as e:
+            raise ProjectError(str(e)) from e
 
     def baseline_action(self, body: dict) -> dict:
         """The site baseline: an empty one to fill in, the demo's example, or the buffer of a category."""
@@ -1123,6 +1144,9 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: {"tool": (q.get("tool") or [""])[0],
                                "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0]),
                                "why_not": workflows.not_filled(self.app.need_project(), (q.get("tool") or [""])[0])})
+        elif path == "/api/scenario":         # what restoring a kept scenario would change
+            name = (urllib.parse.parse_qs(url.query).get("name") or [""])[0]
+            self._api(lambda: self.app.before_restoring(name))
         elif path == "/api/study":
             self._api(self.app.study)
         elif path == "/api/land":                                            # the land left by the rules as they stand, before a layout

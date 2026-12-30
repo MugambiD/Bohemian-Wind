@@ -448,7 +448,10 @@ ul.findings li::before { background: var(--warning); }
 
 .other { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(10, 22, 26, .55); }
 .other[hidden] { display: none; }
-.other-card { max-width: 480px; background: var(--surface); color: var(--ink); border-radius: 12px; padding: 22px 24px; box-shadow: 0 18px 60px rgba(0, 0, 0, .35); }
+.other-card { max-width: 480px; max-height: calc(100dvh - 32px); overflow: auto; background: var(--surface); color: var(--ink); border-radius: 12px; padding: 22px 24px; box-shadow: 0 18px 60px rgba(0, 0, 0, .35); }
+.other-card:has(table) { max-width: 660px; }
+.other-card .tablewrap { margin: 0 0 14px; }
+.other-card .check { margin: 0 0 16px; }
 .other-card h2 { margin: 0 0 8px; font-size: 19px; }
 .other-card p { margin: 0 0 16px; }
 #toast { position: fixed; right: 18px; bottom: calc(var(--foot) + 14px); z-index: 45; display: grid; gap: 8px; max-width: 420px; pointer-events: none; }      /* a message holds no button: a click goes to the map or the page under it */
@@ -646,6 +649,10 @@ tr[data-sel]:focus-visible { outline: 2px solid var(--signal); outline-offset: -
 table.scn tr.cur td { background: color-mix(in srgb, var(--signal) 8%, transparent); }
 table.scn td { vertical-align: top; }
 table.scn td .with-btn { margin-top: 6px; }
+table.scn td:first-child, table.scn td:first-child small { white-space: normal; }
+table.scn .scn-acts { gap: 4px; flex-wrap: nowrap; margin: 0; }
+table.scn .scn-acts .btn.quiet { padding: 5px 8px; }
+@media (max-width: 1240px) { table.scn .scn-acts { flex-wrap: wrap; } }
 .draft { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 .draft:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
 .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
