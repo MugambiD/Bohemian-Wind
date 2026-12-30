@@ -67,7 +67,8 @@ class Money:
     """The design's own cost of energy, and the farm's without some of its turbines. Every quantity goes through the tools' own reader."""
 
     def __init__(self, root: Path, lay: dict):
-        rec = json.loads((_folder(root, "cash") / "run.json").read_text(encoding="utf-8"))
+        from .. import places  # noqa: PLC0415
+        rec = places.at_home(json.loads((_folder(root, "cash") / "run.json").read_text(encoding="utf-8")), _folder(root, "cash"))
         self.a, self.lay, self.work = {k: v for k, v in rec["inputs"].items() if v is not None}, lay, tempfile.TemporaryDirectory(prefix="bohemian_")
         self.currency = rec["result"]["data"]["currency"]
         self.lengths = self._read(self.a.get("quantities"))

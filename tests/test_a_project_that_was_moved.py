@@ -108,6 +108,31 @@ def test_other_content_is_taken_only_as_a_new_choice(copy, tmp_path):
         places.show(p, str(other), str(tmp_path / "nothing.csv"))
 
 
+def test_the_runs_of_the_tools_go_along(tmp_path):
+    """A report left out the roads, the foundations and the costs of a moved project: their runs name the project by the path it had."""
+    from bohemian_wind import workflows
+    from bohemian_wind.reports import works
+    p = demo.create(tmp_path / "Then" / "Demo Ridge", today=date(2026, 11, 18))
+    then, own = tmp_path / "Then", p.folder / "tools" / "grid_connection_20260102-100000"
+    own.mkdir(parents=True)
+    (then / "costs.csv").write_text("item,amount\n", encoding="utf-8")
+    (own / "run.json").write_text(json.dumps({"tool": "grid_connection", "title": "Line", "at": "2099-01-02 10:00:00", "folder": str(own), "example": False, "result": {"headline": "x"},
+                                              "inputs": {"project": str(p.folder), "generation": str(p.folder / "project.json"), "costs": str(then / "costs.csv"), "length_km": 20.0, "note": "/ no path"}}), encoding="utf-8")
+    assert set(works.runs(p)[0]) == {"grid_connection"}
+    shutil.copytree(then, tmp_path / "Now")
+    q = Project.open(tmp_path / "Now" / "Demo Ridge")
+    rec = workflows.latest_tool_run(q, "grid_connection")                               # a copy: what the project holds is read in the copy, what lies outside stays where it is
+    assert rec["folder"] == str(q.folder / "tools" / own.name) and rec["inputs"]["project"] == str(q.folder) and rec["inputs"]["generation"] == str(q.folder / "project.json")
+    assert rec["inputs"]["costs"] == str(then / "costs.csv") and rec["inputs"]["length_km"] == 20.0 and rec["inputs"]["note"] == "/ no path" and set(works.runs(q)[0]) == {"grid_connection"}
+    then.rename(tmp_path / "Gone")
+    assert workflows.latest_tool_run(q, "grid_connection")["inputs"]["costs"] == str(tmp_path / "Now" / "costs.csv")      # and after a move it is found beside it
+    f = q.folder / "tools" / own.name / "run.json"
+    other = json.loads(f.read_text(encoding="utf-8"))
+    other["inputs"]["project"] = str(tmp_path / "Another project")
+    f.write_text(json.dumps(other), encoding="utf-8")
+    assert not works.runs(q)[0]                                                          # a run for another project is none of this one
+
+
 def test_a_path_of_another_system_is_read_for_what_it_is():
     assert places.full("C:\\Users\\A\\data") and places.full("//server/share") and places.full("/home/a") and not places.full("constraints/boundary.geojson") and not places.full("")
     begins, now = places._moved_with("C:\\Users\\A\\Desktop\\Work\\Data\\mast.csv", Path("/home/b/Work/Data/mast.csv"))      # noqa: SLF001

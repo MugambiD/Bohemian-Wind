@@ -167,6 +167,7 @@ def choose(project, key: str, steps: list | None = None) -> dict:
 def latest_tool_run(project, tool_key: str) -> dict | None:
     """The newest record of a tool run inside the project folder (tools/<tool>_<time>/run.json). A run on a tool's
     invented data says nothing about the project and is passed over."""
+    from . import places  # noqa: PLC0415
     from .toolbox import is_example  # noqa: PLC0415
     folder = project.folder / "tools"
     if not folder.is_dir():
@@ -177,7 +178,7 @@ def latest_tool_run(project, tool_key: str) -> dict | None:
         except (OSError, ValueError):
             continue
         if not is_example(rec):
-            return rec
+            return places.at_home(rec, d)
     return None
 
 

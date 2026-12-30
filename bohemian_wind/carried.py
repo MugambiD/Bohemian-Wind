@@ -58,11 +58,6 @@ def _runs(project) -> dict:
     return out
 
 
-def _folder(project, rec: dict) -> Path:
-    """The folder of a run, in the project's folder wherever that stands now."""
-    return project.folder / "tools" / (re.split(r"[\\/]", str(rec.get("folder") or "").rstrip("\\/"))[-1] or "-")
-
-
 def _when(rec: dict) -> str:
     """The run in words: its tool, and the day and the time."""
     m = re.match(r"(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})", str(rec.get("at") or ""))
@@ -82,10 +77,10 @@ def _file(project, path: str) -> str | None:
         return None
 
 
-def _line_found(project, rec: dict) -> float | None:
+def _line_found(rec: dict) -> float | None:
     """The length of the line as the design worked it out along its route."""
     try:
-        with open(_folder(project, rec) / "quantities.csv", newline="", encoding="utf-8") as fh:
+        with open(Path(str(rec.get("folder") or "-")) / "quantities.csv", newline="", encoding="utf-8") as fh:
             return next((round(float(r["quantity"]), 1) for r in csv.DictReader(fh) if r.get("item") == "line" and r.get("unit") == "km"), None)
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -111,7 +106,7 @@ def of(project, tool: str, own=()) -> tuple:
                 continue
             v = (rec.get("inputs") or {}).get(name) if rec else None
             if rec and fam == "line_km" and t == "design_chain":
-                v = _line_found(project, rec) or v                      # along the route, where a place was given and no length
+                v = _line_found(rec) or v                      # along the route, where a place was given and no length
             if v in (None, "") or (best and str(rec.get("at") or "") <= str(best[1].get("at") or "")):
                 continue
             kind = params[key]["kind"]
@@ -139,7 +134,7 @@ def of(project, tool: str, own=()) -> tuple:
     for key, (t, name) in made.items():
         rec = runs.get(t)
         if key not in own and rec and str(rec.get("at") or "") > at and not project.stale_reason("layout"):      # worked out for the layout of now, and for no other
-            f = _folder(project, rec) / name
+            f = Path(str(rec.get("folder") or "-")) / name
             if f.is_file():
                 values[key], said[key] = str(f), f"Made by {_when(rec)}"
     return values, said

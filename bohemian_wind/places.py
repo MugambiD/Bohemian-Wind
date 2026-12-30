@@ -189,6 +189,30 @@ def follow(project, moves=()) -> list:
     return told
 
 
+def at_home(rec: dict, folder) -> dict:
+    """The record of a tool run as it reads where its folder stands now. A project that is moved or copied takes its runs along, and each
+    names its own folder and the files of the project by the full paths of that day: they are told by their new place, where they are there."""
+    was, now = parts(rec.get("folder") or ""), parts(folder)
+    k = 0
+    while k < min(len(was), len(now)) and was[-1 - k].lower() == now[-1 - k].lower():
+        k += 1
+    end = [q.lower() for q in was[len(was) - k:]]
+    if not was or k == len(was) == len(now) or "tools" not in end:                     # where it always was, or no run of a project
+        return rec
+    n = k - 1 - end[::-1].index("tools")                                               # of the common end, so much stands above "tools"
+    home = (was[:len(was) - k + n], Path(folder).parents[k - n - 1])                   # the project's folder then, and now
+    around = (was[:len(was) - k], Path(folder).parents[k - 1])                         # what has another name since
+    new = {}
+    for key, v in (rec.get("inputs") or {}).items():
+        new[key] = v
+        if isinstance(v, str) and full(v):
+            own = home[1] if [q.lower() for q in parts(v)] == [q.lower() for q in home[0]] else _by_move(v, home)
+            p = own if own is not None else None if Path(v).exists() else _by_move(v, around)
+            if p is not None and p.exists():
+                new[key] = str(p)
+    return {**rec, "folder": str(folder), "inputs": new}
+
+
 def words(told: list) -> str:
     """What follow() did, in one sentence for the page."""
     if not told:

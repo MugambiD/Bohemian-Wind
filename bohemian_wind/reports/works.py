@@ -13,7 +13,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from .. import issuer
+from .. import issuer, places
 from .kit import NOTICE, TEXT_W_CM, Report
 
 # part of the report: (tool, what it is called there, how many of its tables are printed; the others are named)
@@ -40,7 +40,7 @@ def _records(project):
         except (OSError, ValueError):
             continue
         if isinstance(rec, dict) and rec.get("tool") in TOOLS and isinstance(rec.get("result"), dict):
-            yield f.parent, rec
+            yield f.parent, places.at_home(rec, f.parent)
 
 
 def runs(project) -> tuple:

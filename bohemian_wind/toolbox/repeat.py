@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from .. import __version__
+from .. import __version__, places
 from . import Param, Tool, ToolError, common, file_mark, get, register
 from . import run as run_tool
 
@@ -106,7 +106,7 @@ def _example(folder: Path) -> dict:
 def run(a: dict, out: Path, log) -> dict:
     src = Path(a["run"])
     try:
-        first = json.loads((src / "run.json").read_text(encoding="utf-8"))
+        first = places.at_home(json.loads((src / "run.json").read_text(encoding="utf-8")), src.resolve())
         key, inputs = first["tool"], dict(first["inputs"])
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise ToolError(f"{src.name} holds no record of a tool run (run.json): choose the folder a tool wrote.") from e
