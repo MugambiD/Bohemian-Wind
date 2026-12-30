@@ -221,6 +221,9 @@
   const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card" role="status"><h2>${ICON.check}Put in order after an earlier copy</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}
       <div class="links"><button class="btn small" type="button" data-act="left-seen">OK</button></div></section></div>` : '';
 
+  // The project file is held open by another program: the result is kept beside it, and this says so until it could be put in (project.settle).
+  const heldCard = () => S.project && S.project.held ? `<div class="page said" id="held"><section class="card warnbox" role="status"><h2>${ICON.warn}The project file is open in another program</h2><p class="note">${esc(S.project.held)}</p></section></div>` : '';
+
   // Another window opened (or closed) a project. This one stands still and says so until the user has chosen:
   // nothing typed here may reach the other project, and nothing of the other project appears here unasked.
   function otherProject(o) {
@@ -1972,23 +1975,56 @@
     renderInspector();
   }
 
+  // A page is drawn again after a run, a saved setting or an answer that came late. The field that has the cursor keeps it, with what is typed
+  // in it so far and the place of the cursor: the next key goes on where the last one was.
+  const fieldMark = el => el.tagName + '|' + [...el.attributes].filter(a => (a.name === 'id' && !/^f\d+$/.test(a.value)) || ['name', 'type', 'aria-label'].includes(a.name) || a.name.startsWith('data-')).map(a => `${a.name}=${a.value}`).sort().join('|');
+  const alike = mark => [...main.querySelectorAll('input, select, textarea')].filter(x => fieldMark(x) === mark);
+  let typedOver = null;                          // the field put back with something typed and not saved: leaving it saves it, as leaving a field does
+  function cursorIn() {
+    const el = document.activeElement;
+    if (!el || !main.contains(el) || !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) || el.closest('.sitemap')) return null;
+    const mark = fieldMark(el), text = el.tagName !== 'SELECT' && !['checkbox', 'radio', 'range'].includes(el.type);
+    let from = null, to = null;
+    try { from = el.selectionStart; to = el.selectionEnd; } catch (e) { /* a number field does not tell */ }
+    return { mark, n: alike(mark).indexOf(el), view, folder: S && S.project ? S.project.folder : '', text, value: el.value, typed: text && (el === typedOver || el.value !== el.defaultValue), from, to };
+  }
+  function cursorBack(c) {
+    if (!c || c.view !== view || c.folder !== (S && S.project ? S.project.folder : '')) return;
+    const el = alike(c.mark)[c.n];
+    if (!el || el.disabled) return;
+    for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+    typedOver = null;
+    if (c.typed) { if (el.defaultValue !== c.value) typedOver = el; el.value = ''; el.value = c.value; }      // set anew: the cursor of a number field, which cannot be placed, stands at its end then
+    el.focus({ preventScroll: true });
+    if (!c.text) return;
+    if (!c.typed && el.value !== c.value) { el.select(); return; }        // filled in while the user was about to type: the first key takes its place
+    try { if (c.from !== null) el.setSelectionRange(c.from, c.to); } catch (e) { /* a number field has no such place */ }
+  }
+  let drawing = false;                           // while a page is drawn again nothing is left and nothing is saved: a browser may say "changed" of the field that goes
+  document.addEventListener('change', e => { if (drawing) e.stopImmediatePropagation(); else if (e.target === typedOver) typedOver = null; }, true);
+  main.addEventListener('focusout', e => { if (!drawing && e.target === typedOver) { const el = typedOver; typedOver = null; el.dispatchEvent(new Event('change', { bubbles: true })); } });
+
   function renderMain(keepScroll) {
-    const y = main.scrollTop;
+    const y = main.scrollTop, cursor = keepScroll ? cursorIn() : null;
+    drawing = true;
+    try { drawMain(); cursorBack(cursor); } finally { drawing = false; }
+    main.scrollTop = keepScroll ? y : 0;
+  }
+  function drawMain() {
     uid = 0;
     if (SEL && SEL.about && SEL.about.of && SEL.about.of !== view) SEL = null;      // a place of one tool's own files means nothing elsewhere
-    if (view === 'sitemap' && S.project) { renderSiteMap(); if (!keepScroll) main.scrollTop = 0; return; }
+    if (view === 'sitemap' && S.project) { renderSiteMap(); return; }
     // a page drawn again around the same map keeps the map as it stands: where it looks, its ruler, a form that is open on it
     const held = SM.m && SM.sig && SM.sig === mapSig() ? SM.m.el : null, at = held && held.contains(document.activeElement) ? document.activeElement : null;
     if (held) held.remove(); else dropMap();
     if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
     main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
-    main.insertAdjacentHTML('afterbegin', leftCard());
+    main.insertAdjacentHTML('afterbegin', leftCard() + heldCard());
     if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
     const hole = document.getElementById('sitemap');
     if (held && hole) { hole.replaceWith(held); if (at) at.focus({ preventScroll: true }); applySelection('render'); }
     else { if (held) dropMap(); if (isToolView()) loadToolMap(); else if (hole) loadSiteMap(); else applySelection('render'); }
-    main.scrollTop = keepScroll ? y : 0;
   }
   // what was typed and not yet saved comes back when the screen is drawn again
   const draftKey = el => el.dataset.s ? `[data-s="${el.dataset.s}"][data-k="${el.dataset.k}"]` : el.id && !/^f\d+$/.test(el.id) && !/^(tool-q|sm-|tp-|watch-)/.test(el.id) ? '#' + el.id : null;
@@ -2008,6 +2044,13 @@
   ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => { if (pressed) released(); }, true));
   window.addEventListener('blur', e => { if (pressed && e.target === window) released(); });                 // the window itself, not a field in it
   document.addEventListener('pointermove', e => { if (pressed && !e.buttons) released(); }, true);           // let go outside the window
+  // The wheel moves the page and never a figure. Over the number field that has the cursor a browser steps its value, and what changes here is
+  // saved. For the moment of the turn the field cannot be written: the browser has nothing to step, and the page scrolls as it does anywhere else.
+  document.addEventListener('wheel', e => {
+    const f = e.target;
+    if (!f || f.tagName !== 'INPUT' || f.type !== 'number' || f.readOnly || f !== document.activeElement) return;
+    f.readOnly = true; setTimeout(() => { f.readOnly = false; }, 0);
+  }, { capture: true, passive: true });
   function render(keepScroll) {
     if (!S) return;                                 // nothing to draw yet: the start draws the page
     if (pressed && Date.now() - pressed < 1500) {
@@ -2571,11 +2614,19 @@
     });
     return out;
   }
+  // what was typed into the fields of these settings is saved now (or refused): nothing of it is left to keep. What stands typed in other fields stays
+  function saved(section, values) {
+    const paths = Object.keys(values).flatMap(k => values[k] && typeof values[k] === 'object' && !Array.isArray(values[k]) ? [k, ...Object.keys(values[k]).map(j => `${k}.${j}`)] : [k]), d = DRAFT[view] || {};
+    return paths.map(k => { const sel = `[data-s="${section}"][data-k="${k}"]`; delete d[sel]; return sel; });
+  }
   async function saveSettings(section, values, redraw, undoing) {
     const was = S.project && !undoing ? before(section, values) : null;
     try { S = await api('/api/settings', { section, values }); }
-    catch (e) { delete DRAFT[view]; toast(e.message, true); render(true); return; }      // the field shows what is stored again
-    delete DRAFT[view];                                               // what was typed is saved now: nothing is left to keep
+    catch (e) {                                                       // the field shows what is stored again
+      saved(section, values).forEach(sel => { const el = document.activeElement; if (el && el.matches && el.matches(sel)) el.value = el.defaultValue; });
+      toast(e.message, true); render(true); return;
+    }
+    saved(section, values);
     if (was && JSON.stringify(was) !== JSON.stringify(values)) { UNDO.push({ folder: S.project.folder, section, values: was }); if (UNDO.length > 40) UNDO.shift(); }
     if (redraw) render(true); else refreshStatus();
   }
@@ -3016,6 +3067,16 @@
       if (at && at !== reloadedSeen) { reloadedSeen = at; OV.data = null; SM.cacheFor = null; render(true); toast('This project was changed by another program (a run from QGIS or the command line). The window now shows it as it is.'); }
     } catch (e) { /* the next look tries again */ }
   }
+  // While another program holds the project file, the program asks for it again with every look (server.refresh_from_disk): look until it is free.
+  setInterval(async () => {
+    if (job || !S || !S.project || !S.project.held) return;
+    try {
+      const r = await glance();
+      if (!r) return;
+      S = r;
+      if (!S.project || !S.project.held) { const c = $('#held'); if (c) c.remove(); toast('The project file is free again: everything is saved.'); }
+    } catch (e) { /* the next look tries again */ }
+  }, 3000);
   window.addEventListener('focus', freshen);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) freshen(); });
   setInterval(freshen, 15000);
