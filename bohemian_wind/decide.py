@@ -21,6 +21,8 @@ WORDS = {"protected": re.compile(r"protected|reserve|national park|conservancy|s
          "heritage": re.compile(r"grave|burial|shrine|heritage|cemetery|sacred|monument", re.I),
          "aviation": re.compile(r"airfield|airstrip|airport|aerodrome|runway|radar|flight", re.I),
          "telecom": re.compile(r"telecom|radio|microwave|antenna|cell tower|mobile mast", re.I)}
+# the domains of the restrictions register that answer a topic; telecom has none of its own and is told by its words
+DOMAINS = {"heritage": ("02",), "protected": ("03",), "aviation": ("08",)}
 FILE_TOPICS = (("homes", "Homes and other buildings"), ("exclusions", "Exclusion zones, roads and lines"), ("boundary", "Site boundary"))
 TOPIC_KEYS = tuple(k for k, _ in FILE_TOPICS + PERSON_TOPICS)
 
@@ -45,6 +47,50 @@ def _from_baseline(project) -> dict:
         return baselines.evidence_of(project)
     except ProjectError:
         return {}
+
+
+def _from_register(project) -> tuple:
+    """({topic: the entries of the restrictions register that answer it}, whether some are kept confidential and not among them)."""
+    from . import confidential  # noqa: PLC0415
+    from .project import ProjectError  # noqa: PLC0415
+    try:
+        b = project.baseline()
+        rows = [r for r in project.restrictions(b) if r.get("status") != "superseded"]
+        dark = set(confidential.veil(project, b, rows).of_record) if rows and confidential.is_veiled(project) else set()       # the record is read outside the project
+    except (ProjectError, OSError, ValueError):
+        return {}, False
+    out: dict = {}
+    for r in rows:
+        if r["id"] in dark:
+            continue
+        for key, _ in PERSON_TOPICS:
+            if r.get("domain") in DOMAINS.get(key, ()) or (key == "telecom" and WORDS[key].search(" ".join(str(r.get(k) or "") for k in ("name", "notes", "office")))):
+                out.setdefault(key, []).append(r)
+    return out, bool(dark)
+
+
+def _with_register(item: dict, rows: list) -> dict:
+    """What the register holds of a topic, on top of what the other sources say. Somebody named the place: that is stronger than a map
+    that shows none."""
+    from .environment import restrictions as restr  # noqa: PLC0415
+    names = "; ".join(f"{r['name']} ({restr.rule_text(r)})" for r in rows[:4]) + (f"; and {len(rows) - 4} more" if len(rows) > 4 else "")
+    papers = all(r.get("paper") for r in rows)
+    text = f"In the restrictions register: {names}." + ("" if papers else " Not every entry names a paper.") + (" Not all are agreed." if any(r.get("maturity") not in ("agreed", "condition") for r in rows) else "")
+    if item["state"] == ev.PRESENT and item.get("count"):
+        return {**item, "note": f"{item['note']} {text}".strip(), "source": f"{item['source']}; the restrictions register"}
+    return {**item, "state": ev.PRESENT, "count": len(rows), "source": "the restrictions register", "coverage": "what was entered",
+            "confidence": ev.MODERATE if papers else ev.LOW, "note": text + (" No map or file names one." if item["state"] == ev.NONE_MAPPED else "")}
+
+
+def _land_rights(project) -> dict | None:
+    """What the parcels say of whose land it is. Settled only where every parcel is signed; None without parcels."""
+    from . import land  # noqa: PLC0415
+    got, name = land.in_project(project)
+    if not got:
+        return None
+    signed = all(p.status == land.SIGNED for p in got)
+    return ev.line(dict(PERSON_TOPICS)["land_rights"], ev.PRESENT if signed else ev.UNKNOWN, f"the parcel file {name}", "the parcels of that file", ev.LOW,
+                   f"{land.said(got)}. " + ("" if signed else "It is not settled for all of them. ") + "This is your own record of the agreements, not a title search.", None, "land_rights")
 
 
 def lines(project) -> list:
@@ -96,9 +142,12 @@ def lines(project) -> list:
                                             "boundary", "the site"), said.get("boundary")))
     # what only a person or a register can say
     ex, ename = _features(project, "exclusions_file")
+    book, quiet = _from_register(project)
     for key, topic in PERSON_TOPICS:
         if key in based:
             item = based[key]
+        elif key == "land_rights" and (rights := _land_rights(project)):
+            item = rights
         elif key in WORDS and ex is not None:
             w = WORDS[key]
             n = len([f for f in ex if w.search(f.name or "") or w.search(" ".join(str(v) for v in f.props.values()))])
@@ -109,6 +158,10 @@ def lines(project) -> list:
                 item["note"] = "Named in the exclusions file."
         else:
             item = ev.line(topic, ev.UNKNOWN, "", "not asked", ev.UNASSESSED, "Nobody has recorded a check.", None, key)
+        if book.get(key):
+            item = _with_register(item, book[key])
+        elif quiet and item["state"] in (ev.NONE_MAPPED, ev.UNKNOWN):        # said of every topic alike, so that it tells of none
+            item = {**item, "note": f"{item['note']} Entries of the register that are kept confidential are not told here."}
         out.append(ev.with_person(item, said.get(key)))
     return out
 

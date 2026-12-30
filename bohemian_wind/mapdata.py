@@ -356,15 +356,8 @@ def candidates_from(path) -> list:
 def _parcels(project) -> list:
     """The land parcels the project's tools worked with last, by the state of their agreement."""
     from . import land  # noqa: PLC0415
-    rec, _ = _last_run(project, "parcels", "owner_change", "signed_land", "scenarios", "layout_search")
-    given = (rec or {}).get("inputs") or {}
-    path = given.get("parcels")
-    if not path or not Path(str(path)).is_file():
-        return []
-    try:
-        terms = given.get("terms") or given.get("owners_table")
-        got = land.read(path, terms if terms and Path(str(terms)).is_file() else None)
-    except (land.LandError, OSError, ValueError):
+    got, _ = land.in_project(project)
+    if not got:
         return []
     feats = [{"type": "Feature", "properties": {"name": p.id, "state": p.status}, "geometry":
               {"type": "Polygon", "coordinates": [[[round(q[1], 6), round(q[0], 6)] for q in r] for r in part]}} for p in got for part in p.parts]

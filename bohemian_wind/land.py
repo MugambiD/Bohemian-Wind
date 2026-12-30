@@ -121,6 +121,32 @@ def _terms(low: dict, where: str) -> dict:
     return out
 
 
+def in_project(project) -> tuple:
+    """(the parcels that the project's tools worked with last, the name of their file); ([], "") where none was given. Where the file itself
+    is not on this computer, the copy that the tool Land parcels and owners left in the project speaks for it."""
+    from . import workflows  # noqa: PLC0415
+    runs = [r for r in (workflows.latest_tool_run(project, k) for k in ("parcels", "owner_change", "signed_land", "scenarios", "layout_search")) if r and (r.get("inputs") or {}).get("parcels")]
+    for rec in sorted(runs, key=lambda r: str(r.get("at") or ""), reverse=True):
+        given = rec["inputs"]
+        said_ = str(given["parcels"])
+        path, name, terms = Path(said_), re.split(r"[\\/]", said_)[-1], given.get("terms") or given.get("owners_table")
+        if not path.is_file():
+            path, terms = project.folder / "tools" / re.split(r"[\\/]", str(rec.get("folder") or ""))[-1] / "parcels_as_read.geojson", None
+        if not path.is_file():
+            continue
+        try:
+            return read(path, terms if terms and Path(str(terms)).is_file() else None, read_words(given.get("status_words"))), name
+        except (LandError, OSError, ValueError):
+            continue
+    return [], ""
+
+
+def said(parcels: list) -> str:
+    """Where the agreements stand, in words: "46 parcels: 31 signed, 9 in negotiation, 6 unknown"."""
+    n = {s: sum(1 for p in parcels if p.status == s) for s in STATUSES}
+    return f"{len(parcels):,} parcel{'s' if len(parcels) != 1 else ''}: " + ", ".join(f"{v:,} {s}" for s, v in n.items() if v)
+
+
 def read(path, terms=None, words: dict | None = None) -> list:
     """The parcels of a map file. terms: a CSV table with a column for the parcel (or the owner) and any of owner, status,
     rent_fixed, rent_per_turbine, rent_per_mw, revenue_share_pct and setback_m; what it says replaces the map file's."""
