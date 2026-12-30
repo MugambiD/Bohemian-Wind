@@ -85,17 +85,19 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
             for ring in c if kind == "polygon" else [c] if kind == "line" else []:
                 ax.plot(*xy(ring), **ways[e["state"]], zorder=6)
     grey = {"color": INK, "lw": 1.6}
+    codes, names = [], []
     for q in withheld or []:                                               # an area without its reason: its outline and its code, so that the reader can find it
         look = ways["not kept"] if q["state"] == "not kept" else grey
         for poly in q["polygons"]:
             for ring in poly:
                 ax.plot(*xy(ring), **look, zorder=6)
         x, y = xy(max((poly[0] for poly in q["polygons"]), key=len))
-        ax.annotate(q["code"], (x.max(), (y.min() + y.max()) / 2), xytext=(4, 0), textcoords="offset points", ha="left", va="center", fontsize=7.6, fontweight="bold", color=look["color"], zorder=9, path_effects=_edge(), annotation_clip=True)
+        codes.append((ax.annotate(q["code"], (x.max(), (y.min() + y.max()) / 2), xytext=(4, 0), textcoords="offset points", ha="left", va="center", fontsize=7.6, fontweight="bold", color=look["color"], zorder=9,
+                                  path_effects=_edge(), annotation_clip=True), x, y))
     for t in turbines or []:
         x, y = xy([(t["lat"], t["lon"])])
         ax.plot(x, y, marker="o", ms=8.5, mfc="#0F2742", mec="white", mew=1.0, ls="", zorder=7)
-        ax.annotate(str(t["id"]), (x[0], y[0]), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=6.4, color=INK, zorder=8, path_effects=_edge())
+        names.append(ax.annotate(str(t["id"]), (x[0], y[0]), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=6.4, color=INK, zorder=8, path_effects=_edge()))
     ax.set_xlim(k(x0 - pad), k(x1 + pad))
     ax.set_ylim(k(y0 - pad), k(y1 + pad))
     ax.set_aspect("equal")
@@ -143,9 +145,37 @@ def draw(path, b: bl.Baseline, land: Land, a: dict, title: str, subtitle: str = 
     fig.text(0.02, 0.972, title, fontsize=12.5, fontweight="bold", color=INK, va="top")
     if subtitle:
         fig.text(0.02, 0.940, subtitle, fontsize=8.4, color=GREY, va="top")
+    _clear_of_the_names(fig, ax, codes, names)
     fig.savefig(path, facecolor="white")
     plt.close(fig)
     return path
+
+
+def _clear_of_the_names(fig, ax, codes: list, names: list) -> None:
+    """The code of an area stands inside it where there is room, else beside it, and never on the name or the mark of a turbine."""
+    if not codes:
+        return
+    fig.draw_without_rendering()
+    r = fig.canvas.get_renderer()
+    taken = [n.get_window_extent(r).expanded(1.1, 1.2) for n in names]
+    taken += [type(b).from_extents(b.x0, b.y0 - 16 * fig.dpi / 72.0, b.x1, b.y1) for b in taken]              # the turbine under its name
+    for text, x, y in codes:
+        own = text.get_window_extent(r)
+        (left, low), (right, high) = ax.transData.transform([(x.min(), y.min()), (x.max(), y.max())])
+        mx, my, gap = (x.min() + x.max()) / 2, (y.min() + y.max()) / 2, 4
+        inside = [((mx, my), (0, 0), "center", "center")] if right - left > 1.6 * own.width and high - low > 1.8 * own.height else []
+        for at, off, ha, va in (*inside, ((x.max(), my), (gap, 0), "left", "center"), ((x.min(), my), (-gap, 0), "right", "center"), ((mx, y.min()), (0, -gap), "center", "top"), ((mx, y.max()), (0, gap), "center", "bottom")):
+            text.xy, text.xyann = at, off
+            text.set_ha(ha)
+            text.set_va(va)
+            box = text.get_window_extent(r)
+            if not any(box.overlaps(t) for t in taken) and ax.get_window_extent(r).contains(*box.min) and ax.get_window_extent(r).contains(*box.max):
+                break
+        else:                                                              # no place is free: beside it on the right, as it was
+            text.xy, text.xyann = (x.max(), my), (gap, 0)
+            text.set_ha("left")
+            text.set_va("center")
+        taken.append(text.get_window_extent(r))
 
 
 def _lines(fig, text: str, points: float) -> list:

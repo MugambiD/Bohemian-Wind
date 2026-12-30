@@ -2690,7 +2690,7 @@
     const running = !!(job && job.status === 'running' && job.tool === key), busy = !!(job && job.status === 'running');
     const basic = t.params.filter(p => !p.advanced), adv = t.params.filter(p => p.advanced);
     const shown = !!(toolResult && toolResult.tool === key) && !running && !(toolError && toolError.tool === key), fold = 'tool:' + key;
-    const given = shown ? toolResult.example ? 'the invented data of the example' : t.params.filter(p => !['', null, undefined, false].includes(toolResult.inputs[p.key])).slice(0, 4).map(p => ['file', 'folder', 'project'].includes(p.kind) ? fileName(String(toolResult.inputs[p.key])) : `${p.label} ${inWords(p, toolResult.inputs[p.key])}${p.unit ? ' ' + p.unit : ''}`).join('; ') : '';
+    const given = shown ? toolResult.example ? 'the invented data of the example' : t.params.filter(p => !['', null, undefined, false].includes(toolResult.inputs[p.key])).slice(0, 4).map(p => ['file', 'folder', 'project'].includes(p.kind) ? fileName(String(toolResult.inputs[p.key])) : p.kind === 'bool' ? `${p.label}: yes` : `${p.label} ${inWords(p, toolResult.inputs[p.key])}${p.unit ? ' ' + p.unit : ''}`).join('; ') : '';
     const fields = `<section class="card toolform" data-toolform="${esc(key)}">${basic.map(p => toolField(t, p, vals)).join('')}
       ${adv.length ? `<details class="more"${adv.some(p => changed(p, vals[p.key])) ? ' open' : ''}><summary>More settings</summary>${adv.map(p => toolField(t, p, vals)).join('')}</details>` : ''}
       <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>${running ? 'Working ...' : 'Run'}</button>
@@ -3114,7 +3114,7 @@
       startPanel = startPanel === a.dataset.panel ? null : (a.dataset.panel || null); render(true);
       const form = $('.start-form'), first = $(startPanel === 'new' ? '#np-name' : '#op-folder');
       if (form) form.scrollIntoView({ block: 'nearest' });
-      if (first) first.focus({ preventScroll: true });
+      if (first) { first.focus({ preventScroll: true }); first.select(); }      // a folder that stands there from before is replaced by what is typed
     }
     else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; SEL = null; render(); });
     else if (what === 'runall') runSteps(ORDER);

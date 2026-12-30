@@ -1136,6 +1136,8 @@ button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset:
 #tool-places { margin-top: 14px; }
 
 /* ---------- the baseline assessment ---------- */
+.latenote { font-weight: 600; opacity: 0; animation: latenote 0.2s 0.4s forwards; }      /* not for an answer that is there at once */
+@keyframes latenote { to { opacity: 1; } }
 .basepage.late .tiles, .basepage.late .basetab, .basepage.late .basefind { opacity: 0.55; transition: opacity 0.2s 0.25s; }
 .basestate { display: flex; gap: 9px; align-items: flex-start; margin-top: 12px; font-size: 14px; color: var(--ink-2); max-width: 90ch; }
 .basestate b { color: var(--ink); }

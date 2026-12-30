@@ -1,8 +1,7 @@
 """Thirteen small points of a test on a real project (30 December 2026): words that told one thing in three ways, a card that was a
 moment behind, a line to wait in, a log that buried its real errors."""
-import csv
 import io
-import json
+import os
 import re
 import shutil
 import socket
@@ -170,7 +169,7 @@ def test_a_window_that_goes_away_writes_nothing_into_the_log(tmp_path):
         ask = f"GET /static/app.js HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode()
         for request in (ask, ask, b"GET /static/app", b""):
             with socket.create_connection(("127.0.0.1", port), timeout=5) as c:
-                c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))      # closed without a word, as a window does
+                c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if os.name == "nt" else "ii", 1, 0))      # closed without a word, as a window does
                 c.sendall(request)
         time.sleep(0.8)
         with socket.create_connection(("127.0.0.1", port), timeout=5) as c:                      # and the program answers the next one
@@ -206,6 +205,47 @@ def test_no_page_begins_or_ends_with_one_row_of_a_table(tmp_path):
     assert [i for i, row in enumerate(many.rows) if keeps(row)] == [0, 1, 39] and [keeps(row) for row in few.rows] == [True, True, False] and [keeps(row) for row in one.rows] == [True, False]
     above = next(p for p in d.paragraphs if p.text.startswith("What stands above"))
     assert above.paragraph_format.keep_with_next
+
+
+# ---------- the small findings of the trial two days before ----------
+
+def test_the_log_of_a_layout_counts_a_confidential_entry_and_does_not_call_it_more(tmp_path):
+    from bohemian_wind import register
+    p = demo.create(tmp_path / "Demo Ridge", today=date(2026, 11, 18))
+    p.update("layout", {"refine": False, "n_turbines": 3})
+    for s in ("data", "longterm", "map"):
+        p.run(s, log=quiet)
+    s = p.site()
+    said = []
+    e = {"lat": s["lat"] + 0.03, "lon": s["lon"], "limit": "no_turbine", "form": "distance", "value": 300, "set_by": "authority", "office": "Office (invented)", "domain": "02"}
+    register.put(p, {**e, "name": "Shrine", "confidential": "area"})
+    p.run("layout", log=said.append)
+    assert any("1 restriction of the register kept, not named here." in x for x in said) and not any("Shrine" in x or "and 1 more" in x for x in said)
+    register.put(p, {**e, "name": "Well", "lon": s["lon"] + 0.02})
+    said.clear()
+    p.run("layout", log=said.append)
+    assert any("2 restrictions of the register kept: 300 m from Well; 1 confidential, not named here." in x for x in said)
+
+
+def test_the_code_of_an_area_never_lies_on_a_turbine():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from bohemian_wind.environment import baseline_picture
+    fig = plt.figure(figsize=(6, 5), dpi=120)
+    ax = fig.add_axes([0.1, 0.1, 0.8, 0.8])
+    ax.set_xlim(0, 10), ax.set_ylim(0, 10), ax.set_aspect("equal")
+    a, codes, names = np.linspace(0, 2 * np.pi, 60), [], []
+    for i, (x, y, r) in enumerate(((3, 3, 1.0), (6, 6, 0.1))):
+        x, y = x + r * np.cos(a), y + r * np.sin(a)
+        codes.append((ax.annotate(f"A{i + 1}", (x.max(), y.mean()), xytext=(4, 0), textcoords="offset points", ha="left", va="center", fontsize=7.6), x, y))
+    for n, x in (("T1", 6.35), ("T2", 5.6)):
+        names.append(ax.annotate(n, (x, 5.8), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=6.4))
+    baseline_picture._clear_of_the_names(fig, ax, codes, names)                          # noqa: SLF001
+    box = [t.get_window_extent() for t, *_ in codes]
+    assert not any(b.overlaps(n.get_window_extent()) for b in box for n in names) and codes[0][0].xy == pytest.approx((3.0, 3.0), abs=0.01)
+    plt.close(fig)
 
 
 # ---------- in the browser: L1, L7, L8 and L11 ----------
@@ -249,9 +289,22 @@ def test_on_the_page(ridge, tmp_path):
         on_screen.go(page, "tool:sensor_health")
         page.wait_for_function("f => ((document.querySelector('[data-tp=\"data\"]') || {}).value || '').endsWith(f)", arg="Second mast", timeout=20_000)
         assert not first.endswith("Second mast")
+        # a ticked box is told as "yes", and "Confidential" stands beside the name of a restriction
+        page.evaluate("async () => {}")
+        on_screen.go(page, "tool:turbine_library")
+        page.fill("[data-tp='turbine']", "reference:iea-3.4-130")
+        page.check("[data-tp='keep']")
+        page.click("[data-act='tool-run']")
+        page.wait_for_function("() => (document.querySelector('.sf-sum') || {innerText: ''}).innerText.includes('Copy the reference turbine into my library: yes')", timeout=60_000)
         # L7: the form says where the new project goes
         run.ask("project", {"action": "close"})
         page.reload()
+        page.click("[data-act='start-panel'][data-panel='open']")
+        page.fill("#op-folder", "an earlier folder")
+        page.click("[data-act='start-panel'][data-panel='new']")
+        page.click("[data-act='start-panel'][data-panel='open']")
+        page.keyboard.type("x")                                                          # what stood there is replaced, not added to
+        assert page.input_value("#op-folder") == "x"
         page.click("[data-act='start-panel'][data-panel='new']")
         page.fill("#np-folder", str(tmp_path / "Second mast"))
         page.fill("#np-name", "Long Hill, Kenya")

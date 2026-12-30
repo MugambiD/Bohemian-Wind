@@ -2190,7 +2190,9 @@ class Project:
             told = [r for r in held if r["id"] not in dark]
             layers = (layers or []) + restr.layers(told, grid, size, z, ground)
             said = [f"{r['value']:g} m from {r['name']}" if restr.is_plain(r) else f"{r['name']} ({restr.rule_text(r)})" for r in told[:5]]
-            log(f"{len(held)} restriction{'s' if len(held) != 1 else ''} of the register kept" + (": " if said else "") + "; ".join(said) + (f"; and {len(held) - len(said)} more" if len(held) > len(said) else "") + ".")
+            more, quiet = len(told) - len(said), len(held) - len(told)            # quiet: confidential, so the log does not name them
+            log(f"{len(held)} restriction{'s' if len(held) != 1 else ''} of the register kept" + (": " if said else "") + "; ".join(said) + (f"; and {more} more" if more else "")
+                + ((f"; {quiet} confidential, not named here" if said else ", not named here") if quiet else "") + ".")
         if veil is not None and veil.entries:   # kept like the others, under a name that gives no reason: this list goes into reports
             layers = (layers or []) + [veil.layer(grid, restr.Turbine(turbine.hub_m + turbine.rotor_m / 2.0, turbine.rotor_m, self.foundation_m()), self.distances())]
         outside: list = []
