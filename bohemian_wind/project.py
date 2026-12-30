@@ -808,14 +808,11 @@ class Project:
             self.save()
             raise ProjectError(f"The baseline {src.name} has {len(b.errors)} error{'s' if len(b.errors) != 1 else ''} and was not "
                                f"taken: {baseline.first_errors(b, 3)} The whole check list is in constraints/baseline_check.md.")
-        dest = self.path("constraints", src.name)
+        dest = self.path("constraints", src.name)                  # the one in use before stays beside it, as every earlier revision does
         if src.resolve() != dest.resolve():
+            if dest.is_file() and _file_mark(dest) != _file_mark(src):                  # another content under the same name: what was there is kept too
+                shutil.copy2(dest, self.path("constraints", "earlier", f"{dest.stem}, until {datetime.now():%Y-%m-%d %H%M%S}{dest.suffix}"))
             shutil.copyfile(src, dest)
-        prev = self.s["layout"].get("baseline_file")
-        if prev and prev != self.rel(dest):
-            q = self.folder / prev
-            if q.is_file() and q.parent.resolve() == self.path("constraints").resolve():
-                q.unlink(missing_ok=True)
         self.s["layout"]["baseline_file"] = self.rel(dest)
         self.s["results"]["baseline"] = baseline.summary(b, overrides, tip, rotor)
         self.s["results"].pop("baseline_refused", None)

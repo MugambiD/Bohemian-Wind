@@ -287,6 +287,29 @@ def test_a_baseline_file_brought_by_the_user_stands_alone_as_before(project, tmp
     assert not project.s["layout"].get("baseline_buffers")
 
 
+def test_choosing_another_baseline_file_takes_no_earlier_revision_away(project, tmp_path):
+    """Found on 31 December 2026: the revision in use was deleted from the project when another file was chosen. A restriction drawn on the
+    map was gone with it, and a kept scenario that rested on it could not be restored."""
+    made = dk.make(baselines._area(project), json.loads(ANSWER.read_text(encoding="utf-8")), 2.0, None, TIP, ROTOR, "OWN", TODAY)      # noqa: SLF001
+    baselines.add_feature(project, {"kind": "point", "coords": [at(2200, 1200)], "category": "viewpoint", "name": "Look-out (invented)", "source": "Field visit"})
+    drawn = project.s["layout"]["baseline_file"]
+    kept = (project.folder / drawn).read_bytes()
+    theirs = tmp_path / "20261224_OWN_Baseline1_Rev09.zip"
+    bl.write(made, theirs)
+    project.attach("baseline", theirs)
+    assert project.s["layout"]["baseline_file"] == f"constraints/{theirs.name}" and (project.folder / drawn).read_bytes() == kept
+    assert {drawn, f"constraints/{theirs.name}"} <= {h["file"] for h in baselines.history(project)} and [h["now"] for h in baselines.history(project)].count(True) == 1
+    # the same name with another content: the copy that the project had is kept as well
+    first = theirs.read_bytes()
+    made.items = made.items[:-1]
+    bl.write(made, theirs)
+    project.attach("baseline", theirs)
+    aside = list((project.folder / "constraints" / "earlier").iterdir())
+    assert len(aside) == 1 and aside[0].name.startswith("20261224_OWN_Baseline1_Rev09, until ") and aside[0].read_bytes() == first != theirs.read_bytes()
+    project.attach("baseline", theirs)                                               # the same content again: nothing more to keep
+    assert len(list((project.folder / "constraints" / "earlier").iterdir())) == 1
+
+
 # ---------- distances ----------
 
 def test_a_smaller_category_value_names_every_feature_whose_own_larger_distance_it_replaces(based):
