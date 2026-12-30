@@ -558,7 +558,7 @@ def test_the_project_fetches_the_buildings_and_every_later_step_uses_them(tmp_pa
     o = lay["receptor_origin"]
     assert o["yours"] == own_points and o["fetched"] + o["replaced"] == 55 and o["taken_out"] == 0
     assert lay["receptors_in_area"] == o["inside"] > before and o["outside"] == 0 and p.status("layout") == "done"
-    assert any(ln.startswith("Homes: ") and "buildings from open data" in ln for ln in lines)
+    assert any(ln.startswith(f"Homes: {o['inside'] + o['outside']:,}") and "from the open data" in ln for ln in lines)
     word = "mapped buildings, homes and other receptors" if own_points else "mapped buildings, each taken as a home"      # roofs seen from the air are not called homes
     assert any(word in s["rule"] and f"({lay['receptors_in_area']})" in s["rule"] for s in lay["constraints"]["steps"])
     # a file of the user's own on top: an outline named "not a home" round the eastern group takes it out

@@ -153,7 +153,7 @@ def test_the_printed_map_draws_and_names_the_area_and_no_line_is_cut(ridge, monk
     code = next(t for t in ax.texts if t.get_text() == "A1")
     t = ridge.result("layout")["positions"][5]
     x, y = o.land.grid.to_xy(t["lat"], t["lon"])
-    assert abs(code.xy[1] - float(y) / 1000) < 0.05 and 0.2 < code.xy[0] - float(x) / 1000 < 0.4          # beside its outline
+    assert abs(code.xy[1] - float(y) / 1000) < 0.05 and abs(code.xy[0] - float(x) / 1000) < 0.05          # inside its outline, where there is room
     assert any("Restricted area, reason withheld" in q.get_text() for q in fig.legends[0].get_texts())
     monkeypatch.undo()
     plt.close(fig)
@@ -163,6 +163,7 @@ def test_the_printed_map_draws_and_names_the_area_and_no_line_is_cut(ridge, monk
 
 def test_one_distance_is_one_distance(ridge):
     assert bl.unknown_text(1) == "1 distance not known" and bl.unknown_text(7) == "7 distances not known"
+    ridge.run("layout", log=quiet)                          # one that is out of date gives way to the land by the rules of now
     lay = ridge.result("layout")
     lay["constraints"]["not_known"] = 1
     assert modules.fact(ridge, "land").endswith("; 1 distance not known")

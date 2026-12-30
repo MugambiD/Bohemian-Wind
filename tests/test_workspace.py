@@ -278,7 +278,8 @@ def test_a_terrain_tile_of_the_users_own_is_taken_without_a_download(tmp_path, m
 
 
 def test_undo_sends_back_the_settings_as_they_stood():
-    save = JS[JS.index("function before(section, values)"):JS.index("document.addEventListener('click'")]
+    at = JS.index("function before(section, values)")
+    save = JS[at:JS.index("document.addEventListener('click'", at)]
     assert "UNDO.push({ folder: S.project.folder, section, values: was })" in save and "JSON.stringify(was) !== JSON.stringify(values)" in save
     assert "u.folder !== S.project.folder" in save                              # never into another project
     assert "saveSettings(u.section, u.values, true, true)" in save
