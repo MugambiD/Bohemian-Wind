@@ -1150,20 +1150,22 @@
   }
   let repOpen = null;
   // Reports are written one at a time. One that is asked for meanwhile waits in line, and a second click takes it off the line again.
-  const REPQ = { now: '', wait: [], folder: '' };
+  const REPQ = { on: false, now: '', wait: [], folder: '' };
   function askReport(key) {
     if (REPQ.now === key) return;
     if (REPQ.folder !== S.project.folder) { REPQ.wait = []; REPQ.folder = S.project.folder; }
     const at = REPQ.wait.indexOf(key);
     if (at >= 0) REPQ.wait.splice(at, 1); else REPQ.wait.push(key);
-    if (REPQ.now) { if (view === 'reports') renderMain(true); return; }
-    writeReports();
+    if (REPQ.on) { if (view === 'reports') renderMain(true); return; }
+    REPQ.on = true;
+    writeReports().finally(() => { REPQ.on = false; REPQ.now = ''; });
   }
   async function writeReports() {
     const many = () => REPQ.wait.length > 0;
     let line = false;                                    // more than one was asked for: none opens a window of its own over the others
     while (REPQ.wait.length) {
       if (!S.project || S.project.folder !== REPQ.folder) { REPQ.wait = []; break; }
+      if (job && job.status === 'running') { line = true; await new Promise(r => setTimeout(r, 700)); continue; }      // a calculation was started meanwhile: the line waits for it
       const key = REPQ.now = REPQ.wait.shift();
       line = line || many();
       if (view === 'reports') renderMain(true);

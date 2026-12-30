@@ -276,6 +276,17 @@ def test_on_the_page(ridge, tmp_path):
         page.wait_for_function("() => [...document.querySelectorAll('[data-rep]')].every(b => b.innerText === 'Create')", timeout=120_000)
         rows = {r["key"]: r["files"] for r in run.ask("reports")["reports"]}
         assert rows["measurements"] and rows["decision"] and not page.faults
+        # a calculation started meanwhile: the line waits for it, and nothing is lost
+        assert not rows["scenarios"]
+        page.click("[data-rep='measurements']")
+        page.click("[data-rep='scenarios']")
+        page.wait_for_function("() => document.querySelector(\"[data-rep='scenarios']\").innerText.startsWith('In line')")
+        page.evaluate("() => { window.__b = document.createElement('button'); window.__b.dataset.run = 'environment'; document.querySelector('main').append(window.__b); window.__b.click(); }")
+        for _ in range(240):
+            if next(r["files"] for r in run.ask("reports")["reports"] if r["key"] == "scenarios"):
+                break
+            time.sleep(0.5)
+        assert next(r["files"] for r in run.ask("reports")["reports"] if r["key"] == "scenarios") and not page.faults
         # L11: a form filled from the project follows it to another data folder; what was typed stays
         on_screen.go(page, "tool:sensor_health")
         page.wait_for_function("() => (document.querySelector('[data-tp=\"data\"]') || {}).value", timeout=20_000)
