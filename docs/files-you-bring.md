@@ -65,3 +65,9 @@ Ch12Avg,leave out,,,
 The kinds are wind speed, wind direction, turbulence intensity, temperature, pressure, humidity, battery and leave out.
 
 **What a table cannot tell:** whether a time marks the start or the end of its record, and what was changed in it before it reached you. Prefer the logger's own files where you can get them. When both stand in one folder, those are read.
+
+## Where your files stay
+
+The program reads your files where they are and leaves them as they are. A project keeps their full paths. It also keeps the way to each file from the project folder, and a short mark of what is in it.
+
+**Moving a project.** Move the project folder together with the files beside it, to another drive or another computer, and it finds them again. The files are checked to be the same, and no result goes out of date. Moved without them, the page asks where a file is now. Show one, and those that lay beside it are found by the same move. A file with other content is taken only as a new choice, and the results that rest on it are then out of date.

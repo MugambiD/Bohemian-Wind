@@ -9,6 +9,7 @@ A long-term reference is the wind at one point, hour by hour, over many years. T
 | NASA POWER (MERRA-2) | Fetched when you ask, or JSON and CSV, hourly or daily | 50 m, since 2001 | Public domain (NASA) |
 | ERA5, Copernicus | Point time series as CSV or netCDF, in its zip or out of it; the older netCDF files of "single levels" | 100 m, else 10 m, since 1940 | CC BY 4.0 |
 | ERA5-Land, Copernicus | Point time series as CSV or netCDF | 10 m, since 1950 | CC BY 4.0 |
+| Open-Meteo | The CSV for one place, or for several, as the site gives it | 100 m or 10 m, by the model you chose there | CC BY 4.0 |
 | A second mast | `timeseries_by_height.csv` of a mast data run | Any height measured | Yours to check |
 | A table of your own | A time column with a wind speed, or with u and v; a direction where there is one | Any | Yours to check |
 
@@ -32,6 +33,12 @@ ERA5 needs a free account, so the program does not fetch it.
 Credit it: *Copernicus Climate Change Service (2025): ERA5 hourly time-series data on single levels from 1940 to present. Climate Data Store. DOI 10.24381/1cf1ad76*, with the day you downloaded it. The licence is CC BY 4.0, which replaced the earlier Copernicus licence on 2 July 2025.
 
 **Why not without an account?** NSF NCAR keeps an open copy of ERA5 on Amazon that free tools can read. It stores the whole map of every hour together. One month of the 100 m wind at a single point took 117 MB and 23 seconds when it was tried on 23 December 2026. Twenty years would take about 28 GB. That is no reasonable download for one point.
+
+## Open-Meteo, without an account
+
+The *Historical Weather API* page of [open-meteo.com](https://open-meteo.com) gives the hourly wind at 100 m for a place as CSV, with no account. The program reads that file as it comes: the lines about the place, the units behind the column names (m/s, km/h, mph or knots) and the offset to UTC.
+
+**Choose ERA5 as the model there, not *Best match*.** The file does not say which model its wind comes from, and *Best match* can change the model within the series. A step in the reference would then pass for a change of the wind. The result names the source and repeats this. Compared for one place with the same ERA5 point converted by hand: hourly speeds the same to 0.001 m/s over 26 years.
 
 ## What the reader does
 

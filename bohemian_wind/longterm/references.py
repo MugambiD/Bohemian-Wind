@@ -158,9 +158,14 @@ def _era5_kind(height: float | None, lat, lon, hint: str) -> tuple:
 def _read_table(raw: bytes, file: str, near, height_m, column, utc_offset_h, hint: str) -> Reference:
     if b"-BEGIN HEADER-" in raw[:4000]:
         return _power_csv(raw.decode("utf-8-sig", errors="replace"), file)
+    from . import open_meteo  # noqa: PLC0415
+    meteo = ""
     try:
         text = tables.plain(raw, file)
-        df = pd.read_csv(io.StringIO(text), comment="#", sep=None, engine="python") if text[:4000].count(",") < 2 else pd.read_csv(io.StringIO(text), comment="#")
+        if open_meteo.is_one(text):
+            df, meteo = open_meteo.frame(text, file)
+        else:
+            df = pd.read_csv(io.StringIO(text), comment="#", sep=None, engine="python") if text[:4000].count(",") < 2 else pd.read_csv(io.StringIO(text), comment="#")
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"{file} could not be read as a table ({e})") from e
     cols = _columns(df)
@@ -209,6 +214,8 @@ def _read_table(raw: bytes, file: str, near, height_m, column, utc_offset_h, hin
     if copernicus:
         name, credit, said = _era5_kind(kw["height_m"], lat, lon, hint)
         return _made(name, "ERA5 point file (Copernicus)", CC_BY, credit, t, out, [note, said, _late(t)], file, **kw)
+    if meteo:
+        return _made(Path(file).stem, "Open-Meteo point file", CC_BY, open_meteo.CREDIT, t, out, [note, meteo, _late(t)], file, **kw)
     return _made(Path(file).stem, "table", OWN, "", t, out, [note, "The times are read as UTC." if not utc_offset_h else f"The times are read as UTC{utc_offset_h:+g} h."], file, **kw)
 
 

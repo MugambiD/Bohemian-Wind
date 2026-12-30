@@ -300,8 +300,14 @@ def read_reference_file(path) -> tuple:
             raw, name = z.read(inner[0]), f"{p.name} ({inner[0]})"
     else:
         raw = tables.text_of(p).encode("utf-8") if p.suffix.lower() in tables.WORKBOOKS else p.read_bytes()
+    from . import open_meteo  # noqa: PLC0415
+    text, more = tables.plain(raw, p.name), ""
     try:
-        df = pd.read_csv(io.StringIO(tables.plain(raw, p.name)), comment="#", sep=None, engine="python")
+        if open_meteo.is_one(text):
+            df, _ = open_meteo.frame(text, p.name)
+            more = ", from open-meteo.com, which does not say of which model"
+        else:
+            df = pd.read_csv(io.StringIO(text), comment="#", sep=None, engine="python")
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"{p.name} could not be read as a table ({e})") from e
     cols = {str(c).strip().lower(): c for c in df.columns}
@@ -341,7 +347,7 @@ def read_reference_file(path) -> tuple:
     if len(monthly) < 24:
         raise ValueError(f"{p.name} gives {len(monthly)} complete months: a reference needs years")
     return monthly.sort_index(), (f"{name}: {what}, {kind}, {monthly.index[0]} to {monthly.index[-1]}"
-                                  + (f", at {point}" if point else ""))
+                                  + (f", at {point}" if point else "") + more)
 
 
 def second_reference(clim: dict, ref2: pd.Series, primary: dict, what: str) -> dict:

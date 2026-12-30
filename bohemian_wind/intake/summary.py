@@ -130,7 +130,7 @@ def read_directions(path) -> pd.DataFrame:
     wind is given as components. At least a year of hours with a direction is needed, without long gaps. The frame's
     attrs say how many hours and records there were and how many were left out."""
     from ..longterm import (PAIR_NAMES, TIME_NAMES, checked_speed, checked_speed_or_component, one_location,  # noqa: PLC0415
-                            one_record_per_time, parsed_times)
+                            one_record_per_time, open_meteo, parsed_times)
     path = Path(path)
     if not path.is_file():
         raise SummaryError(f"The direction file was not found: {path.name}.")
@@ -143,9 +143,12 @@ def read_directions(path) -> pd.DataFrame:
                 if len(names) != 1:                          # with two, which one is the wind would hang on their order
                     raise SummaryError(f"The direction file {path.name} holds {len(names)} CSV files; it should hold one. "
                                        "Take the one for the point nearest the mast out of the archive and name that file.")
-                df = pd.read_csv(io.BytesIO(z.read(names[0])))
+                raw = z.read(names[0])
+                df = open_meteo.frame(raw.decode("utf-8-sig", errors="replace"), path.name)[0] if open_meteo.is_one(raw[:600].decode("utf-8-sig", errors="replace")) else pd.read_csv(io.BytesIO(raw))
         else:
-            df = pd.read_csv(path)
+            with open(path, encoding="utf-8-sig", errors="replace") as fh:
+                begins = fh.read(600)
+            df = open_meteo.frame(path.read_text(encoding="utf-8-sig", errors="replace"), path.name)[0] if open_meteo.is_one(begins) else pd.read_csv(path)
     except SummaryError:
         raise
     except (OSError, ValueError, pd.errors.ParserError) as e:

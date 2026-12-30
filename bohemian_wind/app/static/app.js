@@ -218,21 +218,48 @@
   }
 
   // What the program found of a copy that ended in the middle of a CFD run or of a calculation, and has put in order: said once, until it is read.
-  const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card" role="status"><h2>${ICON.check}Put in order after an earlier copy</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}
+  const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card" role="status"><h2>${ICON.check}Put in order while opening</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}
       <div class="links"><button class="btn small" type="button" data-act="left-seen">OK</button></div></section></div>` : '';
 
   // The project file is held open by another program: the result is kept beside it, and this says so until it could be put in (project.settle).
   const heldCard = () => S.project && S.project.held ? `<div class="page said" id="held"><section class="card warnbox" role="status"><h2>${ICON.warn}The project file is open in another program</h2><p class="note">${esc(S.project.held)}</p></section></div>` : '';
 
-  // One question in the middle of the window, with a button for each answer; Escape gives the last one. ticks: boxes that go with the answer
-  function askFirst(title, html, buttons, ticks = []) {
+  // A file outside the project that is no longer where the settings say: asked for on the pages that read it, once for all that lay beside it
+  const AWAY = new Set();      // "Not now", for as long as the window is open
+  const goneCard = () => {
+    const G = ((S.project || {}).missing || []).filter(m => !AWAY.has(m.path));
+    if (!G.length || !['home', 'data', 'longterm', 'map'].includes(view) || (job && job.status === 'running')) return '';
+    const one = G.length === 1;
+    return `<div class="page said" id="gone-files"><section class="card warnbox" role="status"><h2>${ICON.warn}${one ? `${esc(G[0].what.replace(/^./, c => c.toUpperCase()))} ${/files$/.test(G[0].what) ? 'are' : 'is'} not where ${/files$/.test(G[0].what) ? 'they were' : 'it was'}` : `${G.length} files are not where they were`}</h2>
+      <p class="note">The results you have stand. The next run of the step that reads ${one ? 'it' : 'them'} needs ${one ? 'it' : 'them'} again.${one ? '' : ' Show one of them, and those that lay beside it are found by the same move.'}</p>
+      <ul class="plain">${G.map((m, i) => `<li><b>${esc(m.what.replace(/^./, c => c.toUpperCase()))}</b><br><small>${esc(m.path)}</small><div class="links" style="margin:6px 0 8px"><button class="btn small${i ? '' : ' primary'}" type="button" data-act="show-file" data-path="${esc(m.path)}" data-kind="${m.kind}">Show where it is now</button></div></li>`).join('')}</ul>
+      <div class="links"><button class="btn quiet small" type="button" data-act="gone-later">Not now</button></div></section></div>`;
+  };
+  async function showFile(path, kind) {
+    const picked = await api('/api/pick', { kind, title: kind === 'folder' ? 'The folder, where it is now' : 'The file, where it is now' });
+    if (picked.error) { toast(picked.error, true); return; }
+    if (!picked.path) return;
+    let r = await api('/api/found', { path, now: picked.path });
+    if (r.different) {
+      const { answer } = await askFirst('This is not the same content', `<p>What is in ${esc(r.now)} differs from what the project worked with. Taken all the same, it is a new choice: the results that rest on it are then out of date.</p>`,
+        [['take', 'Take it as a new choice'], ['back', 'Leave it']], { careful: true });
+      if (answer !== 'take') return;
+      r = await api('/api/found', { path, now: picked.path, anyway: true });
+    }
+    S = r.state; OV.data = null; render(true);
+    toast(r.new_choice ? 'Taken as a new choice.' : `${r.found.length === 1 ? 'Found' : `${r.found.length} found by the same move`}. The files are the same, so nothing has to run again.`);
+  }
+
+  // One question in the middle of the window, with a button for each answer; Escape gives the last one, which changes nothing. ticks: boxes that
+  // go with the answer. careful: what the first button does cannot be taken back, so the last one has the keyboard
+  function askFirst(title, html, buttons, { ticks = [], careful = false } = {}) {
     return new Promise(done => {
       const box = $('#other');
       box.dataset.folder = '';
       box.innerHTML = `<div class="other-card" role="alertdialog" aria-modal="true" aria-labelledby="other-h"><h2 id="other-h">${esc(title)}</h2>${html}
         ${ticks.map(([k, t]) => `<label class="check"><input type="checkbox" data-tick="${k}" checked><span>${esc(t)}</span></label>`).join('')}
-        <div class="links">${buttons.map(([k, t], i) => `<button type="button" class="btn${i === 0 ? ' primary' : i === buttons.length - 1 ? ' quiet' : ''}" data-answer="${k}">${esc(t)}</button>`).join('')}</div></div>`;
-      box.hidden = false; $('#app').inert = true; box.querySelector('.links button').focus();
+        <div class="links">${buttons.map(([k, t], i) => `<button type="button" class="btn${i === 0 ? careful ? '' : ' primary' : i === buttons.length - 1 ? careful ? ' primary' : ' quiet' : ''}" data-answer="${k}">${esc(t)}</button>`).join('')}</div></div>`;
+      box.hidden = false; $('#app').inert = true; [...box.querySelectorAll('.links button')].at(careful ? -1 : 0).focus();
       askFirst.done = k => { const on = Object.fromEntries([...box.querySelectorAll('[data-tick]')].map(x => [x.dataset.tick, x.checked])); askFirst.done = null; box.hidden = true; box.innerHTML = ''; $('#app').inert = false; done({ answer: k, ...on }); };
       askFirst.last = buttons[buttons.length - 1][0];
     });
@@ -1181,7 +1208,7 @@
         + (q.why_stale ? `<p class="note">${ICON.warn}The layout is out of date then. ${esc(q.why_stale)}</p>` : '')
         + (C.length ? '<p class="note">To keep the settings of now, take only its positions: the layout then has to run again.</p>' : ''),
         [['restore', 'Restore it with its settings'], ...(C.length ? [['use', 'Take only its positions']] : []), ['back', 'Leave everything as it is']],
-        q.unkept ? [['keep', 'Keep the layout of now as a scenario first: it is not kept yet']] : []);
+        { ticks: q.unkept ? [['keep', 'Keep the layout of now as a scenario first: it is not kept yet']] : [] });
       if (r.answer === 'back') return;
       if (r.answer === 'use') { S = await api('/api/layout', { action: 'use', name }); toast(`The layout takes the positions of ${name}, with the settings of now. Run Layout and energy, then Noise and shadow flicker.`); render(true); return; }
       keep = r.keep !== false;
@@ -1193,7 +1220,7 @@
   }
   async function deleteScenario(name, draft) {
     const { answer } = await askFirst(`Delete ${name}?`, `<p>${draft ? 'Its positions go from the project.' : 'Its positions, its figures and the copy of its completed run go from the project.'} This cannot be undone.</p><p class="note">The layout in use and every other scenario stay as they are.</p>`,
-      [['delete', 'Delete it'], ['back', 'Keep it']]);
+      [['delete', 'Delete it'], ['back', 'Keep it']], { careful: true });
     if (answer !== 'delete') return;
     S = await api('/api/layout', { action: 'delete', name });
     toast(`${name} is deleted.`);
@@ -2108,7 +2135,7 @@
     if (held) held.remove(); else dropMap();
     if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
     main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
-    main.insertAdjacentHTML('afterbegin', leftCard() + heldCard());
+    main.insertAdjacentHTML('afterbegin', leftCard() + heldCard() + goneCard());
     if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
     const hole = document.getElementById('sitemap');
@@ -3036,6 +3063,8 @@
       const places = S.project.workflow.items.some(i => i.key === 'layout');
       if (!(places && homesFirst(go))) go(false);
     }
+    else if (what === 'show-file') act(() => showFile(a.dataset.path, a.dataset.kind));
+    else if (what === 'gone-later') { S.project.missing.forEach(m => AWAY.add(m.path)); render(true); }
     else if (what === 'homes-then-all') runSteps(['buildings', 'layout', 'environment']);
     else if (what === 'widen') act(async () => { const r = await api('/api/sitemap', { action: 'widen' }); S = r.state || S; toast(`Looking out to ${num(r.saved.widened_to_km, 1)} km from the mast now.`); runSteps([...(stepOf('layout').redo || []), 'layout']); });
     else if (what === 'create-report') { view = 'reports'; menuOpen = null; render(); const g = S.project && S.project.workflow; setTimeout(() => { const r = g && g.report && document.getElementById('rep-' + g.report.key); if (r) r.scrollIntoView({ block: 'nearest' }); }, 60); }

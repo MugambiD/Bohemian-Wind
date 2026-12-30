@@ -34,7 +34,7 @@ import numpy as np
 
 from . import APP_NOTICE, DISCLAIMER, __version__
 from . import climate as _climate
-from . import jsonout, notices, paths, stopping
+from . import jsonout, notices, paths, places, stopping
 from .notices import ESTIMATE_NOTE
 
 FILE = "project.json"
@@ -569,6 +569,9 @@ class Project:
         self._sign = None            # the note of the calculation at work, and when it last got a sign of life
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
         self.held = False            # another program keeps project.json closed to us: what it should hold waits beside it (WAITING)
+        self.moved_to: dict = {}     # files outside the project that were found again at another place: the path as it was -> as it is (places)
+        self.moved = ""              # and what there is to tell about it
+        self._gone = None            # those that nobody finds, with the paths they were looked for by and when
 
     # ---------- open, create, save ----------
 
@@ -607,12 +610,14 @@ class Project:
             constraints.say_no_homes(lay)          # 0.6.0 and before did not say that a layout knew of no homes
         if (folder / "cfd" / CFD_ASIDE).is_file():
             p.mend_cfd()
+        p.moved = places.words(places.follow(p))       # moved together with the files it reads: they are found again
         return p
 
     def save(self) -> None:
         """The project as it now stands, into project.json. While another program has that file open, Windows does not let it be replaced:
         it is asked again for some seconds, and then the new state waits beside it (WAITING) until the file is free (settle). A finished
         calculation is never lost to a program that only looked at the file in the wrong moment."""
+        places.note(self)
         tmp = self.folder / (FILE + ".tmp")
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(jsonout.dumps(self.s, indent=1, default=str))
@@ -683,8 +688,16 @@ class Project:
         """A path from the settings: as it is when absolute, otherwise from the project folder."""
         if not path:
             return None
-        p = Path(str(path))
-        return paths.tidy(p if p.is_absolute() else self.folder / p)
+        p = Path(str(self.moved_to.get(str(path)) or path))
+        return paths.tidy(p if p.is_absolute() or places.full(path) else self.folder / p)
+
+    def missing(self) -> list:
+        """The files outside the project that nobody finds (places.missing). A drive that does not answer can take long to say so: what was
+        there stays there until the settings name something else, and what was gone is looked for again after half a minute."""
+        names = tuple(r[4] for r in places.named(self))
+        if self._gone is None or self._gone[0] != names or (self._gone[1] and time.time() - self._gone[2] > 30):
+            self._gone = (names, places.missing(self), time.time())
+        return self._gone[1]
 
     # ---------- settings ----------
 
@@ -1130,6 +1143,7 @@ class Project:
         out["buildings"] = self.result("buildings")
         out["baseline"] = self.result("baseline") if self.s["layout"].get("baseline_file") else None
         out["baseline_refused"] = self.result("baseline_refused")
+        out["missing"] = self.missing()
         if str(self.s["layout"].get("turbine") or "").endswith("]"):
             from .turbines import library  # noqa: PLC0415
             out["turbine_where"] = library.where(self.folder, self.s["layout"]["turbine"])

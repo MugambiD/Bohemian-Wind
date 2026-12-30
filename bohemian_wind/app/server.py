@@ -379,10 +379,11 @@ class App:
         return self.state()
 
     def say_mended(self, project: Project) -> None:
-        """Opening a project put a calculation back that the program's end had cut off: the page says so, once."""
-        if project.mended:
-            self.left = [*self.left, project.mended]
-            project.mended = None
+        """Opening a project put a calculation back that the program's end had cut off, or found its files at a new place: the page says so, once."""
+        for text in (project.mended, project.moved):
+            if text:
+                self.left = [*self.left, text]
+        project.mended, project.moved = None, ""
 
     def need_project(self) -> Project:
         if not self.project:
@@ -987,6 +988,16 @@ class App:
             return {"path": None, "error": "The file window is not available on this computer. Type or paste the path instead."}
         return {"path": r.stdout.strip() or None}
 
+    def found(self, body: dict) -> dict:
+        """The user has shown where a file is now that the project names and nobody found (places.show)."""
+        from .. import places  # noqa: PLC0415
+        out: dict = {}
+
+        def do(p):
+            out.update(places.show(p, str(body.get("path") or ""), str(body.get("now") or ""), bool(body.get("anyway"))))
+        state = self.change(do)
+        return {**out, "state": state}
+
     def reveal(self, body: dict) -> dict:
         if body.get("tool_folder"):              # the folder of a toolbox run
             target = Path(str(body["tool_folder"])).resolve()
@@ -1231,6 +1242,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/tool": lambda: app.tool_run(body, alone=self.headers.get("X-BW-Project") == ""),
             "/api/toolrun": lambda: app.tool_record(body),
             "/api/pick": lambda: app.pick(body),
+            "/api/found": lambda: app.found(body),
             "/api/reveal": lambda: app.reveal(body),
             "/api/view": lambda: app.set_view(body),
             "/api/quit": lambda: app.quit(),
