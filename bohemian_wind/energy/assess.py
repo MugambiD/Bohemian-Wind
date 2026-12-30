@@ -191,7 +191,7 @@ def design(field: WindField, clim: dict, mask: np.ndarray, turbine: Turbine, n_t
     _, n5 = wakes.simulate(site_up, wt, x, y, wake)
     energy_per_speed = float((n5.sum() / net.sum() - 1) / 0.01)
     spread = max([abs(v["p50_gwh"] / res["p50_gwh"] - 1) * 100 for v in checks.values()] or [0.0])
-    e_terms = dict(budget.DEFAULT_ENERGY_UNCERTAINTY if energy_uncertainty is None else energy_uncertainty)
+    e_terms = dict(budget.energy_terms_for(turbine) if energy_uncertainty is None else energy_uncertainty)
     if "Wake model" in e_terms:
         e_terms["Wake model"] = max(e_terms["Wake model"], spread / 2)
 

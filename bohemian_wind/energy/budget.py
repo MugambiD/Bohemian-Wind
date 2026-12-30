@@ -90,12 +90,20 @@ STEEP_RADIUS_M = 3500.0
 COMPLEX_SHARE_PCT = 10.0
 H_COMPLEX_FACTOR = 3.0
 # 1 sigma, per cent of energy
+GENERIC_CURVE = "Power curve (generic, not warranted by a manufacturer)"
 DEFAULT_ENERGY_UNCERTAINTY = {
-    "Power curve (generic, not warranted by a manufacturer)": 6.0,
+    GENERIC_CURVE: 6.0,
     "Wake model": 1.0,
     "Other losses": 2.0,
 }
 DEFAULT_IAV_SPEED = 6.0      # inter-annual variability of the annual mean wind speed, per cent
+
+
+def energy_terms_for(turbine) -> dict:
+    """The terms beside the wind's, with the turbine of the layout by its name. The figures are the same: no curve is warranted for the site."""
+    from .turbine import called  # noqa: PLC0415
+    own = called(turbine)
+    return {f"Power curve ({own}, not warranted for this site)" if own and k == GENERIC_CURVE else k: v for k, v in DEFAULT_ENERGY_UNCERTAINTY.items()}
 
 
 def losses_from(items) -> list:

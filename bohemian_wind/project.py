@@ -559,6 +559,9 @@ class Project:
             from .energy import exceedance  # noqa: PLC0415
             exceedance.hold_back(settings["results"]["layout"])     # no P75 or P90 over complex terrain, old results too
             settings["results"]["layout"]["estimate_note"] = notices.estimate_note(settings["results"]["layout"])     # today's notice, not the one of the day it ran
+            if (settings["results"]["layout"].get("turbine") or {}).get("library"):
+                from .turbines import library  # noqa: PLC0415
+                library.said_today(settings["results"]["layout"])
         self._reports_wait = None    # the steps whose reports are written at the end (reports_at_end); None: after each step
         self.reports_with_runs = True    # the command line leaves the Word reports beside the results; the application writes one when it is asked for
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
@@ -595,6 +598,9 @@ class Project:
         p = cls(folder, _merge(defaults(), raw))
         p.seen, p.held = seen, held
         p.mended = " ".join(x for x in (mended, said) if x) or None
+        if str(p.s["layout"].get("turbine") or "").endswith("]"):
+            from .turbines import library  # noqa: PLC0415
+            library.carried_by(folder)
         lay = (p.s.get("results") or {}).get("layout")
         if isinstance(lay, dict) and lay.get("positions"):
             from .environment import constraints  # noqa: PLC0415
@@ -708,6 +714,8 @@ class Project:
                     values["losses"] = budget.losses_table(values["losses"])    # nothing given: the table of defaults
                 except EnergyError as e:
                     raise ProjectError(str(e)) from e
+            if section == "layout" and values.get("turbine") not in (None, "", self.s["layout"].get("turbine")):
+                values = {**self._turbine_chosen(str(values["turbine"])), **{k: v for k, v in values.items() if k != "turbine"}}
             channels = values.pop("channels", None) if section == "data" else None
             clock = _clock(values.pop("clock_corrections")) if section == "data" and "clock_corrections" in values else None
             self.s[section] = _merge(self.s[section], values)
@@ -1122,6 +1130,9 @@ class Project:
         out["buildings"] = self.result("buildings")
         out["baseline"] = self.result("baseline") if self.s["layout"].get("baseline_file") else None
         out["baseline_refused"] = self.result("baseline_refused")
+        if str(self.s["layout"].get("turbine") or "").endswith("]"):
+            from .turbines import library  # noqa: PLC0415
+            out["turbine_where"] = library.where(self.folder, self.s["layout"]["turbine"])
         try:
             out["buildings_half_km"] = self.buildings_half_km()       # how far out "Get buildings" would fetch now
         except ProjectError:
@@ -1263,6 +1274,37 @@ class Project:
                              f"so the choice of reference counts {out['reference_pct']:.1f} %")
         return out
 
+    def _turbine_chosen(self, name: str) -> dict:
+        """The settings a chosen turbine brings: its key, its rated power and its rotor. A name that is no turbine here is refused: the sizes of
+        the turbine before it would have stayed under the new name."""
+        from .energy.turbine import PRESETS  # noqa: PLC0415
+        from .turbines import TurbineError, library  # noqa: PLC0415
+        name = name.strip()
+        if name == "custom":                                       # another size: rated power and rotor are typed
+            return {"turbine": name}
+        key = next((k for k, t in PRESETS.items() if name.lower() in (k.lower(), t.name.lower())), None)
+        if key:
+            return {"turbine": key, "rated_kw": PRESETS[key].rated_kw, "rotor_m": PRESETS[key].rotor_m}
+        try:
+            key = library.named(name)
+            t = library.get(key).turbine
+        except TurbineError as e:
+            if "There is no turbine" not in str(e):
+                raise ProjectError(str(e)) from e
+            near = library.nearest(name, PRESETS)
+            raise ProjectError(f"There is no turbine called {name!r}, so the turbine was not changed." + (f" The nearest: {'; '.join(near)}." if near else "")
+                               + " The turbines are those of Layout and energy and of the turbine library on this computer. For another size choose 'custom' and give the rated power and the rotor.") from e
+        library.keep_in(self.folder, key)
+        return {"turbine": key, "rated_kw": t.rated_kw, "rotor_m": t.rotor_m}
+
+    def adopt_turbine(self) -> str:
+        """The turbine that came with this project, put into the library on this computer as well."""
+        from .turbines import TurbineError, library  # noqa: PLC0415
+        try:
+            return library.adopt(self.folder, self.s["layout"].get("turbine")).ref
+        except TurbineError as e:
+            raise ProjectError(str(e)) from e
+
     def turbine(self):
         from .energy.turbine import PRESETS, Turbine  # noqa: PLC0415
         L = self.s["layout"]
@@ -1272,10 +1314,15 @@ class Project:
             return Turbine(p.name, p.rated_kw, p.rotor_m, hub)
         from .turbines import TurbineError, library  # noqa: PLC0415
         if library.in_project(L.get("turbine")):               # a turbine of the user's own library, with its version
+            library.carried_by(self.folder)
             try:
                 return library.for_layout(L["turbine"], hub)
             except TurbineError as e:
-                raise ProjectError(str(e)) from e
+                if "There is no turbine" not in str(e) and "has no version" not in str(e):
+                    raise ProjectError(str(e)) from e
+                raise ProjectError(f"This project's turbine, {library.where(self.folder, L['turbine'])['name']}, is not in the turbine library on this computer, and the project carries no copy of it. "
+                                   "Ask for the turbine's file where the project comes from and import it here (Turbine library), or choose another turbine in Layout and energy. "
+                                   f"({e})") from e
         rated, rotor = _num(L.get("rated_kw"), "Rated power", 500, 20000), _num(L.get("rotor_m"), "Rotor diameter", 40, 300)
         if hub < rotor / 2 + 15:
             raise ProjectError("The hub height leaves less than 15 m between the blade tip and the ground.")
@@ -2754,6 +2801,9 @@ class Project:
             log(m)
         try:
             self.settle_before_a_run(log)
+            if step == "layout" and str(self.s["layout"].get("turbine") or "").endswith("]"):
+                from .turbines import library  # noqa: PLC0415
+                library.keep_in(self.folder, self.s["layout"]["turbine"])      # the project carries its turbine: it runs on another computer too
             with earlier.keeping(self, step, log) as kept, self.whole_or_nothing(step, kept):     # the completed result it has is not destroyed, and the run leaves its whole result or nothing
                 out = self._stoppable(step, log) if self.halt else getattr(self, self.RUNNERS[step])(log=alive)
             if not self.settle():

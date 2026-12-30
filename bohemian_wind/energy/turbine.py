@@ -42,6 +42,18 @@ def from_dict(d: dict) -> Turbine:
     return Turbine(d["name"], d["rated_kw"], d["rotor_m"], d["hub_m"], d.get("cut_in", 3.0), d.get("cut_out", 25.0), d.get("library", ""))
 
 
+def called(t: dict | Turbine | None) -> str:
+    """How every text names the turbine of a layout: by its name when it came from the user's library, else as the generic one."""
+    d = t.as_dict() if isinstance(t, Turbine) else t or {}
+    return str(d.get("name") or d["library"]) if d.get("library") else ""
+
+
+def curve_words(t: dict | Turbine | None) -> str:
+    """Whose power and thrust curve a figure rests on, to be said beside it."""
+    own = called(t)
+    return f"the curves of {own}, from the turbine library" if own else "a generic curve for a turbine of this size"
+
+
 # Sizes typical of onshore turbines on the market in the mid-2020s, by rating and rotor only.
 PRESETS = {
     "3.4 MW, 136 m rotor": Turbine("Generic 3.4 MW / 136 m", 3450, 136, 112),

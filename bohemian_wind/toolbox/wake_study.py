@@ -72,7 +72,7 @@ def run(a: dict, out: Path, log) -> dict:
     from .. import climate as _climate  # noqa: PLC0415
     from ..energy import wakes  # noqa: PLC0415
     from ..energy.assess import density_factor  # noqa: PLC0415
-    from ..energy.turbine import Turbine, generic_model  # noqa: PLC0415
+    from ..energy.turbine import curve_words, from_dict, generic_model  # noqa: PLC0415
     from ..project import Project, ProjectError  # noqa: PLC0415
     try:
         p = Project.open(a["project"])
@@ -82,7 +82,7 @@ def run(a: dict, out: Path, log) -> dict:
         clim = p.climate()
         scale, (alpha, _) = p.speed_scale(clim)["scale"], p.alpha(clim)
         t = lay["turbine"]
-        own = Turbine(t["name"], t["rated_kw"], t["rotor_m"], t["hub_m"])
+        own = from_dict(t)
         wf = p.wind_field(own.hub_m, log)
     except ProjectError as e:
         raise ToolError(str(e)) from e
@@ -221,7 +221,7 @@ def run(a: dict, out: Path, log) -> dict:
                       {"k": "Spread of the choices", "v": f"{min(spread):.1f} to {max(spread):.1f} %", "s": "turbulence and adding up"},
                       *([{"k": "Blockage", "v": f"{min(q for _, q in block):.1f} to {max(q for _, q in block):.1f} %", "s": "two models, not added in"}] if block else [])],
             "tables": tables, "cautions": cautions,
-            "notes": ["Each turbine in its own wind from the wind map, as in the layout. Generic turbines: thrust, not only size, sets a wake.", "Low and high turbulence stand for stable nights and convective days, each for a whole year. The mix of the two is in the table of the records.",
+            "notes": ["Each turbine in its own wind from the wind map, as in the layout. The project's turbines have " + curve_words(t) + ("; the neighbours have generic curves" if others else "") + ". Thrust, not only size, sets a wake.", "Low and high turbulence stand for stable nights and convective days, each for a whole year. The mix of the two is in the table of the records.",
                       "Tested against operating wind farms, the program's default wake model came closest of five, and missed its mark in hills (docs/validation/wakes-operating-farms.md)."],
             "files": [{"file": "wakes_by_turbine.csv", "what": "Every turbine"}, {"file": "wakes_by_direction.csv", "what": "Every direction"}, *([{"file": "wakes_by_time_of_day.csv", "what": "The hours of the day"}] if by_record else [])], "data": data, "models_used": [f"wake:{base}"]}
 

@@ -388,7 +388,7 @@ def project_rows(project, steps=None) -> list:
                  "The variability of the long-term reference at the site."),
         ] + [_row("uncertainty", f"Energy uncertainty: {k}", float(v), "% of energy", ENGINEERING, rule, float(v),
                   "A developer's working rule.", "Replaced by the turbine supplier's data and the project's own figures.")
-             for k, v in budget.DEFAULT_ENERGY_UNCERTAINTY.items()]
+             for k, v in budget.energy_terms_for((project.result("layout") or {}).get("turbine")).items()]
     return rows
 
 

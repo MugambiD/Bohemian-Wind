@@ -130,7 +130,7 @@ def run_wake(a: dict, out: Path, log) -> dict:
     from .. import climate as _climate  # noqa: PLC0415
     from .. import models  # noqa: PLC0415
     from ..energy import EnergyError, floris_engine, foxes_engine, wakes  # noqa: PLC0415
-    from ..energy.turbine import from_dict, generic_model  # noqa: PLC0415
+    from ..energy.turbine import curve_words, from_dict, generic_model  # noqa: PLC0415
     from ..project import Project, ProjectError  # noqa: PLC0415
     try:
         p = Project.open(a["project"])
@@ -186,8 +186,8 @@ def run_wake(a: dict, out: Path, log) -> dict:
                       {"k": "Turbine they part most on", "v": ids[worst], "s": f"{rows[worst][3]} points"}],
             "tables": [{"title": "Turbine by turbine", "head": ["Turbine", "Wake loss first, %", "Wake loss second, %", "Difference, points",
                                                                  "After wakes first, MWh", "After wakes second, MWh"], "rows": rows,
-                        "note": "Both engines were given the reference point's wind at every turbine (no terrain speed-up), the same "
-                                "generic curve and the same turbulence, so the figures differ from the layout's own, which gives each turbine its own wind."}],
+                        "note": "Both engines were given the reference point's wind at every turbine (no terrain speed-up), "
+                                f"{curve_words(turbine)} and the same turbulence, so the figures differ from the layout's own, which gives each turbine its own wind."}],
             "cautions": ["Two wake models agreeing does not prove either. The spread between them is a measure of what is not known "
                          "about the wake loss of this layout."],
             "notes": [f"The layout's own result ({lay['wake_model_name']}, each turbine in its own wind): wake loss {lay['wake_loss_pct']:.2f} %."],
@@ -360,7 +360,7 @@ def run_lineup(a: dict, out: Path, log) -> dict:
     if lay:
         from .. import climate as _climate  # noqa: PLC0415
         from ..energy import EnergyError, floris_engine, foxes_engine, wakes  # noqa: PLC0415
-        from ..energy.turbine import from_dict, generic_model  # noqa: PLC0415
+        from ..energy.turbine import curve_words, from_dict, generic_model  # noqa: PLC0415
         t = lay["turbine"]
         turbine = from_dict(t)
         wt = generic_model(turbine, float(lay.get("rho_hub") or 1.225), float(lay["ti"]))
@@ -406,7 +406,7 @@ def run_lineup(a: dict, out: Path, log) -> dict:
         tables.append({"title": "Wake models on this layout", "head": ["Model", "Wake loss, %", "After wakes, GWh a year", "Runtime, s", "Evidence label"],
                        "rows": [[r["model"] + (" (the model in use)" if r["reference"] else ""), f"{r['wake_loss_pct']:.2f}",
                                  f"{r['after_wakes_gwh']:.1f}", f"{r['seconds']:.2f}", r["label"]] for r in wake_rows],
-                       "note": "Every wake model is given the reference point's wind at every turbine, the same generic curve and "
+                       "note": f"Every wake model is given the reference point's wind at every turbine, {curve_words(turbine)} and the same "
                                "turbulence, so the losses differ from the layout's own, which gives each turbine its own wind."})
     if turbines:
         tables.append({"title": "Turbine by turbine: mean wind, m/s", "head": ["Turbine"] + [r["model"] for r in flow_rows], "rows": rows_t,
@@ -424,7 +424,7 @@ def run_lineup(a: dict, out: Path, log) -> dict:
             "notes": [f"Not run: {s['model']} ({s['why']})." for s in skipped],
             "images": images, "files": [{"file": "flow_at_turbines.csv", "what": "Every method's wind at every turbine"}] + [{"file": q["file"], "what": q["alt"]} for q in images],
             "models_used": [f"flow:{r['key']}" for r in flow_rows] + [f"wake:{r['key']}" for r in wake_rows],
-            "data": {"height_m": height, "reference": ref_key, "flow": flow_rows, "wake": wake_rows, "skipped": skipped,
+            "data": {"height_m": height, "reference": ref_key, "flow": flow_rows, "wake": wake_rows, "curve": curve_words(turbine) if wake_rows else None, "skipped": skipped,
                      "turbines": per_turbine, "withheld": withheld, "ranked": False}}
 
 

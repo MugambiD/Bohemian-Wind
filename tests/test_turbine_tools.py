@@ -140,7 +140,8 @@ def test_a_layout_takes_the_library_curve_at_the_sites_density(own):
     _, f, A, k = cl.at_height(c, 120.0)
     alone = energy.gross_mwh(density.at_density(own.turbine, 1.0), f, A, k)
     assert res["positions"][0]["gross_mwh"] == pytest.approx(alone, rel=0.004) and 0 < res["wake_loss_pct"] < 5
-    assert "not with the program's generic turbine" in res["cautions"][0] and "not to be passed on" in res["cautions"][0]
+    assert res["cautions"][0].startswith(f"This layout was worked out with {own.turbine.name} from the turbine library") and "not to be passed on" in res["cautions"][0]
+    assert not any("generic turbine" in c or "turbine generic" in c for c in res["cautions"]) and not any("generic" in k for k in res["uncertainty"]["terms_energy_pct"])
     generic = assess.design(wf, c, None, et.Turbine("Generic", 4000, 150, 120), 2, rho_hub=1.0, fixed_xy=([0.0, 0.0], [0.0, 3000.0]))
     assert generic["cautions"] == [] and "library" not in generic["turbine"]
     with pytest.raises(EnergyError, match="no turbine"):
@@ -166,8 +167,8 @@ def test_a_project_names_a_library_turbine_with_its_version(own, tmp_path):
     assert library.add(u)[0].version == 2 and p.turbine().library.endswith("v1]")      # a later import changes no project
     p.update("layout", {"turbine": f"{own.turbine.name} [library {own.id} v2, mode High wind]"})
     assert p.turbine().cut_out == 30.0
-    p.update("layout", {"turbine": "Someone's 5 MW [library someones-5-mw v3]"})
-    with pytest.raises(ProjectError, match="no turbine .* on this computer"):
+    p.s["layout"]["turbine"] = "Someone's 5 MW [library someones-5-mw v3]"                # as a project from another computer may say
+    with pytest.raises(ProjectError, match="This project's turbine, Someone's 5 MW, is not in the turbine library on this computer, and the project carries no copy"):
         p.turbine()
     p.update("layout", {"turbine": "4.5 MW, 163 m rotor", "hub_m": 120.0})
     assert p.inputs("layout") == before                                                  # and back: the same mark as before
@@ -182,7 +183,8 @@ def test_a_whole_project_with_a_library_turbine(tmp_path, monkeypatch):
     for step in ("data", "map", "layout"):
         p.run(step, log=quiet)
     lay = p.result("layout")
-    assert lay["turbine"]["library"] == e.project_key and lay["capacity_mw"] == 12.0 and any("not with the program's generic turbine" in w for w in lay["warnings"])
+    assert lay["turbine"]["library"] == e.project_key and lay["capacity_mw"] == 12.0 and any("from the turbine library on this computer" in w for w in lay["warnings"]) and not any("generic turbine" in w or "turbine generic" in w for w in lay["warnings"])
+    assert not (p.folder / "turbines").exists()                                            # its figures may not be passed on: the project does not carry them
     said = (p.folder / "layout" / "hourly_output_README.txt").read_text("utf-8")
     assert "generic" not in said and e.project_key in said and "for a turbine of the library on their computer" in said
     r = toolbox.run("turbine_suitability", {"turbine": e.ref, "project": str(p.folder)}, out=tmp_path / "s", log=quiet)["result"]

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import checked, issuer, trial
 from .. import climate as _climate
+from ..energy.turbine import called
 from ..energy.wakes import WAKE_MODELS
 from ..terrain import utm
 from . import figures as fg
@@ -615,8 +616,14 @@ def _top(c) -> float:
 
 def _own_turbine(lay: dict | None) -> str:
     """The name of the user's own turbine a layout was made with, or "" for the generic one."""
-    t = (lay or {}).get("turbine") or {}
-    return str(t.get("name") or t["library"]) if t.get("library") else ""
+    return called((lay or {}).get("turbine"))
+
+
+def _sound(lay: dict | None, nz: dict) -> str:
+    """Whose sound power the noise screening rests on: one figure typed in the project, whichever turbine the layout has."""
+    own, lw = _own_turbine(lay), nz.get("sound_power_dba")
+    return (f"a sound power of {lw:g} dB(A) for each turbine, set in the project and not taken from the maker's data for {own}" if own and lw else
+            f"a sound power set in the project and not taken from the maker's data for {own}" if own else "a generic turbine's sound power")
 
 
 def _heights_text(c) -> str:
@@ -695,7 +702,7 @@ def _later_steps(doc, src: Source) -> None:
     """Layout, energy and the screening of noise and shadow flicker, in short: the micrositing report has the detail."""
     lay, env = src.lay, src.env
     if lay:
-        doc.p("An indicative layout with a generic turbine has been placed on the wind map. The micrositing report gives the siting "
+        doc.p(f"An indicative layout with {_own_turbine(lay) or 'a generic turbine'} has been placed on the wind map. The micrositing report gives the siting "
               "rules, the positions and the uncertainty in full.")
         doc.kv(_energy_rows(lay), caption="Energy estimate of the indicative layout")
     else:
@@ -1089,7 +1096,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
                caption="Noise and shadow flicker screening")
         doc.figure(f / env["noise_map_print"] if env.get("noise_map_print") else None, "Noise screening", 14)
         doc.figure(f / env["flicker_map_print"] if env.get("flicker_map_print") else None, "Shadow flicker screening, worst case", 14)
-        doc.note(f"Methods: {nz['method']}. {fl['method']}. These are screening calculations with a generic turbine's sound power; they do not "
+        doc.note(f"Methods: {nz['method']}. {fl['method']}. These are screening calculations with {_sound(lay, nz)}; they do not "
                  "replace the noise and flicker studies an authority may ask for.")
         if env.get("cautions"):
             doc.flag(env["cautions"], label="Check:")
@@ -1234,7 +1241,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
         nz, fl = env["noise"], env["flicker"]
         doc.p(f"{nz['n_receptors']:,} homes were assessed. {nz['over_limit']:,} are above the {nz['limit_dba']:g} dB(A) level used; "
               f"{fl['over_limit']:,} exceed a shadow flicker limit in the astronomical worst case ({fl['with_any_flicker']:,} could see any flicker). "
-              f"The nearest home stands {nz.get('nearest_home_m', 0):,.0f} m from a turbine. These are screening results with a generic turbine's sound power.")
+              f"The nearest home stands {nz.get('nearest_home_m', 0):,.0f} m from a turbine. These are screening results with {_sound(lay, nz)}.")
     else:
         doc.p("Not screened yet for this layout.")
 

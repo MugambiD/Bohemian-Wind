@@ -1185,6 +1185,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/layout": lambda: app.layout_action(body),
             "/api/attach": lambda: app.change(lambda p: p.attach(str(body.get("kind")), body.get("path") or "")),
             "/api/baseline": lambda: app.baseline_action(body),
+            "/api/turbine": lambda: app.change(lambda p: p.adopt_turbine()),
             "/api/hours": lambda: app.change(lambda p: p.fill_hours(bool(body.get("fill")), log=lambda m: None)),
             "/api/study": lambda: app.study_action(body),
             "/api/study/look": lambda: app.study_look(body),

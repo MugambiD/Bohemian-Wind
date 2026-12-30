@@ -90,12 +90,12 @@ def by_direction_and_turbine(project, sectors: int = 12, log=lambda m: None) -> 
     wake model on the project's own wind: {"ids", "centres", "mwh" [turbine, sector], "p50_mwh" (the layout's own)}."""
     from .. import climate as _climate  # noqa: PLC0415
     from . import assess, budget, wakes  # noqa: PLC0415
-    from .turbine import Turbine, generic_model  # noqa: PLC0415
+    from .turbine import from_dict, generic_model  # noqa: PLC0415
     lay = project.result("layout")
     if not lay:
         raise EnergyError("This project has no layout yet: run Layout and energy first.")
     t = lay["turbine"]
-    turbine = Turbine(t["name"], t["rated_kw"], t["rotor_m"], t["hub_m"], t.get("cut_in", 3.0), t.get("cut_out", 25.0))
+    turbine = from_dict(t)
     clim = project.climate()
     field = project.wind_field(turbine.hub_m, log=log)
     grid, centres = field.grid, field.centres

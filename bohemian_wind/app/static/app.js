@@ -1164,7 +1164,7 @@
       ${(d.skipped || []).filter(s => !W.find(w => w.model === s.model)).length ? `<p class="hint">Not run here: ${esc(d.skipped.map(s => `${s.model} (${s.why})`).join('; '))}.</p>` : ''}`);
     h += card('Is one of them right?', `<p class="note">${esc(d.withheld)}</p><p class="note">${esc((r.cautions || [])[1] || '')}</p>`, 'warnbox');
     (r.images || []).forEach(im => { h += `<figure class="card mapcard"><a href="${toolFileUrl(rec, im.file)}" target="_blank" rel="noopener"><img src="${toolFileUrl(rec, im.file)}" alt="${esc(im.alt || '')}" loading="lazy"></a><figcaption>${esc(im.alt || '')}</figcaption></figure>`; });
-    if (W.length) h += card('Wake models on this layout', `<div class="evhead"><span>Same wind at every turbine, same generic curve and turbulence for every model: the losses are for comparing models, not the layout's own figures</span></div>
+    if (W.length) h += card('Wake models on this layout', `<div class="evhead"><span>Same wind at every turbine, ${esc(d.curve || 'a generic curve')} and the same turbulence for every model: the losses are for comparing models, not the layout's own figures</span></div>
       <div class="tablewrap"><table class="fitcols"><thead><tr><th>Model</th><th class="num">Wake loss, %</th><th class="num">After wakes, GWh a year</th><th>Evidence</th></tr></thead>
       <tbody>${W.map(x => `<tr><td>${esc(x.model)}${x.reference ? ' <span class="chip cur">In use</span>' : ''}<br><small>${num(x.seconds, 2)} s</small></td><td class="num">${num(x.wake_loss_pct, 2)}</td><td class="num">${num(x.after_wakes_gwh, 1)}</td><td>${labelChip(x.label)}</td></tr>`).join('')}</tbody></table></div>
       <p class="hint">Spread between the models: ${num(Math.min(...W.map(w => w.wake_loss_pct)), 2)} to ${num(Math.max(...W.map(w => w.wake_loss_pct)), 2)} %. The spread is a measure of what is not known about this layout's wake loss.</p>`);
@@ -1413,8 +1413,11 @@
       return q.turbines + card('Land and constraints', `<p class="note">${esc(landLine())}.</p><div class="links" style="margin-top:10px"><button class="btn" type="button" data-go="mod:land">Open Land and constraints</button></div>`) + q.spacing;
     },
     layout_parts() {      // the settings of the layout, in four parts: the land and the costs have modules of their own
-      const L = S.project.layout, custom = !S.app.turbines.some(t => t.key === L.turbine);
-      const opts = S.app.turbines.map(t => [t.key, t.key]).concat([['custom', 'Another size']]);
+      const W = S.project.turbine_where, L = S.project.layout, listed = S.app.turbines.some(t => t.key === L.turbine), custom = !W && !listed;
+      // a turbine that came with the project stands in the list although this computer's library does not hold it
+      const opts = S.app.turbines.map(t => [t.key, t.key]).concat(W && !listed ? [[L.turbine, L.turbine + (W.in_project ? ' (came with this project)' : ' (not on this computer)')]] : []).concat([['custom', 'Another size']]);
+      const own = !W || W.in_library ? '' : W.in_project ? `<p class="note">This turbine came with the project and is not in the turbine library on this computer. The project runs with its own copy.</p><div class="links"><button class="btn small" type="button" data-act="adopt-turbine">Add it to my library</button></div>`
+        : `<p class="note warn">This turbine is not in the turbine library on this computer, and the project carries no copy of it. The layout cannot run until you import its file here, or choose another turbine.</p><div class="links"><button class="btn small" type="button" data-go="tool:turbine_import">Import a turbine</button></div>`;
       const fileRow = (kind, label, help, ph = 'GeoJSON, KML, KMZ, CSV or shapefile') => {
         const cur = L[kind + '_file'];
         return `<div class="field"><span class="lab">${label}</span>${cur ? `<div class="with-btn"><input type="text" value="${esc(cur)}" disabled aria-label="${label}"><button class="btn" type="button" data-act="detach" data-kind="${kind}">Remove</button></div>` : `<div class="with-btn"><input id="at-${kind}" type="text" spellcheck="false" placeholder="${ph}" aria-label="${label}"><button class="btn" type="button" data-pick="file" data-for="at-${kind}" data-attach="${kind}" data-title="${esc(label)}">Browse</button></div>`}<small>${help}</small></div>`;
@@ -1446,7 +1449,7 @@
         <small>Downloads the buildings mapped in OpenStreetMap and those Microsoft detected in satellite and aerial imagery, ${reach}, and merges them. It needs the internet, and a first download can take several minutes. Every building counts as a home.</small></div>`;
       const losses = L.losses || [];
       const lossSum = 100 * (1 - losses.reduce((a, x) => a * (1 - x.pct / 100), 1));
-      return { turbines: card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size, without any manufacturer data, and the turbines of your own library below them.' })
+      return { turbines: card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size, without any manufacturer data, and the turbines of your own library below them.' }) + own
           + (custom ? `<div class="row2">${fNum('layout', 'rated_kw', 'Rated power, kW', { min: 500 })}${fNum('layout', 'rotor_m', 'Rotor diameter, m', { min: 40 })}</div>` : '')
           + `<div class="row2">${fNum('layout', 'hub_m', 'Hub height, m', { min: 40, max: 250 })}${fNum('layout', 'n_turbines', 'Number of turbines', { min: 1, max: 150, step: 1 })}</div>`
           + fileRow('positions', 'Turbine positions of your own', L.positions_file ? 'The layout is taken as given: the number of turbines, the spacing and the fine-tuning are not used. Remove the file to have a layout designed.' : 'Optional. One point per turbine, to work out the energy of a layout you already have.')),
@@ -2929,6 +2932,7 @@
       job.stopping = true; SM.cancelAsked = true; freshStops();
       try { await api('/api/stop', {}); } catch (e) { if (job) { job.stopping = false; freshStops(); } throw e; }
     });
+    else if (what === 'adopt-turbine') act(async () => { S = await api('/api/turbine', {}); toast('The turbine is in the library on this computer too.'); render(true); });
     else if (what === 'fill-hours') act(async () => {
       const on = !!a.dataset.fill; a.disabled = true; a.textContent = 'Working ...';
       try { S = await api('/api/hours', { fill: on }); toast(on ? 'Filled from the long-term reference, and marked as filled. There is a typical year now.' : 'The filled hours are out again.'); }

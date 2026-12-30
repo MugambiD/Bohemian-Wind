@@ -131,10 +131,14 @@ def shipped() -> list:
 
 
 def get(ref: str, folder=None) -> Entry:
-    """The turbine of a reference: "name" (its newest version), "name@2", "reference:iea-3.4-130", or a project's own key."""
+    """The turbine of a reference: "name" (its newest version), "name@2", "reference:iea-3.4-130", or a project's own key. A key of a
+    project that carries its turbine (keep_in) gives the project's own copy: another computer's library may hold something else by that name."""
     ref = str(ref or "").strip()
     m = IN_PROJECT.search(ref)
     if m:
+        own = _CARRIED.get((m.group(1), int(m.group(2)))) if folder is None else None
+        if own is not None and own.is_file():
+            return _load(own)
         ref = f"{m.group(1)}@{m.group(2)}"
     if ref.startswith(f"{PUBLIC}:"):
         for e in shipped():
@@ -224,6 +228,87 @@ def export(entry: Entry, path, to_share: bool = True) -> list:
 
 # ---------- a library turbine in a project ----------
 
+CARRIED = "turbines"                       # in the project's folder: the turbine its layout names, stored as in the library
+_CARRIED: dict = {}                        # (id, version) -> its file, of the project in use
+
+
+def carried_by(project_folder) -> None:
+    """A project is opened, or asks for its turbine: the turbines it carries are known by their names from here on, and those of the project
+    before it no longer."""
+    _CARRIED.clear()
+    for p in (Path(project_folder) / CARRIED).glob("*/v*.json"):
+        if re.fullmatch(r"v\d+", p.stem):
+            _CARRIED[(p.parent.name, int(p.stem[1:]))] = p
+
+
+def keep_in(project_folder, key: str) -> str:
+    """Give a project a copy of the library turbine its layout names, so that it runs on another computer too. Figures that may not be
+    passed on are not copied: a project is a thing people pass on. Says "kept", "private", or "" when there is no such turbine here."""
+    m = IN_PROJECT.search(str(key or ""))
+    if not m:
+        return ""
+    here = Path(project_folder) / CARRIED / m.group(1) / f"v{int(m.group(2)):03d}.json"
+    if here.is_file():
+        return "kept"
+    there = home() / m.group(1) / here.name
+    try:
+        e = _load(there)
+    except TurbineError:
+        return ""
+    if e.turbine.private:
+        return "private"
+    here.parent.mkdir(parents=True, exist_ok=True)
+    here.write_bytes(there.read_bytes())
+    _CARRIED[(m.group(1), int(m.group(2)))] = here
+    return "kept"
+
+
+def where(project_folder, key: str) -> dict:
+    """Where the turbine of a project's layout is found: {"in_library", "in_project", "private", "name"}, for the screen."""
+    m = IN_PROJECT.search(str(key or ""))
+    if not m:
+        return {}
+    name = f"v{int(m.group(2)):03d}.json"
+    own, lib = Path(project_folder) / CARRIED / m.group(1) / name, home() / m.group(1) / name
+    out = {"in_library": False, "in_project": own.is_file(), "private": False, "name": str(key)[:m.start()].strip()}
+    try:
+        e = _load(own) if own.is_file() else None
+        if lib.is_file():
+            q = _load(lib)
+            out.update(in_library=e is None or q.sha256 == e.sha256, private=q.turbine.private if e is None else False)
+    except TurbineError:
+        pass
+    return out
+
+
+def adopt(project_folder, key: str) -> Entry:
+    """The turbine that came with a project, stored in the library on this computer as well."""
+    m = IN_PROJECT.search(str(key or ""))
+    own = Path(project_folder) / CARRIED / (m.group(1) if m else "") / f"v{int(m.group(2)) if m else 0:03d}.json"
+    if not m or not own.is_file():
+        raise TurbineError("This project carries no turbine of its own.")
+    e = _load(own)
+    return add(e.turbine, note=e.note or "came with a project")[0]
+
+
+def named(name: str) -> str:
+    """The key a project's setting takes for a turbine named by a person: its full key, its name, or its id with or without a version."""
+    e = get(name)
+    if e.shipped:
+        raise TurbineError(f"{e.turbine.name} is one of the public reference turbines that come with the program. Copy it into your library first (Turbine library, "
+                           "\"Copy the reference turbine into my library\"), then choose it here.")
+    key = str(name).strip() if in_project(name) else e.project_key
+    for_layout(key, max((e.turbine.hub_heights_m or [0.0])[0], e.turbine.rotor_m / 2 + 15))          # it needs its thrust curve
+    return key
+
+
+def nearest(name: str, others=()) -> list:
+    """The names most like a name that is not there: what a person may have meant."""
+    import difflib  # noqa: PLC0415
+    known = {k.lower(): k for k in (*others, *(e.turbine.name for e in entries(reference=False)))}
+    low = str(name).lower()
+    return [known[k] for k in dict.fromkeys(difflib.get_close_matches(low, known, 3, 0.3) + [k for k in known if any(w in k for w in re.findall(r"\d+(?:\.\d+)?", low))])][:4]
+
 def in_project(key) -> bool:
     """Whether a project's turbine setting names a turbine of the library."""
     return bool(IN_PROJECT.search(str(key or "")))
@@ -256,12 +341,32 @@ def said_with_layout(key: str) -> str:
     t, p = e.turbine, e.turbine.provenance
     mode = t.mode(m.group(3) or "")
     text = (f"This layout was worked out with {t.name} from the turbine library on this computer (version {e.version}, {mode.name} mode; source: {p.kind}" + (f", {p.document}" if p.document else "")
-            + "), not with the program's generic turbine. Where a text or a report of this project calls the turbine generic, or says that no manufacturer's curve was used, that does not hold for this layout.")
+            + ").")
     if t.private:
         text += " Its figures are marked as not to be passed on: ask the maker before you pass on energy figures that follow from them."
     if mode.cut_out is not None and mode.cut_out > 25.0:
         text += f" It runs up to {mode.cut_out:g} m/s; the energy above 25 m/s is not counted in a layout."
     return text
+
+
+_BEFORE = re.compile(r", not with the program's generic turbine\. Where a text or a report of this project calls the turbine generic, .*? that does not hold for this layout\.")
+
+
+def said_today(lay: dict) -> None:
+    """A layout that an earlier version made with a library turbine: its stored words name that turbine now, where they called it generic
+    or corrected themselves. No figure is touched."""
+    from ..energy import budget  # noqa: PLC0415
+    from ..energy.turbine import called  # noqa: PLC0415
+    own = called(lay.get("turbine"))
+    if not own:
+        return
+    for k in ("cautions", "warnings", "notes"):
+        if isinstance(lay.get(k), list):
+            lay[k] = [_BEFORE.sub(".", x) if isinstance(x, str) else x for x in lay[k]]
+    u = lay.get("uncertainty")
+    if isinstance(u, dict) and budget.GENERIC_CURVE in (u.get("terms_energy_pct") or {}):
+        named = next(k for k in budget.energy_terms_for(lay["turbine"]) if k.startswith("Power curve"))
+        u["terms_energy_pct"] = {named if k == budget.GENERIC_CURVE else k: v for k, v in u["terms_energy_pct"].items()}
 
 
 def choices() -> list:
