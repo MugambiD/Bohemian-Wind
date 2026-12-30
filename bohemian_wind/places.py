@@ -22,6 +22,8 @@ SETTINGS = (("data", "folder", "the wind data", "folder"), ("data", "atlas_dir",
             ("map", "roughness_table", "the table of roughness lengths", "file"), ("map", "trees_file", "the map of tree heights", "file"))
 ENDS = 1 << 18                   # of a file, so much from its beginning and its end goes into its mark
 MOST = 20_000                    # files of a folder that are looked at
+SAME = "The files are the same, so nothing has to run again."
+MAYBE = "A step whose files have changed since it ran is marked as out of date."      # a project of an earlier version kept no mark of its files
 FULL = re.compile(r"^(?:[A-Za-z]:[\\/]|[\\/])")
 
 
@@ -105,6 +107,11 @@ def _same(p: Path, was: dict | None) -> bool:
     return p.exists() and (not was or not was.get("mark") or mark(p) == was["mark"])
 
 
+def _known(project, old: str) -> bool:
+    """Whether the project kept a mark of this file. One of an earlier version kept none: the file is then taken for its name and place alone."""
+    return bool(((project.s.get("places") or {}).get(old) or {}).get("mark"))
+
+
 def _moved_with(old: str, new) -> tuple:
     """(what the path began with, what it begins with now), without the end that the two have in common."""
     a, b = str(old), str(new)
@@ -175,7 +182,7 @@ def _take(project, found: dict) -> None:
 
 def follow(project, moves=()) -> list:
     """After a project is opened: the files that are not where the settings say, found again where they can be. Returns what was found:
-    [{"what", "was", "now"}]. The project is not saved for it."""
+    [{"what", "was", "now", "same"}], same: the content is known to be the one of before. The project is not saved for it."""
     found, told = {}, []
     for _, _, what, _, v in named(project):
         if v in found or Path(v).exists():
@@ -183,7 +190,7 @@ def follow(project, moves=()) -> list:
         p = look(project, v, moves)
         if p is not None:
             found[v] = p
-            told.append({"what": what, "was": v, "now": str(p)})
+            told.append({"what": what, "was": v, "now": str(p), "same": _known(project, v)})
     if found:
         _take(project, found)
     return told
@@ -219,7 +226,7 @@ def words(told: list) -> str:
         return ""
     names = list(dict.fromkeys(t["what"] for t in told))
     text = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-    return f"The project was moved together with its files. {text[0].upper() + text[1:]} {'is' if len(names) == 1 else 'are'} read from the new place now. The files are the same, so nothing has to run again."
+    return f"The project was moved together with its files. {text[0].upper() + text[1:]} {'is' if len(names) == 1 else 'are'} read from the new place now. {SAME if all(t.get('same') for t in told) else MAYBE}"
 
 
 def missing(project) -> list:
@@ -244,7 +251,7 @@ def show(project, old: str, new: str, anyway: bool = False) -> dict:
         raise ProjectError(f"{new} was not found.")
     if row[3] == "folder" and p.is_file() and not (old and Path(old).suffix):
         p = p.parent
-    was = (project.s.get("places") or {}).get(old)
+    was, same = (project.s.get("places") or {}).get(old), _known(project, old)
     if not (_same(p, was) if was and was.get("mark") else parts(old)[-1].lower() == p.name.lower()):
         if not anyway:
             return {"different": True, "what": row[2], "now": str(p)}
@@ -254,6 +261,6 @@ def show(project, old: str, new: str, anyway: bool = False) -> dict:
         project.save()
         return {"found": [{"what": row[2], "was": old, "now": str(p)}], "new_choice": True}
     _take(project, {old: p})
-    told = [{"what": row[2], "was": old, "now": str(p)}, *follow(project, [_moved_with(old, p)])]
+    told = [{"what": row[2], "was": old, "now": str(p), "same": same}, *follow(project, [_moved_with(old, p)])]
     project.save()
-    return {"found": told}
+    return {"found": told, "say": SAME if all(t["same"] for t in told) else MAYBE}

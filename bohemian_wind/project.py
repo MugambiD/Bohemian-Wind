@@ -320,7 +320,7 @@ def _read_file(folder: Path) -> tuple:
             return d if isinstance(d, dict) and "results" in d else None
         except (OSError, ValueError, ProjectError):
             return None
-    waits, raw, trouble = whole(WAITING), None, None
+    waits, raw, trouble, seen = whole(WAITING), None, None, f.stat().st_mtime_ns      # the time before it is read: a change made while it is read is then seen as one
     try:
         raw = read(f)
     except json.JSONDecodeError as e:
@@ -347,7 +347,8 @@ def _read_file(folder: Path) -> tuple:
             (folder / WAITING).unlink(missing_ok=True)
         except OSError:                                            # still closed to us: the project opens as it should stand, and the file follows
             return raw, f.stat().st_mtime_ns, place == WAITING, None
-    return raw, f.stat().st_mtime_ns, False, said
+        seen = f.stat().st_mtime_ns
+    return raw, seen, False, said
 
 
 def after_a_sudden_end(folder, mine: bool = False) -> str | None:

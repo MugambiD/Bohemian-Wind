@@ -249,7 +249,7 @@
       r = await api('/api/found', { path, now: picked.path, anyway: true });
     }
     S = r.state; OV.data = null; render(true);
-    toast(r.new_choice ? 'Taken as a new choice.' : `${r.found.length === 1 ? 'Found' : `${r.found.length} found by the same move`}. The files are the same, so nothing has to run again.`);
+    toast(r.new_choice ? 'Taken as a new choice.' : `${r.found.length === 1 ? 'Found' : `${r.found.length} found by the same move`}. ${r.say}`);
   }
 
   // One question in the middle of the window, with a button for each answer; Escape gives the last one, which changes nothing. ticks: boxes that

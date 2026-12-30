@@ -76,6 +76,18 @@ def test_a_project_of_an_earlier_version_finds_the_same_folders_beside_it(copy):
     f.write_text(json.dumps(s), encoding="utf-8")
     p = Project.open(copy / "Demo Ridge")
     assert Path(p.s["data"]["folder"]) == copy / "Datasets" / "Mast" and up_to_date(p) == ["done"] * 3
+    assert "marked as out of date" in p.moved and "are the same" not in p.moved       # it kept no mark of its files, so the program does not say that they are the same
+
+
+def test_a_project_of_an_earlier_version_whose_file_has_changed_says_so_at_its_step(copy):
+    f = copy / "Demo Ridge" / "project.json"
+    s = json.loads(f.read_text(encoding="utf-8"))
+    del s["places"]
+    f.write_text(json.dumps(s), encoding="utf-8")
+    ref = copy / "Datasets" / "Reference" / "second.csv"
+    ref.write_text(ref.read_text(encoding="utf-8") + "2026-01-01,6.1\n", encoding="utf-8")
+    p = Project.open(copy / "Demo Ridge")
+    assert Path(p.s["longterm"]["second_file"]) == ref and up_to_date(p)[:2] == ["done", "stale"] and "are the same" not in p.moved
 
 
 def test_another_file_at_the_same_place_is_not_taken_for_the_old_one(copy):
