@@ -27,6 +27,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import paths
+
 MOST_POINTS = 30000                # homes drawn on a map: more are counted, not drawn
 _LOCK = threading.RLock()          # one picture at a time: two windows may ask for the same one
 
@@ -65,7 +67,7 @@ def _put(path: Path, write) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.stem}.part{os.getpid()}{path.suffix}")
     write(part)
-    os.replace(part, path)
+    paths.put_in_place(part, path)
     return path
 
 

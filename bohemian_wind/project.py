@@ -38,6 +38,8 @@ from . import jsonout, notices, paths, stopping
 from .notices import ESTIMATE_NOTE
 
 FILE = "project.json"
+WAITING = FILE + ".new"                 # the project file as it should stand, while another program keeps the old one closed to us
+HELD_WAIT_S = 6.0                       # how long a save asks again for a project file that another program has open
 CFD_ASIDE = "run-in-progress.json"      # in the cfd folder: a CFD run is being made in place of the one that is stored
 SET_ASIDE = ".set-aside"                # in the project folder while a calculation works: what it may replace, as it was before
 RUN_NOTE = "calculation.json"           # in it: which calculation, begun when, by which copy of the program, and what was there before
@@ -294,6 +296,57 @@ def _put_back(folder: Path, note: dict, within=None) -> tuple:
     return failed, strangers
 
 
+def _read_file(folder: Path) -> tuple:
+    """(what the project file holds, its time, whether a newer state still waits beside it, what there is to tell) as the project is opened.
+    A state that could not take the place of project.json, because another program had that file open, is put in now. So is the whole copy
+    written beside it when project.json itself was cut off in the middle of being written."""
+    f, said = folder / FILE, None
+
+    def read(p: Path):
+        for i in range(20):                                        # another copy of the program may be putting it in this very moment
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except PermissionError:
+                if i == 19:
+                    raise ProjectError(f"Another program keeps {p} closed, so the project cannot be read. Close that program and open the project again.") from None
+                time.sleep(0.05)
+
+    def whole(name: str):
+        try:
+            d = read(folder / name)
+            return d if isinstance(d, dict) and "results" in d else None
+        except (OSError, ValueError, ProjectError):
+            return None
+    waits, raw, trouble = whole(WAITING), None, None
+    try:
+        raw = read(f)
+    except json.JSONDecodeError as e:
+        trouble = e
+    if waits is not None and (trouble or (folder / WAITING).stat().st_mtime_ns >= f.stat().st_mtime_ns):
+        raw, place = waits, WAITING
+        said = "The last state of this project could not be written into its file at the time, because another program had it open. It is in the project file now."
+    elif trouble and (raw := whole(FILE + ".tmp")) is not None:
+        place = FILE + ".tmp"
+        said = "The project file was cut off in the middle of being written. The whole copy written beside it was taken in its place."
+    else:
+        place = None
+        if waits is not None and not trouble:                      # somebody changed the project file after that state was made: both are kept, and it is said
+            aside = folder / f"project from {datetime.fromtimestamp((folder / WAITING).stat().st_mtime):%Y-%m-%d %H%M%S}.json"
+            with contextlib.suppress(OSError):
+                (folder / WAITING).replace(aside)
+                said = (f"A state of this project could not be written into its file at the time, because another program had it open, and the file was changed since. "
+                        f"The project is as the file says; the other state is kept as {aside.name}.")
+    if raw is None:
+        raise ProjectError(f"{f} cannot be read ({trouble.msg}, line {trouble.lineno}).") from None
+    if place:
+        try:
+            paths.put_in_place(folder / place, f, 1.0)
+            (folder / WAITING).unlink(missing_ok=True)
+        except OSError:                                            # still closed to us: the project opens as it should stand, and the file follows
+            return raw, f.stat().st_mtime_ns, place == WAITING, None
+    return raw, f.stat().st_mtime_ns, False, said
+
+
 def after_a_sudden_end(folder, mine: bool = False) -> str | None:
     """The program ended in the middle of a calculation (ended from outside, a crash, the power gone), and its note is still in
     the project: the files it had written are taken away, those it replaced are put back with their times, and project.json is
@@ -319,7 +372,9 @@ def after_a_sudden_end(folder, mine: bool = False) -> str | None:
         if before.is_file() and (not now.is_file() or (now.stat().st_size, now.stat().st_mtime_ns) != (before.stat().st_size, before.stat().st_mtime_ns)):
             part = folder / (FILE + ".tmp")
             shutil.copy2(before, part)
-            part.replace(now)
+            paths.put_in_place(part, now, HELD_WAIT_S)
+        for left in (FILE + ".tmp", WAITING):                      # a state that the calculation wrote and that never took its place
+            (folder / left).unlink(missing_ok=True)
     except OSError as e:
         failed.append(f"{FILE} ({e})")
     kept = note.get("earlier")
@@ -507,6 +562,7 @@ class Project:
         self.mended = None           # what opening the project put in order after a calculation that the program's end cut off (after_a_sudden_end)
         self._sign = None            # the note of the calculation at work, and when it last got a sign of life
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
+        self.held = False            # another program keeps project.json closed to us: what it should hold waits beside it (WAITING)
 
     # ---------- open, create, save ----------
 
@@ -532,14 +588,10 @@ class Project:
             raise ProjectError(f"No project found in {folder} (there is no {FILE} there). Choose the project's folder, "
                                "or create a new project.")
         mended = after_a_sudden_end(folder) if (folder / SET_ASIDE / RUN_NOTE).is_file() else None
-        try:
-            seen = f.stat().st_mtime_ns
-            raw = json.loads(f.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as e:
-            raise ProjectError(f"{f} cannot be read ({e.msg}, line {e.lineno}).") from None
+        raw, seen, held, said = _read_file(folder)
         p = cls(folder, _merge(defaults(), raw))
-        p.seen = seen
-        p.mended = mended
+        p.seen, p.held = seen, held
+        p.mended = " ".join(x for x in (mended, said) if x) or None
         lay = (p.s.get("results") or {}).get("layout")
         if isinstance(lay, dict) and lay.get("positions"):
             from .environment import constraints  # noqa: PLC0415
@@ -549,17 +601,50 @@ class Project:
         return p
 
     def save(self) -> None:
+        """The project as it now stands, into project.json. While another program has that file open, Windows does not let it be replaced:
+        it is asked again for some seconds, and then the new state waits beside it (WAITING) until the file is free (settle). A finished
+        calculation is never lost to a program that only looked at the file in the wrong moment."""
         tmp = self.folder / (FILE + ".tmp")
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(jsonout.dumps(self.s, indent=1, default=str))
             f.flush()
             with contextlib.suppress(OSError):
                 os.fsync(f.fileno())        # on the disk before it takes the old file's place: a power cut leaves the old file or the new one, never an empty one
-        tmp.replace(self.folder / FILE)
+        try:
+            paths.put_in_place(tmp, self.folder / FILE, 0.2 if self.held else HELD_WAIT_S)
+        except PermissionError:
+            paths.put_in_place(tmp, self.folder / WAITING)
+            self.held = True
+            return
+        self._saved()
+
+    def _saved(self) -> None:
+        self.held = False
+        with contextlib.suppress(OSError):
+            (self.folder / WAITING).unlink(missing_ok=True)
         try:
             self.seen = (self.folder / FILE).stat().st_mtime_ns
         except OSError:
             self.seen = None
+
+    def settle(self) -> bool:
+        """Whether project.json holds what this project is. While another program keeps it closed, this asks for it once more."""
+        if self.held:
+            try:
+                paths.put_in_place(self.folder / WAITING, self.folder / FILE, 0.0)
+            except FileNotFoundError:            # another copy of the program has put it in meanwhile
+                self.held = False
+            except OSError:
+                return False
+            else:
+                self._saved()
+        return not self.held
+
+    def held_words(self) -> str:
+        """What there is to tell while project.json is closed to us; empty when it is not."""
+        return "" if not self.held else (
+            f"Another program has the project file open ({self.folder / FILE}), so Windows does not let it be brought up to date. Nothing is lost: what was finished is "
+            f"kept, and the new project file waits beside it ({WAITING}). It is put in as soon as the file is free. Close the program that has it open: an editor, a backup, a script.")
 
     def changed_on_disk(self) -> bool:
         """Has another program (a run from QGIS or the command line, another window) written project.json since this
@@ -574,7 +659,7 @@ class Project:
         fresh = Project.open(self.folder)
         self.s.clear()
         self.s.update(fresh.s)
-        self.seen = fresh.seen
+        self.seen, self.held = fresh.seen, fresh.held
         self.mended = fresh.mended or self.mended
 
     def path(self, *parts) -> Path:
@@ -857,8 +942,9 @@ class Project:
                 else:
                     was[name] = None
             side.mkdir(parents=True, exist_ok=True)
-            if (self.folder / FILE).is_file():
-                shutil.copy2(self.folder / FILE, side / FILE)
+            stands = self.folder / (FILE if self.settle() else WAITING)      # as the project stands: while another program holds the file, that waits beside it
+            if stands.is_file():
+                shutil.copy2(stands, side / FILE)
             me = os.getpid()
             note = {"step": step, "began": f"{datetime.fromtimestamp(began):%Y-%m-%d %H:%M:%S}", "began_s": began, "pid": me, "born": procs.born(me), "host": _host(),
                     "was": was, "had": had, "earlier": self.rel(kept_earlier) if kept_earlier else None, "made_with": __version__}
@@ -2598,12 +2684,18 @@ class Project:
         try:
             self.settle_before_a_run(log)
             with earlier.keeping(self, step, log) as kept, self.whole_or_nothing(step, kept):     # the completed result it has is not destroyed, and the run leaves its whole result or nothing
-                return self._stoppable(step, log) if self.halt else getattr(self, self.RUNNERS[step])(log=alive)
+                out = self._stoppable(step, log) if self.halt else getattr(self, self.RUNNERS[step])(log=alive)
+            if not self.settle():
+                log(self.held_words())
+            return out
         except OSError as e:
             # Windows reports a file whose path is too long as missing: say what the trouble really is
             name = getattr(e, "filename", None)
             if name and paths.too_long(name):
                 raise ProjectError(f"Windows could not reach {name}{paths.too_long(name)}.") from e
+            if isinstance(e, PermissionError) and name:
+                raise ProjectError(f"{paths.shown(name)} could not be written: another program has it open, Excel or Word for one. Close it there and run this again. "
+                                   "The last completed result and its files are as they were.") from e
             raise
 
 

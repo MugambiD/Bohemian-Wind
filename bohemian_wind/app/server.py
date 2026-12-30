@@ -317,6 +317,7 @@ class App:
         if self.project:
             out["project"] = self.project.state()
             out["project"]["id"] = project_id(self.project.folder)
+            out["project"]["held"] = self.project.held_words()
             out["project"]["map_mark"] = mapdata.mark(self.project)
             st = watch.load_status(self.project)
             st["watching"] = bool(self.watch_stop and not self.watch_stop.is_set())
@@ -394,11 +395,14 @@ class App:
         is, so that this window neither shows an older state nor saves it over the other program's work. Not while a
         run of this window holds the project: that run is the one writing."""
         p = self.project
-        if p is None or self.busy() or not p.changed_on_disk():
+        if p is None or self.busy() or not (p.held or p.changed_on_disk()):
             return False
         if not self.lock.acquire(timeout=0.3):
             return False
         try:
+            if p.held and not p.changed_on_disk():          # its own file is closed to us: ask for it once more
+                p.settle()
+                return False
             p.reload()
             self.say_mended(p)
             self.reloaded_at = datetime.now().strftime("%H:%M:%S")

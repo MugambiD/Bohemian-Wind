@@ -30,7 +30,7 @@ import json
 import re
 from pathlib import Path
 
-from . import jsonout
+from . import jsonout, paths
 from .environment import baseline as bl
 from .environment import restrictions as R
 from .project import ProjectError
@@ -256,7 +256,7 @@ def write_file(path, got: dict) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".part")
     tmp.write_text(jsonout.dumps(d, indent=1), encoding="utf-8")
-    tmp.replace(p)
+    paths.put_in_place(tmp, p)
 
 
 # ---------- the register of a project ----------

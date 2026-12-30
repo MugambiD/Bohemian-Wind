@@ -6,6 +6,13 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Fixed
+- **The mouse wheel no longer changes a figure.** Turned over a number field that had the cursor, it stepped the value, and the program saved it without a word: an elevation, a hub height. Now the page scrolls and the figure stays.
+- **What you are typing stays when the page is drawn again.** After a run, a saved setting or inputs filled in late, the field keeps the cursor and the text typed so far. A saved setting no longer takes away what stands typed in another field.
+- **A finished calculation is kept when another program has the project file open.** Windows does not let such a file be replaced, and the result was taken away again ("Access is denied"). The program now asks again for some seconds. If the file stays closed, the result and its files stay, the new project file waits beside the old one, and the page says so until it is in its place.
+- **A project file cut off in the middle of being written** opens from the whole copy beside it.
+- **A result file that is open in Excel or Word** is named when a run cannot write it, with what to do.
+
 ## [0.8.0-dev] - 2026-12-28
 
 ### In short

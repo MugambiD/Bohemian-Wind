@@ -7,7 +7,9 @@ file opened through it. Found on a real PC with real mast data, never on Linux.
 """
 from __future__ import annotations
 
+import contextlib
 import os
+import time
 from pathlib import Path
 
 WINDOWS = os.name == "nt"
@@ -79,3 +81,33 @@ def too_long(p) -> str:
         return (f" (its path has {n} characters, and Windows allows {WINDOWS_PATH_LIMIT}: move the folder nearer to the "
                 "top of the drive, or switch on long paths in Windows)")
     return ""
+
+
+def put_in_place(part, path, wait_s: float = 2.0) -> None:
+    """The finished file `part` takes the place of `path` in one piece.
+
+    Windows refuses that for as long as another program has the old file open: a virus scan, a backup, an editor, a script
+    that looks at it. It is asked again for wait_s seconds. After that the new content is written into the old file, which a
+    program that only reads it lets through; `part` is taken away only when all of it stands there. PermissionError when the
+    file stays closed to us: `part` is then still there, whole.
+    """
+    part, path = Path(part), Path(path)
+    until, pause = time.monotonic() + wait_s, 0.02
+    while True:
+        try:
+            os.replace(part, path)
+            return
+        except PermissionError:
+            if time.monotonic() >= until:
+                break
+            time.sleep(pause)
+            pause = min(0.25, pause * 1.6)
+    data = part.read_bytes()
+    with open(path, "r+b") as f:
+        f.write(data)
+        f.truncate()
+        f.flush()
+        with contextlib.suppress(OSError):
+            os.fsync(f.fileno())
+    with contextlib.suppress(OSError):
+        part.unlink()

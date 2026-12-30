@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.path import Path as MplPath
 
-from .. import __version__, stopping
+from .. import __version__, paths, stopping
 from ..terrain import metres_per_degree
 
 
@@ -428,7 +428,7 @@ def fetch_osm(south: float, west: float, north: float, east: float, *, log=print
             Path(copy).parent.mkdir(parents=True, exist_ok=True)      # through the writing leaves the earlier copy whole
             tmp = Path(str(copy) + ".part")
             tmp.write_text(json.dumps(state), encoding="utf-8")
-            tmp.replace(copy)
+            paths.put_in_place(tmp, copy)
 
     parts = osm_parts(south, west, north, east)
     preferred = state["server"] or (_last_server(note, today) if note is not None else "")
