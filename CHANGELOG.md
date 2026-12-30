@@ -10,9 +10,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **ERA5 from open-meteo.com is read as it comes,** with its lines about the place, its units and its clock, wherever the program takes a long-term reference. It is the easiest way to ERA5, because it needs no account. `docs/methods/reference-data.md` says which model to choose there.
 - **A scenario or a draft can be deleted,** with a question first; `bohemian-wind layout delete` does the same on the command line. The one in use stays.
 - **A typical year for a mast that missed a calendar month.** *Layout and energy*, *Hour by hour*, now offers to fill the month from the long-term reference: hour by hour from ERA5 or another hourly series, else by the ratio of the monthly means. It is done only when you ask, every filled hour is marked as filled, and it can be taken out again. The yearly energy stays as it is.
-
 - **What one tool was given need not be given again to the next.** A tool that opens in a project takes the cost table, the tariff, the length of the line, the hourly files, the parcels, the masts and more from the newest run that had them, and says under the field which run that was. *Alternatives side by side* has a field for the length of the line, so two layouts are compared without an extra file. A field you empty stays empty.
-- **Several reports can be asked for at once.** They are written one after the other, and a second click takes one off the line. *Create* used to answer that the program was still at work.
+- **Several reports can be asked for at once.** They are written one after the other, and wait while a calculation runs. A second click takes one off the line. *Create* used to answer that the program was still at work.
 - **The sizes of *Layout and energy* in *Turbines side by side*:** name one, such as `4.5 MW, 163 m rotor`, among your own turbines. It stands there with the curve that a layout uses for it.
 
 ### Changed

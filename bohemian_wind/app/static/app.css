@@ -1219,7 +1219,7 @@ details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px,
 .basepage .dom > summary small { color: var(--muted); font-size: 12.5px; font-weight: 400; }
 .basepage .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 26px; }
 .basepage .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; align-items: end; }
-.baserule .row2 { align-items: start; }
+.baserule .row2, .baserule .row3.named { align-items: start; }
 .basepage h4 { font-size: 13px; font-weight: 650; margin: 10px 0 4px; }
 .basepage .reaches { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 14px; }
 .basepage fieldset.works { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
@@ -1232,7 +1232,7 @@ details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px,
 .mside .row3 { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
 /* a list whose longest entry needs more room has it */
 @container modpage (min-width: 700.1px) {
-  .baserule .row3.first { grid-template-columns: 1.2fr 1fr 1fr; } .baserule .row3.middle { grid-template-columns: 1fr 1.3fr 1fr; }
+  .baserule .row3.first { grid-template-columns: 1.2fr 1fr 1fr; } .baserule .row3.middle { grid-template-columns: 1fr 1.3fr 1fr; } .baserule .row3.named { grid-template-columns: 1fr 1fr 1.35fr; }
   .basepage .three > .field:has(#law-category), .mside .row3 > .field:has(#bt-role) { grid-column: span 2; } .basepage .three { grid-auto-flow: dense; }
 }
 @container modpage (max-width: 700px) {
