@@ -117,7 +117,7 @@ def check(body: dict, offline: bool | None = None, log=lambda m: None) -> dict:
             lat0, lon0 = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
             m = tmp / "invented_map.json"
             m.write_text(json.dumps(tool.example_answer(lat0, lon0)), encoding="utf-8")
-            values.update(map="file", map_file=str(m), terrain="flat")
+            values.update(map="file", map_file=str(m), buildings_file=str(tool.example_buildings(tmp, lat0, lon0)), terrain="flat")
         for k in sitecheck.DEFAULTS:
             if body.get(k) is not None:
                 values[k] = body[k]

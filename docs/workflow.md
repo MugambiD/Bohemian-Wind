@@ -39,6 +39,8 @@ A module is a question, not a step: none has to come before another, and each op
 
 **Several sites side by side.** Runs *Site check from a boundary* on each closed outline of one KML, KMZ or GeoJSON file, with the same rules, distances and map source, and sets the answers in one table in the order of the file. No score and no ranking: a single number would hide which line is weak.
 
+**Buildings in a site check.** OpenStreetMap is often empty where people live, so the check asks Microsoft's building footprints as well and adds every footprint more than 30 m from a building on the map. While only one source has answered, the check gives the land and what is known, and holds the capacity back. A list of buildings of your own, or a person who has looked at a recent picture of the site, settles it too.
+
 **Battery beside the wind farm.** Takes a year of hourly generation (the layout's `hourly_output_typical_year.csv` is one) and a demand, an export limit or both. In each hour the battery takes what would be curtailed, or every surplus if you say so, and gives it back when the demand needs it, inside its power, its energy and its round-trip efficiency (its square root is applied each way). Every hour balances, and the run says by how much. **Stops at.** A plain rule: no forecast, price, ageing or grid service.
 
 **Cost of energy and break-even tariff.** Yearly cost = capital × annuity factor + running costs; divided by the yearly energy it is the tariff at which the project breaks even at the return you ask. With a tariff of your own it gives the yearly return instead. Every cost is yours: the program holds no price list. **Stops at.** No tax, debt, inflation or grid charges: preliminary economics, not a financial model, and not for financing decisions.

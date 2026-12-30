@@ -2,13 +2,15 @@
 protected areas, with what is known about each said in evidence states (evidence.py).
 
 The map layers come from OpenStreetMap (ODbL, (c) OpenStreetMap contributors) through the public Overpass servers, or
-from a saved Overpass answer; the wind from Global Wind Atlas files when a folder is given; the slope from SRTM. Nothing
+from a saved Overpass answer; the buildings from a second source as well (with_second), and no capacity is given before
+two have been asked; the wind from Global Wind Atlas files when a folder is given; the slope from SRTM. Nothing
 here is a constraint study: it says what public sources show, what they do not show, and what nobody asked.
 """
 from __future__ import annotations
 
 import json
 import math
+import textwrap
 import time
 import urllib.error
 import urllib.parse
@@ -223,10 +225,12 @@ def _wind(gwa_dir, grid: Grid, inside: np.ndarray, height_m: float) -> dict | No
 
 def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings: dict | None = None, gwa_dir=None,
           wind_height_m: float = 100.0, confirmed: dict | None = None, terrain_known: bool = True, source: str = OSM_NAME,
-          map_meta: dict | None = None) -> dict:
+          map_meta: dict | None = None, second: dict | None = None) -> dict:
     """boundary: polygons, each [(lat, lon), ...]. layers: parse()'s result, or None when the map was not asked.
     confirmed: {layer key: {"state": "absent" or "present", "by", "date", "note"}}: what a person checked.
-    map_meta: answer_meta()'s result, when the map answer is at hand."""
+    map_meta: answer_meta()'s result, when the map answer is at hand.
+    second: what a second source of buildings said (with_second), or None when only the map was asked. No capacity is given then: the map
+    often holds none of the homes of the countryside, and a site full of them reads as free land."""
     s = {**DEFAULTS, **{k: v for k, v in (settings or {}).items() if v is not None}}
     other_setback = s["home_setback_m"] if s.get("other_building_setback_m") is None else float(s["other_building_setback_m"])
     confirmed = confirmed or {}
@@ -264,7 +268,7 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
     L = {k: in_area(layers.get(k) or []) for k, _ in LAYERS}
     roads_all = L["roads"]
     L["roads"] = [f for f in roads_all if not f.props.get("highway") or str(f.props["highway"]).lower() in classes]
-    total_mapped = sum(len(v) for v in L.values())
+    total_mapped = sum(len(v) for v in L.values()) - sum(1 for f in L["homes"] if f.props.get("source"))      # what the map holds, without the second source
     homes = [f for f in L["homes"] if f.props.get("use", "home") == "home"]
     others = [f for f in L["homes"] if f.props.get("use") == "other"]
     masks = {}
@@ -317,13 +321,21 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
                               "area_asked_km2": round(asked_km2, 1), **({k: v for k, v in (map_meta or {}).items() if k != "elements"})},
                "note": "How complete the map is here has not been assessed. That takes a comparison with recent imagery or with an "
                        "independent building and road dataset, which this check does not make. A count says how much the source holds, "
-                       "not how much it misses."} if asked else {"assessed": False, "verdict": "not asked", "indicators": {}, "note": ""}
+                       "not how much it misses." if not second else
+                       f"Of the {second['n']:,} buildings in {second['name']} here, {second['n'] - second['added']:,} are on the map: that is how much of them the map "
+                       "holds. Its roads, power lines and protected areas were compared with nothing."} if asked else {"assessed": False, "verdict": "not asked", "indicators": {}, "note": ""}
     # evidence, one line a topic
     lines = []
     for key, topic in LAYERS:
-        item = ev.mapped(topic, len(L[key]) if asked else None, source, asked, key, f"the boundary and {MARGIN_KM:g} km round it")
+        item = ev.mapped(topic, len(L[key]) if asked or (key == "homes" and second) else None, source, asked or (key == "homes" and bool(second)), key, f"the boundary and {MARGIN_KM:g} km round it")
         if key == "homes" and asked and L[key]:
             item["note"] += f" {len(homes):,} are treated as homes or sensitive buildings and {len(others):,} as other buildings, by the map's own tag."
+        if key == "homes" and second:
+            item["source"] = f"{source} and {second['name']}" if asked else second["name"]
+            item["note"] = (f"Two sources were asked. {source} shows {second['n_map']:,} in the area looked at, {second['name']} {second['n']:,}, of which {second['added']:,} are not on the map." if asked else
+                            f"{second['n']:,} stand in {second['name']} for the area looked at. The map was not asked.") + (
+                                f" {len(homes):,} are treated as homes or sensitive buildings: a footprint does not say what it is." + (f" {len(others):,} are other buildings by the map's own tag." if others else "")
+                                if L[key] else " Neither shows one: that is no proof that nobody lives here." if asked else " It shows none: that is no proof that nobody lives here.")
         if key == "roads" and asked and len(roads_all) != len(L[key]):
             item["note"] += f" {len(roads_all) - len(L[key]):,} mapped roads of other classes are not applied."
         lines.append(ev.with_person(item, confirmed.get(key)))
@@ -364,18 +376,35 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
     else:
         notes = [f"{s['density_mw_km2']:g} MW for each km2 of land left (an assumption for a first look: give a rotor diameter and a rated power "
                  "and the capacity is counted from turbine spacing instead)"] + common_notes
+    known = bool(second) or "homes" in confirmed                               # a second source, or a person who has looked
+    held = "" if known else ("the buildings were asked of one source only, and it often misses the homes of the countryside" if asked else "nobody was asked where the homes are")
     return {
         "site_km2": round(site_km2, 3), "excluded_km2": round(excluded_km2, 3), "left_km2": round(left_km2, 3),
         "left_share_pct": round(100.0 * left_km2 / site_km2, 1), "steps": steps, "challenging": challenging,
-        "capacity": {"mw": spacing["mw"] if spacing else round(cap, 0), "basis": "turbine spacing" if spacing else "capacity density",
+        "capacity": {"mw": None if held else spacing["mw"] if spacing else round(cap, 0), "held_back": held, "basis": "turbine spacing" if spacing else "capacity density",
                      "by_density_mw": round(cap, 0), "density_mw_km2": s["density_mw_km2"], "by_spacing": spacing, "assumptions": notes},
         "counts": {**{k: len(v) for k, v in L.items()}, "homes_sensitive": len(homes), "other_buildings": len(others),
                    "roads_not_applied": len(roads_all) - len(L["roads"])},
-        "homes_inside": homes_inside,
+        "homes_inside": homes_inside, "second_source": second,
         "nearest_substation_km": None if nearest_sub is None else round(nearest_sub, 1),
         "wind": wind, "evidence": lines, "evidence_counts": ev.counts(lines), "map_quality": quality, "asked": bool(asked),
         "settings": s, "credit": OSM_CREDIT if asked else "", "_inside": inside, "_ruled": ruled, "_layers": L, "_steep": steep,
     }
+
+
+def with_second(layers: dict | None, points: list, grid: Grid, name: str) -> tuple:
+    """(layers with the buildings of a second source, what it said). points: (lat, lon, ...). A building within 30 m of one on the map is the
+    same building; the others are taken for homes, because a footprint does not say what it is."""
+    from .environment import buildings  # noqa: PLC0415
+    layers = {k: list((layers or {}).get(k) or []) for k, _ in LAYERS}
+    half = float(grid.x[-1])
+    x, y = grid.to_xy(np.array([p[0] for p in points], dtype=float), np.array([p[1] for p in points], dtype=float)) if points else (np.zeros(0), np.zeros(0))
+    near = [p for p, a, b in zip(points, np.atleast_1d(x), np.atleast_1d(y)) if abs(a) <= half and abs(b) <= half]
+    own = [grid.to_xy(*f.coords[0]) for f in layers["homes"]]
+    n_map = sum(1 for a, b in own if abs(a) <= half and abs(b) <= half)
+    rows, counts, _ = buildings.merge([(f.coords[0][0], f.coords[0][1], "") for f in layers["homes"]], [(p[0], p[1], "") for p in near], grid.lat0, grid.lon0, half / 1000.0)
+    layers["homes"] += [Feature("point", [(r["lat"], r["lon"])], "", {"building": "footprint", "use": "home", "source": name}) for r in rows if r["source"] == "microsoft"]
+    return layers, {"name": name, "n": len(near), "n_map": n_map, "added": counts["n_added_from_microsoft"]}
 
 
 def geojson(boundary: list, layers: dict) -> dict:
@@ -436,7 +465,8 @@ def draw(path, grid: Grid, res: dict, boundary: list, title: str = "Site check")
     ax.set_xlabel("km east of the centre of the boundary")
     ax.set_ylabel("km north of the centre of the boundary")
     ax.set_title(title, loc="left", fontsize=11, fontweight="bold")
-    fig.text(0.01, 0.01, MAP_FOOT + " " + (res.get("credit") or ""), fontsize=6.5, color="#555")
-    fig.tight_layout(rect=(0, 0.02, 1, 1))
+    foot = "\n".join(textwrap.wrap(MAP_FOOT + " " + (res.get("credit") or ""), 175))
+    fig.text(0.01, 0.01, foot, fontsize=6.5, color="#555")
+    fig.tight_layout(rect=(0, 0.02 * (1 + foot.count("\n")), 1, 1))
     fig.savefig(path)
     plt.close(fig)

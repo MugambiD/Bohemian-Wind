@@ -112,7 +112,7 @@ def test_several_sites_get_exactly_the_single_site_check_and_no_rank(tmp_path):
     assert [g["name"] for g in got] == ["Village side (invented)", "Open side (invented)", "Small block (invented)"]        # the order of the file
     for i, g in enumerate(got):
         folder = next((tmp_path / "run").glob(f"{i + 1:02d}_*"))
-        one = toolbox.run("site_check", {"boundary": str(folder / "boundary_given.geojson"), "map": "file", "map_file": a["map_file"], "terrain": "flat"},
+        one = toolbox.run("site_check", {"boundary": str(folder / "boundary_given.geojson"), "map": "file", "map_file": a["map_file"], "buildings_file": a["buildings_file"], "terrain": "flat"},
                           out=tmp_path / f"one{i}", log=quiet)["result"]["data"]
         assert g["left_km2"] == pytest.approx(one["left_km2"]) and g["capacity_mw"] == pytest.approx(one["capacity"]["mw"]) and g["homes_inside"] == one["homes_inside"]
         assert (folder / "decision_record.html").is_file()

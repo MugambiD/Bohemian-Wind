@@ -26,6 +26,10 @@ def state(res, key):
     return next(x for x in res["evidence"] if x["key"] == key)
 
 
+def quiet(*a):
+    pass
+
+
 def test_states_keep_none_mapped_apart_from_confirmed_absent():
     none = ev.mapped("Homes", 0, "a map")
     assert none["state"] == ev.NONE_MAPPED and none["confidence"] == ev.LOW
@@ -47,7 +51,9 @@ def test_well_mapped_site_land_counted_once_and_capacity_states_its_assumptions(
     g = grid()
     layers = sitecheck.parse(tool.example_answer(LAT, LON))
     assert {k: len(v) for k, v in layers.items()} == {"homes": 20, "roads": 1, "power_lines": 1, "substations": 1, "protected": 1}
-    r = sitecheck.check(SQUARE, g, layers, asked=True, terrain_known=False)
+    layers, second = sitecheck.with_second(layers, [(f.coords[0][0], f.coords[0][1]) for f in layers["homes"]], g, "a second list")
+    assert second == {"name": "a second list", "n": 20, "n_map": 20, "added": 0} and len(layers["homes"]) == 20
+    r = sitecheck.check(SQUARE, g, layers, asked=True, terrain_known=False, second=second)
     assert r["site_km2"] == pytest.approx(16.0, rel=0.02)
     alone, added = sum(s["alone_km2"] for s in r["steps"]), sum(s["added_km2"] for s in r["steps"])
     assert alone > added + 0.5                                        # the road, the line and the reserve cross
@@ -63,7 +69,7 @@ def test_well_mapped_site_land_counted_once_and_capacity_states_its_assumptions(
     assert state(r, "homes")["state"] == ev.PRESENT and state(r, "homes")["confidence"] == ev.MODERATE and "sparse" not in r
     assert state(r, "slope")["state"] == ev.UNKNOWN and state(r, "wind")["state"] == ev.UNKNOWN
     assert r["nearest_substation_km"] == pytest.approx(np.hypot(3.6, 1.5), abs=0.15) and r["homes_inside"] == 20
-    twice = sitecheck.check(SQUARE, g, layers, asked=True, settings={"density_mw_km2": 10.0}, terrain_known=False)
+    twice = sitecheck.check(SQUARE, g, layers, asked=True, settings={"density_mw_km2": 10.0}, terrain_known=False, second=second)
     assert twice["capacity"]["mw"] == pytest.approx(2 * cap["mw"], abs=1.0)
 
 
@@ -208,10 +214,11 @@ def test_homes_other_buildings_roads_and_lines_each_have_their_own_distance():
 def test_capacity_from_turbine_spacing_against_a_hand_count():
     g = grid(20.0)
     empty = sitecheck.parse({"elements": []})
-    base = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False)
+    both = {"name": "a second list", "n": 0, "n_map": 0, "added": 0}
+    base = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False, second=both)
     assert base["capacity"]["basis"] == "capacity density" and base["capacity"]["by_spacing"] is None
     # 4 km square, 100 m rotor, 10 by 5 diameters with the wind from the north: rows 1 km apart, 500 m along a row
-    r = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False,
+    r = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False, second=both,
                         settings={"rotor_diameter_m": 100.0, "turbine_mw": 3.0, "prevailing_deg": 0.0, "spacing_downwind_d": 10.0, "spacing_crosswind_d": 5.0})
     sp = r["capacity"]["by_spacing"]
     assert sp["along_m"] == 1000 and sp["across_m"] == 500
@@ -277,3 +284,69 @@ def test_site_check_tool_records_its_assumptions_and_the_map_dates(tmp_path):
         toolbox.run("site_check", {**args, "rotor_diameter_m": 150, "draw": False}, out=tmp_path / "out2")
     listed = toolbox.run("screening_profiles", {}, out=tmp_path / "prof")["result"]
     assert "regulatory" in listed["tables"][0]["note"] and listed["data"]["profiles"][0]["key"] == "general"
+
+
+# ---------- the second source of buildings ----------
+
+def _village(n=400) -> list:
+    """Homes inside the square that the map does not know."""
+    d = 1 / 111.0
+    return [(LAT - 1.5 * d + 0.15 * d * (i % 20), LON - 1.5 * d + 0.15 * d * (i // 20)) for i in range(n)]
+
+
+def _answers(monkeypatch, osm: dict, footprints):
+    """The two public sources, answered here: footprints, or the error that Microsoft's side ends with."""
+    from bohemian_wind.environment import buildings
+    asked = []
+    monkeypatch.setattr(sitecheck, "fetch", lambda *a, **k: asked.append("osm") or osm)
+
+    def second(*a, **k):
+        asked.append("microsoft")
+        if isinstance(footprints, Exception):
+            raise footprints
+        return [(la, lo, 40.0) for la, lo in footprints], {"release": "2026-11-12", "tiles": 1 if footprints is not None else 0, "megabytes": 1.0, "list": ""}
+    monkeypatch.setattr(buildings, "fetch_microsoft", second)
+    return asked
+
+
+def test_a_village_the_map_does_not_know_is_found_by_the_second_source(tmp_path, monkeypatch):
+    """Found on 30 December 2026: 100 % free land and 250 MW were given where more than 400 buildings stand."""
+    boundary = tool._example(tmp_path / "in")["boundary"]
+    asked = _answers(monkeypatch, {"elements": []}, _village())
+    r = toolbox.run("site_check", {"boundary": boundary, "terrain": "flat"}, out=tmp_path / "run", log=quiet)["result"]
+    d = r["data"]
+    assert asked == ["osm", "microsoft"] and d["homes_inside"] == 400 and d["left_share_pct"] < 40 and d["capacity"]["mw"] < 40 and not d["capacity"]["held_back"]
+    homes = next(x for x in d["evidence"] if x["key"] == "homes")
+    assert homes["state"] == ev.PRESENT and "OpenStreetMap shows 0" in homes["note"] and "400" in homes["note"] and "Microsoft" in homes["source"]
+    assert "Microsoft Global ML Building Footprints" in d["credit"] and d["second_source"]["added"] == 400
+    kept = json.loads((tmp_path / "run" / "site_check.geojson").read_text(encoding="utf-8"))
+    assert sum(1 for f in kept["features"] if f["properties"].get("source") == "Microsoft's building footprints") == 400
+
+
+def test_no_capacity_is_given_while_only_one_source_was_asked(tmp_path, monkeypatch):
+    from bohemian_wind.environment.buildings import BuildingsError
+    ex = tool._example(tmp_path / "in")
+    boundary, given = ex["boundary"], {"terrain": "flat"}
+    _answers(monkeypatch, {"elements": []}, BuildingsError("The list of files could not be read."))
+    cases = {"unreachable": {"map": "download"}, "alone": {"map": "download", "buildings": "one"}, "saved": {"map": "file", "map_file": ex["map_file"]}, "none": {"map": "none"}}
+    for name, more in cases.items():
+        r = toolbox.run("site_check", {"boundary": boundary, **given, **more}, out=tmp_path / name, log=quiet)["result"]
+        assert r["data"]["capacity"]["mw"] is None and "No capacity is given yet" in r["headline"] and "MW" not in r["headline"], name
+        assert "No capacity is given yet" in r["cautions"][0] and next(t for t in r["tiles"] if t["k"] == "Room for about")["v"] == "not given yet"
+        assert "Room for about" in (tmp_path / name / "decision_record.html").read_text(encoding="utf-8")
+    assert "could not be reached" in toolbox.run("site_check", {"boundary": boundary, **given}, out=tmp_path / "again", log=quiet)["result"]["cautions"][0]
+    # a person who has looked settles it
+    r = toolbox.run("site_check", {"boundary": boundary, **given, "map": "download", "buildings": "one", "confirmed": "homes: absent", "confirmed_by": "A. Person", "confirmed_date": "2026-12-01"},
+                    out=tmp_path / "person", log=quiet)["result"]
+    assert r["data"]["capacity"]["mw"] and "room for about" in r["headline"]
+    # and so does a list of one's own, also with no map
+    r = toolbox.run("site_check", {"boundary": boundary, **given, "map": "none", "buildings_file": ex["buildings_file"]}, out=tmp_path / "own", log=quiet)["result"]
+    assert r["data"]["capacity"]["mw"] and r["data"]["homes_inside"] == 29 and "so roads, power lines and protected areas are unknown" in " ".join(r["cautions"])
+
+
+def test_an_area_that_the_footprints_do_not_cover_is_no_second_answer(tmp_path, monkeypatch):
+    from bohemian_wind.environment import buildings
+    _answers(monkeypatch, {"elements": []}, [])
+    monkeypatch.setattr(buildings, "fetch_microsoft", lambda *a, **k: ([], {"release": "", "tiles": 0, "megabytes": 0.0, "list": ""}))
+    r = toolbox.run("site_check", {"boundary": tool._example(tmp_path / "in")["boundary"], "terrain": "flat"}, out=tmp_path / "run", log=quiet)["result"]
+    assert r["data"]["capacity"]["mw"] is None and "may not be covered" in r["cautions"][0]
