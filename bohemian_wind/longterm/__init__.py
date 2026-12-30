@@ -417,9 +417,11 @@ def weak_reference(res: dict, min_r2: float = MIN_R2) -> dict:
         + ("nothing stands for the calendar months not measured: it is the mean of the months there are, not of the year. If another "
            "height of the mast has the whole year, work from that one (Mast data, Height to work from). " if res.get("indicative") else
            "the uncertainty is that of a campaign without long-term correction. ") +
-        "A reference that follows this mast "
-        "better (ERA5 for its cell, or a nearby long-term station) can be given as the second reference, to be "
-        "carried when it follows the mast more closely.")
+        (f"The other reference has a monthly r squared of {max(0.0, float(res['second']['r'])) ** 2:.2f}. A nearby long-term station that follows this mast better can take its "
+         "place, to be carried when it follows the mast more closely." if res.get("second") else
+         "A reference that follows this mast "
+         "better (ERA5 for its cell, or a nearby long-term station) can be given as the second reference, to be "
+         "carried when it follows the mast more closely."))
     return res
 
 

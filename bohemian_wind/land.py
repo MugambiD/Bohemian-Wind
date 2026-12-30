@@ -47,6 +47,7 @@ RASTER_CELLS = 1_200_000
 _REFUSED = re.compile(r"\b(refus|declin|reject|withdr|not interested|opted out|will not)", re.I)
 _NONE = re.compile(r"\b(un(signed|secured|leased|agreed)|not (yet )?(signed|secured|leased|agreed)|no (lease|agreement|option|rights?|contract)|none|"
                    r"expired|lapsed|terminated|cancel|disput|contested|unknown)", re.I)
+SAYS_UNKNOWN = re.compile(r"^\W*$|\b(unknown|not known|not asked|n/?a)\b", re.I)       # the file itself says that nobody knows: no word to explain
 _TALKS = re.compile(r"\b(negoti|talk|pending|offer|draft|in progress|discuss|to be signed|awaiting|in principle|verbal|mou|loi|letter of intent)", re.I)
 _SIGNED = re.compile(r"\b(signed|lease|leased|owned|own|option|secured|agreed|agreement|title|executed|registered)\b", re.I)
 

@@ -11,7 +11,8 @@ import numpy as np
 import pandas as pd
 
 from .. import checked
-from ..turbines import TurbineError, definition, density, energy, formats, invented, library, operation, series
+from ..climate import span_words
+from ..turbines import TurbineError, definition, density, energy, formats, generic, invented, library, operation, series
 from ..turbines import suitability as su
 from . import Param, Tool, ToolError, common, register, remark
 
@@ -173,6 +174,9 @@ def _library_example(folder: Path) -> dict:
 @_say
 def run_library(a: dict, out: Path, log) -> dict:
     folder = a.get("library") or None
+    kept, chosen = None, library.get(a["turbine"], folder) if a.get("turbine") else None
+    if chosen is not None and a["keep"] and chosen.shipped:                # copied first, so that the list and its count hold it
+        kept, _ = library.add(chosen.turbine, folder, f"Copied from {chosen.ref}")
     rows = library.entries(a.get("search") or "", folder, bool(a["every_version"]), bool(a["reference"]))
     data = [e.row() for e in rows]
     tables = [{"title": "Turbines", "head": ["Reference", "Name", "Rated, kW", "Rotor, m", "W/m²", "Hub heights, m", "Class", "Modes", "Thrust", "Source", "Pass on?", "Version"],
@@ -183,11 +187,10 @@ def run_library(a: dict, out: Path, log) -> dict:
     head = f"{own} turbine{'' if own == 1 else 's'} of your own and {len(data) - own} public reference turbines" + (f" hold {a['search']!r}" if a.get("search") else "") + "."
     files, images, cautions, notes = [], [], [], [f"The library is the folder {library.home(folder)}. It works without a connection."]
     extra = {}
-    if a.get("turbine"):
-        e = library.get(a["turbine"], folder)
+    if chosen is not None:
+        e = chosen
         t = e.turbine
-        if a["keep"] and e.shipped:
-            kept, new = library.add(t, folder, f"Copied from {e.ref}")
+        if kept is not None:
             notes.append(f"{e.ref} was copied into your library as {kept.ref}: it can now be chosen in a project's Layout and energy.")
             extra["kept"] = kept.ref
         _picture(t, out / "curves.png")
@@ -265,6 +268,7 @@ class Wind:
             raise ToolError("Give a project, or a mean wind speed.")
         if a.get("elevation_m") is not None:
             elev = float(a["elevation_m"])
+        self.ti = float(((self.clim or {}).get("ti") or {}).get("mean_above_3") or 0.12)       # as the layout takes it (energy.assess)
 
         def rho(hub):
             if a.get("air_density_site"):
@@ -323,23 +327,30 @@ def run_compare(a: dict, out: Path, log) -> dict:
     w = Wind(a)
     rows, data, curves, cautions, notes = [], [], [], [], []
     for i, r in enumerate(refs):
-        e = library.get(r, a.get("library") or None)
-        t = e.turbine
+        size = generic.named(r)                              # one of the sizes that Layout and energy offers
         try:
-            hub = _hub(t, heights[0 if len(heights) == 1 else i] if heights else None)
+            e = None if size else library.get(r, a.get("library") or None)
+        except TurbineError as x:
+            raise ToolError(f"{x} The sizes that Layout and energy offers can be named too: {'; '.join(generic.names())}.") from None
+        t = size or e.turbine
+        try:
+            hub = _hub(t, (heights[0 if len(heights) == 1 else i] if heights else size.hub_m if size else None))
         except ValueError:
             raise ToolError("Hub heights are numbers in metres.") from None
         rho, rho_src = w.rho(hub)
+        if size:
+            t = generic.turbine(size, hub, rho, w.ti)
+            notes.append(f"{t.name}: {generic.NOTE}.")
         c = density.at_density(t, rho, "", a["method"])
         _, f, A, k = w.at(hub)
         g = energy.at_site(t, c, f, A, k)
-        data.append({"ref": e.ref, "name": t.name, "rated_kw": t.rated_kw, "rotor_m": t.rotor_m, "hub_m": hub, "mean_ws": w.mean(hub), "rho": rho, "design_class": t.iec_class, "private": t.private, **g})
+        data.append({"ref": e.ref if e else t.name, "name": t.name, "rated_kw": t.rated_kw, "rotor_m": t.rotor_m, "hub_m": hub, "mean_ws": w.mean(hub), "rho": rho, "design_class": t.iec_class, "private": t.private, **g})
         curves.append((t.name, c))
         notes += [f"{t.name}: {n}" for n in g["notes"]]
         if t.private and PRIVATE not in cautions:
             cautions.append(PRIVATE)
         rows.append([t.name, f"{t.rated_kw:,.0f}", f"{t.rotor_m:g}", f"{hub:g}", f"{t.specific_power:.0f}", t.iec_class or "not given", f"{data[-1]['mean_ws']:.2f}", f"{rho:.3f}", f"{g['gross_mwh']:,.0f}",
-                     f"{100 * g['capacity_factor']:.1f}", f"{g['full_load_hours']:,.0f}", f"{g['mwh_per_m2']:.3f}", c.how])
+                     f"{100 * g['capacity_factor']:.1f}", f"{g['full_load_hours']:,.0f}", f"{g['mwh_per_m2']:.3f}", f"generic, worked out for {rho:.3f} kg/m³" if size else c.how])
     head = ["Turbine", "Rated, kW", "Rotor, m", "Hub, m", "W/m²", "Class", "Mean wind at the hub, m/s", "Air, kg/m³", "Gross energy, MWh a year", "Gross capacity factor, %", "Full-load hours", "MWh per m² of rotor", "Curve"]
     common.write_csv(out / "turbines.csv", head, rows)
 
@@ -364,7 +375,7 @@ def run_compare(a: dict, out: Path, log) -> dict:
 register(Tool(
     "turbine_compare", "Turbines side by side at a site", "Design",
     "Several turbines on one wind climate and in the site's air: gross energy, capacity factor, specific power. In the order you give, never ranked.",
-    [Param("turbines", "Turbines", "text", required=True, help="References with ; between them, for example reference:iea-3.4-130; my-turbine@2."),
+    [Param("turbines", "Turbines", "text", required=True, help="References with ; between them, for example reference:iea-3.4-130; my-turbine@2. A size of Layout and energy can stand among them: 4.5 MW, 163 m rotor."),
      Param("hub_m", "Hub heights", "text", help="One for all or one for each, with ; between them. Default: each turbine's first.")] + WIND + [METHOD, LIBRARY],
     run_compare, gives="A table and the curves in the site's air.", label="Experimental", example=_compare_example))
 
@@ -587,7 +598,9 @@ def run_suitability(a: dict, out: Path, log) -> dict:
     whole = len(monthly) == 12
     mean_hub = w.mean(hub) if w else float((monthly * operation.DAYS).sum() / operation.DAYS.sum()) * carry if whole else None
     if not whole:
-        notes.append(f"The record covers {len(monthly)} of the twelve calendar months: no yearly mean wind is given from it.")
+        from ..energy.hourly import MONTHS  # noqa: PLC0415
+        gone = [n for i, n in enumerate(MONTHS, 1) if i not in monthly.index]
+        notes.append(f"The record holds nothing from {', '.join(gone[:-1]) + ' and ' + gone[-1] if len(gone) > 1 else gone[0]}: no yearly mean wind is given from it.")
     ex = su.extreme(ws, float(monthly.mean()) if whole else mean_mast, float(k), r.gust.get(h))
     cautions += ex["cautions"] + ([ex["refused"]] if ex["refused"] else [])
     if w:
@@ -697,7 +710,7 @@ def run_suitability(a: dict, out: Path, log) -> dict:
             "tiles": [{"k": i["item"], "v": i["site"], "s": f"{i['state']}; limit {i['limit']}"} for i in items],
             "tables": tables, "cautions": [su.SETTLES + " This screening works out no loads."] + ([f"Outside the class at the mast: {', '.join(out_names)}. Ask the maker about these first."] if out_names else []) + cautions
             + ([PRIVATE] if t.private else []),
-            "notes": [f"Wind: {r.file}, {h:g} m, {ex['coverage']['first']} to {ex['coverage']['last']}, {ex['coverage']['valid_years']:.2f} years of valid records. Mean wind carried to the hub with an exponent of {alpha:.3f}, "
+            "notes": [f"Wind: {r.file}, {h:g} m, {ex['coverage']['first']} to {ex['coverage']['last']}, {span_words(365.25 * ex['coverage']['valid_years'])} of valid records. Mean wind carried to the hub with an exponent of {alpha:.3f}, "
                       f"the 50-year wind with {float(a['extreme_shear']):g}.", "The standard deviation of the wind is taken to stay the same from the measurement height to the hub.",
                       f"Turbulence with wakes uses a Wöhler exponent of {float(a['wohler_m']):g}: about 4 for welded steel, 10 or more for blades. Ask the maker which to use.",
                       "The 50-year wind is that of the measured period: no long-term scale is laid on it."] + notes,

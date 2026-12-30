@@ -48,7 +48,7 @@ def record_cautions(L: land.Land, to_latlon) -> list:
     bare = [p.id for p in L.parcels if not p.owner_given]
     if bare:
         out.append(f"{len(bare)} parcel{'s have' if len(bare) != 1 else ' has'} no owner in the file: {', '.join(bare[:8])}{' and others' if len(bare) > 8 else ''}. Each is taken as an owner of its own.")
-    odd = sorted({p.status_said for p in L.parcels if p.status == land.UNKNOWN and p.status_said})
+    odd = sorted({p.status_said for p in L.parcels if p.status == land.UNKNOWN and not land.SAYS_UNKNOWN.search(p.status_said)})
     if odd:
         out.append("Counted as unknown, because the program does not take these words for an agreement: " + ", ".join(f"'{s}'" for s in odd[:8]) + ". Say what they mean under 'Your own words for a status'.")
     return out

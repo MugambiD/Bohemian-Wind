@@ -667,6 +667,18 @@ def load(path) -> list:
     return out
 
 
+def counted(origin: dict | None) -> str:
+    """Where the homes of a count come from, when that is more than one place: "945 from the open data and 573 of the site baseline". Two
+    pages that count different things then say so. "" when all are of one kind, or the origin was not kept."""
+    o = origin or {}
+    parts = [f"{int(o[k]):,} {w}" for k, w in (("fetched", "from the open data"), ("baseline", "of the site baseline"), ("yours", "of your own file")) if o.get(k)]
+    if len(parts) < 2:
+        return ""
+    said = ", ".join(parts[:-1]) + " and " + parts[-1]
+    n = int(o.get("in_baseline") or 0)
+    return said + (f". The other {n:,} buildings fetched lie in the study area of the baseline, which counts alone there" if n else "")
+
+
 def combine(fetched: list, own: list, to_xy) -> tuple:
     """The homes the project works with: the fetched buildings with the user's own file on top.
 

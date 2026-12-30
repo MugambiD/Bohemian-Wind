@@ -33,6 +33,12 @@ class Server(ThreadingHTTPServer):
     failed = ""                     # why the application could not load, for the starting page to show
     log_file = ""                   # where the messages of the installed start are kept, named on that page
 
+    def handle_error(self, request, client_address):
+        """A window that closes or asks for something else ends its connection, and that is no fault of the program: each used to put
+        thirty lines of error text into the log, over the real ones."""
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+
 
 class StartingHandler(BaseHTTPRequestHandler):
     """Answers until the application has loaded.

@@ -152,6 +152,8 @@ def common_cautions(S, answers: dict) -> list:
 
 
 NOTE_SEARCH = ("The search tries layouts with a fast model that reads each wake from the project's own wake model. Every figure in the tables is worked out again with the full wake model.")
+NOTE_LINKS = ("The road and cable of a search is one line over the ground that links the turbines with each other. The road from the entrance, the roads that are there and the pads are not in it: "
+              "“Access roads” and “From the layout to its cost in one go” work out the roads themselves, and their lengths differ from this one.")
 NOTE_FULL = ("Uncertainty, the two other wake models and the hourly output are not here: keep the layout as a draft, use it under Scenarios, and run Layout and energy, then Noise and shadow flicker.")
 
 
@@ -269,9 +271,9 @@ def run_owner(a: dict, out: Path, log) -> dict:
         head = f"With the land added: {fin(t)} a year today, {fin(g_)} with {g_['turbines'] - n0} more turbines on it, {fin(w_)} with a new layout of up to {n}." if n > n0 else f"With the land added a new layout of the same number of turbines gives {fin(w_)} a year, against {fin(t)} today."
     data = {k: None if f is None else {q: v for q, v in f.items() if q not in ("x", "y", "host", "net_mwh", "lines", "names", "trace")} for k, f in zip(("today", "lost", "again", "anew"), cols)}
     return {"headline": head,
-            "tiles": [{"k": h, "v": "not possible" if f is None or not f["turbines"] else f"{f['net_gwh']:.1f} GWh", "s": "" if f is None else f"{f['turbines']} turbines, {f['capacity_mw']:.1f} MW, {f['road_km']:.1f} km of road"} for h, f in names.items()],
+            "tiles": [{"k": h, "v": "not possible" if f is None or not f["turbines"] else f"{f['net_gwh']:.1f} GWh", "s": "" if f is None else f"{f['turbines']} turbines, {f['capacity_mw']:.1f} MW, {f['road_km']:.1f} km of road and cable between them"} for h, f in names.items()],
             "tables": tables, "cautions": cautions,
-            "notes": [x for x in [NOTE_SEARCH, *(spread_note(h, f) for h, f in list(names.items())[2:] if f), *z["notes"],
+            "notes": [x for x in [NOTE_SEARCH, *(spread_note(h, f) for h, f in list(names.items())[2:] if f), *z["notes"], NOTE_LINKS,
                                   f"Kept as drafts: {', '.join(repr(k) for k in kept)}. Open Scenarios, or: bohemian-wind layout use FOLDER NAME." if kept else "", NOTE_FULL] if x],
             "files": files, "images": images,
             "data": {**data, "gone": z["gone"], "why": z["why"], "owners": worth, "positions": {stems.get(h, "today"): [{k: q[k] for k in ("id", "lat", "lon", "moved_m", "parcel", "owner")} for q in v] for h, v in pts.items()},
@@ -350,7 +352,7 @@ def run_signed(a: dict, out: Path, log) -> dict:
     head = (f"On signed land alone {c0['turbines']} turbines give {c0['net_gwh']:.1f} GWh a year" if c0 else "No turbine can stand on signed land alone") + f"; with every parcel of '{heads[-1].lower()}' {c1['turbines']} give {c1['net_gwh']:.1f} GWh."
     return {"headline": head, "tiles": [{"k": h, "v": f"{f['net_gwh']:.1f} GWh" if f else "none", "s": f"{f['turbines']} turbines, {f['capacity_mw']:.1f} MW" if f else ""} for h, f in zip(heads, cols)],
             "tables": tables, "cautions": common_cautions(S, dict(zip(heads, cols))) + record_cautions(S.land, S.site.grid.to_latlon),
-            "notes": [x for x in [NOTE_SEARCH, *notes, *(spread_note(h, f) for h, f in zip(heads, cols) if f), f"Kept as drafts: {', '.join(repr(k) for k in kept)}." if kept else "", NOTE_FULL] if x],
+            "notes": [x for x in [NOTE_SEARCH, *notes, *(spread_note(h, f) for h, f in zip(heads, cols) if f), NOTE_LINKS, f"Kept as drafts: {', '.join(repr(k) for k in kept)}." if kept else "", NOTE_FULL] if x],
             "files": files, "images": images, "data": {"groups": [{"name": h, "parcels": [q.id for q, k in zip(P, t) if k], "buildable_km2": v, **({k: x for k, x in f.items() if k not in ("x", "y", "host", "net_mwh", "lines", "names", "trace")} if f else {"turbines": 0})}
                                                               for h, t, v, f in zip(heads, sets, km2, cols)], "next": next_, "positions": pos, "drafts": kept},
             "models_used": ["layout:annealing", "layout:fast_wakes", f"wake:{S.site.wake}"]}

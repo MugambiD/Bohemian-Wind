@@ -260,6 +260,24 @@ class Report:
                 pr.append(OxmlElement("w:tblHeader"))
             for i, c in enumerate(row.cells):
                 c.width = Cm(widths_cm[i])
+        self._together(table, header)
+
+    def _together(self, table, header: bool) -> None:
+        """No page begins or ends with a heading row or a single row of a table: the heading row and the first two rows stay on one
+        page, and so do the last two."""
+        rows, first = table.rows, int(header)
+        n = len(rows)
+        for i in sorted({*range(min(first + 1, n - 1)), *([n - 2] if n - first >= 2 else [])}):
+            for c in rows[i].cells:
+                for p in c.paragraphs:
+                    p.paragraph_format.keep_with_next = True
+
+    def _keep_above(self) -> None:
+        """The paragraph right above a table that has no caption of its own stays with it."""
+        from docx.oxml.ns import qn  # noqa: PLC0415
+        body = [e for e in self.doc.element.body if e.tag != qn("w:sectPr")]
+        if body and body[-1].tag == qn("w:p") and self.doc.paragraphs[-1].text.strip():
+            self.doc.paragraphs[-1].paragraph_format.keep_with_next = True
 
     def _cell(self, cell, text, *, bold=False, colour=None, size=8.5, align=None) -> None:
         from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: PLC0415
@@ -287,6 +305,8 @@ class Report:
         from docx.enum.table import WD_TABLE_ALIGNMENT  # noqa: PLC0415
         if caption:
             self.caption("Table", caption)
+        else:
+            self._keep_above()
         n = len(head)
         widths = widths or [TEXT_W_CM / n] * n
         k = TEXT_W_CM / sum(widths)
@@ -312,6 +332,8 @@ class Report:
         from docx.enum.table import WD_TABLE_ALIGNMENT  # noqa: PLC0415
         if caption:
             self.caption("Table", caption)
+        else:
+            self._keep_above()
         t = self.doc.add_table(rows=0, cols=2)
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         t.autofit = False
@@ -328,6 +350,7 @@ class Report:
         """A boxed notice: the compliance flag, or a list of things to check."""
         from docx.enum.table import WD_TABLE_ALIGNMENT  # noqa: PLC0415
         from docx.shared import Cm, Pt  # noqa: PLC0415
+        self._keep_above()
         t = self.doc.add_table(rows=1, cols=1)
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         t.autofit = False

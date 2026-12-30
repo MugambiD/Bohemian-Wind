@@ -109,8 +109,8 @@ def run(a: dict, out: Path, log) -> dict:
     total = f"{civilkit.span(*band)} {cur}" if band else f"{money(s['total'])} {cur}"
     return {"headline": (f"The civil works for {n} turbines come to {total} with your rates and {float(a['contingency_pct']):g} % contingency" + (", without the items that have no rate" if s["without_rate"] else "")
                          + (f": the range is that of the heights, which as given make {money(s['total'])} {cur}." if band else ".")) if priced else
-            f"Quantities of the civil works for {n} turbines: {road_m / 1000:.1f} km of road, {n} crane pads" + (f" and {n * size['concrete_m3']:,.0f} m³ of concrete." if size else "."),
-            "tiles": [{"k": "Roads", "v": f"{road_m / 1000:.2f} km", "s": f"{crossings} stream crossing(s)"}, {"k": "Stone", "v": f"{sum(x.quantity for x in lines if x.rate_key == 'rate_stone_m3'):,.0f} m³", "s": "roads and pads"},
+            f"Quantities of the civil works for {n} turbines: {road_m / 1000:.1f} km of road beside the pads, {n} crane pads" + (f" and {n * size['concrete_m3']:,.0f} m³ of concrete." if size else "."),
+            "tiles": [{"k": "Roads", "v": f"{road_m / 1000:.2f} km", "s": f"without the stretch on each pad; {crossings} stream crossing(s)"}, {"k": "Stone", "v": f"{sum(x.quantity for x in lines if x.rate_key == 'rate_stone_m3'):,.0f} m³", "s": "roads and pads"},
                       {"k": "Concrete", "v": f"{n * size['concrete_m3']:,.0f} m³" if size else "not given", "s": f"{n * size['steel_t']:,.0f} t of steel" if size else ""},
                       {"k": "Total", "v": total if priced else "no rates typed", "s": (f"{money(s['total'])} on the heights as given" if band else f"{money(s['total'] / n)} a turbine") if priced else ""}],
             "tables": tables, "cautions": cautions, "files": [{"file": BILL, "what": "The bill, for a spreadsheet and for the cost of energy tool"}],

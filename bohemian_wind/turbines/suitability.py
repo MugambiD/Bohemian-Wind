@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 
 from .. import models as _models
+from ..climate import span_words
 from . import TurbineError
 from .definition import RHO0, Turbine
 
@@ -121,8 +122,8 @@ def coverage(ws: pd.Series) -> dict:
 def refusal(c: dict) -> str:
     """Why no 50-year wind is given, or nothing."""
     if c["span_days"] < LEAST_SPAN_DAYS or c["valid_years"] < LEAST_VALID_YEARS or c["months"] < 12:
-        return (f"No 50-year wind is given: the record holds {c['valid_years']:.2f} years of valid records over {c['span_days']:.0f} days and {c['months']} of the twelve calendar months. "
-                "It needs a whole year at least, and even that says little.")
+        return (f"No 50-year wind is given: the record holds {span_words(365.25 * c['valid_years'])} of valid records, from {c['first']} to {c['last']}. "
+                "It needs a whole year at least, with every calendar month in it, and even that says little.")
     return ""
 
 

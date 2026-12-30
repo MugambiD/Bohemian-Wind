@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .. import climate
 from . import Param, Tool, ToolError, register
 
 PUBLIC_DATA = ("Public measurements to try it on: the World Bank's wind measurement campaign in Zambia (ENERGYDATA.info, "
@@ -51,7 +52,7 @@ def run(a: dict, out: Path, log) -> dict:
              {"k": "Mean of monthly means", "v": f"{r['momm_ws']:.2f} m/s" if both else "not given",
               "s": "every calendar month weighed the same" if both else "needs all twelve calendar months"},
              {"k": "Valid data", "v": f"{r['recovery_pct']:.1f} %", "s": f"{r['records']:,} records at {r['top_height_m']:g} m"},
-             {"k": "Period", "v": f"{r['months_usable']} months", "s": f"{r['period'][0][:10]} to {r['period'][1][:10]}"},
+             {"k": "Period", "v": climate.length_words(r["period"]), "s": f"{r['period'][0][:10]} to {r['period'][1][:10]}; {r['months_usable']} calendar months with at least {100 * climate.MIN_MONTH_SHARE:.0f} % valid data"},
              {"k": "Shear exponent", "v": "none measured" if r.get("shear_alpha") is None else f"{r['shear_alpha']:.3f}",
               "s": r.get("shear_basis") or ""},
              {"k": "Turbulence at 15 m/s", "v": "not given" if r.get("ti15") is None else f"{r['ti15']:.3f}", "s": "representative intensity"}]
@@ -83,7 +84,7 @@ def run(a: dict, out: Path, log) -> dict:
     if r.get("no_direction"):
         cautions.append("No wind direction was measured.")
     return {"headline": f"{r.get('format') or 'Logger files'}: {r['mean_ws']:.2f} m/s at {r['top_height_m']:g} m over "
-                        f"{r['months_usable']} months, {r['recovery_pct']:.1f} % valid.",
+                        f"{climate.length_words(r['period'])}, {r['recovery_pct']:.1f} % valid.",
             "tiles": tiles, "tables": tables, "findings": r.get("findings") or [], "cautions": cautions,
             "notes": ["The two means differ when some calendar months were measured more often than others; the mean of "
                       "monthly means is the one to set against another report's annual mean."],

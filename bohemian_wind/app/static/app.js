@@ -116,6 +116,8 @@
   let laySet = null;
   const setPath = (o, path, v) => { const ks = path.split('.'); let a = o; ks.slice(0, -1).forEach(k => { a = a[k] = a[k] || {}; }); a[ks[ks.length - 1]] = v; return o; };
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // how long a record is, in the measure that every page and report uses: months, and years from two on (climate.span_words)
+  const spanOf = ([a, b]) => { const m = (Date.parse(String(b).replace(' ', 'T')) - Date.parse(String(a).replace(' ', 'T'))) / 86400000 / (365.25 / 12); return m < 24 ? `${num(m, 1)} <small>months</small>` : `${num(m / 12, 1)} <small>years</small>`; };
   const day = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : '–'; };
   const when = s => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/.exec(String(s || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}, ${m[4]}` : ''; };
   const monthName = s => { const m = /^(\d{4})-(\d{2})/.exec(String(s)); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(s); };
@@ -898,7 +900,7 @@
   function startPanelHtml() {
     if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
         <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
-        <div class="field"><label for="np-folder">Save in</label><div class="with-btn"><input id="np-folder" type="text" spellcheck="false" placeholder="${esc(S.app.projects_home)}" title="${esc(S.app.projects_home)}"><button class="btn" type="button" data-pick="folder" data-for="np-folder" data-title="Folder for the new project">Browse</button></div><small>Leave empty to save it in your Bohemian Wind projects folder.</small></div>
+        <div class="field"><label for="np-folder">Save in</label><div class="with-btn"><input id="np-folder" type="text" spellcheck="false" placeholder="${esc(S.app.projects_home)}" title="${esc(S.app.projects_home)}"><button class="btn" type="button" data-pick="folder" data-for="np-folder" data-title="Folder for the new project">Browse</button></div><small id="np-goes">The project gets a folder of its own there. Leave empty for your Bohemian Wind projects folder.</small></div>
         <details class="more"><summary>Site details <small>optional</small></summary>
           <div class="row3"><div class="field"><label for="np-lat">Latitude</label><input id="np-lat" type="number" step="any"></div>
           <div class="field"><label for="np-lon">Longitude</label><input id="np-lon" type="number" step="any"></div>
@@ -909,6 +911,21 @@
         <div class="field"><label for="op-folder">Project folder</label><div class="with-btn"><input id="op-folder" type="text" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-pick="folder" data-for="op-folder" data-title="Project folder">Browse</button></div><small>The folder that holds project.json.</small></div>
         <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="open">Open project</button><button class="btn quiet" type="button" data-act="start-panel" data-panel="">Cancel</button></div>`) + '</div>';
     return '';
+  }
+  // where the new project will stand, told while its name and folder are typed
+  let npAsked = '', npWait = 0;
+  function newProjectGoes() {
+    clearTimeout(npWait);
+    npWait = setTimeout(async () => {
+      const name = $('#np-name'), into = $('#np-folder'), at = $('#np-goes');
+      if (!name || !into || !at) return;
+      if (!name.value.trim()) { npAsked = ''; at.textContent = 'The project gets a folder of its own there. Leave empty for your Bohemian Wind projects folder.'; return; }
+      const q = `name=${encodeURIComponent(name.value)}&into=${encodeURIComponent(into.value)}`;
+      npAsked = q;
+      let said;
+      try { const r = await api('/api/project-folder?' + q); said = r.there ? `There is a project in ${r.folder} already: open it, or give another name.` : `The project's folder: ${r.folder}`; } catch (e) { said = e.message; }
+      if (npAsked === q && $('#np-goes')) $('#np-goes').textContent = said;
+    }, 250);
   }
   // Home (doc 60, A9): one question, six task cards, and one row of actions: continue, the demonstrations, create,
   // open and all tools. A task that runs on its own opens its tool at once; one that works on a site says so and
@@ -1038,7 +1055,7 @@
       <details class="settings" data-fold="land"${(settingsOpen.land ?? !r) ? ' open' : ''}><summary><span class="sf-t">What is kept clear</span><span class="sf-sum">${esc(landLine())}</span><span class="sf-act" aria-hidden="true"></span></summary>
         <div class="settings-grid">${layoutParts().land}</div></details>
       ${steps ? card(`What each rule takes <small>${num(q.constraints.buildable_km2, 1)} km² left${own ? '' : ', ' + esc(now_)}</small>`, table(['Rule', 'Removed, km²', 'Left, km²'], steps.map(s => [esc(s.rule), num(s.removed_km2, 2), num(s.left_km2, 2)]), [1, 2])) : ''}
-      ${baselineResult()}${buildingsCard()}
+      ${baselineResult()}${buildingsCard(q)}
       ${o ? card('What is known about the land', table(['Topic', 'State'], o.constraints.concat(o.land ? [o.land] : []).map(x => [esc(x.topic), state_(/confirmed|adequate/.test(x.state) ? 'ok' : 'near', x.state)])) + '<p class="hint">Unknown means nobody has checked. "None mapped" is never "none there".</p>') : ''}`;
     return { head, body };
   }
@@ -1121,7 +1138,7 @@
           ${r.based_on ? `<br><small>${esc(r.based_on)}</small>` : ''}${files}</td>
         <td>${state}${calcWords(r) ? `<br><small>${calcWords(r)}</small>` : ''}</td>
         <td>${r.open ? `<button class="linkish" type="button" data-rep-open="${esc(r.key)}">${r.open} point${r.open === 1 ? '' : 's'} open</button>` : '<small>None recorded</small>'}</td>
-        <td><button class="btn${r.key === mine ? ' primary' : ''}" type="button" data-rep="${esc(r.key)}"${!r.can_create ? ` disabled title="${esc(r.why_not)}"` : busy ? ' disabled title="A calculation is running: reports can be written once it has finished"' : ''}>Create</button></td></tr>
+        <td>${repButton(r, mine, busy)}</td></tr>
         ${repOpen === r.key && r.open ? `<tr class="rep-points"><td colspan="4">${list(r.open_points)}</td></tr>` : ''}`;
     };
     return `<div class="page step-page reports-page"><header><div class="step"><a href="#" data-ws="Decide">Decide</a></div><h1>${esc(modOf('reporting').title)}</h1>
@@ -1132,6 +1149,43 @@
       <p class="hint">${esc(S.app.notice)}</p></div>`;
   }
   let repOpen = null;
+  // Reports are written one at a time. One that is asked for meanwhile waits in line, and a second click takes it off the line again.
+  const REPQ = { now: '', wait: [], folder: '' };
+  function askReport(key) {
+    if (REPQ.now === key) return;
+    if (REPQ.folder !== S.project.folder) { REPQ.wait = []; REPQ.folder = S.project.folder; }
+    const at = REPQ.wait.indexOf(key);
+    if (at >= 0) REPQ.wait.splice(at, 1); else REPQ.wait.push(key);
+    if (REPQ.now) { if (view === 'reports') renderMain(true); return; }
+    writeReports();
+  }
+  async function writeReports() {
+    const many = () => REPQ.wait.length > 0;
+    let line = false;                                    // more than one was asked for: none opens a window of its own over the others
+    while (REPQ.wait.length) {
+      if (!S.project || S.project.folder !== REPQ.folder) { REPQ.wait = []; break; }
+      const key = REPQ.now = REPQ.wait.shift();
+      line = line || many();
+      if (view === 'reports') renderMain(true);
+      let made = null;
+      try {
+        const d = await api('/api/report', { key });
+        S = d.state; REP = { folder: S.project.folder, stamp: repStamp(), rows: d.reports, by: (REP || {}).by };
+        made = d.made; line = line || many();
+        toast(`${made.title} written: ${made.files.length} file${made.files.length === 1 ? '' : 's'}.${many() ? ` ${REPQ.wait.length} more to write.` : ''}`);
+      } catch (e) { toast(e.message, true); }            // the next in line still gets its turn
+      REPQ.now = '';
+      render(true);
+      const first = made && made.files[0];
+      if (first && !line && /\.(html|pdf)$/i.test(first)) window.open(fileUrl(first, made.at), '_blank', 'noopener');
+    }
+  }
+  const repButton = (r, mine, busy) => {
+    const now = REPQ.now === r.key, at = REPQ.folder === (S.project || {}).folder ? REPQ.wait.indexOf(r.key) : -1;
+    if (now) return `<button class="btn" type="button" data-rep="${esc(r.key)}" disabled>Writing ...</button>`;
+    if (at >= 0) return `<button class="btn" type="button" data-rep="${esc(r.key)}" title="It is written after the one before it. Click to take it off the line.">In line${REPQ.wait.length > 1 ? `, ${at + 1}` : ''}</button>`;
+    return `<button class="btn${r.key === mine ? ' primary' : ''}" type="button" data-rep="${esc(r.key)}"${!r.can_create ? ` disabled title="${esc(r.why_not)}"` : busy ? ' disabled title="A calculation is running: reports can be written once it has finished"' : ''}>Create</button>`;
+  };
 
   function viewScenarios() {
     const p = S.project, T = p.scenarios || { scenarios: [], drafts: [] }, lay = stepOf('layout'), env = stepOf('environment');
@@ -1814,7 +1868,7 @@
       return `${(r.warnings || []).length ? card(`${ICON.warn}Part of the data is missing from every result`, list(r.warnings), 'warnbox') : ''}<div class="tiles">
           ${tile('Mean wind speed', `${num(r.mean_ws, 2)} <small>m/s</small>`, `at ${num(r.top_height_m, 0)} m, mean of all valid records` + (ok(r.momm_ws) ? `; ${num(r.momm_ws, 2)} m/s as the mean of monthly means` : ''))}
           ${tile('Valid data', `${num(r.recovery_pct, 1)} <small>%</small>`, `${num(r.records, 0)} records at ${num(r.top_height_m, 0)} m`)}
-          ${tile('Period', `${num(r.months_usable, 0)} <small>months</small>`, `${day(r.period[0])} to ${day(r.period[1])}`)}
+          ${tile('Period', spanOf(r.period), `${day(r.period[0])} to ${day(r.period[1])}; ${num(r.months_usable, 0)} calendar months with at least 70 % valid data`)}
           ${tile('Shear exponent', ok(r.shear_alpha) ? num(r.shear_alpha, 3) : '–', esc(r.shear_basis || '') + (ok(S.project.data.shear_alpha) ? `; ${num(S.project.data.shear_alpha, 2)} entered is used` : ''))}
           ${tile('Turbulence at 15 m/s', ok(r.ti15) ? num(r.ti15, 3) : '–', 'representative intensity')}
           ${tile('Air density', ok(r.density) ? `${num(r.density, 3)} <small>kg/m³</small>` : '–', 'from temperature and pressure')}
@@ -1849,7 +1903,7 @@
         ${card('Mast and reference, month by month', lineChart(rows, [{ name: `Mast, ${num(r.height_m, 0)} m`, colour: 'var(--series-1)' }, { name: 'Reference, 50 m', colour: 'var(--series-2)' }], 'Monthly mean wind speed, m/s')
           + `<details class="more"><summary>Show the numbers</summary>${table(['Month', 'Mast, m/s', 'Reference, m/s'], r.monthly.map(m => [monthName(m.month), num(m.mast, 2), num(m.reference, 2)]), [1, 2])}</details>`)}
         ${card('How the factor was made', list([`Method: ${r.method}.`, `Reference over the measured months ${num(r.reference_concurrent, 2)} m/s; over ${r.lt_years[0]} to ${r.lt_years[1]} ${num(r.reference_long_term, 2)} m/s.`,
-          'One reference and one monthly method. A second reference and a daily or hourly method would test it.'].concat(left.length ? [`Reference months left out because they break the usual mast-to-reference ratio: ${left.join(', ')}.`] : [])
+          r.second ? 'Two references and one monthly method. A daily or hourly method would test it: “Long-term methods and references compared”, under Measure.' : 'One reference and one monthly method. A second reference and a daily or hourly method would test it.'].concat(left.length ? [`Reference months left out because they break the usual mast-to-reference ratio: ${left.join(', ')}.`] : [])
           .concat(r.second ? [`Second reference (${r.second.what}): factor ${num(r.second.factor, 3)}, long-term mean ${num(r.second.long_term, 2)} m/s, ${r.second.difference_pct > 0 ? '+' : ''}${num(r.second.difference_pct, 1)} % from the first (monthly correlation r = ${num(r.second.r, 2)}). The ${r.carried === 'second' ? 'second' : 'first'} reference's mean is the one carried forward; the distance between the two sets the reference term of the uncertainty.`] : [])
           .concat(r.vane_check ? [`Vane north check: the wind direction at ${num(r.vane_check.height_m, 0)} m runs ${r.vane_check.median_deg > 0 ? '+' : ''}${num(r.vane_check.median_deg, 0)}° from the reanalysis direction on ${r.vane_check.days} days with ${num(r.vane_check.min_ws, 0)} m/s or more (the middle half of the days: ${num(r.vane_check.q25_deg, 0)}° to ${num(r.vane_check.q75_deg, 0)}°). Terrain turns the wind, so some tens of degrees are normal.`] : []))
           + `<p class="hint">${esc(r.credit || '')}</p>`)}`;
@@ -1926,7 +1980,7 @@
           ${fl.expected ? tile('Most flicker, expected', `${num(fl.expected.highest_hours, 0)} <small>h a year</small>`, fl.expected.sunshine_entered ? 'with the sunshine share entered' : 'no sunshine share entered: sun all day') : ''}
           ${fl.budget ? tile('Keeping to the flicker budget', `${num(fl.budget.shutdown_loss_pct, 2)} <small>% of energy</small>`, `${num(fl.budget.homes_over, 0)} homes over ${num(fl.budget.hours, 0)} h a year`) : ''}
           ${nz.quiet_modes ? tile('Quiet modes', `${num(nz.quiet_modes.energy_loss_pct, 2)} <small>% of energy</small>`, nz.quiet_modes.within_limit ? `${num(nz.quiet_modes.turbines_in_quiet_mode, 0)} turbines run quieter; every home within the level` : `${num(nz.quiet_modes.homes_over_after, 0)} homes stay over the level with these modes`) : ''}
-        </div>
+        </div>${homesFrom(r.receptor_origin)}
         ${drawn('Noise contours and shadow flicker as drawn for print', `<div class="maps2">
           ${mapPic(r.noise_map, r.noise_map_print, st.result.at, 'Map of turbine noise with the homes')}
           ${mapPic(r.flicker_map, r.flicker_map_print, st.result.at, 'Map of homes within range of shadow flicker')}
@@ -1962,13 +2016,21 @@
       + `<p class="hint">The default buffers are screening values chosen for Bohemian Wind, not any country's rules: replace them with the setbacks that apply at the site.</p>`);
   }
 
-  function buildingsCard() {
+  // where the homes of a count come from, when that is more than one place (environment.buildings.counted)
+  function originWords(o) {
+    const parts = o ? [['fetched', 'from the open data'], ['baseline', 'of the site baseline'], ['yours', 'of your own file']].filter(([k]) => o[k]).map(([k, w]) => `${num(o[k], 0)} ${w}`) : [];
+    return parts.length < 2 ? '' : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` + (o.in_baseline ? `. The other ${num(o.in_baseline, 0)} buildings fetched lie in the study area of the baseline, which counts alone there` : '');
+  }
+  const homesFrom = o => originWords(o) ? `<p class="hint">${num((o.inside || 0) + (o.outside || 0), 0)} homes in the project: ${esc(originWords(o))}.</p>` : '';
+  function buildingsCard(q) {
     const b = S.project.buildings;
     if (!b) return '';
+    const from = homesFrom(q && q.receptor_origin);
     const src = b.sources, row = (name, s, n) => [name, s.ok ? num(s.n, 0) : 'not reached', s.ok ? num(n, 0) : '–'];
     const rows = [row('OpenStreetMap', src.osm, b.n_osm), row("Microsoft's footprints", src.microsoft, b.n_added_from_microsoft)];
     return card(`Buildings from open data <small>${num(b.n, 0)} within ${num(b.half_km, 0)} km</small>`,
       table(['Source', 'Buildings it holds', 'Taken into the project'], rows, [1, 2])
+      + from
       + `<p class="hint">Every OpenStreetMap building is kept. A Microsoft footprint is added when OpenStreetMap has no building within 30 m of it. Fetched ${esc(day(b.fetched))}.</p>`
       + (b.map ? `<div class="links" style="margin-top:10px"><a class="btn" href="${fileUrl(b.map, b.at)}" target="_blank" rel="noopener">Open the map of buildings by source</a></div>` : '')
       + `<p class="hint">Neither source is a survey: they list buildings of every kind, and the footprints are machine detections. Check against imagery or on site, and put what is missing in a file of your own.</p>`
@@ -2595,25 +2657,35 @@
   // A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly
   // output, time series, boundary, position and settings. Only what exists, and never over what was typed.
   // What another tool of this project was given before (the line, the costs, the tariff) comes from its newest run, and the form says from which.
-  const PREFILLED = {}, NOT_FILLED = {}, FROM = {}, EMPTIED = new Set();      // what was asked for already; what a project could not give, with the reason; what came from an earlier run; what the user has emptied
+  // A value that still stands as it was filled in follows the project: another data folder, a newer run, another project. One that was typed stays.
+  const PREFILLED = {}, FILLED = {}, NOT_FILLED = {}, FROM = {}, EMPTIED = new Set();      // for which state each form was filled; with what; what a project could not give, with the reason; what came from an earlier run; what the user has emptied
+  const emptied = (key, k) => [(S.project || {}).folder || '', key, k].join('|');
   async function prefillTool(key) {
-    const p = S.project, mark = p ? [key, p.folder, p.map_mark].join('|') : '';      // asked again once the project has more to give: a step or a tool has run since
-    if (!p || PREFILLED[mark]) return;
-    PREFILLED[mark] = true;
-    let r;
-    try { r = await api('/api/prefill?tool=' + encodeURIComponent(key)); } catch (e) { return; }
-    const vals = toolValues[key] || (toolValues[key] = {});
-    let n = 0;
-    Object.entries(r.values || {}).forEach(([k, v]) => { if ((vals[k] === undefined || vals[k] === '') && !EMPTIED.has(key + '|' + k)) { vals[k] = v; n++; if ((r.from || {})[k]) (FROM[key] || (FROM[key] = {}))[k] = { text: r.from[k], value: String(v) }; } });
+    const p = S.project, mark = p ? [p.folder, p.map_mark].join('|') : '';      // asked again once the project has more to give: a step or a tool has run since
+    if (PREFILLED[key] === mark || (!p && !FILLED[key])) return;
+    PREFILLED[key] = mark;
+    let r = {};
+    if (p) { try { r = await api('/api/prefill?tool=' + encodeURIComponent(key)); } catch (e) { return; } }
+    if (PREFILLED[key] !== mark) return;                                         // another project was opened meanwhile
+    const vals = toolValues[key] || (toolValues[key] = {}), was = FILLED[key] || {}, now = r.values || {}, from = r.from || {}, filled = {};
+    let n = 0, gone = 0;
+    Object.keys(was).forEach(k => {
+      if (String(vals[k] ?? '') !== was[k]) return;                               // the user has changed it since
+      if (String(now[k] ?? '') === was[k]) filled[k] = was[k]; else { delete vals[k]; gone++; }
+    });
+    Object.entries(now).forEach(([k, v]) => { if ((vals[k] === undefined || vals[k] === '') && !EMPTIED.has(emptied(key, k))) { vals[k] = v; filled[k] = String(v); n++; } });
+    FILLED[key] = filled;
+    FROM[key] = Object.fromEntries(Object.entries(from).filter(([k]) => String(vals[k] ?? '') === String(now[k])).map(([k, text]) => [k, { text, value: String(now[k]) }]));
     NOT_FILLED[key] = r.why_not || {};
-    if (!n && Object.keys(NOT_FILLED[key]).length && view === 'tool:' + key) render(true);
-    if (n && view === 'tool:' + key) { toast(`Filled in from ${p.name}: ${n} input${n > 1 ? 's' : ''}. Change any of them before running.`); render(true); }
+    if (view !== 'tool:' + key) return;
+    if (n) toast(`Filled in from ${p.name}: ${n} input${n > 1 ? 's' : ''}. Change any of them before running.`);
+    if (n || gone || Object.keys(NOT_FILLED[key]).length || Object.keys(FROM[key]).length) render(true);
   }
   function viewTool(key) {
     if (!TB) { const i = itemOf('tool:' + key); return `<div class="page step-page tool-page"><header><h1>${esc(i ? i.title : 'Tool')}</h1><p>${esc(i ? i.text : '')}</p></header><p class="loading">Opening its form ...</p></div>`; }
     const t = TB.tools.find(x => x.key === key);
     if (!t) return '<div class="page"><p class="note">That tool is not in this version.</p></div>';
-    if (S.project) setTimeout(() => prefillTool(key), 0);
+    setTimeout(() => prefillTool(key), 0);
     const vals = toolValues[key] || (toolValues[key] = {});
     const running = !!(job && job.status === 'running' && job.tool === key), busy = !!(job && job.status === 'running');
     const basic = t.params.filter(p => !p.advanced), adv = t.params.filter(p => p.advanced);
@@ -2817,6 +2889,7 @@
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.th-sort'); if (b) { e.preventDefault(); sortTable(b); } });
   document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('tw-filter')) filterTable(e.target); });
   document.addEventListener('input', e => { if (e.target.id === 'ask-in') ASK.typed = e.target.value; });
+  document.addEventListener('input', e => { if (e.target.id === 'np-name' || e.target.id === 'np-folder') newProjectGoes(); });
   document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rd) { DET.draft = { ...(DET.draft || {}), [e.target.dataset.rd]: e.target.value }; DET.open = true; } });
   document.addEventListener('toggle', e => { if (e.target.id === 'rep-by') DET.open = e.target.open; }, true);
   document.addEventListener('click', e => {
@@ -2927,18 +3000,7 @@
     const rp = e.target.closest('[data-rep]');
     if (rp) {
       if (rp.disabled) return;
-      const key = rp.dataset.rep;
-      act(async () => {
-        rp.disabled = true; rp.textContent = 'Writing ...';
-        try {
-          const d = await api('/api/report', { key });
-          S = d.state; REP = { folder: S.project.folder, stamp: repStamp(), rows: d.reports, by: (REP || {}).by };
-          const made = d.made, first = made.files[0];
-          toast(`${made.title} written: ${made.files.length} file${made.files.length === 1 ? '' : 's'}.`);
-          render(true);
-          if (first && /\.(html|pdf)$/i.test(first)) window.open(fileUrl(first, made.at), '_blank', 'noopener');
-        } finally { const b = main.querySelector(`[data-rep="${key}"]`); if (b && b.textContent === 'Writing ...') { b.disabled = false; b.textContent = 'Create'; } }
-      });
+      askReport(rp.dataset.rep);
       return;
     }
     const ro = e.target.closest('[data-rep-open]');
@@ -3035,7 +3097,7 @@
       const f = main.querySelector('[data-s="environment"][data-k="sound_power_dba"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); }
     }
     else if (what === 'new') act(async () => { startPanel = null;
-      S = await api('/api/project', { action: 'new', name: $('#np-name').value, folder: $('#np-folder').value, lat: $('#np-lat').value, lon: $('#np-lon').value, elevation_m: $('#np-elev').value, workflow: need || undefined });
+      S = await api('/api/project', { action: 'new', name: $('#np-name').value, into: $('#np-folder').value, lat: $('#np-lat').value, lon: $('#np-lon').value, elevation_m: $('#np-elev').value, workflow: need || undefined });
       view = land('data'); lastError = null; render();
     });
     else if (what === 'open') act(async () => {
@@ -3118,7 +3180,7 @@
   main.addEventListener('change', e => {
     const el = e.target;
     if (el.closest('.sitemap')) return;          // the map's own controls (map.js)
-    if (el.dataset.tp && view.startsWith('tool:')) { EMPTIED[el.type !== 'checkbox' && !el.value.trim() ? 'add' : 'delete'](view.slice(5) + '|' + el.dataset.tp); (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); if ($('#tool-places')) loadToolMap(); }
+    if (el.dataset.tp && view.startsWith('tool:')) { EMPTIED[el.type !== 'checkbox' && !el.value.trim() ? 'add' : 'delete'](emptied(view.slice(5), el.dataset.tp)); (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); if ($('#tool-places')) loadToolMap(); }
     if (el.id === 'watch-on' || el.id === 'watch-min' || el.id === 'watch-stale') {
       act(async () => {
         try { S = await api('/api/watch', { on: $('#watch-on').checked, minutes: $('#watch-min').value, stale_hours: $('#watch-stale').value }); }

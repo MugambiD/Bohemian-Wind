@@ -1425,8 +1425,10 @@ class Project:
                 fetched = buildings.load(f)
             except buildings.BuildingsError as e:
                 raise ProjectError(str(e)) from e
+        within = 0
         if bl is not None and fetched:
             keep = ~bl.in_study_area(np.array([r["lat"] for r in fetched]), np.array([r["lon"] for r in fetched]))
+            within = int((~keep).sum())
             fetched = [r for r, k in zip(fetched, keep.tolist()) if k]
         rows, counts = buildings.combine(fetched, own, grid.to_xy)
         if bl is not None:
@@ -1439,7 +1441,7 @@ class Project:
             from . import confidential  # noqa: PLC0415
             confidential.receptors(self, mine)
             rows = mine + rows
-            counts["baseline"] = len(mine)
+            counts["baseline"], counts["in_baseline"] = len(mine), within
         inside = [r for r in rows if grid.inside(r["x"], r["y"])]
         counts["inside"], counts["outside"] = len(inside), len(rows) - len(inside)
         if outside is not None and len(inside) < len(rows):
@@ -2197,8 +2199,9 @@ class Project:
         if origin["fetched"] or origin["taken_out"] or origin["replaced"]:
             did = ([f"its points stand for {origin['replaced']:,} fetched buildings"] if origin["replaced"] else []) + (
                 [f"it took {origin['taken_out']:,} buildings out"] if origin["taken_out"] else [])
-            log(f"Homes: {origin['fetched']:,} buildings from open data and {origin['yours']:,} of your own file"
-                + ("; " + " and ".join(did) if did else "") + ".")
+            from .environment.buildings import counted  # noqa: PLC0415
+            n = origin["inside"] + origin["outside"]
+            log(f"Homes: {n:,}" + (f": {counted(origin)}" if counted(origin) else " from the open data" if origin["fetched"] == n else "") + ("; " + " and ".join(did) if did else "") + ".")
         if not receptors and not outside:
             log(constraints.NO_HOMES)
         if outside:
@@ -2584,7 +2587,7 @@ class Project:
         grid = self.grid()                      # the whole terrain: it reaches a quarter farther out than the wind map,
         outside: list = []                      # and noise and flicker need its heights only, so homes out there count too
         turbines = lay["positions"]
-        receptors, _ = self.receptors(grid, outside, turbines)
+        receptors, origin = self.receptors(grid, outside, turbines)
         if not receptors and outside:
             raise ProjectError(f"{'The only home lies' if len(outside) == 1 else f'All {len(outside):,} homes lie'} outside "
                                "the terrain of the wind map, so there is nothing to assess. Draw the wind map over a wider "
@@ -2654,7 +2657,7 @@ class Project:
                  + ("; IOA terrain corrections" if gpg else ""))
         sub_f = (f"{self.s['name']}: astronomical worst case for {year}" + (", hills taken into account" if tf else "")
                  + f"; limits {h_lim:g} h a year, {m_lim:g} min a day")
-        out = {"noise": nz, "flicker": fl, "hub_m": hub, "rotor_m": rotor, "confidential": confidential.mark(self)}
+        out = {"noise": nz, "flicker": fl, "hub_m": hub, "rotor_m": rotor, "confidential": confidential.mark(self), "receptor_origin": origin}
         for theme, tag in (("dark", ""), ("light", "_print")):
             out[f"noise_map{tag}"] = self.rel(maps.noise_map(grid, levels, turbines, nz["receptors"], self.path("environment", f"noise_map{tag}.png"),
                                                              limit=limit, theme=theme, subtitle=sub_n, word=maps.receptor_word(receptors)))

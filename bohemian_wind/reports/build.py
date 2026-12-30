@@ -18,6 +18,7 @@ from .. import checked, issuer, trial
 from .. import climate as _climate
 from ..energy.turbine import called
 from ..energy.wakes import WAKE_MODELS
+from ..environment.buildings import counted
 from ..terrain import utm
 from . import figures as fg
 from .kit import NOTICE, Report
@@ -332,8 +333,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
           f"{_heights_text(c)} Between {_day(c['period'][0])} and {_day(c['period'][1])} it gave "
           f"{c['records']:,} valid ten-minute records ({c['recovery_pct']:.1f} % of the period).")
     rows = src.position_rows() + [
-        ("Measurement period", f"{_day(c['period'][0])} to {_day(c['period'][1])} ({len(c.get('monthly') or {})} months touched, "
-                               f"{d.get('months_usable', '?')} with at least 70 % valid data)"),
+        ("Measurement period", f"{_day(c['period'][0])} to {_day(c['period'][1])} ({_climate.length_words(c['period'], d.get('months_usable'))})"),
         (f"Mean wind speed at {top:g} m, measured", f"{c['mean_ws']:.2f} m/s over all valid records"
          + (f"; {c['momm_ws']:.2f} m/s as the mean of monthly means" if c.get("momm_ws") else "")),
         (f"Mean wind speed at {top:g} m, long term", f"{mean:.2f} m/s ({mean_what})"),
@@ -743,7 +743,7 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
           f"({t['source']}), not from the mast's ten-minute records. The top anemometer stands at {top:g} m; the tables cover "
           f"{_day(c['period'][0])} to {_day(c['period'][1])}, with valid data for {c['recovery_pct']:.0f} % of that time.")
     rows = src.position_rows() + [
-        ("Reported period", f"{_day(c['period'][0])} to {_day(c['period'][1])} ({len(months)} months touched, {usable} with at least 70 % valid data; "
+        ("Reported period", f"{_day(c['period'][0])} to {_day(c['period'][1])} ({_climate.length_words(c['period'], usable)}; "
                             f"{c['calendar_months']} of the 12 calendar months)"),
         (f"Mean wind speed at {top:g} m, reported", f"{c['mean_ws']:.2f} m/s over the valid time"
          + (f"; {c['momm_ws']:.2f} m/s as the mean of monthly means" if c.get("momm_ws") else "")),
@@ -1087,7 +1087,8 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     env = src.env
     if env:
         nz, fl = env["noise"], env["flicker"]
-        doc.kv([("Homes assessed", f"{nz['n_receptors']:,}"), ("Nearest home to a turbine", f"{nz.get('nearest_home_m', 0):,.0f} m"),
+        said = counted(env.get("receptor_origin"))
+        doc.kv([("Homes assessed", f"{nz['n_receptors']:,}" + (f": {said}" if said else "")), ("Nearest home to a turbine", f"{nz.get('nearest_home_m', 0):,.0f} m"),
                 ("Noise: level used", f"{nz['limit_dba']:g} dB(A); sound power {nz['sound_power_dba']:g} dB(A) per turbine"),
                 ("Noise: homes above the level", f"{nz['over_limit']:,} ({nz['over_limit_with_uncertainty']:,} with a {nz['uncertainty_db']:g} dB allowance); highest {nz['highest_dba']:.1f} dB(A)"),
                 ("Shadow flicker: limits used", f"{fl['limit_hours_year']:g} hours a year or {fl['limit_min_day']:g} minutes a day, astronomical worst case"),
@@ -1239,7 +1240,8 @@ def summary(project, path, date: datetime | None = None) -> Path:
     doc.h1(titles[5])
     if env:
         nz, fl = env["noise"], env["flicker"]
-        doc.p(f"{nz['n_receptors']:,} homes were assessed. {nz['over_limit']:,} are above the {nz['limit_dba']:g} dB(A) level used; "
+        said = counted(env.get("receptor_origin"))
+        doc.p(f"{nz['n_receptors']:,} homes were assessed{f': {said}' if said else ''}. {nz['over_limit']:,} are above the {nz['limit_dba']:g} dB(A) level used; "
               f"{fl['over_limit']:,} exceed a shadow flicker limit in the astronomical worst case ({fl['with_any_flicker']:,} could see any flicker). "
               f"The nearest home stands {nz.get('nearest_home_m', 0):,.0f} m from a turbine. These are screening results with {_sound(lay, nz)}.")
     else:

@@ -131,12 +131,13 @@ def gather(res: dict, clim: dict, ref: pd.Series, daily_path=None, cell_elevatio
     else:
         out["reason"] = f"Applied. The reference explains {100 * r * r:.0f} % of the mast's month-to-month changes (r {r:.2f} over {n} months)."
     if r * r < floor or res.get("against"):
-        out["guidance"] = _guidance(out, res, clim)
+        out["guidance"] = _guidance(out, res, clim, beside)
     return out
 
 
-def _guidance(e: dict, res: dict, clim: dict) -> list:
-    """What to look at, the likeliest first. Only what these figures point at, then the two steps that always help."""
+def _guidance(e: dict, res: dict, clim: dict, beside: bool = False) -> list:
+    """What to look at, the likeliest first. Only what these figures point at, then the steps that always help. beside: this reference is
+    the second of two."""
     g, r = [], e["r"]
     d = e["ground"]
     if d and abs(d["difference_m"]) >= GROUND_GAP_M:
@@ -166,7 +167,16 @@ def _guidance(e: dict, res: dict, clim: dict) -> list:
     hc = (clim.get("height_choice") or {})
     if hc.get("warning"):
         g.append(f"Another height of the mast has the better record: try {hc['recommended_m']:g} m (Mast data, Height to work from) and compare again.")
-    g.append("Try a second reference: ERA5 for this position, or a nearby station with ten years or more. It is set beside the first, and the closer one is carried.")
+    two = res.get("second")
+    if two:                                                             # a second one was given: advise what is left to do
+        own, other = e["r_squared"], max(0.0, float(two["r"])) ** 2
+        if other > own + 0.01 and other >= float(res.get("min_r2") or 0.0):
+            g.append(f"The other reference follows the mast more closely (r squared {other:.2f} against {own:.2f}): let the closer one be carried (Long-term correction, Reference carried forward).")
+        else:
+            g.append(f"Two references stand beside this mast by now, with an r squared of {own:.2f} and {other:.2f}. A nearby station with ten years or more of its own measurements, or more months "
+                     "from this mast, says more than a third reanalysis.")
+    elif not beside:
+        g.append("Try a second reference: ERA5 for this position, or a nearby station with ten years or more. It is set beside the first, and the closer one is carried.")
     if res.get("applied") is False:
         g.append("Until then the measured mean stands, with the wider uncertainty of a campaign without long-term correction.")
     return g

@@ -2,7 +2,16 @@
 pass for one of the latest, and nothing a user put beside an earlier result is written over."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
+
+
+def safe_name(name: str, instead: str = "project") -> str:
+    """A name as a folder may carry it on every system: the signs that Windows refuses become "_"."""
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(name or "")).strip(" .")
+    if re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", s, re.I):      # names Windows keeps for itself
+        s = "_" + s
+    return s[:120].rstrip(". ") if s.strip("_ ") else instead
 
 
 def fresh_folder(parent, name: str, sep: str = "_") -> Path:

@@ -345,6 +345,20 @@ class App:
         if project and project.s["data"].get("watch"):
             self.start_watch()
 
+    @staticmethod
+    def folder_for(name: str, into=None) -> dict:
+        """Where a new project goes: {"folder", "there"}. It gets a folder of its own name inside the one chosen, or inside the folder
+        for projects. A folder of that very name with nothing in it is the project's own already. there: a project stands there."""
+        from ..folders import safe_name  # noqa: PLC0415
+        own, into = safe_name(name), str(into or "").strip()
+        base = Path(into).expanduser() if into else projects_home()
+        if into and not base.is_absolute():
+            raise ProjectError(f"Give the whole path of the folder to save in, not {into!r}. Browse chooses one.")
+        if (base / "project.json").is_file():
+            raise ProjectError(f"{base} is a project itself. Choose the folder that holds your projects.")
+        f = base if into and base.name.casefold() == own.casefold() and not (base.is_dir() and any(base.iterdir())) else base / own
+        return {"folder": str(f), "there": (f / "project.json").is_file()}
+
     def project_action(self, body: dict) -> dict:
         action = body.get("action")
         if self.busy():
@@ -355,8 +369,7 @@ class App:
             if not name:
                 raise ProjectError("Give the project a name.")
             if not folder:
-                safe = "".join(c if c.isalnum() or c in " -_()" else "_" for c in name).strip() or "project"
-                folder = str(projects_home() / safe)
+                folder = self.folder_for(name, body.get("into"))["folder"]
             self.set_project(Project.create(folder, name, body.get("lat"), body.get("lon"), body.get("elevation_m")))
             if body.get("workflow"):                # a project started from a home card takes that card's workflow
                 from .. import workflows  # noqa: PLC0415
@@ -640,7 +653,8 @@ class App:
         folder = Path(str(body.get("folder") or ""))
         if not any(folder.resolve().is_relative_to(r.resolve()) for r in self.tool_roots() if r.is_dir()) or not (folder / "run.json").is_file():
             raise ProjectError("That run was not found.")
-        return json.loads((folder / "run.json").read_text(encoding="utf-8"))
+        from .. import places  # noqa: PLC0415
+        return places.at_home(json.loads((folder / "run.json").read_text(encoding="utf-8")), folder)
 
     def set_background(self, body: dict) -> dict:
         """The user's choice of what stands behind the maps, kept for this computer."""
@@ -1039,9 +1053,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(body)
+        try:
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        except ConnectionError:                 # the window was closed or has asked for something else since: nobody waits for this answer
+            self.close_connection = True
 
     def _json(self, obj, code: int = 200) -> None:
         self._send(code, jsonout.dumps(obj, default=str).encode("utf-8"), TYPES[".json"])
@@ -1149,6 +1166,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/reports":
             from .. import reporting  # noqa: PLC0415
             self._api(lambda: {"reports": reporting.status(self.app.need_project()), "details": self.app.report_details()})
+        elif path == "/api/project-folder":   # where a new project would go
+            q = urllib.parse.parse_qs(url.query)
+            self._api(lambda: self.app.folder_for((q.get("name") or [""])[0], (q.get("into") or [""])[0]))
         elif path == "/api/prefill":          # a tool opened from a project starts with the project's files
             from .. import workflows  # noqa: PLC0415
             q = urllib.parse.parse_qs(url.query)

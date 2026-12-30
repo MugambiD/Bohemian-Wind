@@ -27,6 +27,22 @@ MIN_MONTH_SHARE = 0.70       # a month counts towards long-term work when at lea
 _gamma = np.vectorize(math.gamma)
 
 
+def span_words(days: float) -> str:
+    """A length of time in one measure everywhere: "10.4 months", and from two years on "3.4 years"."""
+    m = float(days) / (365.25 / 12.0)
+    return f"{m:.1f} months" if m < 24 else f"{m / 12.0:.1f} years"
+
+
+def length_words(period, whole: int | None = None) -> str:
+    """How long a record is, from its first to its last value, and how many of its calendar months are whole enough to count:
+    "10.4 months, 10 of them with at least 70 % valid data"."""
+    a, b = (pd.Timestamp(str(t)) for t in (period[0], period[1]))
+    said = span_words(max((b - a).total_seconds(), 0.0) / 86400.0)
+    if whole is None:
+        return said
+    return said + f", {whole} of them with at least {100 * MIN_MONTH_SHARE:.0f} % valid data" if said.endswith("months") else said + f", {whole} calendar months of it with at least {100 * MIN_MONTH_SHARE:.0f} % valid data"
+
+
 def _num(v):
     try:
         f = float(v)

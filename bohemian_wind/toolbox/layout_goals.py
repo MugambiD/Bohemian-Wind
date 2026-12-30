@@ -9,7 +9,7 @@ from .. import land
 from ..environment import modes, noise
 from ..optimise import OptimiseError, drawing, search, several
 from . import Param, Tool, ToolError, common, register
-from .layout_search import (ACCESS, CAPS, COSTS, GOAL_NAMES, HOMES, KEEP, NONE, NOTE_FULL, NOTE_SEARCH, SEARCH, WHO, common_cautions, example_project, keep, named_points, side_by_side, spread_note,
+from .layout_search import (ACCESS, CAPS, COSTS, GOAL_NAMES, HOMES, KEEP, NONE, NOTE_FULL, NOTE_LINKS, NOTE_SEARCH, SEARCH, WHO, common_cautions, example_project, keep, named_points, side_by_side, spread_note,
                             starts_table, study, write_points)
 from .parcels import PARCELS, RENT_ON, SETBACKS, TERMS, WORDS, load, record_cautions
 from .review import PROJECT
@@ -198,9 +198,9 @@ def run_goal(a: dict, out: Path, log) -> dict:
         cautions.append("The least wake loss is not the most energy: turbines are spread to calmer places to avoid each other.")
     head = (f"{first['turbines']} turbines, {first['net_gwh']:.1f} GWh a year net, wake loss {first['wake_loss_pct']:.1f} %, against {today['net_gwh']:.1f} GWh from {today['turbines']} today."
             if front is None else f"{len(front)} layouts between {' and '.join(search.GOALS[g][0].lower() for g in goals)}: from {min(f['net_gwh'] for f in answers.values()):.1f} to {max(f['net_gwh'] for f in answers.values()):.1f} GWh a year.")
-    return {"headline": head, "tiles": [{"k": h, "v": f"{f['net_gwh']:.1f} GWh", "s": f"{f['turbines']} turbines, wake loss {f['wake_loss_pct']:.1f} %, {f['road_km']:.1f} km of road"} for h, f in zip(heads, cols)],
+    return {"headline": head, "tiles": [{"k": h, "v": f"{f['net_gwh']:.1f} GWh", "s": f"{f['turbines']} turbines, wake loss {f['wake_loss_pct']:.1f} %, {f['road_km']:.1f} km of road and cable between them"} for h, f in zip(heads, cols)],
             "tables": tables, "cautions": cautions,
-            "notes": [x for x in [NOTE_SEARCH, *(spread_note(h, f) for h, f in answers.items()), "The search looks for a good layout under the rules given. It does not prove that no better one exists.",
+            "notes": [x for x in [NOTE_SEARCH, *(spread_note(h, f) for h, f in answers.items()), "The search looks for a good layout under the rules given. It does not prove that no better one exists.", NOTE_LINKS,
                                   f"Kept as drafts: {', '.join(repr(k) for k in kept)}. Open Scenarios, or: bohemian-wind layout use FOLDER NAME." if kept else "", NOTE_FULL] if x],
             "files": files, "images": images, "data": {"today": _plain(today), "layouts": {h: _plain(f) for h, f in answers.items()}, "positions": pos, "goals": goals, "drafts": kept},
             "models_used": ["layout:annealing", "layout:fast_wakes", f"wake:{S.site.wake}"]}

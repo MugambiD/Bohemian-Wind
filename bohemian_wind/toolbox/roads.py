@@ -238,7 +238,7 @@ def run(a: dict, out: Path, log) -> dict:
     return {
         "headline": f"{total / 1000:.1f} km of access road reach {n_ok} of {len(turbines)} turbines at no more than {lim.grade_pct:g} % along the road"
                     + (f", with {len(p['crossings'])} stream crossing(s)." if p["crossings"] else "."),
-        "tiles": [{"k": "Road in all", "v": f"{total / 1000:.2f} km", "s": f"{100 * (total / straight - 1):+.0f} % over the straight lines" if straight else ""},
+        "tiles": [{"k": "Road in all", "v": f"{total / 1000:.2f} km", "s": (f"{100 * (total / straight - 1):+.0f} % over the straight lines; " if straight else "") + "with the stretch on each pad"},
                   {"k": "Steepest stretch", "v": f"{worst:.1f} %", "s": f"limit {lim.grade_pct:g} %"},
                   {"k": "On existing road", "v": f"{reused / 1000:.2f} km" if g.road.any() else "none given", "s": ""},
                   {"k": "Turbines without a road", "v": str(len(p["unreached"])), "s": "see the reasons" if p["unreached"] else ""},
