@@ -46,12 +46,12 @@ HOOK = """() => { const make = window.BWMap.create; window.BWMap.create = (...a)
 
 
 def drawn(page, view: str, seconds: float = 20) -> dict:
-    """Opens a page and waits until its map stands."""
+    """Opens a page and waits until its map stands: the one of now. The map of a moment ago stays there to look at until then, and says so."""
     on_screen.go(page, view)
     seen = {}
 
     def ready() -> bool:
-        if not page.evaluate("() => !!window.__map && window.__map.el.isConnected && !!window.__map.el.querySelector('.leaflet-map-pane')"):
+        if not page.evaluate("() => !!window.__map && window.__map.el.isConnected && !!window.__map.el.querySelector('.leaflet-map-pane') && !document.querySelector('.map-wait')"):
             return False
         seen.update(page.evaluate(SEEN))
         return all(ok for _, ok in seen["pictures"]) and (seen["ink"] > 0 or not seen["on"])
