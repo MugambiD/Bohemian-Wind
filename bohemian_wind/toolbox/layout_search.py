@@ -10,27 +10,28 @@ import numpy as np
 from .. import land, layouts
 from ..optimise import OptimiseError, drawing, owners, search, several
 from ..optimise import site as _site
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register
 from .parcels import PARCELS, RENT_ON, SETBACKS, TERMS, WORDS, load, record_cautions
 from .review import PROJECT, open_project
 
 GOAL_NAMES = {v[0]: k for k, v in search.GOALS.items()}
 NONE = "nothing else"
-COSTS = [Param("capex_per_mw", "Capital cost per MW", "number", low=0, high=1e9, help="Yours; leave empty to take the project's. Without it no cost of energy is given: the program holds no price list."),
-         Param("opex_per_mw_year", "Running cost per MW and year", "number", low=0, high=1e8, advanced=True),
-         Param("link_per_m", "Cables and roads, per metre", "number", low=0, high=1e6, advanced=True),
-         Param("other_capex", "Capital cost that does not depend on the turbines", "number", default=0.0, low=0, high=1e12, advanced=True, help="For example the grid line and the substation: it weighs more on fewer turbines."),
-         Param("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=1e6, help="Needed for the net present value and for a rent that is a share of the revenue."),
-         Param("return_pct", "Return you want, a year", "number", unit="%", low=0, high=40, advanced=True), Param("years", "Life", "number", unit="years", low=1, high=60, advanced=True),
-         Param("currency", "Currency", "text", advanced=True)]
+COSTS = [setting("capex_per_mw", help="Yours; leave empty to take the project's. Without it no cost of energy is given: the program holds no price list."),
+         setting("opex_per_mw_year", advanced=True),
+         setting("link_per_m", advanced=True),
+         setting("other_capex", advanced=True, help="For example the grid line and the substation: it weighs more on fewer turbines."),
+         setting("tariff_per_mwh", help="Needed for the net present value and for a rent that is a share of the revenue."),
+         setting("return_pct", default=ASKED, advanced=True), setting("years", of="project_life", default=ASKED, advanced=True),
+         setting("currency", default=ASKED, advanced=True)]
 SEARCH = [Param("effort", "Effort", "choice", default="quick", choices=tuple(search.EFFORT), help="How many starts and moves: more take longer and find a little more."),
-          Param("seed", "Seed", "integer", default=1, low=0, high=10**9, advanced=True, help="The same seed gives the same layout."),
-          Param("seconds", "Stop after", "number", default=240.0, unit="s", low=5, high=7200, advanced=True)]
+          setting("seed", advanced=True, help="The same seed gives the same layout."),
+          setting("seconds", advanced=True)]
 HOMES = Param("homes_rule", "Noise and flicker at homes", "choice", default=owners.HOMES[0], choices=owners.HOMES,
               help="No worse than today: neither the number of homes over a limit nor the amount over it, all homes added up, may grow. The limits are the project's own.")
-CAPS = [Param("per_parcel", "Most turbines on one parcel", "integer", default=0, low=0, high=500, help="0: no limit.", advanced=True),
-        Param("per_owner", "Most turbines on one owner's land", "integer", default=0, low=0, high=500, help="0: no limit.", advanced=True)]
-ACCESS = [Param("access_lat", "Where the road reaches the site, latitude", "number", low=-90, high=90, advanced=True), Param("access_lon", "Where the road reaches the site, longitude", "number", low=-180, high=180, advanced=True)]
+CAPS = [setting("per_parcel", advanced=True, help="0: no limit."),
+        setting("per_owner", advanced=True, help="0: no limit.")]
+ACCESS = [setting("access_lat", advanced=True), setting("access_lon", advanced=True)]
 KEEP = Param("keep_drafts", "Keep the layouts found as drafts in the project", "bool", default=False,
              help="They then stand under Scenarios, to be used and run in full. Nothing kept before is changed.")
 WHO = Param("taking_part", "Who takes part today", "choice", default="all but refused", choices=land.TAKING_PART)
@@ -396,12 +397,12 @@ register(Tool(
     "Takes one or more landowners out of a project's layout, or adds them: the turbines lost, those that can be placed again, and a new layout, side by side, with energy, roads, homes, rent and cost; and what each owner is worth to the project.",
     [PROJECT, PARCELS, Param("out", "Owners or parcels that leave", "text", help="Names as in the file, with ';' between them. An owner leaves with every parcel."),
      Param("added", "Owners or parcels that join", "text", help="Names as in the file, with ';' between them."), WHO, TERMS,
-     Param("n_turbines", "Turbines wanted", "integer", low=1, high=300, help="Leave empty to keep today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS,
+     setting("n_turbines", help="Leave empty to keep today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS,
      Param("owner_table", "Show what each owner is worth", "bool", default=True), *SEARCH, KEEP],
     run_owner, gives="Three answers beside today's layout, turbine by turbine, the worth of each owner, maps, and the positions as GeoJSON and KML.", label="Experimental", example=_example_owner))
 
 register(Tool(
     "signed_land", "Layouts on signed land", "Explore",
     "The layout the signed land allows, the one with the land in negotiation, and the one with every parcel, side by side; and what the next signature would bring.",
-    [PROJECT, PARCELS, TERMS, Param("n_turbines", "Most turbines", "integer", low=1, high=300, help="Leave empty for today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS, *SEARCH, KEEP],
+    [PROJECT, PARCELS, TERMS, setting("n_turbines", label="Most turbines", help="Leave empty for today's number."), HOMES, *SETBACKS, *COSTS, *CAPS, *ACCESS, RENT_ON, WORDS, *SEARCH, KEEP],
     run_signed, gives="One table across the states of the agreements, maps, the positions as files, and the owners to see next.", label="Experimental", example=_example_signed))

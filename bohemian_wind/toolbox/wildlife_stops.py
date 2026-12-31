@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register, remark
 from .demand import MONTHS
 from .. import tables
@@ -169,13 +170,13 @@ register(Tool(
     "wildlife_stops", "Stops for wildlife: time and energy", "Design",
     "A timetable of stops from rules you type (months, hours round sunset and sunrise, low wind, warm air, no rain) and the share of the time and energy it takes, hour by hour.",
     [Param("generation", "Hourly output", "file", required=True, help="A layout's hourly_output_typical_year.csv, or a table with an output in MW, wind speed and temperature, and month, day, hour or time."),
-     Param("latitude", "Latitude", "number", required=True, low=-66, high=66), Param("longitude", "Longitude", "number", required=True, low=-180, high=180),
-     Param("utc_offset_h", "Clock of the output, hours from UTC", "number", required=True, low=-12, high=14, help="East Africa is 3."),
+     setting("latitude", low=-66, high=66, required=True), setting("longitude", required=True),
+     setting("utc_offset_h", of="clock_of_the_record", label="Clock of the output, hours from UTC", default=ASKED, required=True, help="East Africa is 3."),
      Param("rules", "Rules", "file", help="CSV: name, months, from, to, wind_below, temp_above, rain_below, turbines_pct. Empty: one rule from the figures below."),
      Param("months", "Months", "text", help="Such as 4-10, or 11-2 over the turn of the year. Empty: all."),
      Param("start", "From", "text", default="sunset", help="sunset, sunset-0.5 (half an hour before), sunrise+1 or a time such as 18:30."), Param("end", "To", "text", default="sunrise"),
      Param("wind_below", "Wind at the hub below", "number", unit="m/s", low=0, high=40, help="From your ecologist or the authority: the program suggests no figure."),
      Param("temp_above", "Air warmer than", "number", unit="°C", low=-40, high=50), Param("rain_below", "Rain below", "number", unit="mm/h", low=0, high=200, help="Used only when the file has a column rain_mm."),
-     Param("turbines_pct", "Share of the turbines that stop", "number", default=100.0, unit="%", low=0, high=100),
-     Param("year", "Year for the sun", "integer", low=1950, high=2099, advanced=True, help="When the file has no year. Default: next year.")],
+     setting("turbines_pct"),
+     setting("year", advanced=True, help="When the file has no year. Default: next year.")],
     run, gives="Hours and energy lost by rule and month, the clock times through the year, every record with what is left, and the rules in the form a loss table reads.", label="Experimental", example=_example))

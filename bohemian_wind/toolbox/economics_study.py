@@ -15,6 +15,7 @@ import numpy as np
 
 from ..economics import cashflow as cf
 from ..economics import study as st
+from ..definitions import setting
 from . import Param, Tool, common, econkit, register
 from .econkit import num
 
@@ -168,8 +169,8 @@ register(Tool(
     "From the lows and highs in your cost table: what each input does by itself, what all of them do together, and the value of each at which the project breaks even.",
     [econkit.COSTS] + econkit.SIZE
     + [Param("ranges", "Ranges of the other inputs", "text", help=f"For example: tariff_per_mwh -5% to +5%; energy_gwh 140 to 170. Names: {', '.join(st.INPUTS)}."),
-       Param("link_costs", "How far the cost items go together", "number", default=0.5, low=0, high=1, help="0: each on its own. 1: all in step. A provisional value half way: the result shows both ends beside it.")]
+       setting("link_costs", help="0: each on its own. 1: all in step. A provisional value half way: the result shows both ends beside it.")]
     + econkit.money_params() + econkit.P90_PARAMS + econkit.FILES
-    + [Param("seed", "Seed of the draws", "integer", default=1, low=0, high=1000000, advanced=True, help="The same seed gives the same figures.")],
+    + [setting("seed", advanced=True, help="The same seed gives the same figures.")],
     run, gives="Each input at its low and high, the spread over all ranges, the P50 and (where the project may have one) the P90 case, break-even values, and two tables of two inputs together.",
     label="Experimental", example=_example))

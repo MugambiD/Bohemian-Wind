@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from ..flow import roughness as R
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 
@@ -148,15 +149,14 @@ register(Tool(
     "land_cover", "Land cover and roughness", "Design",
     "What covers the ground round a site, how rough it is, and what that does to the wind at hub height, by direction. Gives the wind map its roughness.",
     [Param("project", "Project", "folder", help="Takes the site's position, and keeps the land cover in the project for the wind map."),
-     Param("lat", "Latitude", "number", low=-60, high=83), Param("lon", "Longitude", "number", low=-180, high=180),
-     Param("source", "Land cover from", "choice", default="ESA WorldCover (download)", choices=("ESA WorldCover (download)", "file"), words={"ESA WorldCover (download)": "ESA WorldCover, downloaded now", "file": "A file of mine"},
-           help="The download reads a few MB of a free, open map and is kept on this computer. Or give your own GeoTIFF."),
+     setting("lat", low=-60, high=83), setting("lon"),
+     setting("source", of="land_cover_source", choices=("ESA WorldCover (download)", "file"), words={"ESA WorldCover (download)": "ESA WorldCover, downloaded now", "file": "A file of mine"}, help="The download reads a few MB of a free, open map and is kept on this computer. Or give your own GeoTIFF."),
      Param("file", "Land-cover file", "file", help="A GeoTIFF in latitude and longitude, with ESA WorldCover classes, or with your own classes and table, or with roughness lengths."),
      Param("holds", "The file holds", "choice", default="land-cover classes", choices=("land-cover classes", "roughness length"), advanced=True),
      Param("trees", "Tree heights as well (download)", "bool", default=False,
            help="A free, open world map of tree heights, 10 m cells, a few MB. Forests then have a height and lift the wind, and are no longer only rough ground."),
      Param("trees_file", "Your own map of tree heights", "file", help="A GeoTIFF of heights above the ground in metres, in any map projection.", advanced=True),
      Param("table", "Your own table of roughness lengths", "file", help="CSV with the columns class and z0_m; low_m and high_m if known."),
-     Param("half_km", "Half-width of the map area", "number", default=10.0, unit="km", low=2, high=30, help="The land cover is read 20 km beyond it: the wind brings its past along."),
-     Param("height_m", "Height", "number", default=100.0, unit="m", low=10, high=300)],
+     setting("half_km", of="land_cover_area", help="The land cover is read 20 km beyond it: the wind brings its past along."),
+     setting("height_m", of="wind_height")],
     run, gives="Shares of land cover, roughness by direction, its effect on the wind at the height, and a file for the wind map.", label="Experimental", example=_example))

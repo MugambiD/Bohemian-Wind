@@ -7,6 +7,7 @@ import numpy as np
 
 from ..civil import CivilError
 from ..civil import roads as road
+from ..definitions import setting
 from . import Param, Tool, ToolError, civilkit, common, keepout, register
 
 CLASSES = (4.0, 8.0, 10.0, 12.0)
@@ -30,14 +31,11 @@ def limits(a: dict) -> tuple:
 
 
 def assumptions(a: dict, lim, cell: float) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
+    from ..assumptions import rows_table, rule_row, setting_row  # noqa: PLC0415
     maker = "The transport and crane requirements of the turbine chosen."
     d = road.Limits()
-    rows = [rule_row("Steepest gradient along the road", d.grade_pct, "%", "As in a published wind farm assessment (Ballycar, Ireland, 2024: 12 % or less on most of the site).", maker, run_value=lim.grade_pct),
-            rule_row("Least radius of the centre line", d.radius_m, "m", "A working value; give the blade length to work it out.", maker, run_value=lim.radius_m),
-            rule_row("Running width", d.width_m, "m", "As in the same assessment.", maker, run_value=lim.width_m),
-            rule_row("Steepest ground across the road", d.cross_pct, "%", "FAO Conservation Guide 13/5 cuts the whole width into the hill above 50 to 55 %.", "The civil works contractor.", run_value=lim.cross_pct),
-            rule_row("Cells the ground is searched on", 30.0, "m", "The spacing of the public heights.", "A survey.", run_value=round(cell, 1)),
+    rows = [setting_row("max_gradient_pct", lim.grade_pct), setting_row("min_radius_m", lim.radius_m), setting_row("width_m", lim.width_m, "running_width"), setting_row("max_cross_pct", lim.cross_pct),
+            setting_row("cell_m", round(cell, 1), "road_search_cell"),
             rule_row("Gradient allowed in a hairpin", d.hairpin_grade_pct, "%", "Gentler than the road, for the pull of a long load.", maker),
             rule_row("A metre of existing road against a new one", d.reuse, "", "Widening and a new surface, not a new road.", "A visit to the road."),
             rule_row("A stream crossing counts as", d.crossing_m, "m of road", "Makes the route avoid needless crossings.", "The drainage design.")]
@@ -255,28 +253,28 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 ROAD_PARAMS = [
-    Param("entrance_lat", "Entrance, latitude", "number", low=-90, high=90, help="Where the road comes in from outside."),
-    Param("entrance_lon", "Entrance, longitude", "number", low=-180, high=180),
+    setting("entrance_lat", help="Where the road comes in from outside."),
+    setting("entrance_lon"),
     Param("existing_roads", "Existing roads", "file", help="Optional: lines a delivery could use. New roads may leave from any of them, and running along one costs less."),
     Param("streams", "Streams and rivers", "file", help="Optional: mapped streams, as lines. Without them, drainage lines are worked out from the terrain."),
     Param("baseline", "Site baseline", "file", help="Optional: roads keep out of nests, sacred sites, wetlands and the like."),
     keepout.param("Roads keep out of its areas without any works."),
     civilkit.TERRAIN, civilkit.PROJECT,
-    Param("max_gradient_pct", "Steepest gradient along the road", "number", default=12.0, unit="%", low=2, high=25, help="Provisional. The transport manual of the turbine chosen gives its own."),
-    Param("min_radius_m", "Least radius of the curves", "number", default=50.0, unit="m", low=10, high=300, help="On the centre line."),
+    setting("max_gradient_pct", help="Provisional. The transport manual of the turbine chosen gives its own."),
+    setting("min_radius_m", help="On the centre line."),
     Param("blade_m", "Blade length", "number", unit="m", low=10, high=150, help="Optional: works out the radius a blade on a trailer needs, and uses it when it is larger."),
-    Param("width_m", "Running width", "number", default=5.0, unit="m", low=2.5, high=15),
-    Param("clear_width_m", "Strip kept clear on bends", "number", default=15.0, unit="m", low=5, high=60, advanced=True, help="With a blade length: the strip its whole sweep must stay inside."),
-    Param("bogie_share", "Blade held between, share of its length", "number", default=0.6, low=0.3, high=0.95, advanced=True, help="From the front support to the rear axles."),
-    Param("rear_steering", "Steering of the rear axles", "number", default=1.0, low=0, high=1, advanced=True, help="1: they follow the front support's circle. 0: fixed axles."),
-    Param("wheelbase_m", "Wheelbase of the delivery truck, in all", "number", default=15.0, unit="m", low=4, high=60, advanced=True, help="For the widening of the running surface on curves."),
-    Param("max_cross_pct", "Steepest ground across the road", "number", default=50.0, unit="%", low=5, high=120, advanced=True),
+    setting("width_m", of="running_width"),
+    setting("clear_width_m", advanced=True, help="With a blade length: the strip its whole sweep must stay inside."),
+    setting("bogie_share", advanced=True, help="From the front support to the rear axles."),
+    setting("rear_steering", advanced=True, help="1: they follow the front support's circle. 0: fixed axles."),
+    setting("wheelbase_m", advanced=True, help="For the widening of the running surface on curves."),
+    setting("max_cross_pct", advanced=True),
     Param("hairpins", "Hairpin bends", "bool", default=True, advanced=True),
-    Param("stream_km2", "Land draining to a stream, at least", "number", default=1.0, unit="km²", low=0, high=1000, advanced=True, help="For drainage lines worked out from the terrain; 0 leaves them out."),
-    Param("cell_m", "Cells the ground is searched on", "number", default=30.0, unit="m", low=10, high=200, advanced=True),
+    setting("stream_km2", advanced=True, help="For drainage lines worked out from the terrain; 0 leaves them out."),
+    setting("cell_m", of="road_search_cell", advanced=True),
     Param("smooth_m", "Ground smoothed over", "number", unit="m", low=0, high=500, advanced=True, help="What cut and fill levels out before the gradient is judged. Empty: two cells. 0: not smoothed."),
-    Param("side_cut", "Cut slopes, horizontal to 1 vertical", "number", default=1.0, low=0, high=5, advanced=True),
-    Param("side_fill", "Fill slopes, horizontal to 1 vertical", "number", default=1.5, low=0.5, high=5, advanced=True)]
+    setting("side_cut", advanced=True),
+    setting("side_fill", advanced=True)]
 
 register(Tool(
     "access_roads", "Access roads over the terrain", "Design",

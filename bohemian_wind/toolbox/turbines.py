@@ -14,14 +14,13 @@ from .. import checked
 from ..climate import span_words
 from ..turbines import TurbineError, definition, density, energy, formats, generic, invented, library, operation, series
 from ..turbines import suitability as su
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register, remark
 
 LIBRARY = Param("library", "Library folder", "text", advanced=True, help="Leave empty for the usual one: 'Bohemian Wind projects/Turbine library' in your home folder.")
 TURBINE = Param("turbine", "Turbine", "text", required=True, help="A turbine of your library by its name or reference (my-turbine, my-turbine@2), or a public one such as reference:iea-3.4-130. "
                                                                  "The tool 'Turbine library' lists them.")
-METHOD = Param("method", "Scaling to the site's air", "choice", default="iec", choices=tuple(density.METHODS), advanced=True,
-               words={"iec": "The usual cube root (IEC 61400-12-1)", "refined": "Refined near rated power (Svenningsen 2010)"},
-               help="Used where the turbine has no tables on both sides of the site's density.")
+METHOD = setting("method", of="scaling_to_the_air", choices=tuple(density.METHODS), words={"iec": "The usual cube root (IEC 61400-12-1)", "refined": "Refined near rated power (Svenningsen 2010)"}, advanced=True, help="Used where the turbine has no tables on both sides of the site's density.")
 PRIVATE = "This result shows figures marked as not to be passed on: keep the run folder to yourself."
 COLOURS = ("#0f5c63", "#c2571a", "#5b4b8a", "#3b7d3a", "#8a6d1c", "#7a2f45", "#33658a", "#555555")
 f1 = lambda v, d=1: "not given" if v is None else f"{v:,.{d}f}"  # noqa: E731
@@ -143,7 +142,7 @@ register(Tool(
     "Read a turbine from CSV, Excel, WAsP .wtg, JSON or YAML, see its curves checked against physics, and keep it in the library on this computer.",
     [Param("file", "Turbine file", "file", required=True, help="CSV or Excel with wind speed (m/s), power and thrust coefficient; a WAsP .wtg; windIO, FLORIS or turbine-models YAML; or the program's own JSON."),
      Param("name", "Name", "text", help="Only what the file does not say, or gets wrong, needs filling in below."), Param("maker", "Maker", "text"),
-     Param("rated_kw", "Rated power", "number", unit="kW", low=0.1, high=50000), Param("rotor_m", "Rotor diameter", "number", unit="m", low=1, high=400),
+     setting("rated_kw", default=ASKED), setting("rotor_m", default=ASKED),
      Param("hub_heights_m", "Hub heights", "text", help="In metres, for example 110; 130."),
      Param("air_density", "Air density of the curve", "number", unit="kg/m³", low=0.7, high=1.4, help="Only when the file does not state it: see the maker's document."),
      Param("power_unit", "Unit of the power", "choice", choices=("kW", "MW", "W"), help="Only when the heading does not name it."),
@@ -151,7 +150,7 @@ register(Tool(
      Param("cut_in", "Cut-in wind speed", "number", unit="m/s", low=0, high=10, advanced=True), Param("cut_out", "Cut-out wind speed", "number", unit="m/s", low=10, high=50, advanced=True),
      Param("recut_in", "Re-cut-in wind speed after a storm", "number", unit="m/s", low=8, high=50, advanced=True),
      Param("regulation", "Power regulation", "choice", default="as in the file", choices=("as in the file", "pitch", "stall"), advanced=True),
-     Param("kind", "Where the figures come from", "choice", default="as in the file", choices=("as in the file",) + definition.KINDS),
+     setting("kind", of="kind_of_curve", choices=("as in the file",) + definition.KINDS),
      Param("document", "Source document", "text", help="Its name and number."), Param("document_date", "Date of the document", "text", help="YYYY-MM-DD"),
      Param("entered_by", "Entered by", "text"), Param("may_share", "May these figures be passed on?", "choice", default="not said", choices=("not said", "yes", "no"),
                                                       help="A manufacturer's figures count as private until you say yes."),
@@ -235,11 +234,11 @@ register(Tool(
 # ---------- the wind a tool works on ----------
 
 WIND = [Param("project", "Project folder", "folder", help="A project whose mast data has been checked: its sectors, shear and long-term scale are used."),
-        Param("mean_ws", "Or a mean wind speed", "number", unit="m/s", low=2, high=15), Param("weibull_k", "Weibull shape", "number", default=2.0, low=1.0, high=4.0, advanced=True),
-        Param("at_height_m", "Height of that mean wind", "number", unit="m", low=10, high=300, help="Default: the hub height."),
-        Param("shear", "Shear exponent", "number", low=-0.1, high=0.6, advanced=True, help="To carry a typed mean wind to the hub. Default 0.14, or the project's own."),
-        Param("air_density_site", "Air density at the hub", "number", unit="kg/m³", low=0.6, high=1.4, help="Default: the project's, else from the elevation."),
-        Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=5500, advanced=True)]
+        setting("mean_ws"), setting("weibull_k", low=1.0, high=4.0, advanced=True),
+        setting("at_height_m", help="Default: the hub height."),
+        setting("shear", of="shear_exponent", advanced=True, help="To carry a typed mean wind to the hub. Default 0.14, or the project's own."),
+        setting("air_density_site", help="Default: the project's, else from the elevation."),
+        setting("elevation_m", advanced=True)]
 
 
 class Wind:
@@ -441,7 +440,7 @@ def run_density(a: dict, out: Path, log) -> dict:
 register(Tool(
     "turbine_density", "Power curve in the site's air", "Design",
     "Carry a turbine's curve to the air density of the site, by the maker's tables or by scaling, and see what each way makes of a year's energy.",
-    [TURBINE, Param("mode", "Operating mode", "text", help="Default: the normal one."), Param("hub_m", "Hub height", "number", unit="m", low=10, high=300, help="Default: the turbine's first.")] + WIND + [METHOD, LIBRARY],
+    [TURBINE, Param("mode", "Operating mode", "text", help="Default: the normal one."), setting("hub_m", default=ASKED, help="Default: the turbine's first.")] + WIND + [METHOD, LIBRARY],
     run_density, gives="The curve at the site's density, a year's energy by each way, and how well a scaling finds the maker's own tables.", label="Experimental", example=_density_example))
 
 
@@ -550,10 +549,10 @@ register(Tool(
     [TURBINE, TIMES, Param("project", "Or a project folder", "folder", help="Its checked records, shear, long-term scale and air density are used."),
      Param("schedule", "Schedule of modes", "file", help="CSV: name, mode, from_hour, to_hour, months, from_deg, to_deg, ws_min, ws_max, temp_min, temp_max, reason. The mode is one of the turbine's, or stop. "
                                                          "The first rule that fits decides."),
-     Param("clock_offset_h", "Hours to add to the record's clock for local time", "number", default=0.0, low=-14, high=14, help="Loggers often run on UTC."),
-     Param("hub_m", "Hub height", "number", unit="m", low=10, high=300, help="Default: the project's when its layout uses this turbine, else the turbine's first."), Param("mast_height_m", "Measurement height to use", "number", unit="m", low=5, high=300, advanced=True),
-     Param("shear", "Shear exponent", "number", low=-0.1, high=0.6, advanced=True, help="Default: the project's, or the record's own."),
-     Param("air_density_site", "Air density at the hub", "number", unit="kg/m³", low=0.6, high=1.4), Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=5500, advanced=True), METHOD, LIBRARY],
+     setting("clock_offset_h", help="Loggers often run on UTC."),
+     setting("hub_m", default=ASKED, help="Default: the project's when its layout uses this turbine, else the turbine's first."), setting("mast_height_m", of="work_height", advanced=True),
+     setting("shear", of="shear_exponent", advanced=True, help="Default: the project's, or the record's own."),
+     setting("air_density_site"), setting("elevation_m", advanced=True), METHOD, LIBRARY],
     run_operation, gives="Each loss with its hours and basis, the energy of each mode, and the power record by record.", label="Experimental", example=_operation_example))
 
 
@@ -723,10 +722,10 @@ register(Tool(
     "Set a site beside the limits of a turbine's design class, item by item: 50-year wind, gust, turbulence with and without wakes, shear, inflow angle, air. Never an overall verdict.",
     [TURBINE, TIMES, Param("project", "Or a project folder", "folder", help="Its checked records, wind map, layout and terrain are used, and every turbine of the layout is screened."),
      Param("wind_class", "Wind class", "choice", choices=("I", "II", "III", "S"), help="Default: the turbine's own. For S, type the limits below."), Param("turbulence_class", "Turbulence class", "choice", choices=("A+", "A", "B", "C", "S")),
-     Param("hub_m", "Hub height", "number", unit="m", low=10, high=300, help="Default: the project's when its layout uses this turbine, else the turbine's first."), Param("mast_height_m", "Measurement height to use", "number", unit="m", low=5, high=300, advanced=True),
-     Param("air_density_site", "Air density at the hub", "number", unit="kg/m³", low=0.6, high=1.4), Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=5500, advanced=True),
-     Param("shear", "Shear exponent of the mean wind", "number", low=-0.1, high=0.6, advanced=True), Param("extreme_shear", "Shear exponent of the 50-year wind", "number", default=su.EXTREME_SHEAR, low=0, high=0.3, advanced=True),
-     Param("wohler_m", "Wöhler exponent for turbulence with wakes", "number", default=10.0, low=3, high=15, advanced=True),
+     setting("hub_m", default=ASKED, help="Default: the project's when its layout uses this turbine, else the turbine's first."), setting("mast_height_m", of="work_height", advanced=True),
+     setting("air_density_site"), setting("elevation_m", advanced=True),
+     setting("shear", of="shear_exponent", label="Shear exponent of the mean wind", advanced=True), setting("extreme_shear", advanced=True),
+     setting("wohler_m", advanced=True),
      Param("structure_factor", "Factor for the turbulence components", "number", low=1.0, high=1.3, advanced=True, help="Default 1; 1.15 where the ground round the mast is complex.")] + LIMITS + [LIBRARY],
     run_suitability, gives="A table of items, each within, outside or not known; the 50-year wind by every way with its range; turbulence by wind speed; every turbine of the layout.", label="Experimental",
     example=_suitability_example))

@@ -7,6 +7,7 @@ import numpy as np
 
 from ..electrical import ElectricalError, collector
 from ..electrical import export as ex
+from ..definitions import setting
 from . import Param, Tool, ToolError, civilkit, common, register
 from .collector import PROJECT, SCALE, duration_of, own_year, typed_wind
 from .. import tables
@@ -80,15 +81,8 @@ def connection(d: dict, a: dict, mva: float, station: dict | None) -> tuple:
 
 
 def assumptions(a: dict) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    grid = "The connection agreement and the grid code."
-    return rows_table([
-        rule_row("Hot air for the rating of the line", 40.0, "°C", "With slow wind, full sun (1,000 W/m²) and a conductor at 75 °C.", "Weather measured along the route.", run_value=float(a["hot_air_c"])),
-        rule_row("Slow wind for the rating of the line", 0.6, "m/s", "Across the line; common in line ratings.", "Weather measured along the route.", run_value=float(a["slow_wind_ms"])),
-        rule_row("Yearly mean air at the transformers", 25.0, "°C", "Each degree over 20 °C takes 1 per cent off their rating.", "The site's own temperature.", run_value=float(a["mean_air_c"])),
-        rule_row("Transformers side by side", 2, "", "One can fail and part of the farm still feeds in.", "The substation design.", run_value=int(a["transformers"])),
-        rule_row("Power factor at the point of connection", 0.95, "", "Wanted both ways at full load.", grid, run_value=float(a["power_factor"])),
-        rule_row("Line longer than the straight way by", 1.1, "times", "For a connection given by its place.", "The route survey.", run_value=float(a["route_factor"]))])
+    from ..assumptions import rows_table, setting_row  # noqa: PLC0415
+    return rows_table([setting_row("power_factor", a["power_factor"], "power_factor_at_the_grid"), *[setting_row(k, a[k]) for k in ("hot_air_c", "slow_wind_ms", "mean_air_c", "transformers", "route_factor")]])
 
 
 def _example(folder: Path) -> dict:
@@ -216,33 +210,33 @@ def run(a: dict, out: Path, log) -> dict:
 register(Tool(
     "grid_connection", "Substation and line to the grid", "Decide",
     "Connections side by side: transformers, line, what each can carry, losses and energy delivered over the year, voltage, and the reactive power to add. No ranking, and no grid study.",
-    [Param("farm_mw", "Power of the wind farm", "number", required=True, unit="MW", low=0.1, high=5000),
+    [setting("farm_mw", required=True),
      Param("alternatives", "Connections to compare", "file", help="Optional: a CSV, one connection a row. Needed: name, voltage_kv, and length_km or latitude and longitude. If you like: " + ", ".join(COLUMNS[5:]) + "."),
-     Param("length_km", "Or the length of the line", "number", unit="km", low=0, high=600, help="Without a file: one length, at each voltage below."),
+     setting("length_km", label="Or the length of the line", help="Without a file: one length, at each voltage below."),
      Param("voltages_kv", "Voltages to compare", "text", default="66, 132", help="kV, with commas between them. Used without a file."),
-     Param("aluminium_mm2", "Aluminium in each conductor", "number", default=240.0, unit="mm²", low=25, high=1000, help="For the example conductor, when none is given in the file."),
+     setting("aluminium_mm2", help="For the example conductor, when none is given in the file."),
      Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv. Without it the project below is used, and without a project the wind climate you type."),
      PROJECT,
-     Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
-     Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6), SCALE,
-     Param("power_factor", "Power factor wanted at the connection", "number", default=0.95, low=0.8, high=1.0),
-     Param("turbine_pf", "Power factor the turbines can hold", "number", default=1.0, low=0.8, high=1.0, help="1: they give no reactive power. 0.95 is common; the maker says."),
+     setting("weibull_a", help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
+     setting("weibull_k"), SCALE,
+     setting("power_factor", of="power_factor_at_the_grid"),
+     setting("turbine_pf", help="1: they give no reactive power. 0.95 is common; the maker says."),
      Param("collector_loss_pct", "Energy lost in the cables before the substation", "number", unit="%", low=0, high=30, help="From the tool Cables from the turbines to the substation. In a project it is filled in from its newest run."),
-     Param("collector_mvar", "Reactive power the collector cables make", "number", default=0.0, unit="Mvar", low=0, high=200, help="From the collector network tool."),
-     Param("transformers", "Transformers side by side", "integer", default=2, low=1, high=8),
+     setting("collector_mvar", help="From the collector network tool."),
+     setting("transformers"),
      Param("transformer_mva", "Rating of each transformer", "number", unit="MVA", low=0.5, high=1000, help="Empty: the smallest common size that carries the farm."),
-     Param("loss_value", "Value of a lost MWh", "number", low=0, high=1e6, help="Optional: puts the lost energy beside your costs."),
-     Param("substation_lat", "Substation, latitude", "number", low=-90, high=90, advanced=True, help="For connections given by their place."),
-     Param("substation_lon", "Substation, longitude", "number", low=-180, high=180, advanced=True),
-     Param("route_factor", "Line longer than the straight way by", "number", default=1.1, unit="times", low=1, high=3, advanced=True),
-     Param("mean_air_c", "Yearly mean air at the transformers", "number", default=25.0, unit="°C", low=-20, high=45, advanced=True),
-     Param("overload_pct", "Overload allowed on the transformers", "number", default=0.0, unit="%", low=0, high=50, advanced=True),
-     Param("hot_air_c", "Hot air for the rating of the line", "number", default=40.0, unit="°C", low=0, high=55, advanced=True),
-     Param("slow_wind_ms", "Slow wind for the rating of the line", "number", default=0.6, unit="m/s", low=0, high=10, advanced=True),
-     Param("voltage_limit_pct", "Voltage change to warn at", "number", default=5.0, unit="%", low=0.5, high=20, advanced=True),
-     Param("rated_speed_ms", "Rated wind speed of the plain power curve", "number", default=12.0, unit="m/s", low=6, high=20, advanced=True),
-     Param("frequency_hz", "Grid frequency", "number", default=50.0, unit="Hz", low=16, high=60, advanced=True),
-     Param("years", "Life", "number", default=25.0, unit="years", low=1, high=60, advanced=True),
-     Param("return_pct", "Return you want, a year", "number", default=8.0, unit="%", low=0, high=40, advanced=True),
-     Param("currency", "Currency", "text", default="USD", advanced=True)],
+     setting("loss_value", help="Optional: puts the lost energy beside your costs."),
+     setting("substation_lat", advanced=True, help="For connections given by their place."),
+     setting("substation_lon", advanced=True),
+     setting("route_factor", advanced=True),
+     setting("mean_air_c", advanced=True),
+     setting("overload_pct", advanced=True),
+     setting("hot_air_c", advanced=True),
+     setting("slow_wind_ms", advanced=True),
+     setting("voltage_limit_pct", advanced=True),
+     setting("rated_speed_ms", advanced=True),
+     setting("frequency_hz", advanced=True),
+     setting("years", of="project_life", advanced=True),
+     setting("return_pct", advanced=True),
+     setting("currency", advanced=True)],
     run, gives="What each connection carries, loses and delivers, its voltage and reactive power, your costs, and what only a grid study can say.", label="Experimental", example=_example))

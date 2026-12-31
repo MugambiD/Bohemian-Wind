@@ -11,11 +11,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..definitions import start
+
 SECTION = "economics"
-START = {"return_pct": 8.0, "years": 25, "ageing_pct": 0.0, "build_pct": "100"}            # where every project starts
+START = {"return_pct": start("return_wanted"), "years": start("project_life"), "ageing_pct": start("ageing"), "build_pct": start("years_of_construction")}            # where every project starts
 GIVEN = ("tariff_per_mwh", "costs")                                                       # nothing to start from: the program holds no price
 MORE = ("first_years_pct", "curtailment_pct", "tariff_years", "after_per_mwh", "tariff_table", "tariff_rise_pct", "inflation_pct", "terms", "running_rise_pct", "start_year")
-PLAIN = {"curtailment_pct": 0.0, "terms": "real", "running_rise_pct": 0.0}               # of these, what says the same as nothing at all
+PLAIN = {"curtailment_pct": start("curtailment"), "terms": start("real_or_nominal"), "running_rise_pct": start("rise_of_running_costs")}               # of these, what says the same as nothing at all
 KEYS = (*START, *GIVEN, *MORE)
 PAID = ("tariff_per_mwh", "tariff_years", "after_per_mwh", "tariff_table", "tariff_rise_pct", "start_year")          # what is earned: the cost of energy does not move with it
 FILES = ("costs", "tariff_table")

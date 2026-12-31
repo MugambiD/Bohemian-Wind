@@ -13,6 +13,7 @@ import numpy as np
 
 from ..economics import cashflow as cf
 from ..economics import costs
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, econkit, register
 
 ILLUSTRATIONS = ("no", "tax", "tax and a loan")
@@ -144,7 +145,7 @@ register(Tool(
        Param("finance_pct", "Rate at which spending is financed, for the modified return", "number", unit="%", low=0, high=40, advanced=True, help="Leave empty to use the return you want."),
        Param("illustrate", "Show the effect of tax and a loan", "choice", default="no", choices=ILLUSTRATIONS, advanced=True, help="An illustration of the effect, not a financing model. Needs a tariff and your own rates."),
        Param("tax_pct", "Tax rate", "number", unit="%", low=0, high=90, advanced=True), Param("writing_off", "How the capital is written off", "choice", default=cf.STRAIGHT, choices=(cf.STRAIGHT, cf.DECLINING), advanced=True),
-       Param("writing_off_years", "Years over which it is written off", "integer", default=20, unit="years", low=1, high=60, advanced=True, help="A working value: the tax law of the country sets it."),
+       setting("writing_off_years", advanced=True, help="A working value: the tax law of the country sets it."),
        Param("loan_share_pct", "Loan, share of the capital", "number", unit="%", low=0, high=95, advanced=True), Param("loan_rate_pct", "Loan, interest a year", "number", unit="%", low=0, high=40, advanced=True),
        Param("loan_years", "Loan, years to pay it back", "integer", unit="years", low=1, high=60, advanced=True)],
     run, gives="The cost of energy and what it is made of, the present value, every rate of return found, two paybacks, and the table of the years.", label="Experimental", example=_example))

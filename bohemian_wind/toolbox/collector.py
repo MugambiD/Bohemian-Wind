@@ -7,6 +7,7 @@ import numpy as np
 
 from ..electrical import ElectricalError, cables, flow
 from ..electrical import collector as net
+from ..definitions import setting
 from . import Param, Tool, ToolError, civilkit, common, keepout, register
 from .demand import _column
 
@@ -14,13 +15,11 @@ LAYOUTS = (("tree", "Shortest tree"), ("branches", "Branches"), ("strings", "Str
 
 
 def assumptions(a: dict, own_cables: bool) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    rows = [rule_row("Voltage of the cables", 33.0, "kV", "Common for wind farms.", "The connection agreement.", run_value=float(a["voltage_kv"])),
-            rule_row("Extra length", 5.0, "per cent", "Slack, bends and the tails into each turbine.", "The cable route survey.", run_value=float(a["slack_pct"])),
-            rule_row("Cable rating kept", 0.9, "of the table", "For cables side by side and warmer ground.", "The derating of the cable maker for the ground measured.", run_value=float(a["derating"]))]
+    from ..assumptions import rows_table, rule_row, setting_row  # noqa: PLC0415
+    rows = [setting_row("voltage_kv", a["voltage_kv"], "cable_voltage"), setting_row("slack_pct", a["slack_pct"]), setting_row("derating", a["derating"])]
     if not own_cables:
         rows += [rule_row("Cables", "worked out from the conductor size", "", "Invented cables: aluminium, plastic insulated, three touching in the ground. No product.", "The cable maker's data sheet."),
-                 rule_row("Ground", 25.0, "°C", "With 1.2 K m/W and 0.8 m of cover, for the example cables.", "Measured soil temperature and thermal resistivity.", run_value=float(a["soil_c"]))]
+                 setting_row("soil_c", a["soil_c"])]
     return rows_table(rows)
 
 
@@ -277,27 +276,27 @@ register(Tool(
     "collector_network", "Cables from the turbines to the substation", "Design",
     "The collector cables as a shortest tree, as branches and as strings: each stretch sized, with losses at full load and over the year, voltage change, reactive power and lengths, side by side.",
     [civilkit.TURBINES,
-     Param("rated_mw", "Rated power of a turbine", "number", required=True, unit="MW", low=0.01, high=30),
-     Param("substation_lat", "Substation, latitude", "number", low=-90, high=90, help="Leave empty to put it nearest to all the turbines together."),
-     Param("substation_lon", "Substation, longitude", "number", low=-180, high=180),
+     setting("rated_mw", required=True),
+     setting("substation_lat", help="Leave empty to put it nearest to all the turbines together."),
+     setting("substation_lon"),
      Param("cables", "Your cables", "file", help="Optional: a CSV with name, r_ohm_per_km, x_ohm_per_km, c_nf_per_km, ampacity_a, and price_per_m if you like. Without it, invented example cables are used."),
      Param("roads", "Roads to follow", "file", help="Optional: the roads.geojson of the access roads tool. The cables then run along the roads; the substation must be on one of them."),
      keepout.param("Without roads to follow, the cables go round its areas without any works."),
      Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv, for the losses over the year. Without it the project below is used, and without a project the wind climate you type."),
      PROJECT,
-     Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
-     Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6), SCALE,
-     Param("voltage_kv", "Voltage", "number", default=33.0, unit="kV", low=1, high=150),
-     Param("loss_value", "Value of a lost MWh", "number", low=0, high=1e6, help="Optional, with prices in the cable table: each stretch then gets the cable that costs least over the life."),
+     setting("weibull_a", help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
+     setting("weibull_k"), SCALE,
+     setting("voltage_kv", of="cable_voltage"),
+     setting("loss_value", help="Optional, with prices in the cable table: each stretch then gets the cable that costs least over the life."),
      Param("max_per_string", "Most turbines to a cable", "integer", low=1, high=100, advanced=True, help="Empty: as many as the largest cable carries."),
-     Param("power_factor", "Power factor at the turbines", "number", default=1.0, low=0.8, high=1.0, advanced=True, help="Below 1: the turbines also send reactive power."),
-     Param("derating", "Share of the cable rating kept", "number", default=0.9, low=0.3, high=1.2, advanced=True),
-     Param("soil_c", "Soil temperature", "number", default=25.0, unit="°C", low=0, high=50, advanced=True, help="For the example cables."),
-     Param("slack_pct", "Extra length", "number", default=5.0, unit="%", low=0, high=50, advanced=True),
-     Param("voltage_limit_pct", "Voltage change to warn at", "number", default=5.0, unit="%", low=0.5, high=20, advanced=True),
-     Param("rated_speed_ms", "Rated wind speed of the plain power curve", "number", default=12.0, unit="m/s", low=6, high=20, advanced=True),
-     Param("frequency_hz", "Grid frequency", "number", default=50.0, unit="Hz", low=16, high=60, advanced=True),
-     Param("years", "Life", "number", default=25.0, unit="years", low=1, high=60, advanced=True),
-     Param("return_pct", "Return you want, a year", "number", default=8.0, unit="%", low=0, high=40, advanced=True),
-     Param("currency", "Currency", "text", default="USD", advanced=True)],
+     setting("power_factor", of="power_factor_at_the_turbines", advanced=True, help="Below 1: the turbines also send reactive power."),
+     setting("derating", advanced=True),
+     setting("soil_c", advanced=True, help="For the example cables."),
+     setting("slack_pct", advanced=True),
+     setting("voltage_limit_pct", advanced=True),
+     setting("rated_speed_ms", advanced=True),
+     setting("frequency_hz", advanced=True),
+     setting("years", of="project_life", advanced=True),
+     setting("return_pct", advanced=True),
+     setting("currency", advanced=True)],
     run, gives="Lengths, cable sizes, losses, voltages and reactive power of three layouts, each stretch in a file, and the layouts for a GIS program.", label="Experimental", example=_example))

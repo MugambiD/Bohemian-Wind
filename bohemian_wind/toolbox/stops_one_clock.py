@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, file_mark, register, remark
 from .demand import MONTHS
 from .. import tables
@@ -302,8 +303,8 @@ register(Tool(
      Param("flicker_run", "Run of Shadow flicker stops", "file", help="The run.json of Shadow flicker stops and neighbours, with its calendar beside it."),
      Param("noise_run", "Run of Noise limits and quiet modes", "file", help="The run.json of Noise limits, neighbours and quiet modes, with its plan beside it."),
      Param("restrictions", "Restrictions register", "file", help="Its operating rules by months, dates, hours, wind, temperature or rain join in."),
-     Param("day_from", "The day begins at", "number", default=7.0, unit="h", low=0, high=24, help="For the plan of quiet modes, which knows how long day, evening and night last and not when they begin. A working figure: the rule on noise of the country says it."),
-     Param("latitude", "Latitude", "number", low=-66, high=66, advanced=True, help="Empty: as in the run for wildlife, or the middle of the turbines."), Param("longitude", "Longitude", "number", low=-180, high=180, advanced=True),
-     Param("utc_offset_h", "Clock of the output, hours from UTC", "number", low=-12, high=14, advanced=True, help="Empty: as in the run for wildlife or for flicker. East Africa is 3."),
-     Param("year", "Year for the sun", "integer", low=1950, high=2099, advanced=True, help="When the file has no year.")],
+     setting("day_from", help="For the plan of quiet modes, which knows how long day, evening and night last and not when they begin. A working figure: the rule on noise of the country says it."),
+     setting("latitude", low=-66, high=66, advanced=True, help="Empty: as in the run for wildlife, or the middle of the turbines."), setting("longitude", advanced=True),
+     setting("utc_offset_h", of="clock_of_the_record", label="Clock of the output, hours from UTC", default=ASKED, advanced=True, help="Empty: as in the run for wildlife or for flicker. East Africa is 3."),
+     setting("year", advanced=True, help="When the file has no year.")],
     run, gives="For every rule what it takes by itself and what comes back without it, for all of them what they take together, by month, and every record with the share lost.", label="Experimental", example=_example))

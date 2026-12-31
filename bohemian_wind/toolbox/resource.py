@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .. import climate as _climate
 from .. import resource
+from ..definitions import setting
 from . import Param, Tool, ToolError, register
 
 
@@ -59,11 +60,11 @@ def run(a: dict, out: Path, log) -> dict:
 register(Tool(
     "wind_climate", "Wind at a place without a mast", "Explore",
     "The wind climate at a point from the Global Wind Atlas, or from a table of sectors: mean, rose, Weibull and shear. An indication, not a measurement.",
-    [Param("source", "Source", "choice", default="atlas", choices=("atlas", "table"), words={"atlas": "Global Wind Atlas files", "table": "A table of the wind by direction"}),
-     Param("lat", "Latitude", "number", low=-90, high=90), Param("lon", "Longitude", "number", low=-180, high=180),
+    [setting("source", of="wind_source", choices=("atlas", "table"), words={"atlas": "Global Wind Atlas files", "table": "A table of the wind by direction"}),
+     setting("lat"), setting("lon"),
      Param("atlas_dir", "Folder with the Global Wind Atlas files", "folder",
            help="GeoTIFF wind speed layers from globalwindatlas.info at one or more heights; the Weibull shape layer too if you have it."),
-     Param("height_m", "Height of the wind", "number", default=100.0, unit="m", low=10, high=300),
+     setting("height_m", of="wind_height"),
      Param("rose_file", "NASA POWER daily file for the wind rose", "file", advanced=True,
            help="Daily WS50M and WD50M (JSON) from power.larc.nasa.gov. Without it every direction is given the same wind."),
      Param("table", "Wind table (CSV)", "file", help="A line for each direction: centre_deg, frequency, A, k (or mean_ws), and a line 'height_m,100'.")],

@@ -4,6 +4,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 
@@ -102,7 +103,7 @@ register(Tool(
     [Param("project", "Project folder", "folder", required=True, help="A project whose mast data has been checked."),
      Param("a", "First method", "choice", default="linear", choices=_engines(), words=_names("flow", _engines())),
      Param("b", "Second method", "choice", default="linear", choices=_engines(), words=_names("flow", _engines())),
-     Param("height_m", "Height above ground", "number", unit="m", low=10, high=300, help="Default: the project's map height."),
+     setting("height_m", of="map_height", help="Default: the project's map height."),
      Param("z0_a", "Roughness length for the first", "number", unit="m", low=0.0002, high=2.0, advanced=True),
      Param("z0_b", "Roughness length for the second", "number", unit="m", low=0.0002, high=2.0, advanced=True)],
     run, gives="A difference map, the share of the area where the two agree, and both maps at the turbines.", example=_example))
@@ -201,8 +202,7 @@ register(Tool(
     "A second opinion on a layout's wake loss: two wake models on the same wind and layout. FLORIS and FOXES, two other engines, can be chosen where they are installed.",
     [Param("project", "Project folder", "folder", required=True, help="A project with a layout."),
      Param("first", "First wake model", "choice", choices=_wake_keys(), words=_names("wake", _wake_keys()), help="Default: the one the layout was made with."),
-     Param("second", "Second wake model", "choice", default="jensen075", choices=_wake_keys(), words=_names("wake", _wake_keys()),
-           help="It opens with the plain top-hat wake of Jensen: it comes with the program, and it is built in another way than the Gaussian wake that layouts are made with.")],
+     setting("second", choices=_wake_keys(), words=_names("wake", _wake_keys()), help="It opens with the plain top-hat wake of Jensen: it comes with the program, and it is built in another way than the Gaussian wake that layouts are made with.")],
     run_wake, gives="The wake loss under both models, turbine by turbine, and where they part most.", label="Experimental",
     example=_wake_example))
 

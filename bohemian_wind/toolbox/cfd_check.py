@@ -10,6 +10,7 @@ import numpy as np
 from .. import stopping
 from ..flow import cfd
 from ..flow import cfd_quality as q
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 STEP = 1.41                     # each mesh this much coarser than the one before
@@ -100,9 +101,9 @@ register(Tool(
     "One wind direction of a project solved on two or three cell sizes, and what that says about the CFD wind map: how much of it is the site and how much the mesh.",
     [Param("project", "Project", "folder", required=True, help="With mast data and terrain. Its wind map settings are used."),
      Param("finest", "Smallest cells", "choice", default="quick", choices=tuple(cfd.RESOLUTIONS), words={k: f"{k.capitalize()}: {m:g} m" for k, m in cfd.RESOLUTIONS.items()}, help="The other meshes are 1.4 and 2 times coarser."),
-     Param("meshes", "Number of meshes", "integer", default=3, low=2, high=3),
+     setting("meshes"),
      Param("direction_deg", "Wind direction", "number", unit="°", low=0, high=360, help="Leave empty for the direction that brings the most energy."),
-     Param("half_km", "Half-width of the area", "number", default=4.0, unit="km", low=1, high=15, help="Smaller than the map is fine for this test and saves time.")],
+     setting("half_km", of="cfd_area", help="Smaller than the map is fine for this test and saves time.")],
     run, gives="The wind ratio at each turbine on each mesh, the value a finer mesh would tend to, and the uncertainty left by the cells.", label="Experimental"))
 
 

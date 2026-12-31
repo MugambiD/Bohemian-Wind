@@ -7,6 +7,7 @@ import numpy as np
 
 from ..energy import budget
 from ..modules import MAST_CHECKLIST as CHECKLIST
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 
@@ -154,10 +155,9 @@ register(Tool(
      Param("candidates", "Candidate mast positions", "file", required=True, help=f"One point each: {common.POINT_FILES}."),
      Param("masts", "Masts you have already", "file", help=f"One point each. The candidates are then ranked by what each adds to them. {common.POINT_FILES}."),
      Param("masts_height_m", "Height of the top anemometer on them", "number", unit="m", low=10, high=200, advanced=True, help="Leave empty if it is that of the new mast."),
-     Param("mast_height_m", "Height of the top anemometer", "number", default=100.0, unit="m", low=10, high=200),
-     Param("hub_m", "Hub height planned", "number", default=120.0, unit="m", low=40, high=250),
-     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),
-           help=f"{common.HEIGHTS_KEPT} The other two work offline. The project's own terrain is the one its energy rests on."),
+     setting("mast_height_m", of="planned_mast_height"),
+     setting("hub_m"),
+     setting("terrain", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"), help=f"{common.HEIGHTS_KEPT} The other two work offline. The project's own terrain is the one its energy rests on."),
      Param("project", "Project folder", "folder", advanced=True, help="Only for the terrain of a project.")],
     run, gives="Each candidate's distance, height difference and the uncertainty of carrying its wind to the turbines, and a checklist to print.",
     label="Experimental", example=_example))

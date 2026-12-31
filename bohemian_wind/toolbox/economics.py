@@ -23,6 +23,7 @@ from pathlib import Path
 from .. import layouts
 from ..economics import terms
 from ..energy import cost
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, econkit, register
 from .review import open_project
 
@@ -196,22 +197,22 @@ register(Tool(
     "project_economics", "Cost of energy and break-even tariff", "Decide",
     "From your own costs: the tariff at which a project breaks even, the return a tariff gives, what moves it, and what each kept scenario costs.",
     [Param("project", "Project folder", "folder", help="Optional: takes the capacity, the P50 energy and the kept scenarios from it."),
-     Param("capacity_mw", "Capacity", "number", unit="MW", low=0.01, high=100000, help="Leave empty to take the project's."),
-     Param("energy_gwh", "Energy a year", "number", unit="GWh", low=0.001, high=1000000, help="After every loss. Leave empty to take the project's P50."),
-     Param("capex_per_mw", "Capital cost per MW", "number", required=True, low=0, high=1e9, help="Everything built, for each MW installed, in your currency."),
+     setting("capacity_mw", help="Leave empty to take the project's."),
+     setting("energy_gwh", help="After every loss. Leave empty to take the project's P50."),
+     setting("capex_per_mw", required=True, help="Everything built, for each MW installed, in your currency."),
      Param("turbine_per_mw", "Of that, the turbine itself, per MW", "number", low=0, high=1e9, help="Optional: the maker's price. Needed to price a second turbine."),
      Param("second_per_mw", "A second turbine, price per MW", "number", low=0, high=1e9, help="Optional: another maker's price, with everything else unchanged."),
      Param("turbine_name", "Name of the first turbine", "text", default="First turbine", advanced=True),
      Param("second_name", "Name of the second turbine", "text", default="Second turbine", advanced=True),
      Param("second_energy_gwh", "Energy a year with the second turbine", "number", unit="GWh", low=0.001, high=1000000, advanced=True, help="Leave empty to use the same."),
      Param("second_opex_per_mw_year", "Running cost of the second turbine, per MW and year", "number", low=0, high=1e8, advanced=True, help="Leave empty to use the same."),
-     Param("opex_per_mw_year", "Running cost per MW and year", "number", default=0.0, low=0, high=1e8),
+     setting("opex_per_mw_year", default=0.0, why="It counts none until you give one, and asks for the capital cost."),
      replace(econkit.TERM["tariff_per_mwh"], help="Optional: gives the return and the payback at that tariff."),
      econkit.TERM["return_pct"], econkit.TERM["years"], econkit.TERM["ageing_pct"], econkit.TERM["build_pct"],
-     Param("other_capex", "Other capital cost, in all", "number", default=0.0, low=0, high=1e12, help="For example the grid line and the substation."),
+     setting("other_capex", help="For example the grid line and the substation."),
      Param("civil_bill", "Bill of the civil works", "file", advanced=True, help="Optional: the bill_of_quantities.csv of the civil quantities tool. Its total is added to the other capital cost."),
-     Param("link_per_m", "Cables and roads, per metre", "number", default=0.0, low=0, high=1e6, help="With a project: costed along the shortest tree between the turbines."),
-     Param("opex_per_mwh", "Running cost per MWh", "number", default=0.0, low=0, high=1e5, advanced=True),
-     Param("currency", "Currency", "text", default="USD", advanced=True)],
+     setting("link_per_m", default=0.0, why="It counts none until you give one, and asks for the capital cost.", help="With a project: costed along the shortest tree between the turbines."),
+     setting("opex_per_mwh", advanced=True),
+     setting("currency", advanced=True)],
     run, gives="The break-even tariff, the return and payback at a tariff, what moves them, and the kept scenarios priced side by side.",
     label="Experimental", example=_example))

@@ -59,6 +59,8 @@ class Param:
     high: float | None = None
     advanced: bool = False           # folded away on the screen
     or_file: bool = False            # a folder that may be given as one of its files
+    of: str = ""                     # the quantity it is, by its one definition (definitions.py)
+    why: str = ""                    # why it starts at another value here than that quantity does elsewhere
 
 
 @dataclass

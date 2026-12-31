@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 from .. import tables
 from ..energy import A_YEAR
@@ -188,10 +189,9 @@ register(Tool(
     "A year of hourly generation set against a demand profile: what the site uses itself, exports, curtails under an export limit, and imports.",
     [Param("generation", "Hourly generation", "file", required=True, help="8,760 hours with a column net_mw: a layout's hourly_output_typical_year.csv."),
      Param("demand", "Demand profile", "file", help="A column demand_mw with 8,760 hours, 24 hours (a typical day) or 288 (a typical day for each month)."),
-     Param("constant_demand_mw", "Or a constant demand", "number", unit="MW", low=0, high=100000),
-     Param("export_limit_mw", "Export limit", "number", unit="MW", low=0, high=100000, help="Leave empty for no limit; 0 for no export at all."),
-     Param("generation_utc_offset_h", "Clock of the generation, hours from UTC", "number", default=0.0, low=-12, high=14, advanced=True,
-           help="The hourly output is on the logger's clock. Give both clocks when they differ: the demand is moved onto the generation's."),
-     Param("demand_utc_offset_h", "Clock of the demand, hours from UTC", "number", default=0.0, low=-12, high=14, advanced=True)],
+     setting("constant_demand_mw"),
+     setting("export_limit_mw", help="Leave empty for no limit; 0 for no export at all."),
+     setting("generation_utc_offset_h", label="Clock of the generation, hours from UTC", advanced=True, help="The hourly output is on the logger's clock. Give both clocks when they differ: the demand is moved onto the generation's."),
+     setting("demand_utc_offset_h", advanced=True)],
     run, gives="Used on site, exported, curtailed and imported energy by year and month, and every hour in a file.", label="Experimental",
     example=_example))

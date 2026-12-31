@@ -8,23 +8,17 @@ import numpy as np
 from ..civil import CivilError
 from ..civil import earthworks as ew
 from ..civil import foundations as fd
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, civilkit, common, register
 
 
 def assumptions(a: dict) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    r, g = fd.Rules(), fd.Ground()
-    maker, soil = "The turbine maker's foundation loads.", "A soil investigation at every position."
-    rows = []
-    if a.get("moment_mnm") is None:
-        rows.append(rule_row("Extreme load over the steady thrust at rated wind", 2.0, "times", "A rough rule for gusts and dynamics.", maker, run_value=float(a["gust_factor"])))
+    from ..assumptions import rows_table, rule_row, setting_row  # noqa: PLC0415
+    r = fd.Rules()
+    rows = [setting_row("gust_factor", a["gust_factor"])] if a.get("moment_mnm") is None else []
     rows += [rule_row("Safety against overturning", r.overturning, "", "Common in published foundation sizing.", "The design standard of the country."),
              rule_row("Largest eccentricity under the extreme load", r.contact, "of the radius", "Leaves half the base in contact.", "The design standard of the country."),
-             rule_row("Safety on the soil's strength", r.bearing, "", "Used when no bearing pressure is typed.", soil, run_value=float(a["bearing_safety"])),
-             rule_row("Friction angle of the soil", g.friction_deg, "°", "A medium sand. Your soil may be weaker.", soil, run_value=float(a["friction_deg"])),
-             rule_row("Weight of the soil", g.weight_kn_m3, "kN/m³", "Common soil.", soil, run_value=float(a["soil_weight_kn_m3"])),
-             rule_row("Depth of the underside", 3.0, "m", "As in a published wind farm assessment (Ballycar, Ireland, 2024).", "The foundation design.", run_value=float(a["depth_m"])),
-             rule_row("Steel for each m³ of concrete", 110.0, "kg", "The same assessment: about 100 t for 900 m³.", "The foundation design.", run_value=float(a["steel_kg_m3"]))]
+             *[setting_row(k, a[k]) for k in ("bearing_safety", "friction_deg", "soil_weight_kn_m3", "depth_m", "steel_kg_m3")]]
     return rows_table(rows)
 
 
@@ -160,24 +154,24 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 SIZE_PARAMS = [
-    Param("moment_mnm", "Extreme overturning moment at the foot of the tower", "number", unit="MNm", low=0.01, high=3000, help="From the maker's foundation loads, without load factors. Leave empty for a rough rule."),
-    Param("horizontal_kn", "Extreme horizontal load", "number", unit="kN", low=0, high=50000, help="With the moment."),
-    Param("vertical_kn", "Weight of the turbine and tower", "number", unit="kN", low=0, high=200000, help="With the moment."),
-    Param("rated_mw", "Rated power", "number", unit="MW", low=0.01, high=30, help="For the rough rule."),
-    Param("rotor_m", "Rotor diameter", "number", unit="m", low=5, high=400, help="For the rough rule."),
-    Param("hub_m", "Hub height", "number", unit="m", low=10, high=300, help="For the rough rule."),
-    Param("bearing_kpa", "Pressure the soil may carry", "number", unit="kPa", low=10, high=20000, help="Optional, from a soil report. Empty: worked out from the friction, cohesion and weight below."),
-    Param("friction_deg", "Friction angle of the soil", "number", default=30.0, unit="°", low=0, high=50),
-    Param("cohesion_kpa", "Cohesion of the soil", "number", default=0.0, unit="kPa", low=0, high=2000),
-    Param("soil_weight_kn_m3", "Weight of the soil", "number", default=18.0, unit="kN/m³", low=10, high=28),
+    setting("moment_mnm", help="From the maker's foundation loads, without load factors. Leave empty for a rough rule."),
+    setting("horizontal_kn", help="With the moment."),
+    setting("vertical_kn", help="With the moment."),
+    setting("rated_mw", help="For the rough rule."),
+    setting("rotor_m", default=ASKED, help="For the rough rule."),
+    setting("hub_m", default=ASKED, help="For the rough rule."),
+    setting("bearing_kpa", help="Optional, from a soil report. Empty: worked out from the friction, cohesion and weight below."),
+    setting("friction_deg"),
+    setting("cohesion_kpa"),
+    setting("soil_weight_kn_m3"),
     Param("water_at_surface", "Water at the surface", "bool", default=False, help="The foundation then floats in part, and must be larger."),
-    Param("depth_m", "Depth of the underside", "number", default=3.0, unit="m", low=1, high=8, advanced=True),
-    Param("pedestal_m", "Diameter of the pedestal", "number", default=6.0, unit="m", low=1, high=15, advanced=True),
-    Param("diameter_m", "Check this diameter instead", "number", unit="m", low=3, high=60, advanced=True, help="Empty: the least diameter that passes."),
-    Param("steel_kg_m3", "Steel for each m³ of concrete", "number", default=110.0, unit="kg", low=0, high=400, advanced=True),
-    Param("gust_factor", "Extreme load over the steady thrust at rated wind", "number", default=2.0, low=1, high=5, advanced=True, help="For the rough rule."),
-    Param("normal_share", "Load in normal operation, share of the extreme", "number", default=0.5, low=0, high=1, advanced=True, help="With typed loads. In normal operation no edge may lift."),
-    Param("bearing_safety", "Safety on the soil's strength", "number", default=3.0, low=1, high=5, advanced=True)]
+    setting("depth_m", advanced=True),
+    setting("pedestal_m", advanced=True),
+    setting("diameter_m", advanced=True, help="Empty: the least diameter that passes."),
+    setting("steel_kg_m3", advanced=True),
+    setting("gust_factor", advanced=True, help="For the rough rule."),
+    setting("normal_share", advanced=True, help="With typed loads. In normal operation no edge may lift."),
+    setting("bearing_safety", advanced=True)]
 
 register(Tool(
     "foundations", "Foundation size and hard positions", "Design",

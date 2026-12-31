@@ -6,10 +6,10 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
-TERRAIN = Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat"), words=common.heights("srtm", "flat"),
-                help=f"{common.HEIGHTS_KEPT} Flat ground works offline.")
+TERRAIN = setting("terrain", choices=("srtm", "flat"), words=common.heights("srtm", "flat"), help=f"{common.HEIGHTS_KEPT} Flat ground works offline.")
 TURBINES = Param("turbines", "Turbine positions", "file", required=True, help=f"One point per turbine: {common.POINT_FILES}.")
 HOMES = Param("homes", "Homes", "file", required=True, help=f"One point per home: {common.POINT_FILES}.")
 
@@ -128,16 +128,16 @@ def run_flicker(a: dict, out: Path, log) -> dict:
             | {"homes": [{k: r[k] for k in ("name", "hours_per_year", "max_minutes_per_day", "over_limit")} for r in rows[:500]]}}
 
 
-_HUB = Param("hub_m", "Hub height", "number", default=120.0, unit="m", low=20, high=250)
-_ROTOR = Param("rotor_m", "Rotor diameter", "number", default=150.0, unit="m", low=20, high=300)
-_MAP = Param("map", "Draw a map", "bool", default=True, advanced=True)
+_HUB = setting("hub_m")
+_ROTOR = setting("rotor_m")
+_MAP = setting("map", of="draw_a_map", advanced=True)
 
 register(Tool(
     "noise", "Noise at homes", "Design",
     "The noise level at every home from turbine positions alone. No mast, wind map or project needed.",
     [TURBINES, HOMES, _HUB, _ROTOR,
-     Param("sound_power_dba", "Sound power level of a turbine", "number", default=105.0, unit="dB(A)", low=85, high=120),
-     Param("limit_dba", "Noise limit at a home", "number", default=45.0, unit="dB(A)", low=20, high=80), TERRAIN,
+     setting("sound_power_dba"),
+     setting("limit_dba"), TERRAIN,
      Param("terrain_corrections", "Terrain corrections (valleys and hidden blade tips)", "bool", default=False, advanced=True,
            help="The corrections of the UK Institute of Acoustics' Good Practice Guide. They need terrain heights."), _MAP],
     run_noise, gives="Each home's level against the limit, a table and a map.", label="Calculation-verified", example=_example))
@@ -146,9 +146,9 @@ register(Tool(
     "flicker", "Shadow flicker at homes", "Design",
     "Worst-case shadow flicker at every home from turbine positions alone. No mast, wind map or project needed.",
     [TURBINES, HOMES, _HUB, _ROTOR,
-     Param("limit_hours_year", "Limit, hours a year", "number", default=30.0, low=0, high=500),
-     Param("limit_min_day", "Limit, minutes a day", "number", default=30.0, low=0, high=600),
-     Param("year", "Year", "integer", low=1950, high=2099, advanced=True, help="Default: next year."), TERRAIN,
+     setting("limit_hours_year"),
+     setting("limit_min_day"),
+     setting("year", advanced=True, help="Default: next year."), TERRAIN,
      Param("terrain_hides", "Hills can hide the sun", "bool", default=False, advanced=True, help="Needs terrain heights."), _MAP],
     run_flicker, gives="Each home's hours a year and minutes a day against the limits, a table and a map.", label="Calculation-verified",
     example=_example))

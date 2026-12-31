@@ -11,6 +11,7 @@ from ..flow import choice
 from ..flow import crosscheck as cc
 from ..flow import fields
 from ..flow.masts import read_masts
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 NAMES = {"unchanged": "Carried unchanged", "linear": "Linear, map terrain only", "linear_wide": "Linear, wide terrain", "roughness": "Linear with roughness map", "atlas": "Global Wind Atlas pattern", "windninja": "WindNinja"}
@@ -168,13 +169,13 @@ register(Tool(
     "mast_cross_check", "Test the flow models on your masts", "Design",
     "Each mast predicts the others with every flow model, on the records they share: errors in the mean wind, in its cube and by direction, beside the wind carried unchanged.",
     [Param("masts", "Mast list (CSV)", "file", required=True, help="Columns name, lat, lon, file; direction_offset_deg turns a mast's directions, where its vane is known to be off. The file is a mast analysis's timeseries_by_height.csv, its folder, or your own CSV with ws_80m and wd_78m."),
-     Param("height_m", "Height every mast measured", "number", default=80.0, unit="m", low=5, high=300),
-     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat", "invented hill"), words=common.heights("srtm", "flat", "invented hill"), help=common.HEIGHTS_KEPT),
+     setting("height_m", of="height_every_mast_measured", default=80.0, why="It runs without a project, so there is no height to take over. 80 m is common on the masts of wind projects."),
+     setting("terrain", choices=("srtm", "flat", "invented hill"), words=common.heights("srtm", "flat", "invented hill"), help=common.HEIGHTS_KEPT),
      Param("fetch_landcover", "Download land cover for the roughness model", "bool", default=False, help="ESA WorldCover, a few MB for each mast, kept on this computer."),
      Param("landcover", "Or your own land-cover file", "file", help="A GeoTIFF that reaches 20 km beyond the masts."),
      Param("table", "Your own table of roughness lengths", "file", advanced=True),
      Param("atlas_dir", "Folder with Global Wind Atlas files", "folder", help="To test the atlas pattern too."),
      Param("windninja", "Also WindNinja", "bool", default=False, help="Where the program WindNinja is installed: some minutes for each mast.", advanced=True),
-     Param("z0_m", "Roughness length for the linear model", "number", default=0.05, unit="m", low=0.0002, high=2.0, advanced=True),
-     Param("max_km", "Longest distance between two masts", "number", default=30.0, unit="km", low=0.1, high=60, advanced=True)],
+     setting("z0_m", advanced=True),
+     setting("max_km", advanced=True)],
     run, gives="Errors of each flow model at every mast, beside the wind carried unchanged, and the ratios by direction in a file.", label="Experimental", example=_example))

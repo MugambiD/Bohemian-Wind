@@ -21,6 +21,7 @@ import numpy as np
 from . import assumptions as assume
 from . import evidence as ev
 from . import stopping
+from .definitions import start
 from .environment import constraints
 from .environment.constraints import Feature
 from .notices import MAP_FOOT
@@ -352,7 +353,7 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
     wind = None
     if gwa_dir:
         wind = _wind(gwa_dir, grid, inside, wind_height_m)
-    allowance = assume.SHIPPED["atlas_speed_allowance_pct"][1]
+    allowance = start("atlas_allowance")
     lines.append(ev.line("Wind", ev.PRESENT if wind else ev.UNKNOWN, "Global Wind Atlas (a model, not a measurement)" if wind else "",
                          "the whole boundary" if wind else "not asked", ev.LOW if wind else ev.UNASSESSED,
                          (f"{wind['mean_ms']:.1f} m/s at {wind['height_m']:g} m as the atlas models it; a mast may stand {allowance:g} % or more from it."

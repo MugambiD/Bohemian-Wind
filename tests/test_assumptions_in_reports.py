@@ -81,11 +81,11 @@ def test_the_reports_end_with_the_models_their_evidence_and_the_assumptions(proj
     rep = project.folder / "reports"
     mic = _text(next(rep.glob("Micrositing_*.docx")))
     assert "Assumptions and evidence" in mic and "Own linear flow model (terrain speed-up) | Experimental" in mic
-    assert "Noise level used for screening at homes | 45 dB(A) | engineering assumption (provisional)" in mic
+    assert "Noise level used as a limit at homes | 45 dB(A) | engineering assumption (provisional)" in mic
     assert "Least monthly r²" not in mic                                         # step 2 belongs to the other report
     wra = _text(next(rep.glob("Wind_Resource_Analysis_*.docx")))
     assert "Least monthly r² for a long-term reference to be applied | 0.8" in wra and "Uncertainty of the long-term correction" in wra
-    assert "Noise level used for screening" not in wra
+    assert "Noise level used as a limit" not in wra
     summ = _text(next(rep.glob("Project_Wind_Summary_*.docx")))
     nxt = review.overview(project)["next"]
     assert nxt["what"] in summ and f"rule {nxt['rule_number']}" in summ and "not an AI suggestion" in summ

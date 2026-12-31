@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from ..energy import A_YEAR, EnergyError, budget, losses, record, series
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register, remark
 from .demand import _column, year_of
 from .. import tables
@@ -239,23 +240,22 @@ register(Tool(
      Param("losses", "Table of losses", "file", help="A losses.csv or losses.json this tool wrote, changed by you. Empty: the project's own table, or the program's starting values."),
      Param("project", "Project folder", "folder", help="Optional: takes the layout's own losses, capacity and energy."),
      Param("starts_from", "The energy given is", "choice", default=losses.AFTER_WAKES, choices=losses.STARTS, help="What has been taken off it already, so that nothing is taken off twice."),
-     Param("energy_gwh", "Energy, when there is no hourly output", "number", unit="GWh a year", low=0.001, high=1000000),
-     Param("capacity_mw", "Capacity of the farm", "number", unit="MW", low=0.01, high=100000),
+     setting("energy_gwh", label="Energy, when there is no hourly output"),
+     setting("capacity_mw"),
      Param("wake_loss_pct", "Wake loss, when starting from gross", "number", unit="%", low=0, high=99),
      Param("restart_ms", "Restart after high wind below", "number", unit="m/s", low=5, high=40, help="Empty: high-wind hysteresis is not worked out."),
      Param("timeseries", "Time series of the mast", "file", help="timeseries_by_height.csv of the mast data run: stops after high wind are then worked out on its 10-minute records and not on hours."),
      Param("timeseries_factor", "Mast wind speeds times, to reach the hub", "number", low=0.5, high=3, advanced=True, help="Taken from the project's layout when one is given."),
-     Param("cut_out_ms", "Cut-out wind speed", "number", default=25.0, unit="m/s", low=10, high=40, advanced=True),
+     setting("cut_out_ms", advanced=True),
      Param("derating", "High-temperature derating", "file", help="A CSV with temperature_c and max_power_pct (highest power in per cent of rated). Yours to give: none comes with the program."),
      Param("temperature", "Air temperature", "file", advanced=True, help="A column temperature_c, one value a record, when the hourly output has none."),
      Param("curtailment", "Curtailment orders", "file", help="A CSV with the columns " + ", ".join(losses.RULE_COLUMNS) + ". Kind: noise, flicker, wildlife or operational. Hours 18-6 means 18:00 to 06:00 on the series' own clock."),
-     Param("export_limit_mw", "Export limit", "number", unit="MW", low=0, high=100000),
+     setting("export_limit_mw"),
      Param("export_limits", "Export limit by the hour", "file", advanced=True, help="A column export_limit_mw with 8,760, 24 or 288 values."),
      Param("noughts_are", "Hours with an export limit of nought are", "choice", default=NOUGHTS[0], choices=NOUGHTS, advanced=True),
      Param("degradation_pct_year", "Degradation", "number", unit="% a year", low=0, high=10, help="Each year on the year before. Empty: only what the table says."),
-     Param("years", "Life of the project", "number", default=25.0, unit="years", low=1, high=60),
-     Param("outage_wind_link", "Outages follow the wind", "number", default=0.0, low=0, high=5, advanced=True,
-           help="0: as likely in any wind. 1: in proportion to the wind speed. An assumption, for seeing what it does."),
+     setting("years", of="project_life"),
+     setting("outage_wind_link", advanced=True, help="0: as likely in any wind. 1: in proportion to the wind speed. An assumption, for seeing what it does."),
      Param("noise_mode_curve", "The energy already uses a noise mode's power curve", "bool", default=False, advanced=True),
      Param("neighbours_in_wakes", "Neighbouring farms stood in the wake calculation", "bool", default=False, advanced=True)],
     run, gives="The table with its basis, what each loss takes in the order given, what was not considered, and a file to change and give again.", label="Experimental",

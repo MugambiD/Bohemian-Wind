@@ -15,6 +15,7 @@ from ..economics import costs, record
 from ..economics import study as st
 from ..energy import exceedance
 from ..energy.cost import ROUGH
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, econkit, register
 
 OWN_PCT, CURVE_PCT = 2.2, 6.0              # from energy/budget.py: the root of 1² + 2², and the power curve
@@ -282,10 +283,10 @@ register(Tool(
                                                           "A row can name another file under 'file', such as a layout's own bill of quantities."),
      Param("project", "Project folder", "folder", help="Optional: compares the layouts kept in it. The file above can then add quantities to each."),
      Param("names", "Layouts to compare", "text", help="With a project: their names, with semicolons between them. Leave empty for all, up to six."),
-     Param("line_km", "Length of the line to the grid", "number", unit="km", low=0, high=500, help="The same for every alternative. Needed where your cost table has an amount per km of line."),
-     Param("own_error_pct", "Error of each energy that is its own", "number", default=OWN_PCT, unit="%", low=0, high=30, help="One deviation, in per cent of the energy: the wakes (1 %) and the losses (2 %) of the program's own uncertainty budget."),
-     Param("curve_error_pct", "Error of a turbine's power curve", "number", default=CURVE_PCT, unit="%", low=0, high=30, help="One deviation, from the same budget. Alternatives with the same turbine share it."),
-     Param("link_costs", "How far the cost items go together", "number", default=0.5, low=0, high=1, help="0: each on its own. 1: all in step. A provisional value half way.")]
+     setting("line_km", help="The same for every alternative. Needed where your cost table has an amount per km of line."),
+     setting("own_error_pct", help="One deviation, in per cent of the energy: the wakes (1 %) and the losses (2 %) of the program's own uncertainty budget."),
+     setting("curve_error_pct", help="One deviation, from the same budget. Alternatives with the same turbine share it."),
+     setting("link_costs", help="0: each on its own. 1: all in step. A provisional value half way.")]
     + econkit.money_params() + [p for p in econkit.P90_PARAMS if p.key != "p90_gwh"] + [p for p in econkit.FILES if p.key != "quantities"]
-    + [Param("seed", "Seed of the draws", "integer", default=1, low=0, high=1000000, advanced=True, help="The same seed gives the same figures.")],
+    + [setting("seed", advanced=True, help="The same seed gives the same figures.")],
     run, gives="One table across the alternatives, the difference of each to the first with its band and in words, and the capital cost item by item.", label="Experimental", example=_example))

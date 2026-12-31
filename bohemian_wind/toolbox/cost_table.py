@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..economics import costs
+from ..definitions import setting
 from . import Param, Tool, common, econkit, register
 from .econkit import num
 
@@ -131,5 +132,5 @@ register(Tool(
     "cost_table", "Cost table", "Decide",
     "Your own costs item by item, priced on the turbines, the capacity, the lengths and the bill of quantities, with what each rests on and what is not considered.",
     [Param("costs", "Your cost table", "file", help="CSV or JSON. Leave it empty to get a table to fill in: every item, no amounts.")] + econkit.SIZE + econkit.FILES
-    + [Param("currency", "Currency of the empty table", "text", default="USD", advanced=True, help="A filled table carries its own currency.")],
+    + [setting("currency", label="Currency of the empty table", advanced=True, help="A filled table carries its own currency.")],
     run, gives="What each item comes to, the capital cost, the yearly cost, what the figures rest on, and every item nobody has priced.", label="Experimental", example=econkit.example))

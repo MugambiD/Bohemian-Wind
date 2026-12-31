@@ -14,6 +14,7 @@ import numpy as np
 from ..energy import EnergyError, budget, series
 from ..energy import uncertainty as unc
 from ..notices import FOOT
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 PERIOD_NAMES = {"long_term": "Long-term mean", 1: "One year", 5: "Mean of 5 years", 10: "Mean of 10 years", 20: "Mean of 20 years"}
@@ -226,9 +227,9 @@ register(Tool(
      Param("measurement_pct", "Measurement uncertainty", "number", unit="% of wind speed, 1 sigma", low=0, high=30, help="From a sensor budget, in place of the program's assumption."),
      Param("losses_pct", "Uncertainty of the losses", "number", unit="% of energy, 1 sigma", low=0, high=30, advanced=True),
      Param("iav_pct", "Year-to-year variability", "number", unit="% of wind speed, 1 sigma", low=0, high=30),
-     Param("yearly_link", "Link from one year to the next", "number", default=0.0, low=-0.9, high=0.95, advanced=True, help="0: independent years. Above 0: windy years follow windy years, and averaging helps less."),
-     Param("link_shown", "Show also every pair linked by", "number", default=0.3, low=0, high=1, advanced=True),
-     Param("draws", "Monte Carlo draws", "integer", default=unc.MONTE_CARLO_N, low=1000, high=1000000, advanced=True),
-     Param("seed", "Seed of the draw", "integer", default=unc.SEED, low=0, high=2147483647, advanced=True)],
+     setting("yearly_link", advanced=True, help="0: independent years. Above 0: windy years follow windy years, and averaging helps less."),
+     setting("link_shown", advanced=True),
+     setting("draws", advanced=True),
+     setting("seed", default=unc.SEED, why="The seed of the versions before: earlier figures come out again.", advanced=True)],
     run, gives="Levels for five periods worked out in two ways, the share of each component, what independence and the shape of the distribution do, and tables to change and give again.",
     label="Experimental", example=_example))

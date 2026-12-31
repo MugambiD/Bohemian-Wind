@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import land, landstates, terrain
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 from .review import open_project
 
@@ -18,11 +19,9 @@ TERMS = Param("terms", "Table of owners, agreements and rents", "file",
                    "setback_m. What it says replaces the map file's.")
 WORDS = Param("status_words", "Your own words for a status", "text", advanced=True,
               help="For example: imetiwa saini = signed; hapana = refused. The four are: " + ", ".join(land.STATUSES) + ".")
-SETBACKS = [Param("setback_m", "Distance to land that does not take part", "number", unit="m", low=0, high=5000,
-                  help="Leave empty for half a rotor diameter, so that no blade passes over it. A parcel's own setback_m comes first."),
-            Param("between_m", "Distance to the edge between two owners who both take part", "number", default=0.0, unit="m", low=0, high=5000, advanced=True),
-            Param("outside_m", "Distance to ground outside every parcel", "number", unit="m", low=0, high=5000, advanced=True,
-                  help="Leave empty for the same distance as to land that does not take part.")]
+SETBACKS = [setting("setback_m", help="Leave empty for half a rotor diameter, so that no blade passes over it. A parcel's own setback_m comes first."),
+            setting("between_m", advanced=True),
+            setting("outside_m", advanced=True, help="Leave empty for the same distance as to land that does not take part.")]
 RENT_ON = Param("fixed_rent_on", "The fixed rent of a parcel is due on", "choice", default="every parcel taking part",
                 choices=("every parcel taking part", "parcels with a turbine"), advanced=True)
 
@@ -150,5 +149,5 @@ register(Tool(
      Param("taking_part", "Who takes part", "choice", default="all but refused", choices=land.TAKING_PART),
      Param("out", "Owners or parcels taken out", "text", help="Names as in the file, with ';' between them."),
      Param("added", "Owners or parcels added", "text", help="Names as in the file, with ';' between them."),
-     Param("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=1e6, help="Only for a rent that is a share of the revenue."), WORDS, *SETBACKS, RENT_ON],
+     setting("tariff_per_mwh", help="Only for a rent that is a share of the revenue."), WORDS, *SETBACKS, RENT_ON],
     run, gives="Every parcel and owner with status, area, turbines and rent, the faults of the file, and a table of agreements to edit.", label="Experimental", example=_example))

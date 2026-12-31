@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import climate
+from ..definitions import setting
 from . import Param, Tool, ToolError, register
 
 PUBLIC_DATA = ("Public measurements to try it on: the World Bank's wind measurement campaign in Zambia (ENERGYDATA.info, "
@@ -102,13 +103,13 @@ register(Tool(
            help="One mast per folder, zipped or not: Campbell TOA5, NRG text exports or SymphoniePRO, Nomad2, WindPRO or "
                 "ESMAP files, or a plain table (CSV or Excel) with a time and names such as ws_80m or Speed 80 m [m/s]."),
      Param("name", "Name on the report", "text"),
-     Param("lat", "Latitude of the mast", "number", low=-90, high=90, advanced=True, help="Only if the files do not carry it."),
-     Param("lon", "Longitude of the mast", "number", low=-180, high=180, advanced=True),
+     setting("lat", label="Latitude of the mast", advanced=True, help="Only if the files do not carry it."),
+     setting("lon", label="Longitude of the mast", advanced=True),
      Param("work_height_m", "Height to work from", "number", unit="m", low=1, high=300, advanced=True,
            help="Leave empty for the highest. The result says when another height has the better record."),
      Param("other_heights", "Leave out records that do not fit the other heights", "bool", default=True, advanced=True,
            help="Ice or wear can leave a cup turning at a small part of the wind for weeks. Such records are named either way."),
-     Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=6000, advanced=True),
+     setting("elevation_m", advanced=True),
      Param("exclusions", "Exclusions and corrections you decided", "file", advanced=True,
            help="A CSV with one decision a line: from, to, sensor, action (leave out, use other cup, scale, vane offset), factor, offset, "
                 "direction_from, direction_to, reason, who, date. It is applied after the automatic checks and never changes the logger files.")],

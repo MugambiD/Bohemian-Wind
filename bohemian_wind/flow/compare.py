@@ -11,11 +11,12 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import start
 from ..notices import FOOT
 
-AGREE_PCT = 2.0          # within this: close agreement
-LOOK_PCT = 5.0           # between the two: review; beyond this: investigate (a second mast, a finer model)
-# Both are provisional screening bands (assumptions.py). Two maps that agree may both be wrong: agreement between
+AGREE_PCT = start("maps_agree")          # within this: close agreement
+LOOK_PCT = start("maps_differ")          # between the two: review; beyond this: investigate (a second mast, a finer model)
+# Both are provisional screening bands. Two maps that agree may both be wrong: agreement between
 # models is not accuracy against measurements.
 
 

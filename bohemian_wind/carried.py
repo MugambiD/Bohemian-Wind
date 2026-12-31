@@ -24,7 +24,7 @@ FAMILIES = {
     "link_costs": {t: "link_costs" for t in ("economics_study", "compare_projects")},
     "line_km": {"design_chain": "line_km", "grid_connection": "length_km", "compare_projects": "line_km"},
     "voltages_kv": {"design_chain": "voltages_kv", "grid_connection": "voltages_kv"},
-    "connection_lat": {"design_chain": "connection_lat"}, "connection_lon": {"design_chain": "connection_lon"},
+    **{k: {t: k for t in ("design_chain", "lengths")} for k in ("connection_lat", "connection_lon")},
     "connections": {"grid_connection": "alternatives"},
     "generation": {"storage": "generation", "generation_vs_demand": "generation", "line_rating": "generation", "hybrid_connection": "wind"},
     "generation_utc_offset_h": {"storage": "generation_utc_offset_h", "generation_vs_demand": "generation_utc_offset_h", "hybrid_connection": "wind_utc_offset_h"},

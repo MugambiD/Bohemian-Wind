@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import AS_BEFORE, setting
 from . import Param, Tool, ToolError, common, keepout, register
 
 ROUTE_RES_M = 100.0          # the ground is walked on cells of this size
@@ -20,13 +21,11 @@ ROUTE_KEEPS_OUT = ("cemetery", "sacred_site", "heritage", "water_point", "water_
 
 
 def _assumption_table(a: dict) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    rows = [rule_row("Ground walked on cells of", ROUTE_RES_M, "m", "Fine enough for a first route; a design uses a survey.",
-                     "A finer grid where the terrain allows.", run_value=float(a.get("cell_m") or ROUTE_RES_M)),
+    from ..assumptions import rows_table, rule_row, setting_row  # noqa: PLC0415
+    rows = [setting_row("cell_m", a.get("cell_m") or ROUTE_RES_M, "first_route_cell"),
             rule_row("Slope at which a metre of road or trench costs twice a flat metre", SLOPE_SOFT_PCT, "%",
                      "The cost of a metre rises with the square of the slope over this.", "Costs from the civil works contractor."),
-            rule_row("Steepest ground a road may cross", 20.0, "%", "Ground steeper than this is closed to the route.",
-                     "The transport requirements of the turbine chosen.", run_value=float(a["max_slope_pct"])),
+            setting_row("max_slope_pct", a["max_slope_pct"]),
             rule_row("Roads and cables", "share one route", "", "Cables are laid along the access roads.", "The collector design.")]
     if a.get("substation") == "central":
         rows.append(rule_row("Steepest ground for the substation", SUBSTATION_SLOPE_PCT, "%", "A level platform needs little earthwork on ground like this.",
@@ -348,18 +347,17 @@ register(Tool(
     "lengths", "Road, cable and grid line lengths", "Design",
     "The length of cables and roads between the turbines, or from a central substation to each of them, and of the line to the connection point: as the crow flies, and routed over the ground.",
     [Param("turbines", "Turbine positions", "file", required=True, help=f"One point per turbine: {common.POINT_FILES}."),
-     Param("connection_lat", "Connection point, latitude", "number", low=-90, high=90),
-     Param("connection_lon", "Connection point, longitude", "number", low=-180, high=180),
+     setting("connection_lat"),
+     setting("connection_lon"),
      Param("substation", "Substation", "choice", default="none", choices=("none", "central"), words={"none": "None", "central": "A central one"},
            help="A central one: the program finds the spot with the easiest ways to all the turbines, and links each of them to it."),
      Param("baseline", "Site baseline", "file",
            help="Optional: roads and cables keep out of nests, sacred sites, wetlands and the like, and the substation out of every buffer."),
      keepout.param("Roads and cables keep out of its areas without any works, and the substation too."),
-     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"),
-           help=f"With heights the routes go round steep ground; on flat ground there are straight lengths only. {common.HEIGHTS_KEPT} The other two work offline."),
-     Param("max_slope_pct", "Steepest ground a road may cross", "number", default=20.0, unit="%", low=3, high=60, advanced=True),
-     Param("cell_m", "Cells the ground is walked on", "number", default=ROUTE_RES_M, unit="m", low=25, high=200, advanced=True),
+     setting("terrain", choices=("srtm", "project", "flat"), words=common.heights("srtm", "project", "flat"), help=f"With heights the routes go round steep ground; on flat ground there are straight lengths only. {common.HEIGHTS_KEPT} The other two work offline."),
+     setting("max_slope_pct", advanced=True),
+     setting("cell_m", of="first_route_cell", advanced=True),
      Param("project", "Project folder", "folder", advanced=True, help="Only for the terrain of a project."),
-     Param("hub_m", "Hub height", "number", default=100.0, unit="m", low=20, high=250, advanced=True),
-     Param("rotor_m", "Rotor diameter", "number", default=140.0, unit="m", low=10, high=300, advanced=True)],
+     setting("hub_m", default=100.0, why=AS_BEFORE, advanced=True),
+     setting("rotor_m", default=140.0, why=AS_BEFORE, advanced=True)],
     run, gives="Straight and routed lengths for every stretch, with totals, and the routes as a GIS file.", label="Experimental", example=_example))

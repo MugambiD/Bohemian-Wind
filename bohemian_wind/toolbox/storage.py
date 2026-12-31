@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ..energy import A_YEAR
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 from .demand import HOURS, _column, output_of, year_of
 from .demand import _example as demand_example
@@ -130,17 +131,17 @@ register(Tool(
     "storage", "Battery beside the wind farm", "Decide",
     "A battery hour by hour against a demand or an export limit: energy given back, imports and curtailment with and without it, and other sizes side by side.",
     [Param("generation", "Hourly generation", "file", required=True, help="8,760 hours with a column net_mw: a layout's hourly_output_typical_year.csv."),
-     Param("power_mw", "Battery power", "number", required=True, unit="MW", low=0.001, high=10000),
-     Param("energy_mwh", "Battery energy", "number", required=True, unit="MWh", low=0.001, high=100000, help="What it can hold. 10 MW and 40 MWh is four hours at full power."),
+     setting("power_mw", low=0.001, required=True),
+     setting("energy_mwh", low=0.001, required=True, help="What it can hold. 10 MW and 40 MWh is four hours at full power."),
      Param("demand", "Demand profile", "file", help="A column demand_mw with 8,760 hours, 24 hours (a typical day) or 288 (a typical day for each month)."),
-     Param("constant_demand_mw", "Or a constant demand", "number", unit="MW", low=0, high=100000),
-     Param("export_limit_mw", "Export limit", "number", unit="MW", low=0, high=100000, help="Leave empty for no limit; 0 for no export at all."),
+     setting("constant_demand_mw"),
+     setting("export_limit_mw", help="Leave empty for no limit; 0 for no export at all."),
      Param("charge_from", "Charge from", "choice", default="curtailed energy", choices=("curtailed energy", "every surplus"),
            help="Curtailed energy: only what the export limit would waste. Every surplus: also what could have been exported."),
      Param("give_back_to", "Give back to", "choice", default="demand", choices=("demand", "demand, then export"),
            help="Demand, then export: when the connection has room, stored energy goes out through it."),
-     Param("round_trip_pct", "Round-trip efficiency", "number", default=85.0, unit="%", low=30, high=100, help="A provisional starting value: use the battery maker's figure."),
-     Param("generation_utc_offset_h", "Clock of the generation, hours from UTC", "number", default=0.0, low=-12, high=14, advanced=True),
-     Param("demand_utc_offset_h", "Clock of the demand, hours from UTC", "number", default=0.0, low=-12, high=14, advanced=True)],
+     setting("round_trip_pct", help="A provisional starting value: use the battery maker's figure."),
+     setting("generation_utc_offset_h", label="Clock of the generation, hours from UTC", advanced=True),
+     setting("demand_utc_offset_h", advanced=True)],
     run, gives="Energy given back, imports, curtailment, losses and cycles for a year, other sizes side by side, and every hour in a file.",
     label="Experimental", example=_example))

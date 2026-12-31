@@ -11,6 +11,7 @@ from ..environment import baseline as bl
 from ..environment import baseline_picture
 from ..environment import baseline_study as bs
 from ..environment import desk_baseline as dk
+from ..definitions import AS_BEFORE, setting
 from . import Param, Tool, ToolError, common, register
 
 
@@ -176,16 +177,16 @@ register(Tool(
     "From a boundary or a baseline file, with open data if you ask for it: every constraint of the site with the land it takes, the land left, the distances somebody has stated, and what nobody has checked.",
     [Param("boundary", "Project area", "file", help="An outline: KML, KMZ, GeoJSON or a zipped shapefile. Not needed when the baseline file holds one."),
      Param("baseline", "Baseline file", "file", help="A site baseline of yours: zip of shapefiles, GeoPackage or KMZ. Empty: it begins from the boundary."),
-     Param("map", "Open data", "choice", default="download", choices=("download", "file", "none"), words=common.MAP, help="OpenStreetMap is asked with the corners of the study area, and with nothing else."),
+     setting("map", of="open_data", choices=("download", "file", "none"), words=common.MAP, help="OpenStreetMap is asked with the corners of the study area, and with nothing else."),
      Param("map_file", "Saved map answer", "file", help="openstreetmap.json.gz of an earlier run, or an Overpass JSON answer."),
      Param("name", "Name of the site", "text"),
      Param("turbines", "Turbine positions", "file", help=f"To check a layout: {common.POINT_FILES}."),
      Param("stated", "Distances somebody has stated", "file", help="CSV or Excel: place, feature (its ID) or lat and lon, distance_m, who, role (authority, expert, neighbour or developer), date, document."),
      Param("take_out", "One constraint to take out", "text", help="A category, for example “river”, or feature:<ID>. The land it frees is shown."),
-     Param("tip_m", "Tip height of the turbine", "number", default=200.0, unit="m", low=50, high=350), Param("rotor_m", "Rotor diameter", "number", default=160.0, unit="m", low=40, high=300),
-     Param("study_km", "Study area round the project area", "number", default=2.0, unit="km", low=0.2, high=20, advanced=True),
+     setting("tip_m"), setting("rotor_m", default=160.0, why=AS_BEFORE),
+     setting("study_km", advanced=True),
      Param("profile", "Screening profile", "text", advanced=True, help="Its distances are used in place of the starting values and of the features' own."),
-     Param("density_mw_km2", "Capacity for each km² of land", "number", default=5.0, unit="MW/km²", low=0.5, high=20, advanced=True, help="A rule of thumb for the land a constraint frees."),
+     setting("density_mw_km2", advanced=True, help="A rule of thumb for the land a constraint frees."),
      Param("full_load_hours", "Full-load hours a year", "number", unit="h", low=500, high=6500, advanced=True, help="From a layout or a wind estimate of yours: turns the land a constraint frees into energy."),
      Param("record", "Write the Site baseline record (Word)", "bool", default=False), Param("photos", "Folder with the photos of the visit", "folder", advanced=True)],
     run, gives="The no-build and no-turbine areas, the land left, what each constraint costs, stated distances kept or not, and map files.", label="Experimental", example=_example))

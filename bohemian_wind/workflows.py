@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import checked, modules, standing
+from . import checked, definitions, modules, standing
 from .economics import terms
 from .reporting import REPORTS
 
@@ -368,9 +368,16 @@ def _whole_year(project) -> bool:
     return bool(_file(project, ((project.result("layout") or {}).get("hourly") or {}).get("typical_csv")))
 
 
-# Inputs that carry a name the project knows and mean something else: the name and the rotor of a turbine that is brought in, the name of a
-# profile or of a data set. Filled in, they would win over the file, or keep an entry nobody asked for.
-OF_ITS_OWN = {"turbine_import": ("name", "rotor_m"), "screening_profiles": ("name",), "data_rights": ("name",)}
+# What a project knows and a tool does not take from it, with the reason. All other quantities that a project holds (definitions.py) stand in the form.
+_FIRST = "A first look at a place comes before its turbine is chosen."
+NOT_TAKEN = {
+    "turbine_import": dict.fromkeys(("name", "rotor_m", "rated_kw"), "The turbine that is brought in is another one: what is filled in would win over its file."),
+    "screening_profiles": {"name": "It is the name of a profile to keep, and a filled one would keep an entry nobody asked for."},
+    "data_rights": {"name": "It is the name of a data set to add, and a filled one would add an entry nobody asked for."},
+    "site_check": {"wind_height_m": _FIRST}, "compare_sites": {"wind_height_m": _FIRST},
+    "noise_bands": {"altitude_m": "The methods work with the air at sea level. Another height is a trial of its own."},
+    "stops_one_clock": dict.fromkeys(("latitude", "longitude", "year"), "It takes them from the runs whose stops it brings together."),
+}
 
 
 def prefill(project, tool_key: str) -> dict:
@@ -393,7 +400,8 @@ PATHS = ("project", "turbines", "homes", "boundary", "baseline", "restrictions",
 
 def _from_the_project(project, tool_key: str) -> dict:
     from . import toolbox  # noqa: PLC0415
-    keys = {p["key"]: p["kind"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
+    params = {p["key"]: p for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
+    keys, held = {k: p["kind"] for k, p in params.items()}, definitions.known(project)
 
     def fits(k: str, v) -> bool:                   # "turbines" is a file of positions in one tool, their number in another and their names in a third
         if k in PATHS and keys[k] not in ("file", "folder"):
@@ -404,7 +412,8 @@ def _from_the_project(project, tool_key: str) -> dict:
             return float(v) == float(v)
         except (TypeError, ValueError):
             return False
-    out = {k: v for k, v in from_project(project).items() if k in keys and k not in OF_ITS_OWN.get(tool_key, ()) and fits(k, v)}
+    has = {**from_project(project, held), **{k: held[p["of"]] for k, p in params.items() if p["of"] in held}}      # by the quantity, where a name stands for several
+    out = {k: v for k, v in has.items() if k in keys and k not in NOT_TAKEN.get(tool_key, ()) and (not params[k]["of"] or params[k]["of"] in held) and fits(k, v)}
     if tool_key in ("collector_network", "grid_connection"):
         out.pop("generation", None)                # they take the project's own output by themselves, before the electrical loss (energy/spread.py)
     if "generation" in out and tool_key in WHOLE_YEAR and not _whole_year(project):
@@ -484,8 +493,6 @@ def _of_the_layout(project, tool_key: str) -> dict:
             out.update({"collector_loss_pct": net.get("loss_year_pct"), "collector_mvar": net.get("charging_mvar")})
     if tool_key == "design_chain" and project.s["layout"].get("electrical") == "calculated":
         out["losses"] = "as this design gives"
-    if tool_key == "collector_network" and t.get("rated_kw"):
-        out["rated_mw"] = round(float(t["rated_kw"]) / 1000.0, 3)
     if tool_key in ("turbine_operation", "turbine_density", "turbine_suitability") and str(project.s["layout"].get("turbine") or "").endswith("]"):
         out["turbine"] = project.s["layout"]["turbine"]
     if tool_key == "mcp_compare":                          # the references of the project's own long-term step
@@ -493,9 +500,6 @@ def _of_the_layout(project, tool_key: str) -> dict:
         out.update({f"reference_{i + 1}": q for i, q in enumerate(refs)})
     if tool_key == "wake_compare" and lay.get("wake_model") == "jensen075":      # the form opens with this one as the second: another then
         out["second"] = "niayifar"
-    if tool_key == "wildlife_stops":
-        site = project.s.get("site") or {}
-        out.update({"latitude": site.get("lat"), "longitude": site.get("lon")})
     return {k: v for k, v in out.items() if v not in (None, "")}
 
 
@@ -509,9 +513,9 @@ def not_filled(project, tool_key: str) -> dict:
             if gone else "This layout has no year of hours. Layout and energy says why, under Hour by hour."}
 
 
-def from_project(project) -> dict:
+def from_project(project, held: dict | None = None) -> dict:
     """What the project has for the tools: its folder, turbines, homes, hourly output, time series, boundary, position
-    and settings, by the names the tools use for their inputs."""
+    and settings, by the names the tools use for their inputs. held: what definitions.known gives, where it is at hand."""
     s, f = project.s, project.folder
     lay, d = project.result("layout"), project.result("data")
     found = {"project": str(f), "name": s.get("name")}
@@ -529,14 +533,8 @@ def from_project(project) -> dict:
         rec = latest_tool_run(project, tool)                     # its record, in the project's folder wherever that stands now
         p = f / "tools" / re.split(r"[\\/]", str(rec["folder"]).rstrip("\\/"))[-1] / "run.json" if rec and rec.get("folder") else None
         found[key] = str(p) if p is not None and p.is_file() else None
-    L, E = s.get("layout") or {}, s.get("environment") or {}
-    found.update({"hub_m": L.get("hub_m"), "rotor_m": L.get("rotor_m"), "sound_power_dba": E.get("sound_power_dba"),
-                  "limit_dba": E.get("noise_limit_dba"), "limit_hours_year": E.get("flicker_hours_limit"),
-                  "limit_min_day": E.get("flicker_minutes_limit")})
+    found.update(definitions.by_name(definitions.known(project) if held is None else held))
     found["atlas_dir"] = _file(project, (s.get("map") or {}).get("gwa_dir")) or _file(project, (s.get("data") or {}).get("atlas_dir"))
-    C = L.get("costs") or {}
-    found.update({"capex_per_mw": C.get("capex_per_mw"), "opex_per_mw_year": C.get("opex_per_mw_year"), "link_per_m": C.get("link_per_m"),
-                  "currency": C.get("currency")})
     if s.get("data", {}).get("other_heights") is False:            # switched off in the project: off in its tools too
         found["other_heights"] = False
     if s.get("data", {}).get("folder"):
@@ -546,11 +544,6 @@ def from_project(project) -> dict:
         found["timeseries"] = str(records)
     h = (lay or {}).get("hourly") or {}
     found["generation"] = _file(project, h.get("typical_csv")) or _file(project, h.get("measured_csv"))
-    try:
-        site = project.site(need_position=False)
-        found.update({"lat": site.get("lat"), "lon": site.get("lon")})
-    except Exception:  # noqa: BLE001  (a project with no wind yet has no position to give)
-        pass
     return {k: v for k, v in found.items() if v not in (None, "")}
 
 

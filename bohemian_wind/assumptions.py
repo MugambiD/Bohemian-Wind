@@ -26,6 +26,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from . import definitions
+
 ENGINEERING, REGULATORY, USER, VALIDATED = ("engineering assumption", "regulatory requirement", "user-defined",
                                             "measurement-validated")
 KINDS = (ENGINEERING, REGULATORY, USER, VALIDATED)
@@ -44,50 +46,18 @@ def slope_degrees(pct: float) -> float:
     return math.degrees(math.atan(float(pct) / 100.0))
 
 
-# key: (label, value, unit, tool, basis, how it is to be replaced)
-SHIPPED = {
-    "density_mw_km2": ("Capacity for each km² of land left", 5.0, "MW/km²", "site_check",
-                       "A common rule of thumb for a first look (for example NREL technical report TP-7A40-52360, 2011, appendix A, which "
-                       "also gives 1 to 11 MW/km² for built plants). Real density follows from rotor diameter, spacing, the shape of the "
-                       "land and the prevailing wind.",
-                       "Give a rotor diameter and a rated power and the capacity is counted from turbine spacing instead."),
-    "home_setback_m": ("Distance kept from homes and other sensitive buildings", 500.0, "m", "site_check",
-                       "A screening distance. The distance a project needs follows from noise, shadow flicker, turbine size and the "
-                       "rules that apply to the site.",
-                       "Set from the project's own noise and flicker runs, or from the applicable rule entered in a profile."),
-    "other_building_setback_m": ("Distance kept from buildings that are not homes", None, "m", "site_check",
-                                 "Until a value is set, buildings mapped as sheds, barns, warehouses and the like are kept at the same "
-                                 "distance as homes.",
-                                 "Set by the user for the project; tip height is a common starting point."),
-    "road_setback_m": ("Distance kept from main roads", 250.0, "m", "site_check",
-                       "A screening distance, of the order of a tip height and a margin.",
-                       "Set from turbine dimensions and the road authority's rule for the site."),
-    "line_setback_m": ("Distance kept from power lines", 250.0, "m", "site_check",
-                       "A screening distance, set apart from the road distance.",
-                       "Set from the line's voltage and corridor width, turbine dimensions and the grid operator's rule."),
-    "protected_buffer_m": ("Distance kept from protected areas", 0.0, "m", "site_check",
-                           "Protected areas are ruled out whole; no further distance is added.", "Set from the applicable rule."),
-    "slope_max_pct": ("Slope above which ground is marked challenging", 15.0, "%", "site_check",
-                      "A screening threshold for crane pads and access roads: 15 % is 8.5 degrees. Steeper ground is marked, and is ruled "
-                      "out only when the user asks.",
-                      "Set from the transport and crane requirements of the turbine chosen."),
-    "spacing_downwind_d": ("Spacing along the prevailing wind", 7.0, "rotor diameters", "site_check",
-                           "A common first-look spacing; used only when a rotor diameter is given.",
-                           "Replaced by a layout run, which places turbines by energy and wakes."),
-    "spacing_crosswind_d": ("Spacing across the prevailing wind", 4.0, "rotor diameters", "site_check",
-                            "A common first-look spacing; used only when a rotor diameter and a prevailing direction are given.",
-                            "Replaced by a layout run."),
-    "atlas_speed_allowance_pct": ("Low and high case for a wind nobody measured", 15.0, "% of wind speed", "wind_climate",
-                                  "A sensitivity case, not a statistical uncertainty and not a P90: the low and high wind are the atlas "
-                                  "value less and plus this share.",
-                                  "Replaced as atlas values are compared with public masts in the open benchmark programme."),
-    "map_close_pct": ("Two wind maps within this are in close agreement", 2.0, "%", "flow_compare",
-                      "A screening band. Two models that agree may both be wrong: agreement is not accuracy against measurements.",
-                      "Replaced when maps are tested against withheld masts."),
-    "map_investigate_pct": ("Two wind maps further apart than this need investigating", 5.0, "%", "flow_compare",
-                            "A screening band; between the two bands a place is worth a review.",
-                            "Replaced when maps are tested against withheld masts."),
-}
+def _shipped(name: str) -> tuple:
+    q = definitions.quantity(name)
+    return q.label, q.start, _unit(q), "site_check", q.source, q.replace
+
+
+def _unit(q) -> str:
+    """The unit as a table of assumptions says it: "%" there is a slope, with its degrees beside it."""
+    return "per cent" if q.unit == "%" and not q.slope else q.unit
+
+
+# key: (label, value, unit, tool, basis, how it is to be replaced), each from its one definition (definitions.py)
+SHIPPED = {k: _shipped(k) for k in ("density_mw_km2", "home_setback_m", "other_building_setback_m", "road_setback_m", "line_setback_m", "protected_buffer_m", "slope_max_pct", "spacing_downwind_d", "spacing_crosswind_d")}
 
 
 def home() -> Path:
@@ -237,44 +207,10 @@ def table(rows: list) -> dict:
 # working rules behind its uncertainty and its screening. Each is said for what it is: the program's provisional
 # starting value, or a value set in this project. The reports, the consolidated report and the overview list them.
 
-# dotted path in the project's settings: (step, label, unit, basis, how it is to be replaced)
-PROJECT = {
-    "longterm.min_r2": ("longterm", "Least monthly r² for a long-term reference to be applied", "",
-                        "A working rule: a reference that follows the mast's monthly means less closely than this is shown but "
-                        "not applied, and the measured mean stands.",
-                        "Replaced by the open benchmark of long-term correction on public masts."),
-    "map.z0_m": ("map", "Surface roughness length used by the wind map", "m",
-                 "One roughness for the whole map, of open farmland with scattered trees.",
-                 "Set from a land-cover map or a site visit."),
-    "layout.along_d": ("layout", "Least turbine spacing along the prevailing wind", "rotor diameters",
-                       "A common first-look spacing for placing turbines.", "Replaced by the turbine supplier's spacing limits."),
-    "layout.cross_d": ("layout", "Least turbine spacing across the prevailing wind", "rotor diameters",
-                       "A common first-look spacing for placing turbines.", "Replaced by the turbine supplier's spacing limits."),
-    "layout.rules.slope_max_pct": ("layout", "Steepest ground a turbine is placed on", "%",
-                                   "A screening threshold for crane pads and access roads.",
-                                   "Set from the transport and crane requirements of the turbine chosen."),
-    "layout.rules.exclusion_buffer_m": ("layout", "Distance kept from excluded areas", "m",
-                                        "A screening distance round each area marked as excluded.", "Set from the applicable rule."),
-    "layout.rules.line_buffer_m": ("layout", "Distance kept from power lines and roads", "m",
-                                   "A screening distance, of the order of a tip height and a margin.",
-                                   "Set from turbine dimensions and the line or road authority's rule."),
-    "layout.rules.receptor_setback_m": ("layout", "Distance kept from homes", "m",
-                                        "A screening distance. The distance a project needs follows from noise, shadow flicker, "
-                                        "turbine size and the rules that apply to the site.",
-                                        "Set from the project's own noise and flicker runs, or from the applicable rule."),
-    "environment.sound_power_dba": ("environment", "Sound power of each turbine", "dB(A)",
-                                    "A generic value for a modern turbine of this class; no manufacturer's figure was used.",
-                                    "The supplier's declared sound power for the turbine and mode chosen."),
-    "environment.noise_limit_dba": ("environment", "Noise level used for screening at homes", "dB(A)",
-                                    "A screening level. Limits differ by country, by time of day and by the measure used.",
-                                    "The limit that applies to the site, entered with where it is written."),
-    "environment.flicker_hours_limit": ("environment", "Shadow flicker hours a year used for screening", "hours",
-                                        "A screening level on the astronomical worst case, widely used in first looks.",
-                                        "The limit that applies to the site, entered with where it is written."),
-    "environment.flicker_minutes_limit": ("environment", "Shadow flicker minutes a day used for screening", "minutes",
-                                          "A screening level on the astronomical worst case, widely used in first looks.",
-                                          "The limit that applies to the site, entered with where it is written."),
-}
+# path in the project's settings: the step it belongs to. What it is, its unit, its starting value and its source are in definitions.py
+PROJECT = {"longterm.min_r2": "longterm", "map.z0_m": "map", "layout.along_d": "layout", "layout.cross_d": "layout", "layout.rules.slope_max_pct": "layout", "layout.rules.exclusion_buffer_m": "layout",
+           "layout.rules.line_buffer_m": "layout", "layout.rules.receptor_setback_m": "layout", "environment.sound_power_dba": "environment", "environment.noise_limit_dba": "environment",
+           "environment.flicker_hours_limit": "environment", "environment.flicker_minutes_limit": "environment"}
 
 STEP_TITLES = {"data": "Mast data", "longterm": "Long-term correction", "map": "Wind map", "layout": "Layout and energy",
                "environment": "Noise and shadow flicker", "pack": "Environmental and permitting evidence",
@@ -349,8 +285,9 @@ def project_rows(project, steps=None) -> list:
                                  "the program's starting value (provisional)", DEFAULT_ALPHA,
                                  "A power-law exponent often used for open land when only one height is measured.",
                                  "Measured from two or more heights on the mast."))
-    for path, (step, label, unit, basis, replace) in PROJECT.items():
-        add(path, step, label, unit, basis, replace)
+    for path, step in PROJECT.items():
+        q = definitions.of_setting(path)
+        add(path, step, q.label, _unit(q), q.source, q.replace)
     if not want or "layout" in want:
         lay = s.get("layout") or {}
         from .turbines import library  # noqa: PLC0415
@@ -434,6 +371,13 @@ def models_used(project) -> list:
     return out
 
 
+def setting_row(name: str, value, of: str = "", start=None) -> dict:
+    """One setting of a tool in its result's table, from its one definition: the program's starting value, or what this run was given. start: the
+    value it starts at in this tool, where that is another one."""
+    q = definitions.quantity(name, of)
+    return rule_row(q.label, q.start if start is None else start, _unit(q), q.source, q.replace, run_value=value)
+
+
 def rule_row(label, value, unit, basis, replace, run_value=None) -> dict:
     """One working value of a tool, for its result's table: the program's (provisional), or set for this run."""
     if run_value is not None and (value is None or float(run_value) != float(value)):
@@ -493,7 +437,7 @@ def mark(project, path: str, kind: str, source: str = "") -> dict:
         raise AssumptionError(f"{kind!r} is not a kind of value. Kinds: {', '.join(KINDS)}.")
     source = str(source or "").strip()
     if kind in (REGULATORY, VALIDATED) and not source:
-        raise AssumptionError(f"{PROJECT[path][1]} is called a {kind}: say where that is written (source).")
+        raise AssumptionError(f"{definitions.of_setting(path).label} is called a {kind}: say where that is written (source).")
     marks = dict(project.s.get("assumption_kinds") or {})
     if kind in (REGULATORY, VALIDATED):
         marks[path] = {"kind": kind, "source": source, "when": datetime.now().strftime("%Y-%m-%d %H:%M")}

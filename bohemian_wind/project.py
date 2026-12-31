@@ -416,6 +416,7 @@ def after_a_sudden_end(folder, mine: bool = False) -> str | None:
 
 
 def defaults() -> dict:
+    from .definitions import IN_A_PROJECT, start  # noqa: PLC0415
     from .economics import terms  # noqa: PLC0415
     from .energy import budget  # noqa: PLC0415
     return {
@@ -439,9 +440,9 @@ def defaults() -> dict:
                  "clock_corrections": []},
         # carry: the reference carried forward when there are two: "first", "second", or "best" (the one whose monthly
         # means follow the mast more closely). min_r2: below this monthly r squared a reference's factor is not applied
-        "longterm": {"source": "power", "monthly_file": "", "daily_file": "", "second_file": "", "carry": "best", "min_r2": 0.8},
+        "longterm": {"source": "power", "monthly_file": "", "daily_file": "", "second_file": "", "carry": "best", "min_r2": start("least_r2")},
         # 50 m cells: on a real ridge the crests were narrower than 100 m cells, and a layout lost several per cent of its energy
-        "map": {"engine": "linear", "height_m": 120.0, "half_km": 8.0, "res_m": 50.0, "z0_m": 0.05, "gwa_dir": "",
+        "map": {"engine": "linear", "height_m": start("hub_height"), "half_km": 8.0, "res_m": 50.0, "z0_m": start("roughness_length"), "gwa_dir": "",
                 # CFD cell size over the map: quick 200 m, standard 100 m, fine 50 m (bohemian_wind.flow.cfd)
                 "cfd_resolution": "quick",
                 # the roughness model: a land-cover or roughness GeoTIFF (empty: the one the tool "Land cover and roughness"
@@ -451,8 +452,8 @@ def defaults() -> dict:
                 # the map tied to several masts: their list (name, lat, lon, file) and the height all of them measured
                 # (empty: the height this project works from)
                 "masts_file": "", "masts_height_m": None},
-        "layout": {"turbine": "4.5 MW, 163 m rotor", "rated_kw": 4500.0, "rotor_m": 163.0, "hub_m": 120.0,
-                   "n_turbines": 10, "cross_d": 3.0, "along_d": 7.0, "link_m": 2500.0, "wake": "niayifar", "refine": True,
+        "layout": {"turbine": "4.5 MW, 163 m rotor", "rated_kw": IN_A_PROJECT["layout.rated_kw"][0], "rotor_m": IN_A_PROJECT["layout.rotor_m"][0], "hub_m": start("hub_height"),
+                   "n_turbines": 10, "cross_d": start("least_spacing_across"), "along_d": start("least_spacing_along"), "link_m": 2500.0, "wake": "niayifar", "refine": True,
                    # what the fine-tuning aims at: "energy", or "cost" (cost of energy; needs the costs below)
                    "objective": "energy",
                    # for a first cost of energy: {"capex_per_mw": 1400000, "opex_per_mw_year": 40000, "link_per_m": 350, "currency": "USD",
@@ -466,20 +467,20 @@ def defaults() -> dict:
                    "buildings_file": "",
                    # turbine positions of the user's own (one point per turbine): the layout is taken as given
                    "positions_file": "",
-                   "rules": {"radius_km": 8.0, "slope_max_pct": 15.0, "exclusion_buffer_m": 100.0, "line_buffer_m": 250.0,
-                             "receptor_setback_m": 500.0, "min_mean_ws": None, "elevation_max_m": None},
+                   "rules": {"radius_km": 8.0, "slope_max_pct": start("steepest_ground_for_a_turbine"), "exclusion_buffer_m": start("distance_excluded_areas"), "line_buffer_m": start("distance_lines_and_roads"),
+                             "receptor_setback_m": start("distance_homes"), "min_mean_ws": None, "elevation_max_m": None},
                    "losses": budget.losses_table(),
                    # the electrical loss that the energy holds: "assumed" (the row of the table above) or "calculated" (what this project's own
                    # cables, transformers and line give, energy/record.py)
                    "electrical": "assumed"},
-        "environment": {"sound_power_dba": 105.0, "noise_limit_dba": 45.0, "flicker_hours_limit": 30.0,
+        "environment": {"sound_power_dba": start("sound_power"), "noise_limit_dba": start("noise_limit"), "flicker_hours_limit": start("flicker_hours"),
                         # the IOA Good Practice Guide's terrain corrections for noise: +3 dB across valleys, -2 dB where
                         # the ground hides the blade tips (environment.noise)
                         "terrain_corrections": False,
                         # shadow flicker: a minute counts only if the terrain leaves the sun in view from the window
                         # (environment.flicker.sun_hidden)
                         "terrain_flicker": False,
-                        "flicker_minutes_limit": 30.0, "year": date.today().year + 1,
+                        "flicker_minutes_limit": start("flicker_minutes"), "year": date.today().year + 1,
                         # expected flicker: the share of daylight with direct sun, one value or twelve (January first), 0 to 1;
                         # empty = the sun is taken to shine all day
                         "sunshine_share": None,

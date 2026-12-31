@@ -15,6 +15,7 @@ import pandas as pd
 
 from .. import checked, longterm
 from ..longterm import mcp, reference_check as rc, references, testing
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 from .. import tables
 
@@ -478,7 +479,7 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 def _assumptions(a: dict) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
+    from ..assumptions import rows_table, rule_row, setting_row  # noqa: PLC0415
     rows = [rule_row("Shared days a method needs", mcp.MIN_DAYS, "days", "A quarter of a year.", "Evidence from masts of different lengths."),
             rule_row("The same, where hours are divided by direction or learned freely", mcp.MIN_DAYS_FINE, "days", "Half a year.", "The same."),
             rule_row("Hours a direction needs for a line of its own", mcp.MIN_SECTOR, "", "Fewer hours make a line of chance.", "The same."),
@@ -486,7 +487,7 @@ def _assumptions(a: dict) -> dict:
             rule_row("Monthly r squared below which a reference is doubted", longterm.MIN_R2, "", "The limit of the project's Long-term correction.", "The same."),
             rule_row("Difference between methods that counts as none", testing.MARGIN["mean"], "% of the mean", "Below what a mast can show.", "The calibration uncertainty of the cups."),
             rule_row("Uncertainty for relying on one reference", 3.0, "% of wind speed", "The figure of the program's uncertainty budget.", "A second reference: half the distance between the two."),
-            rule_row("Long-term years", LONG_YEARS, "years", "The last whole years of the reference.", "Your own choice.", run_value=float(a["years"]))]
+            setting_row("years", a["years"], "reference_years")]
     return rows_table(rows)
 
 
@@ -500,17 +501,17 @@ register(Tool(
      Param("reference_2", "Second reference file", "file", help="A second view of the past narrows the doubt more than any method."),
      Param("reference_3", "Third reference file", "file", advanced=True),
      Param("download", "Download NASA POWER (MERRA-2) for the mast's position", "bool", default=False, help="About 0.3 MB for each year, no account. Kept on this computer. Needs the position and the internet."),
-     Param("lat", "Latitude of the mast", "number", low=-90, high=90, help="Only if the file or folder does not carry it."),
-     Param("lon", "Longitude of the mast", "number", low=-180, high=180),
-     Param("mast_utc_offset_h", "Clock of the mast's logger, hours ahead of UTC", "number", default=0.0, low=-12, high=14, help="East Africa 3, Zambia 2, UTC 0. The result says when another clock would fit better."),
-     Param("height_m", "Height to work from", "number", unit="m", low=1, high=300, help="Leave empty for the highest."),
-     Param("years", "Long-term years", "integer", default=LONG_YEARS, low=5, high=80, help="The last whole years that all references have, up to this number."),
-     Param("method", "Method for the series that is written", "choice", default=AUTO, choices=(AUTO, *(m.key for m in mcp.ordered())), words={AUTO: "The recommended one", **{m.key: m.title for m in mcp.ordered()}}, help="The comparison is the same; only the hourly file changes.", advanced=True),
+     setting("lat", label="Latitude of the mast", help="Only if the file or folder does not carry it."),
+     setting("lon", label="Longitude of the mast"),
+     setting("mast_utc_offset_h", help="East Africa 3, Zambia 2, UTC 0. The result says when another clock would fit better."),
+     setting("height_m", of="work_height", help="Leave empty for the highest."),
+     setting("years", of="reference_years", help="The last whole years that all references have, up to this number."),
+     setting("method", of="long_term_method", choices=(AUTO, *(m.key for m in mcp.ordered())), words={AUTO: "The recommended one", **{m.key: m.title for m in mcp.ordered()}}, advanced=True, help="The comparison is the same; only the hourly file changes."),
      Param("learned", "Also test a learned method", "bool", default=False, help="Gradient boosting. Needs the optional package scikit-learn and about a minute.", advanced=True),
      Param("correct_lag", "Move each reference to the hour at which it fits best", "bool", default=False, help="Off: a shift is only reported. In the tests the shift is found on the learned part alone.", advanced=True),
      Param("clock_change", "The moment the logger's clock was changed", "text", help="As the logger wrote it: 2017-02-08 or 2017-02-08 10:30. The records themselves stay as they are.", advanced=True),
      Param("clock_after_h", "Clock after that change, hours ahead of UTC", "number", low=-12, high=14, advanced=True),
-     Param("elevation_m", "Ground elevation of the mast", "number", unit="m", low=-430, high=6000, advanced=True),
+     setting("elevation_m", advanced=True),
      Param("reference_height_m", "Height of the wind to take from the reference files", "number", unit="m", low=1, high=300, help="Where a file holds several, such as 100 m and 10 m.", advanced=True),
      Param("reference_column", "Wind speed column of a table the program does not know", "text", advanced=True),
      Param("reference_utc_offset_h", "Clock of a table or second mast, hours ahead of UTC", "number", low=-12, high=14, advanced=True)],

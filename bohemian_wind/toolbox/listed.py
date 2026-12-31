@@ -94,7 +94,7 @@ NEEDS = {
     "cash_flow": "Your cost table; a project or an energy figure",
 }
 
-_BLANK = {"default": None, "required": False, "help": "", "choices": [], "words": {}, "unit": "", "low": None, "high": None, "advanced": False, "or_file": False}
+_BLANK = {"default": None, "required": False, "help": "", "choices": [], "words": {}, "unit": "", "low": None, "high": None, "advanced": False, "or_file": False, "of": "", "why": ""}
 _READ = None
 
 

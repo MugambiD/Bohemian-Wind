@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register
 from .screening import HOMES, TERRAIN, TURBINES, _HUB, _MAP, _ROTOR, _maps, _place
 from .screening import _example as _homes_example
@@ -162,25 +163,25 @@ def run(a: dict, out: Path, log) -> dict:
 
 
 def _params():
-    from ..environment.noise_bands import DEFAULT, METHODS  # noqa: PLC0415
+    from ..environment.noise_bands import METHODS  # noqa: PLC0415
     return [TURBINES, HOMES, _HUB, _ROTOR,
             Param("spectrum", "Sound power by octave band", "file", help="CSV: two columns, band_hz and level_db; or a column for each band, 63 to 8000. Empty: a generic spectrum, scaled to the level below."),
-            Param("sound_power_dba", "Sound power level of a turbine", "number", unit="dB(A)", low=60, high=130, help=f"Empty: the total of the file, or {DEFAULT_LW:g} for the generic spectrum."),
+            setting("sound_power_dba", default=ASKED, help=f"Empty: the total of the file, or {DEFAULT_LW:g} for the generic spectrum."),
             Param("weighting", "The levels in the file are", "choice", default="A-weighted", choices=("A-weighted", "not weighted")),
-            Param("method", "Method", "choice", default=DEFAULT, choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}),
-            Param("limit_dba", "Noise limit at a home", "number", default=45.0, unit="dB(A)", low=20, high=80), TERRAIN,
-            Param("uncertainty_db", "Uncertainty added for the second verdict", "number", default=2.0, unit="dB", low=0, high=10, advanced=True),
-            Param("ground_factor", "Ground factor", "number", low=0, high=1, advanced=True, help="0 hard (water, rock, tarmac), 1 soft (farmland, grass). Empty: as the method says."),
+            setting("method", of="sound_method", choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}),
+            setting("limit_dba"), TERRAIN,
+            setting("uncertainty_db", advanced=True),
+            setting("ground_factor", advanced=True, help="0 hard (water, rock, tarmac), 1 soft (farmland, grass). Empty: as the method says."),
             Param("hard_ground", "Areas of hard ground", "file", advanced=True, help="Outlines of water, rock or tarmac (KML, GeoJSON, shapefile): the ground factor is 0 inside."),
-            Param("receiver_m", "Receiver height", "number", unit="m", low=0.5, high=30, advanced=True, help="Empty: as the method says (4 or 1.5 m)."),
+            setting("receiver_m", advanced=True, help="Empty: as the method says (4 or 1.5 m)."),
             Param("temperature_c", "Air temperature", "number", unit="°C", low=-30, high=50, advanced=True, help="Empty: as the method says (10 °C). Warm, dry air takes more of the high notes."),
             Param("humidity_pct", "Relative humidity", "number", unit="%", low=5, high=100, advanced=True, help="Empty: as the method says."),
-            Param("altitude_m", "Height above the sea, for the air pressure", "number", unit="m", low=-400, high=6000, advanced=True, help="Empty: sea level, as the methods do."),
+            setting("altitude_m", label="Height above the sea, for the air pressure", advanced=True, help="Empty: sea level, as the methods do."),
             Param("hills", "Hills in the way", "choice", default=AS_METHOD, choices=(AS_METHOD, "thin edges", "2 dB when the tips are hidden", "left out"), advanced=True),
             Param("hills_max_db", "Most that hills may take off", "number", unit="dB", low=0, high=25, advanced=True),
             Param("valley", "Add for a valley", "choice", default=AS_METHOD, choices=(AS_METHOD, "yes", "no"), advanced=True),
             Param("c0", "Long-term weather correction C0", "number", unit="dB", low=0, high=5, advanced=True, help="From local wind statistics or the authority. Empty: none, the downwind level."),
-            Param("favourable_pct", "CNOSSOS-EU: time with air that carries sound", "number", default=100.0, unit="%", low=0, high=100, advanced=True, help="The share of the time with wind towards the home or a clear, still night. Used by cnossos_2015 only."), _MAP]
+            setting("favourable_pct", advanced=True, help="The share of the time with wind towards the home or a clear, still night. Used by cnossos_2015 only."), _MAP]
 
 
 register(Tool(

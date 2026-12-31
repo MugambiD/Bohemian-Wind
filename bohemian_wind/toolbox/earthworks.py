@@ -7,6 +7,7 @@ import numpy as np
 
 from ..civil import earthworks as ew
 from ..civil import profile
+from ..definitions import setting
 from . import Param, Tool, ToolError, civilkit, common, register
 
 STEP_M = 10.0
@@ -14,18 +15,8 @@ PAD_CELL_M = 2.0
 
 
 def assumptions(a: dict) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    soil, pad = ew.Soil(), ew.Pad()
-    lab, crane = "A soil investigation.", "The crane and transport requirements of the turbine chosen."
-    return rows_table([
-        rule_row("Crane pad, length", pad.length_m, "m", "As in a published wind farm assessment (Ballycar, Ireland, 2024: about 68 m by 25 m).", crane, run_value=float(a["pad_length_m"])),
-        rule_row("Crane pad, width", pad.width_m, "m", "The same.", crane, run_value=float(a["pad_width_m"])),
-        rule_row("Level circle round the turbine", pad.platform_m, "m", "A little wider than a foundation of 28 m, the same source.", "The foundation design.", run_value=float(a["platform_m"])),
-        rule_row("Topsoil stripped", soil.topsoil_m, "m", "Kept apart, never used as fill.", lab, run_value=float(a["topsoil_m"])),
-        rule_row("Swell of the soil on a truck", 100 * soil.swell, "per cent", "Loam, in a published table for earthmoving.", lab, run_value=float(a["swell_pct"])),
-        rule_row("Shrinkage in a compacted fill", 100 * soil.shrink, "per cent", "Loam, in a published table for earthmoving.", lab, run_value=float(a["shrink_pct"])),
-        rule_row("Cut slope", soil.side_cut, "to 1", "45 degrees, the steepest named for soil in the same assessment. Rock stands steeper.", lab, run_value=float(a["side_cut"])),
-        rule_row("Fill slope", soil.side_fill, "to 1", "Common practice, FAO Conservation Guide 13/5.", lab, run_value=float(a["side_fill"]))])
+    from ..assumptions import rows_table, setting_row  # noqa: PLC0415
+    return rows_table([setting_row(k, a[k]) for k in ("pad_length_m", "pad_width_m", "platform_m", "topsoil_m", "swell_pct", "shrink_pct", "side_cut", "side_fill")])
 
 
 def soil_of(a: dict) -> ew.Soil:
@@ -253,20 +244,20 @@ def run(a: dict, out: Path, log) -> dict:
 WORK_PARAMS = [
     Param("roads", "Roads", "file", help="Optional: the roads.geojson of the access roads tool, or any lines. Without it, only the pads."),
     civilkit.TERRAIN, civilkit.PROJECT,
-    Param("pad_length_m", "Crane pad, length", "number", default=68.0, unit="m", low=0, high=200, help="Provisional. The crane and the turbine chosen decide."),
-    Param("pad_width_m", "Crane pad, width", "number", default=25.0, unit="m", low=0, high=100),
-    Param("platform_m", "Level circle round the turbine", "number", default=30.0, unit="m", low=0, high=100),
-    Param("width_m", "Formation width of the road", "number", default=5.0, unit="m", low=2.5, high=20, help="Running width with its shoulders."),
-    Param("max_gradient_pct", "Steepest gradient along the road", "number", default=12.0, unit="%", low=2, high=25),
-    Param("topsoil_m", "Topsoil stripped", "number", default=0.2, unit="m", low=0, high=2),
-    Param("swell_pct", "Swell on a truck", "number", default=25.0, unit="%", low=0, high=100, advanced=True),
-    Param("shrink_pct", "Shrinkage in a compacted fill", "number", default=10.0, unit="%", low=-20, high=50, advanced=True, help="Rock swells: type a minus."),
-    Param("side_cut", "Cut slopes, horizontal to 1 vertical", "number", default=1.0, low=0.05, high=5, advanced=True),
-    Param("side_fill", "Fill slopes, horizontal to 1 vertical", "number", default=1.5, low=0.5, high=5, advanced=True),
-    Param("pad_direction_deg", "Direction of every crane pad", "number", unit="° from north", low=0, high=360, advanced=True, help="Empty: the direction that moves the least soil, turbine by turbine."),
-    Param("redraws", "Redraws of the terrain with its error", "integer", default=20, low=0, high=200, advanced=True),
-    Param("height_error_m", "Random error of the heights, one deviation", "number", default=ew.SRTM_SD_M, unit="m", low=0, high=30, advanced=True, help="3 m is the published figure for the public heights. A survey has far less."),
-    Param("error_length_m", "Length the error holds together over", "number", default=ew.SRTM_LENGTH_M, unit="m", low=1, high=1000, advanced=True)]
+    setting("pad_length_m", help="Provisional. The crane and the turbine chosen decide."),
+    setting("pad_width_m"),
+    setting("platform_m"),
+    setting("width_m", of="formation_width", help="Running width with its shoulders."),
+    setting("max_gradient_pct"),
+    setting("topsoil_m"),
+    setting("swell_pct", advanced=True),
+    setting("shrink_pct", advanced=True, help="Rock swells: type a minus."),
+    setting("side_cut", low=0.05, advanced=True),
+    setting("side_fill", advanced=True),
+    setting("pad_direction_deg", advanced=True, help="Empty: the direction that moves the least soil, turbine by turbine."),
+    setting("redraws", advanced=True),
+    setting("height_error_m", advanced=True, help="3 m is the published figure for the public heights. A survey has far less."),
+    setting("error_length_m", advanced=True)]
 
 register(Tool(
     "earthworks", "Earthworks of roads and crane pads", "Design",

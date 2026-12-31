@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, places, register
 from .screening import HOMES, TERRAIN, TURBINES, _HUB, _MAP, _ROTOR, _maps
 from .. import tables
@@ -199,13 +200,13 @@ register(Tool(
     "flicker_schedule", "Shadow flicker stops and neighbours", "Design",
     "Shadow flicker with neighbouring farms added and windows that face one way, the hours to expect, and a calendar of stops, by turbine, date and clock time, that keeps every home within your limits.",
     [TURBINES, HOMES, _HUB, _ROTOR, places.NEIGHBOURS,
-     Param("limit_hours_year", "Limit, hours a year", "number", default=30.0, low=0, high=500), Param("limit_min_day", "Limit, minutes a day", "number", default=30.0, low=0, high=600),
-     Param("utc_offset_h", "Clock of the site, hours from UTC", "number", low=-12, high=14, help="East Africa is 3. Empty: from the longitude, which may not be the clock of the country."),
+     setting("limit_hours_year"), setting("limit_min_day"),
+     setting("utc_offset_h", of="clock_of_the_site", help="East Africa is 3. Empty: from the longitude, which may not be the clock of the country."),
      Param("time_zone", "Or its time zone by name", "text", advanced=True, help="Such as Europe/Berlin, where the clock changes in summer."),
-     Param("year", "Year", "integer", low=1950, high=2099, advanced=True, help="Default: next year."), TERRAIN,
+     setting("year", advanced=True, help="Default: next year."), TERRAIN,
      Param("terrain_hides", "Hills can hide the sun", "bool", default=False, help="Needs terrain heights."),
      Param("blade_width_m", "Mean width of the blade", "number", unit="m", low=0.3, high=8, advanced=True, help="Shadows then count as far as the blade covers a fifth of the sun. Empty: ten rotor diameters."),
-     Param("guard_min", "Minutes added before and after each shadow", "integer", default=2, unit="min", low=0, high=30, advanced=True, help="The sun is a disc and takes about a minute to go behind the blade tip, and a rotor needs time to stop."),
+     setting("guard_min", advanced=True, help="The sun is a disc and takes about a minute to go behind the blade tip, and a rotor needs time to stop."),
      Param("sunshine", "Share of daylight with sun", "text", help="One figure from 0 to 1, or twelve for the months, with commas. For the hours to expect."),
      Param("rose", "Wind rose", "file", help="CSV: direction_deg, frequency, and running (share of the time the turbine turns, 0 to 1). For the hours to expect."),
      Param("mean_output_kw", "Mean output of a turbine while it runs", "number", unit="kW", low=0, high=30000, help="Your figure, for the energy the stops cost."), _MAP],

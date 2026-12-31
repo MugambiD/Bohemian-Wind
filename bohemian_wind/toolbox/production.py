@@ -13,6 +13,7 @@ import numpy as np
 
 from ..energy import A_YEAR, EnergyError, production, series
 from ..notices import FOOT
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register, remark
 
 WHAT = {"net, after every loss": "net_mw", "after wakes": "after_wake_mw", "gross": "gross_mw"}
@@ -170,7 +171,7 @@ register(Tool(
     [Param("project", "Project folder", "folder", help="Takes the layout's own hourly output, and adds every turbine by wind direction."),
      Param("generation", "Hourly output", "file", help="A layout's hourly_output_typical_year.csv, or any table with an output in MW and its time."),
      Param("measured", "Hourly output of the measured period", "file", help="hourly_output_measured.csv: how much the same month differs from one year to the next."),
-     Param("capacity_mw", "Capacity of the farm", "number", unit="MW", low=0.01, high=100000),
+     setting("capacity_mw"),
      Param("what", "Output", "choice", default="net, after every loss", choices=tuple(WHAT)),
      Param("sectors", "Direction sectors", "choice", default="12", choices=("12", "16", "36"))],
     run, gives="Twelve months by 24 hours, monthly energy with its range, energy by wind direction for the farm and each turbine, as tables and files.", label="Experimental", example=_example))

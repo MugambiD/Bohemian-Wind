@@ -8,6 +8,7 @@ import numpy as np
 from .. import land
 from ..environment import modes, noise
 from ..optimise import OptimiseError, drawing, search, several
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register
 from .layout_search import (ACCESS, CAPS, COSTS, GOAL_NAMES, HOMES, KEEP, NONE, NOTE_FULL, NOTE_LINKS, NOTE_SEARCH, SEARCH, WHO, common_cautions, example_project, keep, named_points, side_by_side, spread_note,
                             starts_table, study, write_points)
@@ -379,20 +380,20 @@ register(Tool(
     "layout_search", "Search for a better layout", "Design",
     "Looks for turbine positions with the most energy, the most turbines, the least wake loss, the lowest cost of energy, the greatest value, the shortest roads or the least noise at homes, or for the layouts between two or three of these.",
     [PROJECT, Param("goal", "What to look for", "choice", default=_GOALS[0], choices=_GOALS), Param("second_goal", "Weighed against", "choice", default=NONE, choices=(NONE, *_GOALS)),
-     Param("third_goal", "And against", "choice", default=NONE, choices=(NONE, *_GOALS), advanced=True), Param("n_turbines", "Turbines", "integer", low=1, high=300, help="Leave empty for today's number (for the most turbines: as many as fit)."),
+     Param("third_goal", "And against", "choice", default=NONE, choices=(NONE, *_GOALS), advanced=True), setting("n_turbines", help="Leave empty for today's number (for the most turbines: as many as fit)."),
      Param("number", "The number is", "choice", default="as the goal needs", choices=("as the goal needs", "exactly this many", "up to this many"), advanced=True, help="As the goal needs: free for the most turbines and the greatest value, exact for the others."),
-     Param("export_limit_mw", "Export limit", "number", unit="MW", low=0.1, high=100000, help="The turbines together stay within it."),
+     setting("export_limit_mw", low=0.1, help="The turbines together stay within it."),
      Param("stay", "Turbines that stay where they are", "text", help="Their names, with ';' between them, or: all."), *LAND, HOMES, *CAPS,
      Param("link_m", "Every turbine within this distance of another", "number", unit="m", low=0, high=20000, advanced=True, help="Leave empty for the project's own; 0 for no such rule."),
-     Param("min_cluster", "Or in groups of at least", "integer", default=0, low=0, high=100, advanced=True, help="0: all turbines in one piece."),
+     setting("min_cluster", advanced=True, help="0: all turbines in one piece."),
      Param("clear_file", "Places to keep clear of", "file", help="Points, lines or areas: nests, sacred sites, a flight path. For the goal 'Farthest from the places to keep clear of', or to count the turbines near them."),
-     Param("clear_m", "The distance wanted from them", "number", default=1000.0, unit="m", low=1, high=50000), *COSTS, *ACCESS, *SEARCH, KEEP],
+     setting("clear_m"), *COSTS, *ACCESS, *SEARCH, KEEP],
     run_goal, gives="The layout found beside today's, or a set of layouts none of which is better than another on every goal; the spread between the starts; maps and positions.", label="Experimental", example=_example))
 
 register(Tool(
     "turbine_count", "How many turbines are worth it", "Design",
     "The best layout found for each number of turbines, and what each further turbine adds once the best places are taken and the wakes grow.",
-    [PROJECT, Param("fewest", "From", "integer", default=5, low=1, high=299, unit="turbines"), Param("most", "To", "integer", default=20, low=2, high=300, unit="turbines"), Param("step", "In steps of", "integer", default=5, low=1, high=50),
+    [PROJECT, setting("fewest"), setting("most"), setting("step"),
      Param("least_gwh", "A turbine is worth it from", "number", unit="GWh a year", low=0, high=100, help="Yours. The answer then says how many turbines each add at least this."), *LAND, HOMES, *COSTS, *SEARCH],
     run_count, gives="Turbines against energy, wake loss, roads and cost, with what each further turbine adds.", label="Experimental", example=_example_count))
 
@@ -400,6 +401,6 @@ register(Tool(
     "layout_quiet_modes", "Positions and quiet modes together", "Design",
     "Looks for positions that keep every home within the noise limit, by their place alone and by letting some turbines run quieter, and says which gives more energy.",
     [PROJECT, Param("modes", "Quiet modes", "text", help="From the turbine's maker: sound power in dB(A) : energy in % of the full mode, for example 103:97; 101:92. Leave empty for the project's own."),
-     Param("limit_dba", "Noise limit", "number", unit="dB(A)", low=20, high=80, help="Leave empty for the project's."), Param("sound_power_dba", "Sound power of the full mode", "number", unit="dB(A)", low=85, high=120, help="Leave empty for the project's."),
-     Param("n_turbines", "Turbines", "integer", low=1, high=300, help="Leave empty for today's number."), *LAND, *SEARCH, KEEP],
+     setting("limit_dba", default=ASKED, help="Leave empty for the project's."), setting("sound_power_dba", label="Sound power of the full mode", default=ASKED, help="Leave empty for the project's."),
+     setting("n_turbines", help="Leave empty for today's number."), *LAND, *SEARCH, KEEP],
     run_modes, gives="The energy with positions alone and with quiet modes, the mode of every turbine, a map and the positions.", label="Experimental", example=_example_modes))

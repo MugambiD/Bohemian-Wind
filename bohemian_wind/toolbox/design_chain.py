@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ..economics import terms
 from ..energy.cost import ROUGH
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, econkit, register
 from .review import open_project
 
@@ -210,21 +211,21 @@ register(Tool(
     "design_chain", "From the layout to its cost in one go", "Design",
     "Roads, earthworks, foundations, cables, the line to the grid and your own costs, one after the other from a project's layout, each handing its files to the next.",
     [Param("project", "Project", "folder", required=True, help="A project with an up-to-date layout."),
-     Param("entrance_lat", "Entrance, latitude", "number", low=-90, high=90, help="Where the road comes in from outside."),
-     Param("entrance_lon", "Entrance, longitude", "number", low=-180, high=180),
+     setting("entrance_lat", help="Where the road comes in from outside."),
+     setting("entrance_lon"),
      Param("existing_roads", "Or existing roads", "file", help="Lines a delivery could use, in place of an entrance."),
-     Param("connection_lat", "Connection point, latitude", "number", low=-90, high=90, help="Where the farm meets the grid. Or give the length of the line below."),
-     Param("connection_lon", "Connection point, longitude", "number", low=-180, high=180),
-     Param("line_km", "Or the length of the line", "number", unit="km", low=0.05, high=500),
+     setting("connection_lat", help="Where the farm meets the grid. Or give the length of the line below."),
+     setting("connection_lon"),
+     setting("line_km", label="Or the length of the line", low=0.05, high=500),
      Param("costs", "Your cost table", "file", help="CSV or JSON. The tool Cost table writes an empty one to fill in. Without it the chain stops at the quantities."),
      replace(econkit.TERM["tariff_per_mwh"], help="Optional: gives the return as well."), econkit.TERM["return_pct"],
      *(replace(econkit.TERM[k], advanced=True) for k in ("years", "ageing_pct", "build_pct")),
-     Param("losses", "Electrical losses in the costs", "choice", default=KEEP, choices=(KEEP, DESIGN), help="The design needs its cables and its line to the grid for this. The layout itself is not changed."),
-     Param("terrain", "Terrain heights", "choice", default="project", choices=("project", "srtm"), words=common.heights("project", "srtm"), advanced=True, help=f"The terrain of the project works offline. Take the public heights when the entrance lies outside it. {common.HEIGHTS_KEPT}"),
+     setting("losses", choices=(KEEP, DESIGN), help="The design needs its cables and its line to the grid for this. The layout itself is not changed."),
+     setting("terrain", default="project", why="It always works in a project, which has its terrain.", choices=("project", "srtm"), words=common.heights("project", "srtm"), advanced=True, help=f"The terrain of the project works offline. Take the public heights when the entrance lies outside it. {common.HEIGHTS_KEPT}"),
      Param("voltages_kv", "Voltages of the line", "text", default="66, 132", advanced=True),
-     Param("max_gradient_pct", "Steepest road", "number", default=12.0, unit="%", low=2, high=30, advanced=True),
-     Param("substation_lat", "Substation, latitude", "number", low=-90, high=90, advanced=True, help="Leave empty to put it nearest to all the turbines together."),
-     Param("substation_lon", "Substation, longitude", "number", low=-180, high=180, advanced=True),
-     Param("friction_deg", "Friction angle of the soil", "number", default=30.0, unit="°", low=0, high=50, advanced=True),
-     Param("bearing_kpa", "Or the soil's allowable pressure", "number", unit="kPa", low=10, high=5000, advanced=True)],
+     setting("max_gradient_pct", advanced=True),
+     setting("substation_lat", advanced=True, help="Leave empty to put it nearest to all the turbines together."),
+     setting("substation_lon", advanced=True),
+     setting("friction_deg", advanced=True),
+     setting("bearing_kpa", label="Or the soil's allowable pressure", advanced=True)],
     run, gives="Every stage's result in one table, the quantities of the whole farm, the losses beside those the layout assumed, and the cost of energy on your costs.", label="Experimental", example=_example))

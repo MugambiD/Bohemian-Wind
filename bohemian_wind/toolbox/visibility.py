@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, places, register
 from .screening import TERRAIN, TURBINES, _HUB, _MAP, _ROTOR
 
@@ -188,8 +189,8 @@ register(Tool(
     "A map of how many hubs and blade tips are in view from every place round the farm, on the terrain and the curve of the earth, with neighbouring farms, and what is seen from the viewpoints you name.",
     [TURBINES, _HUB, _ROTOR, places.NEIGHBOURS,
      Param("viewpoints", "Viewpoints", "file", help=f"Villages, roads, lodges: {common.POINT_FILES}. A column eye_m sets another eye height."),
-     Param("radius_km", "Distance to look at", "number", default=20.0, unit="km", low=1, high=35), TERRAIN,
-     Param("cell_m", "Cell size", "number", default=90.0, unit="m", low=30, high=250, advanced=True, help="Smaller cells take longer: half the size, about four times the time."),
-     Param("eye_m", "Height of the eye", "number", default=2.0, unit="m", low=0.5, high=300, advanced=True, help="2 m is what the Scottish guidance of 2017 uses."),
+     setting("radius_km"), TERRAIN,
+     setting("cell_m", of="cell_of_the_view", advanced=True, help="Smaller cells take longer: half the size, about four times the time."),
+     setting("eye_m", advanced=True, help="2 m is what the Scottish guidance of 2017 uses."),
      Param("cover", "Heights of trees and buildings", "file", advanced=True, help="A raster in latitude and longitude, metres above the ground (GeoTIFF or .asc). Empty: bare terrain."), _MAP],
     run, gives="Maps and rasters of hubs and tips in view and of how large they look, the share of the land by distance, and a table for the viewpoints.", label="Experimental", example=_example))

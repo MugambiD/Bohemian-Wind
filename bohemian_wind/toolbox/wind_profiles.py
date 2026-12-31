@@ -12,6 +12,7 @@ from .. import profiles as pf
 from ..analysis import air_density, height_series, momm, shear
 from ..climate import extrapolation_shear
 from ..sensors import clock_check
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register
 from .sensor_health import invented_mast
 
@@ -249,11 +250,11 @@ register(Tool(
     "wind_profiles", "Wind profile and climate of a mast", "Measure",
     "Shear and roughness by direction, month, hour, day and night and wind speed, veer, the wind over your rotor, turbulence, air density, and how much of a year the record covers.",
     [Param("data", "Logger files: a folder, or one file", "folder", required=True, or_file=True, help="One mast per folder: the same files the mast analysis reads."),
-     Param("hub_m", "Hub height", "number", unit="m", low=20, high=250, help="With the rotor: the wind at the hub in each of the usual ways, and over the rotor."),
-     Param("rotor_m", "Rotor diameter", "number", unit="m", low=10, high=300),
-     Param("lat", "Latitude", "number", low=-90, high=90, advanced=True, help="Only if the files do not carry it. For day and night."),
-     Param("lon", "Longitude", "number", low=-180, high=180, advanced=True),
-     Param("utc_offset_h", "Logger's clock, hours from UTC", "number", low=-12, high=14, advanced=True, help="Only if the files do not say. 3 for East Africa."),
+     setting("hub_m", default=ASKED, help="With the rotor: the wind at the hub in each of the usual ways, and over the rotor."),
+     setting("rotor_m", default=ASKED),
+     setting("lat", advanced=True, help="Only if the files do not carry it. For day and night."),
+     setting("lon", advanced=True),
+     setting("utc_offset_h", of="clock_of_the_record", default=ASKED, advanced=True, help="Only if the files do not say. 3 for East Africa."),
      Param("other_heights", "Leave out records that do not fit the other heights", "bool", default=True, advanced=True,
            help="Ice or wear can leave a cup turning at a small part of the wind for weeks. Such records are named either way."),
      Param("exclusions", "Exclusions already decided", "file", advanced=True, help="The CSV of the mast analysis: the wind is then described with it applied.")],

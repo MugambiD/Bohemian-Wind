@@ -9,6 +9,7 @@ import numpy as np
 
 from .. import correction as cor
 from .. import gridfile
+from ..definitions import setting
 from . import Param, Tool, ToolError, register
 
 
@@ -35,10 +36,8 @@ def _example(folder: Path) -> dict:
 
 
 def _assumption_table(a: dict) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    rows = [rule_row("Distance at which the nearest mast and the one factor weigh the same", cor.RANGE_KM, "km",
-                     "Masts closer than this mostly speak for their surroundings; farther away the one factor takes over.",
-                     "A distance learnt from masts tested by leaving each out, by terrain.", run_value=float(a["range_km"])),
+    from ..assumptions import rows_table, rule_row, setting_row  # noqa: PLC0415
+    rows = [setting_row("range_km", a["range_km"]),
             rule_row("Shortest distance counted", cor.NEAR_KM, "km", "So a mast never weighs without limit at its own cell.",
                      "The map's cell size."),
             rule_row("Change of mean error that counts as better or worse", cor.VERDICT_PP, "percentage points",
@@ -191,20 +190,18 @@ register(Tool(
     "map_correction", "Correct a wind map with masts", "Design",
     "Compare the Global Wind Atlas, or any wind map, with masts' long-term means; correct it two ways and test each by "
     "predicting every mast from the others. The map as given is kept beside the corrected ones.",
-    [Param("source", "Map", "choice", default="atlas", choices=("atlas", "file"), words={"atlas": "Global Wind Atlas files", "file": "A wind map of mine"},
-           help="A wind map of yours is one wind-speed raster (GeoTIFF or ESRI ASCII grid) in latitude and longitude, such as the one a project writes for QGIS."),
+    [setting("source", of="map_to_correct", choices=("atlas", "file"), words={"atlas": "Global Wind Atlas files", "file": "A wind map of mine"}, help="A wind map of yours is one wind-speed raster (GeoTIFF or ESRI ASCII grid) in latitude and longitude, such as the one a project writes for QGIS."),
      Param("atlas_dir", "Folder with the Global Wind Atlas files", "folder",
            help="Wind speed GeoTIFFs at one or more heights (names like KEN_wind-speed_100m.tif)."),
      Param("map_file", "Map file", "file", help="A GeoTIFF or an ESRI ASCII grid in latitude and longitude (WGS84)."),
      Param("map_height_m", "Height of the wind in the map file", "number", unit="m", low=2, high=400),
      Param("masts", "Mast table (CSV)", "file", required=True,
            help="name, lat, lon, height_m, mean_ws: the long-term mean wind speed measured at each mast, in m/s."),
-     Param("height_m", "Height of the corrected map (atlas)", "number", default=100.0, unit="m", low=10, high=300),
-     Param("lat", "A point to give the wind at, latitude", "number", low=-90, high=90),
-     Param("lon", "A point to give the wind at, longitude", "number", low=-180, high=180),
-     Param("range_km", "Distance at which a mast and the one factor weigh the same", "number", default=cor.RANGE_KM, unit="km",
-           low=1, high=500, advanced=True),
-     Param("margin_km", "Map round the masts, margin", "number", default=10.0, unit="km", low=0, high=200, advanced=True),
+     setting("height_m", of="wind_height", label="Height of the corrected map (atlas)"),
+     setting("lat", label="A point to give the wind at, latitude"),
+     setting("lon", label="A point to give the wind at, longitude"),
+     setting("range_km", advanced=True),
+     setting("margin_km", advanced=True),
      Param("write_maps", "Write the corrected maps", "bool", default=True, advanced=True)],
     run, gives="How far the map stands from the masts, two corrected maps with the map as given beside them, a test of each "
                "correction on the masts, and the wind at a point three ways.",

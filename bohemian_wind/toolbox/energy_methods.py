@@ -14,6 +14,7 @@ import pandas as pd
 
 from ..energy import EnergyError, methods
 from ..energy.turbine import RHO_SCALE_HEIGHT
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 from .. import checked, tables
 
@@ -159,13 +160,13 @@ register(Tool(
     "energy_methods", "Fitted wind against the records", "Design",
     "The yearly energy of one turbine from a mast's records, with a fitted distribution and record by record: how far they are apart, and why.",
     [Param("timeseries", "Time series of the mast", "file", required=True, help="timeseries_by_height.csv from a mast data run folder (columns such as ws_80m, wd_78m)."),
-     Param("height_m", "Height to work from", "number", unit="m", low=5, high=300, help="Default: the highest."),
-     Param("hub_m", "Hub height", "number", default=120.0, unit="m", low=20, high=250),
-     Param("rated_kw", "Rated power", "number", default=4200.0, unit="kW", low=100, high=20000),
-     Param("rotor_m", "Rotor diameter", "number", default=150.0, unit="m", low=20, high=300),
+     setting("height_m", of="work_height", help="Default: the highest."),
+     setting("hub_m"),
+     setting("rated_kw"),
+     setting("rotor_m"),
      Param("power_curve", "Your own power curve", "file", advanced=True, help="A CSV with wind_speed_ms and power_kw, in place of the generic turbine. It stays on your computer."),
-     Param("cut_out_ms", "Cut-out wind speed", "number", default=25.0, unit="m/s", low=10, high=40, advanced=True),
+     setting("cut_out_ms", advanced=True),
      Param("shear_exponent", "Shear exponent", "number", low=-0.2, high=0.8, advanced=True, help="Default: measured between the mast's heights."),
-     Param("speed_factor", "Wind speeds times", "number", default=1.0, low=0.5, high=2.0, advanced=True, help="A long-term factor, for example."),
-     Param("density", "Air density at the hub", "number", unit="kg/m3", low=0.6, high=1.4, advanced=True)],
+     setting("speed_factor", advanced=True, help="A long-term factor, for example."),
+     setting("density", advanced=True)],
     run, gives="One turbine's yearly energy in nine ways, the reasons they differ, and the fit against the records in every direction.", label="Experimental", example=_example))

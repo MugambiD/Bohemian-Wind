@@ -9,6 +9,7 @@ import numpy as np
 from .. import terrain
 from ..environment import baseline as bl
 from ..environment.constraints import Feature, polygon_mask
+from ..definitions import AS_BEFORE, setting
 from . import Param, Tool, ToolError, common, register
 
 MOVED_M = 5.0
@@ -177,7 +178,7 @@ register(Tool(
     "The baseline of a site from the desk and the one checked in the field, or any two revisions, side by side: the features added, removed and changed, and the land and capacity each change takes or gives.",
     [Param("first", "The earlier baseline", "file", required=True, help="A site baseline file (zip of shapefiles, GeoPackage or KMZ)."),
      Param("second", "The later baseline", "file", required=True),
-     Param("tip_m", "Tip height of the turbine", "number", default=200.0, unit="m", low=50, high=350),
-     Param("rotor_m", "Rotor diameter", "number", default=160.0, unit="m", low=40, high=300),
-     Param("density_mw_km2", "Capacity for each km² of land", "number", default=5.0, unit="MW/km²", low=0.5, high=20, advanced=True)],
+     setting("tip_m"),
+     setting("rotor_m", default=160.0, why=AS_BEFORE),
+     setting("density_mw_km2", advanced=True)],
     run, gives="Every change with the land and the capacity it costs or frees, and the boundary history.", label="Experimental"))

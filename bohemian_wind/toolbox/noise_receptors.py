@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, places, register
 from .noise_bands import hard_cells, hills_words
 from .screening import HOMES, TERRAIN, TURBINES, _HUB, _MAP, _ROTOR, _maps
@@ -247,28 +248,28 @@ def mode_loss(mine, own, i, s, ws, stops):
 
 
 def _params():
-    from ..environment.noise_bands import DEFAULT, METHODS  # noqa: PLC0415
+    from ..environment.noise_bands import METHODS  # noqa: PLC0415
     from ..environment.receptors import EXAMPLES  # noqa: PLC0415
     return [TURBINES, HOMES, _HUB, _ROTOR, places.NEIGHBOURS,
             Param("modes", "Modes: sound power and output by wind speed", "file",
                   help="CSV with a row for each mode and wind speed: mode, wind_speed, sound_power_dba (or a column for each band, 63 to 8000), power_kw if known, type if the farm has several."),
-            Param("sound_power_dba", "Or one sound power level", "number", default=105.0, unit="dB(A)", low=60, high=130), Param("neighbour_sound_power_dba", "Sound power level of the neighbours", "number", unit="dB(A)", low=60, high=130),
+            setting("sound_power_dba", label="Or one sound power level"), Param("neighbour_sound_power_dba", "Sound power level of the neighbours", "number", unit="dB(A)", low=60, high=130),
             Param("limits", "Limits", "file", help="CSV: period (day, evening, night, all), limit_dba, background_plus_db, wind_speed, class (of home), source. The higher of the fixed figure and the background plus the allowance counts."),
             Param("limit_example", "Or limits as a document prints them", "choice", default=NO_EXAMPLE, choices=(NO_EXAMPLE, *EXAMPLES), words={NO_EXAMPLE: "None", **{k: e.name for k, e in EXAMPLES.items()}}, help="Examples to try: check the current rule."),
-            Param("limit_day_dba", "Or a limit by day", "number", default=45.0, unit="dB(A)", low=10, high=90, help="A working figure of this program, no rule."),
-            Param("limit_evening_dba", "Limit in the evening", "number", unit="dB(A)", low=10, high=90, help="Empty: as by day."), Param("limit_night_dba", "Limit at night", "number", default=45.0, unit="dB(A)", low=10, high=90),
+            setting("limit_day_dba", label="Or a limit by day", help="A working figure of this program, no rule."),
+            Param("limit_evening_dba", "Limit in the evening", "number", unit="dB(A)", low=10, high=90, help="Empty: as by day."), setting("limit_night_dba", label="Limit at night"),
             Param("background_plus_db", "Or the background noise plus", "number", unit="dB", low=0, high=30, help="With the typed limits: the higher of the two counts. Needs the background noise."),
             Param("background", "Background noise at homes", "file", help="CSV: wind_speed, background_dba, and period if it differs."), TERRAIN,
-            Param("method", "Method", "choice", default=DEFAULT, choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}),
+            setting("method", of="sound_method", choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}),
             Param("find_modes", "Find quieter modes", "bool", default=True), Param("may_stop", "Turbines may be stopped", "bool", default=True),
-            Param("weibull_a", "Wind: Weibull A", "number", unit="m/s", low=1, high=30, help="At the height of the wind speeds in the table. Empty: no energy is worked out."), Param("weibull_k", "Wind: Weibull k", "number", default=2.0, low=0.8, high=6),
+            setting("weibull_a", default=ASKED, help="At the height of the wind speeds in the table. Empty: no energy is worked out."), setting("weibull_k"),
             Param("hours", "Hours of day, evening and night", "text", advanced=True, help="Three figures that add up to 24. Empty: 12,4,8, or those of the document chosen."),
-            Param("uncertainty_db", "Uncertainty added for the second verdict", "number", default=2.0, unit="dB", low=0, high=10, advanced=True),
-            Param("allowance_db", "Allowance the plan keeps below the limits", "number", default=0.0, unit="dB", low=0, high=10, advanced=True),
-            Param("la90_db", "Taken off for LA90", "number", default=0.0, unit="dB", low=0, high=5, advanced=True, help="The UK guide takes 2 dB off a calculated level before it is set against a limit in LA90."),
+            setting("uncertainty_db", advanced=True),
+            setting("allowance_db", advanced=True),
+            setting("la90_db", advanced=True, help="The UK guide takes 2 dB off a calculated level before it is set against a limit in LA90."),
             Param("weighting", "Bands in the table of modes are", "choice", default="A-weighted", choices=("A-weighted", "not weighted"), advanced=True),
-            Param("ground_factor", "Ground factor", "number", low=0, high=1, advanced=True, help="Empty: as the method says."), Param("hard_ground", "Areas of hard ground", "file", advanced=True),
-            Param("receiver_m", "Receiver height", "number", unit="m", low=0.5, high=30, advanced=True, help="Empty: as the method says."), _MAP]
+            setting("ground_factor", advanced=True, help="Empty: as the method says."), Param("hard_ground", "Areas of hard ground", "file", advanced=True),
+            setting("receiver_m", advanced=True, help="Empty: as the method says."), _MAP]
 
 
 register(Tool(

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from .. import evidence as ev
+from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register
 from . import sitecheck as one
 from .sitecheck import BOTH, ONE, example_answer, example_buildings, said_mw
@@ -119,20 +120,18 @@ register(Tool(
     "compare_sites", "Several sites side by side", "Explore",
     "The same site check on every boundary of one file, in one table: land left, room, wind, homes, grid and what is not settled. Nothing is ranked.",
     [Param("boundaries", "Site boundaries", "file", required=True, help="One KML, KMZ or GeoJSON file with a closed outline for each site, each with its name."),
-     Param("map", "Map layers", "choice", default="download", choices=("download", "file", "none"), words=common.MAP,
-           help="OpenStreetMap is asked once for every site. A saved answer has to cover them all. With nothing from the map its topics stay 'unknown'."),
+     setting("map", of="open_data", choices=("download", "file", "none"), words=common.MAP, help="OpenStreetMap is asked once for every site. A saved answer has to cover them all. With nothing from the map its topics stay 'unknown'."),
      Param("map_file", "Saved map answer", "file", help="An Overpass JSON answer that covers every site."),
      Param("buildings", "Buildings", "choice", default=BOTH, choices=(BOTH, ONE), words={BOTH: "OpenStreetMap and Microsoft's footprints", ONE: "The map alone"},
            help="The map often misses the homes of the countryside, so a second source is asked too. With the map alone no capacity is given."),
      Param("buildings_file", "Or your own list as the second source", "file", help="Points with latitude and longitude that cover every site."),
-     Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat"), words=common.heights("srtm", "flat"),
-           help=f"{common.HEIGHTS_KEPT} Without heights the slope stays 'unknown'."),
+     setting("terrain", choices=("srtm", "flat"), words=common.heights("srtm", "flat"), help=f"{common.HEIGHTS_KEPT} Without heights the slope stays 'unknown'."),
      Param("atlas_dir", "Folder with the Global Wind Atlas files", "folder", help="Optional. Without it the wind is 'unknown'."),
-     Param("wind_height_m", "Height of the wind", "number", default=100.0, unit="m", low=10, high=300, advanced=True),
+     setting("wind_height_m", advanced=True),
      Param("profile", "Screening profile", "text", advanced=True, help="A named set of screening values kept on this computer. Empty: the program's provisional starting values."),
-     Param("home_setback_m", "Distance kept from homes and sensitive buildings", "number", unit="m", low=0, high=5000, advanced=True),
-     Param("road_setback_m", "Distance kept from main roads", "number", unit="m", low=0, high=5000, advanced=True),
-     Param("line_setback_m", "Distance kept from power lines", "number", unit="m", low=0, high=5000, advanced=True),
+     setting("home_setback_m", default=ASKED, advanced=True),
+     setting("road_setback_m", default=ASKED, advanced=True),
+     setting("line_setback_m", default=ASKED, advanced=True),
      Param("slope_exclude", "Rule out ground steeper than the threshold", "bool", default=False, advanced=True),
-     Param("density_mw_km2", "Capacity for each km² of land left", "number", unit="MW/km²", low=0.5, high=20, advanced=True)],
+     setting("density_mw_km2", default=ASKED, advanced=True)],
     run, gives="One table of every site, each site's one-page record, its map and a GIS file.", label="Experimental", example=_example))

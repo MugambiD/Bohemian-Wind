@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .. import sensor_uncertainty as su
 from .. import sensors as sn
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 from .sensor_health import invented_mast, open_for
 
@@ -91,8 +92,7 @@ register(Tool(
      Param("boom_length_m", "Distance of the cup from the mast's centre", "number", unit="m", low=0.1, high=20, advanced=True),
      Param("solidity", "Solidity of the mast", "number", low=0.1, high=0.5, advanced=True, help="Area of its members over the area of its outline, seen from one side."),
      Param("mast_section", "Shape of the mast", "choice", default=SECTIONS[1], choices=SECTIONS, advanced=True),
-     Param("calibration_correlation", "How alike two certificates err", "number", default=su.CORRELATION["calibration"], low=0, high=1, advanced=True,
-           help="0: two unrelated wind tunnels. 1: the same error in both. One tunnel lies between."),
+     setting("calibration_correlation", advanced=True, help="0: two unrelated wind tunnels. 1: the same error in both. One tunnel lies between."),
      Param("booms", "Boom directions", "text", advanced=True, help="V1=0, V2=180: where each boom points, degrees from north."),
      Param("other_heights", "Leave out records that do not fit the other heights", "bool", default=True, advanced=True,
            help="Ice or wear can leave a cup turning at a small part of the wind for weeks. Such records are named either way."),

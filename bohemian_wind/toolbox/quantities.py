@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from ..civil import bill
+from ..definitions import setting
 from . import Param, Tool, ToolError, civilkit, common, earthworks, foundations, register
 
 RATES = (("rate_road_m", "Road formation and drainage", "a metre"), ("rate_stone_m3", "Stone, placed", "a m³"), ("rate_topsoil_m3", "Topsoil, stripped and kept", "a m³"), ("rate_cut_m3", "Cut", "a m³"),
@@ -132,23 +133,20 @@ def _earth(e: dict, spare: float, ground: float) -> dict:
 
 
 def assumptions(a: dict) -> dict:
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    lab = "The pavement design, from the bearing strength of the ground."
-    return rows_table([rule_row("Stone on the roads", 0.30, "m", "The thin end of the 0.3 to 0.9 m in a published wind farm assessment (Ballycar, Ireland, 2024).", lab, run_value=float(a["road_stone_m"])),
-                       rule_row("Stone on the crane pads", 0.50, "m", "Within the same range.", lab, run_value=float(a["pad_stone_m"])),
-                       rule_row("Contingency", 20.0, "per cent", "For what a first look cannot see.", "A design and tenders.", run_value=float(a["contingency_pct"]))])
+    from ..assumptions import rows_table, setting_row  # noqa: PLC0415
+    return rows_table([setting_row(k, a[k]) for k in ("road_stone_m", "pad_stone_m", "contingency_pct")])
 
 
 register(Tool(
     "civil_quantities", "Civil works: quantities and your rates", "Design",
     "The bill of quantities of roads, crane pads, foundations and stream crossings, times the rates you type, with a contingency. The program holds no price list.",
-    [civilkit.TURBINES, *[replace(p, default=10) if p.key == "redraws" else p for p in earthworks.WORK_PARAMS],
+    [civilkit.TURBINES, *[replace(p, default=10, why="Half of those of Earthworks: this tool works them out once more, and ten give the range it shows.") if p.key == "redraws" else p for p in earthworks.WORK_PARAMS],
      *[Param(k, f"{t}, {u}", "number", low=0, high=1e7, help="Your rate. Empty: the quantity is listed and left out of the sum.") for k, t, u in RATES],
-     Param("contingency_pct", "Contingency", "number", default=20.0, unit="%", low=0, high=200),
-     Param("currency", "Currency", "text", default="USD"),
+     setting("contingency_pct"),
+     setting("currency"),
      Param("crossings", "Stream crossings", "integer", low=0, high=1000, help="Empty: those marked in the roads file."),
-     Param("road_stone_m", "Stone on the roads", "number", default=0.30, unit="m", low=0, high=2, advanced=True),
-     Param("pad_stone_m", "Stone on the crane pads", "number", default=0.50, unit="m", low=0, high=2, advanced=True),
+     setting("road_stone_m", advanced=True),
+     setting("pad_stone_m", advanced=True),
      Param("concrete_m3", "Concrete of one foundation", "number", unit="m³", low=0, high=10000, help="Optional: type it with the steel instead of working out a size."),
      Param("steel_t", "Steel of one foundation", "number", unit="t", low=0, high=2000),
      *foundations.SIZE_PARAMS], run,

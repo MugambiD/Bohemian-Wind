@@ -10,6 +10,7 @@ import numpy as np
 from .. import models
 from ..energy import EnergyError
 from ..energy import wake_study as ws_
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 STOP = re.compile(r"^\s*([^:]+?)\s*:\s*([\d.]+)\s*-\s*([\d.]+)\s*$")
@@ -233,9 +234,9 @@ register(Tool(
      Param("neighbours", "Turbines of other wind farms", "file", help=f"{common.POINT_FILES}. A CSV may also hold hub_m, rotor_m and rated_kw."),
      Param("wake", "Wake model", "choice", default="niayifar", choices=("niayifar", "jensen075"), words={k: models.get("wake", k).name for k in ("niayifar", "jensen075")}),
      Param("stops", "Turbines stopped for some directions", "text", help="For example T03: 250-290; T05: 80-100 (degrees, clockwise)."),
-     Param("ti_low_pct", "Low turbulence intensity", "number", default=6.0, unit="%", low=2, high=30, help="Calm, stable nights."),
-     Param("ti_high_pct", "High turbulence intensity", "number", default=16.0, unit="%", low=2, high=40, help="Hot days with rising air."),
+     setting("ti_low_pct", help="Calm, stable nights."),
+     setting("ti_high_pct", help="Hot days with rising air."),
      Param("records", "Also every record with its own turbulence", "bool", default=True, help="Needs the mast's records with their standard deviation. Takes ten runs of the wake model.", advanced=True),
-     Param("reach_km", "Neighbours counted within", "number", default=15.0, unit="km", low=0.5, high=100, advanced=True),
+     setting("reach_km", advanced=True),
      Param("blockage", "Also the blockage of the farm", "bool", default=True, advanced=True)],
     run, gives="Own and neighbours' wake loss, loss by direction and turbine, the turbulence each turbine meets, and how far other choices move the total.", label="Experimental", example=_example))

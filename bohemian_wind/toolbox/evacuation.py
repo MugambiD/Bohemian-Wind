@@ -9,6 +9,7 @@ import numpy as np
 from ..electrical import evacuation as ev
 from ..electrical import export as ex
 from ..energy import A_YEAR
+from ..definitions import AS_BEFORE, setting
 from . import Param, Tool, ToolError, civilkit, common, register
 from .demand import HOURS, MONTH_DAYS, MONTHS, output_of
 from .storage import dispatch, summary
@@ -101,11 +102,8 @@ def run_rating(a: dict, out: Path, log) -> dict:
     ax.axhline(min(fixed, ceiling), color="#c8541a", lw=1.4, ls="--", label="Line, fixed rating")
     ax.legend(fontsize=8, frameon=False)
     image = {"file": civilkit.save(fig, out / "limits.png"), "alt": "The farm's output and the two line limits, each sorted from the highest hour to the lowest"}
-    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
-    owner = "The owner of the line."
-    table = rows_table([rule_row("Hot air of the fixed rating", 40.0, "°C", "With full sun.", owner, run_value=float(a["hot_air_c"])), rule_row("Slow wind of the fixed rating", 0.6, "m/s", "Across the line.", owner, run_value=float(a["slow_wind_ms"])),
-                        rule_row("Hottest conductor", 75.0, "°C", "Common for aluminium on steel; sag decides.", owner, run_value=tc), rule_row("Angle between the wind and the line", 20.0, "°", "A line has bends: the span the wind runs along decides.", "Wind direction and the route.", run_value=float(a["wind_angle_deg"])),
-                        rule_row("Wind shear down to the line", 0.2, "", "Over open country with some bushes and trees.", "Measured wind at the height of the line.", run_value=float(a["shear"]))])
+    from ..assumptions import rows_table, setting_row  # noqa: PLC0415
+    table = rows_table([*[setting_row(k, a[k]) for k in ("hot_air_c", "slow_wind_ms")], setting_row("conductor_c", tc), setting_row("wind_angle_deg", a["wind_angle_deg"]), setting_row("shear", a["shear"], "shear_to_the_line")])
     cautions = [f"In {under:,} hours the weather allows less than the fixed rating: still, hot or sheltered hours. A rating that follows the weather works both ways."] if under else []
     cautions += ["The owner of the line decides its rating, from measured temperature and sag. One weather record does not hold along a route.", "The voltage, the transformers and the grid behind can bind before the line does."]
     if a.get("equipment_mw") is None:
@@ -127,17 +125,17 @@ register(Tool(
     "What a line lets out hour by hour with a fixed rating and with one that follows the wind and the air, and the energy held back by each.",
     [Param("generation", "Hourly generation", "file", required=True, help="8,760 hours with a column net_mw: a layout's hourly_output_typical_year.csv."),
      Param("weather", "Hourly weather", "file", required=True, help="The same 8,760 hours with air_c and wind_ms (at the line) or wind_speed_hub_ms; sun_w_m2 if you have it."),
-     Param("voltage_kv", "Voltage of the line", "number", required=True, unit="kV", low=1, high=765),
-     Param("aluminium_mm2", "Aluminium in each conductor", "number", default=240.0, unit="mm²", low=25, high=1000, help="For an example conductor, when the two values below are empty."),
+     setting("voltage_kv", of="line_voltage", required=True),
+     setting("aluminium_mm2", help="For an example conductor, when the two values below are empty."),
      Param("r20_ohm_per_km", "Resistance of the conductor at 20 °C", "number", unit="Ω/km", low=0.001, high=5, help="Optional, with its diameter: your own conductor."),
-     Param("diameter_mm", "Diameter of the conductor", "number", unit="mm", low=3, high=80), Param("circuits", "Circuits", "integer", default=1, low=1, high=6),
+     Param("diameter_mm", "Diameter of the conductor", "number", unit="mm", low=3, high=80), setting("circuits"),
      Param("grid_limit_mw", "Limit set by the grid", "number", unit="MW", low=0, high=100000, help="Optional: no hour goes above it."),
      Param("equipment_mw", "Limit of breakers and transformers", "number", unit="MW", low=0, high=100000, help="Optional: they do not gain from the wind."),
-     Param("hub_m", "Hub height", "number", default=100.0, unit="m", low=10, high=300, help="With wind_speed_hub_ms: the height of that wind."),
-     Param("power_factor", "Power factor on the line", "number", default=0.95, low=0.8, high=1.0, advanced=True), Param("line_m", "Height of the line", "number", default=10.0, unit="m", low=5, high=100, advanced=True),
-     Param("shear", "Wind shear down to the line", "number", default=0.2, low=0, high=0.6, advanced=True), Param("wind_angle_deg", "Angle between the wind and the line", "number", default=20.0, unit="°", low=0, high=90, advanced=True),
-     Param("conductor_c", "Hottest conductor", "number", default=75.0, unit="°C", low=50, high=150, advanced=True), Param("hot_air_c", "Hot air of the fixed rating", "number", default=40.0, unit="°C", low=0, high=55, advanced=True),
-     Param("slow_wind_ms", "Slow wind of the fixed rating", "number", default=0.6, unit="m/s", low=0, high=10, advanced=True)],
+     setting("hub_m", default=100.0, why=AS_BEFORE, help="With wind_speed_hub_ms: the height of that wind."),
+     setting("power_factor", of="power_factor_at_the_grid", label="Power factor on the line", advanced=True), setting("line_m", advanced=True),
+     setting("shear", of="shear_to_the_line", advanced=True), setting("wind_angle_deg", advanced=True),
+     setting("conductor_c", advanced=True), setting("hot_air_c", advanced=True),
+     setting("slow_wind_ms", advanced=True)],
     run_rating, gives="The two limits hour by hour, the energy each holds back by month, and how often the weather allows less than the fixed rating.", label="Experimental", example=_rating_example))
 
 
@@ -224,7 +222,7 @@ register(Tool(
     [Param("wind", "Hourly wind generation", "file", required=True, help="8,760 hours with a column net_mw: a layout's hourly_output_typical_year.csv."),
      Param("solar", "Hourly solar generation", "file", required=True, help="8,760 hours with a column net_mw, from your solar design program."),
      Param("connection_mw", "Limit of the connection", "number", required=True, unit="MW", low=0.1, high=100000),
-     Param("power_mw", "Battery power", "number", default=0.0, unit="MW", low=0, high=10000), Param("energy_mwh", "Battery energy", "number", default=0.0, unit="MWh", low=0, high=100000),
-     Param("round_trip_pct", "Round-trip efficiency", "number", default=85.0, unit="%", low=30, high=100, advanced=True, help="A provisional starting value: use the battery maker's figure."),
-     Param("wind_utc_offset_h", "Clock of the wind file, hours from UTC", "number", default=0.0, low=-12, high=14, advanced=True), Param("solar_utc_offset_h", "Clock of the solar file, hours from UTC", "number", default=0.0, low=-12, high=14, advanced=True)],
+     setting("power_mw", default=0.0, why="No battery: the wind and the sun are looked at by themselves first."), setting("energy_mwh", default=0.0, why="No battery: the wind and the sun are looked at by themselves first."),
+     setting("round_trip_pct", advanced=True, help="A provisional starting value: use the battery maker's figure."),
+     setting("wind_utc_offset_h", label="Clock of the wind file, hours from UTC", advanced=True), setting("solar_utc_offset_h", advanced=True)],
     run_hybrid, gives="Energy sent and held back for wind alone, sun alone, both, and both with the battery, other amounts of sun, and every hour in a file.", label="Experimental", example=_hybrid_example))

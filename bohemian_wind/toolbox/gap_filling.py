@@ -12,6 +12,7 @@ from .. import gaps as gp
 from .. import models as _models
 from .. import odd_cup
 from .. import tables as tablefile
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 CHOICES = {"tested": "The one the test proposes", **{k: gp.SAYS[k][0].upper() + gp.SAYS[k][1:] for k in gp.ORDER}}
@@ -192,8 +193,8 @@ register(Tool(
     "The measured record is never changed, every rebuilt record is marked, and data recovery counts measured records only.",
     [Param("timeseries", "Time series of the mast", "file", required=True, help="A CSV with a time column and wind speeds named ws_80m, ws_60m, ...: timeseries_by_height.csv from a mast data run folder."),
      Param("height", "Only this height", "number", unit="m", help="Leave empty for every height."),
-     Param("longest_days", "Longest gap to rebuild", "number", default=31, unit="days", low=0.01, high=366),
+     setting("longest_days"),
      Param("edges", "Also before a cup began and after it ended", "bool", default=False, help="While other cups of the mast turned. These records carry a mark of their own: nothing on the far side shows that the cup came back as it was."),
-     Param("method", "Way of rebuilding", "choice", default="tested", choices=tuple(CHOICES), words=CHOICES, advanced=True),
-     Param("blocks", "Hidden stretches of each length", "integer", default=6, low=2, high=30, advanced=True, help="More make the test steadier and slower.")],
+     setting("method", of="way_of_rebuilding", choices=tuple(CHOICES), words=CHOICES, advanced=True),
+     setting("blocks", advanced=True, help="More make the test steadier and slower.")],
     run, gives="The error of each way on this mast, the gaps, and a file with the measured and the rebuilt series side by side.", label="Experimental", example=_example))

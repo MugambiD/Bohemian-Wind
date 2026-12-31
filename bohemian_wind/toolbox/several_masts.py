@@ -9,6 +9,7 @@ import pandas as pd
 
 from ..flow import crosscheck as cc
 from ..flow import fields, masts, several
+from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
 
@@ -128,5 +129,5 @@ register(Tool(
     [Param("project", "Project", "folder", required=True, help="A project with a mast of its own."),
      Param("masts", "List of masts (CSV)", "file", required=True, help="Columns name, lat, lon, file, the project's own mast among them; direction_offset_deg turns a mast's directions, where its vane is known to be off. "
                                                                       "The file is a mast analysis's timeseries_by_height.csv, its folder, or a table with ws_80m and wd_78m."),
-     Param("height_m", "Height every mast measured", "number", unit="m", low=5, high=300, help="Leave empty for the height the project works from.")],
+     setting("height_m", of="height_every_mast_measured", help="Leave empty for the height the project works from.")],
     run, gives="The error of each mast foretold by the others, and each turbine's wind with one mast and with all.", label="Experimental", example=_example))
