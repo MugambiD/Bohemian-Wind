@@ -152,8 +152,7 @@ def test_the_panel_asks_back_with_two_buttons_and_remembers_only_while_it_is_ope
     ridge = plain
     with on_screen.browser() as chrome, on_screen.Program(tmp_path / "user", ridge.folder) as app:
         page = on_screen.page_of(chrome, app.url)
-        if not page.locator("#ask-in").count():
-            page.click('[data-top="ask"]')
+        on_screen.panel(page)
 
         def put(q):
             page.fill("#ask-in", q)

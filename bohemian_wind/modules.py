@@ -228,30 +228,39 @@ def fact(project, key) -> str:
     return ""
 
 
+def state_of(project, items, memo: dict | None = None, now=None) -> dict:
+    """Where the open project stands in a set of calculations and tools: {"state", "text", "ran"}. A tool's run counts as much as a calculation:
+    each is somebody's figure."""
+    from . import standing, workflows  # noqa: PLC0415
+    memo, now = {} if memo is None else memo, now or standing.now(project)
+    calcs = [i for i in items if i in CALCS and not workflows._skipped(project, i)]      # noqa: SLF001
+    st = [project.status(c, memo) for c in calcs]
+    ran = {i: got for i in items if i.startswith("tool:") and (got := now.run_of(i[5:]))}
+    done, run_ = st.count("done"), [s for s in st if s in ("done", "stale")]
+    old = [i for i, got in ran.items() if got[2]]
+    if "stale" in st or old:
+        state, text = "stale", "Out of date" if "stale" in st or len(old) == len(ran) and not run_ else f"{len(old)} tool run{'' if len(old) == 1 else 's'} out of date"
+    elif calcs and done == len(calcs):
+        state, text = "done", "Up to date"
+    elif run_:
+        state, text = "part", f"{done} of {len(calcs)} up to date"
+    elif ran:
+        state, text = "done", "1 tool run here" if len(ran) == 1 else f"{len(ran)} tools run here"
+    elif calcs:
+        state, text = ("ready", "Ready to run") if "ready" in st else ("none", "Not started")
+    else:
+        state, text = "none", "Not used yet"
+    return {"state": state, "text": text, "ran": {i[5:]: {"at": rec.get("at"), "headline": rec.get("headline"), "folder": str(folder), "state": "stale" if why else "done", "why": why} for i, (folder, rec, why) in ran.items()}}
+
+
 def states(project) -> dict:
     """Where the open project stands in each module: how many of its calculations are up to date, and which of its
     tools have been run in the project. It counts work done; it settles nothing and it scores nothing."""
-    from . import standing, workflows  # noqa: PLC0415
-    memo, now = {}, standing.now(project)
-    out = {}
+    from . import standing  # noqa: PLC0415
+    memo, now, out = {}, standing.now(project), {}
     for m in MODULES:
-        calcs = [i for i in m["items"] if i in CALCS and not workflows._skipped(project, i)]      # noqa: SLF001
-        st = [project.status(c, memo) for c in calcs]
-        ran = {i: got for i in m["items"] if i.startswith("tool:") and (got := now.run_of(i[5:]))}
-        done, run_ = st.count("done"), [s for s in st if s in ("done", "stale")]
-        old = [i for i, got in ran.items() if got[2]]
-        if "stale" in st or old:                          # a tool's run counts as much as a calculation: each is somebody's figure
-            state, text = "stale", "Out of date" if "stale" in st or len(old) == len(ran) and not run_ else f"{len(old)} tool run{'' if len(old) == 1 else 's'} out of date"
-        elif calcs and done == len(calcs):
-            state, text = "done", "Up to date"
-        elif run_:
-            state, text = "part", f"{done} of {len(calcs)} up to date"
-        elif ran:
-            state, text = "done", "1 tool run here" if len(ran) == 1 else f"{len(ran)} tools run here"
-        elif calcs:
-            state, text = ("ready", "Ready to run") if "ready" in st else ("none", "Not started")
-        else:
-            state, text = "none", "Not used yet"
+        got = state_of(project, m["items"], memo, now)
+        state, text, ran = got["state"], got["text"], got["ran"]
         says = fact(project, m["key"])
         if says and m["key"] in ("land", "economics"):                  # what both say comes out of the layout run
             if project.status("layout", memo) != "done":
@@ -263,8 +272,7 @@ def states(project) -> dict:
             state, text = ("done", "Written before" if m["key"] == "reviews" else "Reports in the project") if made else ("ready" if project.result("data") else "none", "Can be written" if project.result("data") else "Not used yet")
         # one line for the module: what it holds, and whether that is still so
         line = text if not says else f"Out of date: {says}" if text == "Out of date" else f"{says} · {text}" if state == "stale" else says
-        out[m["key"]] = {"state": state, "text": text, "fact": says, "line": line,
-                         "ran": {i[5:]: {"at": rec.get("at"), "headline": rec.get("headline"), "folder": str(folder), "state": "stale" if why else "done", "why": why} for i, (folder, rec, why) in ran.items()}}
+        out[m["key"]] = {"state": state, "text": text, "fact": says, "line": line, "ran": ran}
     return out
 
 

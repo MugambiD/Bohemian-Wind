@@ -26,7 +26,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, standing, stopping
+from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, standing, stopping, tasks
 from ..project import CANCELLED, STEPS, Project, ProjectError, RunCancelled, describe
 from ..questions import KINDS
 from . import loading
@@ -317,7 +317,7 @@ class App:
         from .. import demos, mapdata, workflows  # noqa: PLC0415
         from ..flow.solvers import from_outside  # noqa: PLC0415
         out = {"app": dict(describe(), projects_home=str(projects_home()), stop_outside=from_outside(), asks_on_close=self.asks, background=self.background.short(), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"), ask_kinds=[[k.name, k.says] for k in KINDS],
-                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), modules=modules.listing(), workflows=workflows.listing(),
+                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), modules=modules.listing(), tasks=tasks.listing(), jobs=tasks.jobs(), levels=tasks.LEVEL_WORDS, workflows=workflows.listing(),
                            workflow_items=[{"key": k, "title": v[0], "kind": v[1], "module": modules.of(k)} for k, v in workflows.ITEMS.items()]),
                "recent": self.recent(),
                "project": None, "job": running, "left": self.left}
@@ -334,6 +334,7 @@ class App:
             out["project"]["lineup"] = self.latest_tool_run("model_lineup")
             out["project"]["workflow"] = workflows.guide(self.project)
             out["project"]["modules"] = modules.states(self.project)
+            out["project"]["tasks"] = tasks.states(self.project)
             out["project"]["behind"] = standing.behind(self.project)
             out["project"]["inputs"] = sorted({*workflows.from_project(self.project), *(out["project"]["terms"].keys() - {"terms", "years"})})
             out["project"]["earlier"] = earlier.listing(self.project)
@@ -393,6 +394,13 @@ class App:
                 self.set_project(demos.open_or_create(key, projects_home() / f"Demo - {safe}"))
             else:                                   # the invented site of earlier versions, kept for those who use it
                 self.set_project(demo.open_or_create(projects_home() / "Demo Ridge"))
+        elif action == "job":                       # one of the jobs of the first page: a small project of its own, and what has to run in it
+            try:
+                p, runs, shows = tasks.begin(projects_home(), str(body.get("job") or ""), body.get("given") or {})
+            except tasks.TaskError as e:
+                raise ProjectError(str(e)) from e
+            self.set_project(p)
+            return {**self.state(), "begin": {"runs": list(runs), "shows": shows}}
         elif action == "close":
             self.set_project(None)
         else:

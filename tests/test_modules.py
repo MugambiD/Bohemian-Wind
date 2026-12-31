@@ -18,6 +18,7 @@ from bohemian_wind.project import STEPS, Project  # noqa: E402
 from bohemian_wind.reporting import REPORTS  # noqa: E402
 
 JS = (Path(server.STATIC) / "app.js").read_text("utf-8")
+TASKS_JS = (Path(server.STATIC) / "tasks.js").read_text("utf-8")
 CSS = (Path(server.STATIC) / "app.css").read_text("utf-8")
 quiet = lambda m: None  # noqa: E731
 
@@ -91,7 +92,7 @@ def test_the_screens_are_built_from_the_list_and_keep_no_second_one(project):
     assert [m["key"] for m in s["app"]["modules"]] == list(modules.KEYS)
     for k in modules.KEYS:
         assert f"mod:{k}" in server.App.VIEWS
-    for f in ("renderRail", "modBoard", "modCard", "wsMenu", "viewModule", "viewWorkspace"):
+    for f in ("renderRail", "modCard", "modSets", "viewModule", "viewWorkspace"):
         assert f"function {f}(" in JS, f
     # the titles and the questions come from the program, never typed again in the interface
     for m in modules.MODULES:
@@ -100,13 +101,16 @@ def test_the_screens_are_built_from_the_list_and_keep_no_second_one(project):
     assert "Project economics" in [m["title"] for m in s["app"]["modules"]]
 
 
-def test_the_left_panel_names_modules_and_not_the_old_six_steps():
+def test_the_left_panel_names_the_tasks_and_not_the_old_six_steps():
     rail = JS[JS.index("function renderRail("):]
     rail = rail[:rail.index("\n  function ", 10)]
-    assert "WSS" in rail and "MODS()" in rail and "'mod'" in rail.replace('"', "'") or "mod" in rail
+    assert "WAY.rail()" in rail and "kit.WSS.map(" in TASKS_JS[TASKS_JS.index("const rail = "):TASKS_JS.index("const board = ")]
+    from bohemian_wind import tasks
+    for t in tasks.TASKS:                                                # their titles and their reasons come from the program
+        assert t["title"] not in JS + TASKS_JS and t["why"] not in JS + TASKS_JS, t["key"]
     for old in ("Measurements", "Wind resource", "Homes and impacts"):
         assert old not in rail, old
-    assert "All modules" in JS and "All tools" not in re.sub(r"/\*.*?\*/", "", JS, flags=re.S)
+    assert "Expert toolbox" in TASKS_JS and "All tools" not in re.sub(r"/\*.*?\*/", "", JS, flags=re.S)
 
 
 def test_land_and_costs_have_their_own_module_and_are_asked_once():
@@ -124,7 +128,8 @@ def test_the_drawn_maps_are_folded_under_the_live_one():
 
 
 def test_every_screen_says_where_it_belongs_and_the_right_panel_does_not_repeat_it():
-    assert "${crumb('scenarios')}" in JS and "${crumb('compare')}" in JS and "${crumb('sitemap')}" in JS and "${crumb('tool:' + t.key)}" in JS
+    bar = TASKS_JS[TASKS_JS.index("const where = t ?"):TASKS_JS.index("const back = ")]
+    assert "t.workspace" in bar and "t.short" in bar and "tk-tabs" in bar                      # the bar over every page: the workspace, the task and its pages
     assert "Toolbox</a>" not in JS                                       # the toolbox is the twelve modules now
     side = JS[JS.index("function renderInspector()"):JS.index("// ---------- Ask Bohemian")]
     assert "This screen" not in side and "Where it stands" in side

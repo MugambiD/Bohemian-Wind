@@ -7,6 +7,7 @@
     python -m bohemian_wind run FOLDER [STEP..]  run steps of a project (default: all six)
     python -m bohemian_wind update FOLDER        what is out of date and why, and all of it brought up to date in order (--list, --only KEY)
     python -m bohemian_wind workflows [FOLDER]   the workflows by goal, or where a project's workflow stands (run --workflow NAME)
+    python -m bohemian_wind tasks [FOLDER]       the sixteen tasks and the tools of each by level, or where a project stands in them
     python -m bohemian_wind modules [FOLDER]     the twelve modules and what is in each, or where a project stands in them
     python -m bohemian_wind earlier FOLDER       the results a calculation had before it was run again
     python -m bohemian_wind reports FOLDER       the reports and where each stands; --create KEY writes one
@@ -34,7 +35,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports", "cfd", "restrictions", "update")
+            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "tasks", "modules", "earlier", "reports", "cfd", "restrictions", "update")
 
 
 def main(argv=None) -> int:
@@ -70,6 +71,9 @@ def main(argv=None) -> int:
     if argv[0] == "workflows":
         from .workflows import main as workflows_main
         return workflows_main(argv[1:])
+    if argv[0] == "tasks":
+        from .tasks import main as tasks_main
+        return tasks_main(argv[1:])
     if argv[0] == "modules":
         from .modules import main as modules_main
         return modules_main(argv[1:])

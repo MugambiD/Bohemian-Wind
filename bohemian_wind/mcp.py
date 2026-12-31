@@ -6,12 +6,12 @@ The assistant starts this program on your own computer and talks to it through i
 one JSON-RPC message a line. Nothing listens on the network and nothing is sent anywhere by this server; a step
 that downloads public data (reanalysis, terrain) does so exactly as it does from the application.
 
-The assistant gets twenty tools: see what state a project is in and where it stands in each module, run steps, read the
-results of a step, read the provenance record and the assumptions, ask a question about the project, keep, list,
-restore and compare alternative layouts, write reports, make the demo project, list and run the engineering tools of
-the toolbox (each runs on its own, without a project), and read the model catalogue. Every figure comes from the same
-engine as in the application. The assistant can ask for a run and read what came out; it cannot put a number into a
-result.
+The assistant gets 21 tools: see the sixteen tasks a developer comes to do and what each opens, see what state a project
+is in and where it stands in each task and module, run steps, read the results of a step, read the provenance record and
+the assumptions, ask a question about the project, keep, list, restore and compare alternative layouts, write reports,
+make the demo project, list and run the engineering tools of the toolbox (each runs on its own, without a project), and
+read the model catalogue. Every figure comes from the same engine as in the application. The assistant can ask for a run
+and read what came out; it cannot put a number into a result.
 
 To connect it, name the command in the assistant's list of MCP servers, for example:
 
@@ -90,6 +90,11 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "question": {"type": "string"},
                                                       "kind": {"type": "string", "description": "One of the two kinds returned under choices, when the question was not clear."}},
                      "required": ["folder", "question"]}},
+    {"name": "list_tasks",
+     "description": "The sixteen tasks of the program, by workspace: what a developer comes to do, and the calculations, screens and tools of each at "
+                    "three levels (guided, advanced, expert toolbox). With a project folder: where the project stands in each. A task is a door and "
+                    "no step: none has to come before another. Start here to find the tool for a job.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}}},
     {"name": "list_modules",
      "description": "The twelve modules of the program, by workspace (Explore, Measure, Design, Decide): the question each answers, "
                     "its calculations, screens, tools and reports, and what stays outside it. With a project folder: where the "
@@ -191,6 +196,12 @@ def call(name: str, args: dict) -> str:
         rec = toolbox.run(str(args.get("tool") or ""), args.get("inputs") or {}, out=args.get("out") or None,
                           log=lines.append, example=bool(args.get("example")))
         return jsonout.dumps(_short(rec), indent=1, default=str)[:MAX_TEXT]
+    if name == "list_tasks":
+        from . import tasks  # noqa: PLC0415
+        st = tasks.states(Project.open(str(args["folder"]))) if args.get("folder") else {}
+        rows = [{**{k: r[k] for k in ("key", "number", "title", "workspace", "first", "why")}, "items": [{k: i[k] for k in ("key", "title", "text", "level")} for i in r["items"]],
+                 **({"project": {k: st[r["key"]][k] for k in ("state", "text", "fact")}} if st else {})} for r in tasks.listing()]
+        return jsonout.dumps({"tasks": rows, "levels": tasks.LEVEL_WORDS, "notice": APP_NOTICE}, separators=(",", ":"), default=str)[:MAX_TEXT]
     if name == "list_modules":
         from . import modules  # noqa: PLC0415
         st = modules.states(Project.open(str(args["folder"]))) if args.get("folder") else {}
