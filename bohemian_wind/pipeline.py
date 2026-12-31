@@ -7,10 +7,12 @@ import io
 import os
 import re
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 from . import APP_NAME, __version__
+from . import convert as conversions
 from . import heights as _heights
 from . import odd_cup, paths
 from . import settings as site_settings
@@ -60,12 +62,7 @@ def default_settings(input_dir, output_root=None) -> Path:
     return root / site_settings.FOLDER / f"{safe_name(Path(input_dir).name)}.json"
 
 
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+_sha256 = conversions.content
 
 
 def extra_rows(extras) -> list:
@@ -142,9 +139,10 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     say(f"{APP_NAME} v{__version__}")
     say(f"Input:  {input_dir}")
     say(f"Output: {run_dir}")
-    converted_dir = output_root / "converted" / safe_name(input_dir.name)
     rld_groups = {} if single else find_rld_folders(input_dir)
-    n_rld = sum(len(v) for v in rld_groups.values())
+    raw = [f for group in rld_groups.values() for f in group]
+    n_rld, name = len(raw), safe_name(input_dir.name)
+    converted_dir = conversions.home(output_root, input_dir, name, make=bool(raw)) or output_root / "converted" / name          # what was made of this very folder
     shut = list(unopened)                      # files that could not be opened, each with the reason (unopened.py)
     txt_in = [single] if single else find_exports(input_dir, blocked=shut)
     say(f"Found {n_rld} RLD file{'' if n_rld == 1 else 's'} in {len(rld_groups)} folder{'' if len(rld_groups) == 1 else 's'} and {len(txt_in)} TXT file{'' if len(txt_in) == 1 else 's'}.")
@@ -155,7 +153,7 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
         say(f"  {conversion['txt_files']} TXT files available; {len(conversion['failure_logs'])} conversion failure logs.")
     elif n_rld and convert:
         exe = find_sympro(sympro_path)
-        already = list(converted_dir.rglob("*.txt")) if converted_dir.exists() else []
+        already = conversions.texts(converted_dir, input_dir, raw)
         if not exe:
             if not txt_in and not already:
                 raise PipelineError(
@@ -172,22 +170,28 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
             for e in conversion["errors"]:
                 say(f"  WARNING {e}")
             say(f"  {conversion['txt_files']} TXT files available; {len(conversion['failure_logs'])} conversion failure logs.")
-    if n_rld and convert:                      # NRG's own program converts the RLD files, and it does not take a path this long
-        shut += [(f, f"NRG's converter does not take a path of {len(paths.shown(f))} characters") for f in pending_rld(input_dir, converted_dir) if paths.too_long(f)]
-    # every export in the input folder, plus converted files not already exported there
-    txt_files = list(txt_in)
+    # every export in the input folder, plus what was made of its raw files and archives and is not exported there already
     seen = {p.name.lower() for p in txt_in}
-    if converted_dir.exists():
-        txt_files += [p for p in sorted(converted_dir.rglob("*.txt")) if p.name.lower() not in seen]
+    txt_files = list(txt_in) + [p for p in conversions.texts(converted_dir, input_dir, raw) if p.name.lower() not in seen]
+    failed = []
+    if raw:                                    # a raw file without a text is told with its real reason, never as a gap
+        failed = conversion["not_converted"] if conversion else conversions.not_converted(converted_dir, raw, "NRG's SymPRO Desktop, which converts it, was not found on this computer" if convert else "the conversion was switched off")
+        failed = [(f, f"NRG's converter does not take a path of {len(paths.shown(f))} characters" if convert and paths.too_long(f) else why) for f, why in failed if f"{f.stem.lower()}_meas.txt" not in seen]
+        if failed:
+            say(f"  {len(failed):,} of {n_rld:,} RLD files have no text: " + "; ".join(f"{n:,}: {why}" for why, n in Counter(w for _, w in failed).most_common(3)) + ".")
     if not txt_files:
-        raise PipelineError("No TXT exports to read. If the RLD files are password protected, enter the data password.")
+        why = "; ".join(f"{w} ({n:,} file{'s' if n != 1 else ''})" for w, n in Counter(w for _, w in failed).most_common(3))
+        raise PipelineError(f"No text to read: none of the {n_rld:,} .rld files was converted. {why}." if failed else "No SymphoniePRO text exports were found in this folder.")
 
     say(f"Reading {len(txt_files)} export files ...")
     try:
         ds = read_dataset(txt_files, log=say, progress=progress)
     except ValueError as e:
         raise PipelineError(str(e)) from e
-    shut = _unopened.rows([*shut, *ds.unread])
+    if failed and conversion is None:           # nobody converted here: a day that another export covers is not missing
+        there = set(ds.data.index.strftime("%Y-%m-%d"))
+        failed = [(f, why) for f, why in failed if not any(f"{d:%Y-%m-%d}" in there for d in _unopened.days_in(f.name)[:1])]
+    shut = _unopened.rows([*shut, *failed, *ds.unread])
     if shut:
         _unopened.save(run_dir, shut)
         say(f"  {_unopened.finding(shut)}")

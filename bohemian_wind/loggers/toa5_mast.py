@@ -66,7 +66,7 @@ from .. import __version__ as QC_VERSION
 from .. import report as rp
 from ..analysis import analyse, rose, sector, ti_bins, weibull_fit
 from .. import heights as _heights
-from .. import jsonout, odd_cup
+from .. import convert, jsonout, odd_cup
 from .. import paths as _paths
 from .. import stopping
 from .. import unopened as _unopened
@@ -899,7 +899,7 @@ def main(argv=None, log=None, unopened=()):
     raw = Path(a.folders[0])
     settings = json.loads(Path(a.settings).read_text(encoding="utf-8")) if a.settings else {}
     folders = [Path(f) for f in a.folders]
-    converted = out_root / "converted" / safe_name(raw.name)
+    converted = convert.home(out_root, raw, safe_name(raw.name), make=a.extract) or out_root / "converted" / safe_name(raw.name)
     name = a.name or settings.get("site_name") or raw.name
     run_dir = new_run_folder(out_root, name)
     (run_dir / "figures").mkdir(parents=True, exist_ok=True)
@@ -915,8 +915,8 @@ def main(argv=None, log=None, unopened=()):
     say(f"Output: {run_dir}")
     if a.extract:
         extract_archives(raw, converted, log=say)
-    if converted.exists() and converted.resolve() not in [f.resolve() for f in folders]:
-        folders.append(converted)
+    if converted.resolve() not in [f.resolve() for f in folders]:
+        folders += convert.unpacked_of(converted, raw)               # what an earlier run left of other archives stays out
     say("Reading logger files ...")
     L = load(folders, log=say, channels=settings.get("channels"), clock=settings.get("clock_corrections"))
     say(f"  Format: {L['format']}.")

@@ -170,7 +170,7 @@ def test_a_stop_ends_another_makers_program_and_takes_the_half_written_file_away
     t0 = time.time()
     with stopping.heed(seen), pytest.raises(stopping.Stopped):
         convert.convert_tree(raw, out, "converter", log=quiet)
-    assert time.time() - t0 < 20 and sorted(f.name for f in out.iterdir()) == ["earlier.txt"]
+    assert time.time() - t0 < 20 and sorted(f.name for f in out.iterdir() if f.name != convert.RECORD) == ["earlier.txt"]
     # nobody stops it: it is run to its end, and what it says is read as before
     monkeypatch.setattr(convert, "build_command", lambda exe, folder, out_dir, *_: [sys.executable, "-c", "print('Decryption failed')"])
     assert "decryption failed" in convert.convert_tree(raw, out, "converter", log=quiet)["errors"][0]

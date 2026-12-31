@@ -316,13 +316,6 @@ def findings(ctx: dict) -> list[str]:
             out.append(f"<b>Possible cup drift at {pr['height']:g} m:</b> monthly ratio {html.escape(pr['a'])} / "
                        f"{html.escape(pr['b'])} off its median month by more than 2% in "
                        + ", ".join(f"{m} ({v:+.1f}%)" for m, v in pr["drift_months"]) + ".")
-    conv = ctx.get("conversion") or {}
-    reasons = conv.get("failure_reasons") or {}
-    if conv.get("failure_logs"):
-        nf = len(conv["failure_logs"])
-        out.append(f"<b>{nf} RLD file{'s' if nf != 1 else ''} could not be converted</b> by SymPRO Desktop: " +
-                   "; ".join(f"{html.escape(n.replace('_meas.log', '.rld'))} ({html.escape(reasons.get(n, '') or 'no reason given')})"
-                             for n in conv["failure_logs"]) + ".")
     tq = qcr["time"]
     for g0, g1, nrec in sorted(tq["gaps"], key=lambda g: -g[2]):
         days = nrec * tq["interval_s"] / 86400.0

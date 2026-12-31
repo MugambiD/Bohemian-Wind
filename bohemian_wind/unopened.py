@@ -3,6 +3,8 @@
 A logger file that cannot be opened used to be counted in the working log only, and the checks then reported the time
 it covers as a gap in the measurements. It is a different thing: the mast measured, and the file is there. So it is the
 first finding of the checks, an open point of the stage review and of the reports, and a gap in the same days names it.
+
+A raw file (.rld) that has no text is told the same way, by the reason that its converter gave (convert.py).
 """
 from __future__ import annotations
 
@@ -60,10 +62,24 @@ def _span(group: list) -> str:
     return (f"{a:%d %b %Y} to {b:%d %b %Y}" if a != b else f"{a:%d %b %Y}") + f" by {by}"
 
 
-def finding(rs: list) -> str:
-    """The first finding of the checks, or "" when every file was opened."""
+def _raw(rs: list) -> str:
+    """The sentence on raw files that were not converted to text, by the reason, "" without any."""
     if not rs:
         return ""
+    n, by = len(rs), {}
+    for r in rs:
+        by.setdefault(r["why"], []).append(r)
+    each = sorted(by.items(), key=lambda q: -len(q[1]))
+    parts = [f"{len(g):,} because {why[0].lower() + why[1:] if why[:1] == 'T' else why} ({g[0]['file']}{f' and {len(g) - 1:,} more' if len(g) > 1 else ''}; {_span(g)})" for why, g in each[:LISTED]]
+    return (f"{n:,} raw file{'' if n == 1 else 's'} (.rld) of the data folder {'was' if n == 1 else 'were'} not converted to text, so what {'it holds' if n == 1 else 'they hold'} is missing from every result: "
+            f"{'; '.join(parts)}{f'; and others for {len(each) - LISTED} more reasons' if len(each) > LISTED else ''}. A gap in the same days need not be one in the measurements.")
+
+
+def finding(rs: list) -> str:
+    """The first finding of the checks, or "" when every file was opened."""
+    raw, rs = [r for r in rs if r["file"].lower().endswith(".rld")], [r for r in rs if not r["file"].lower().endswith(".rld")]
+    if not rs:
+        return _raw(raw)
     n, by = len(rs), {}
     for r in rs:
         by.setdefault(r["folder"], []).append(r)
@@ -72,7 +88,7 @@ def finding(rs: list) -> str:
     one = n == 1
     return (f"{n:,} file{'' if one else 's'} of the data folder could not be opened, so what {'it holds' if one else 'they hold'} is missing "
             f"from every result: {'; '.join(parts)}{f'; and others in {more:,} more folder' + ('' if more == 1 else 's') if more > 0 else ''}. "
-            f"This is no gap in the measurements. Make the file{'' if one else 's'} readable, then check the mast data again.")
+            f"This is no gap in the measurements. Make the file{'' if one else 's'} readable, then check the mast data again." + (f" {_raw(raw)}" if raw else ""))
 
 
 def beside(rs: list, start, end) -> str:
@@ -81,7 +97,7 @@ def beside(rs: list, start, end) -> str:
     n = sum(1 for r in rs if r["from"] and r["from"] <= b and r["to"] >= a)
     undated = sum(1 for r in rs if not r["from"])
     if n:
-        return f" {n:,} file{' that covers' if n == 1 else 's that cover'} these days could not be opened: the mast may have measured then."
+        return f" {n:,} file{' that covers' if n == 1 else 's that cover'} these days could not be {'read' if any(r['file'].lower().endswith('.rld') for r in rs) else 'opened'}: the mast may have measured then."
     if undated:
         return f" {undated:,} file{'' if undated == 1 else 's'} without a date in the name could not be opened: {'it' if undated == 1 else 'they'} may hold these days."
     return ""

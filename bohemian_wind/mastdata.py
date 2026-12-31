@@ -42,6 +42,7 @@ class Mast:
     notes: list = field(default_factory=list)
     layer: object = None                          # exclusions.Layer, when a file was given
     lidar: bool = False
+    unread: list = field(default_factory=list)    # raw files without a text: [(file, why)]
 
     def cups(self) -> list:
         return [s for s in self.sensors if s.kind == "wind_speed" and s.height and s.label in self.qc["valid"]]
@@ -122,10 +123,10 @@ def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = N
         raise MastError(f"This folder holds files of more than one kind ({det['found']}). Choose the files of one mast in one format.")
     folders = [path] + ([opened["dest"]] if opened and opened["dest"] != path and Path(opened["dest"]).is_dir() else [])
     log(f"Logger format: {det['label']} ({det['found']}).")
-    m = _sympro(folders, log, _converted(path, work_dir)) if det["format"] == "sympro" else _others(det["read_files"] if det["format"] in intake.FILE_LISTED else folders, log)
+    m = _sympro(folders, log, path, work_dir) if det["format"] == "sympro" else _others(det["read_files"] if det["format"] in intake.FILE_LISTED else folders, log)
     m.format = det["label"]
     m.notes += odd_cup.told(odd_cup.flag(m.ds.data, m.sensors, m.qc, on=other_heights))
-    shut = _unopened.finding(_unopened.rows([*det["unopened"], *m.ds.unread]))
+    shut = _unopened.finding(_unopened.rows([*det["unopened"], *m.unread, *m.ds.unread]))
     if shut:
         m.notes.insert(0, shut)
     if booms:
@@ -148,19 +149,22 @@ def open_mast(path, work_dir, log=print, exclusions=None, booms: dict | None = N
 
 
 def _converted(path: Path, work_dir) -> Path | None:
-    """The text files that the mast data check made of a folder of .rld files, in the project this tool runs in (work_dir lies in its tools folder)."""
+    """The folder of what the mast data check made of this very folder, in the project this tool runs in (work_dir lies in its tools folder)."""
+    from . import convert  # noqa: PLC0415
     from .pipeline import safe_name  # noqa: PLC0415
     work = Path(work_dir).resolve()
-    return next((d for root in [work, *work.parents][:4] if (d := root / "converted" / safe_name(path.name)).is_dir()), None) if path.is_dir() else None
+    return next((d for root in [work, *work.parents][:4] if (d := convert.home(root, path, safe_name(path.name), make=False))), None) if path.is_dir() else None
 
 
-def _sympro(folders: list, log, converted: Path | None = None) -> Mast:
+def _sympro(folders: list, log, path: Path, work_dir) -> Mast:
+    from . import convert  # noqa: PLC0415
     from .loggers.toa5_mast import still_spells  # noqa: PLC0415
     from .sympro import find_exports, read_dataset  # noqa: PLC0415
     files = [p for f in folders for p in ([Path(f)] if Path(f).is_file() else find_exports(f))]
-    if converted is not None:                                     # as the mast data check reads them: the exports given, and the converted ones not among them
-        there = {p.name.lower() for p in files}
-        more = [p for p in find_exports(converted) if p.name.lower() not in there]
+    converted, there = _converted(path, work_dir), {p.name.lower() for p in files}
+    raw = [f for group in convert.find_rld_folders(path).values() for f in group] if path.is_dir() else []
+    if converted is not None:                                     # as the mast data check reads them: the exports given, and what was made of these raw files and is not among them
+        more = [p for p in convert.texts(converted, path, raw) if p.name.lower() not in there]
         if more:
             log(f"{len(more)} text files that the mast data check made of the .rld files are read from {converted}.")
             files += more
@@ -171,13 +175,16 @@ def _sympro(folders: list, log, converted: Path | None = None) -> Mast:
         ds = read_dataset(files, log=log)
     except ValueError as e:
         raise MastError(str(e)) from e
+    days = set(ds.data.index.strftime("%Y-%m-%d"))                # a day that another export covers is not missing
+    unread = [(f, why) for f, why in (convert.not_converted(converted, raw, "it has not been converted yet: run Mast data on this folder in the project") if raw else [])
+              if f"{f.stem.lower()}_meas.txt" not in there and not any(f"{d:%Y-%m-%d}" in days for d in _unopened.days_in(f.name)[:1])]
     sensors = build_sensors(ds)
     q = run_qc(ds, sensors)
     still_spells(ds.data, sensors, q)
     zones = [z for z, _ in ds.site_checks.get("time_zones", [])]
     return Mast(ds, q, sensors, "", ds.site.get("Site Description") or ds.site.get("Site Number") or "", _num(ds.site.get("Latitude")), _num(ds.site.get("Longitude")),
                 _num(ds.site.get("Elevation")), _utc(zones[0]) if len(zones) == 1 else None,
-                {s.label: s.boom_deg for s in sensors if s.boom_deg is not None and s.kind == "wind_speed"}, ds.duplicates_removed)
+                {s.label: s.boom_deg for s in sensors if s.boom_deg is not None and s.kind == "wind_speed"}, ds.duplicates_removed, unread=unread)
 
 
 def _others(files: list, log) -> Mast:

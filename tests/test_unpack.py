@@ -23,7 +23,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bohemian_wind import demo, intake  # noqa: E402
+from bohemian_wind import convert, demo, intake  # noqa: E402
 from bohemian_wind.intake import unpack  # noqa: E402
 
 TODAY = date(2026, 3, 1)
@@ -147,8 +147,8 @@ def test_a_folder_of_archives_is_read_like_a_folder_of_files(mast, tmp_path, kin
     kept = out / "converted" / "Raw_data"
     unpacked = {p.name: p.read_bytes() for p in kept.rglob("*.dat")}
     assert unpacked == files
-    assert sorted(p.name for p in kept.rglob("*") if p.is_file() and p.name != unpack.MARK) == sorted(files)
-    assert sorted(d.name for d in kept.iterdir()) == [f"Mast_DailyDataFiles_2025{i:02d}" for i in (1, 2, 3)]
+    assert sorted(p.name for p in kept.rglob("*") if p.is_file() and p.name not in (unpack.MARK, convert.RECORD)) == sorted(files)
+    assert sorted(d.name for d in kept.iterdir() if d.is_dir()) == [f"Mast_DailyDataFiles_2025{i:02d}" for i in (1, 2, 3)]
     text = "\n".join(said)
     assert "Opening the archives in the data folder (3)" in text and "14 logger files from 3 archives" in text
     assert "The archives also hold 1 .rld files" in text and "the archives are untouched" in text
@@ -356,7 +356,7 @@ def test_archives_without_logger_files_and_archives_of_files_that_need_a_convert
     write_zip(data / "report.zip", {"report.pdf": b"%PDF-1.4", "table.csv": b"a,b\n1,2\n", "readme.txt": b"hello\n"})
     with pytest.raises(intake.IntakeError, match="The archives were opened and hold no logger files this version reads"):
         intake.run_checks(data, tmp_path / "out", log=quiet)
-    assert not [p for p in (tmp_path / "out").rglob("*") if p.is_file() and p.name != unpack.MARK]      # the notes did not stay
+    assert not [p for p in (tmp_path / "out").rglob("*") if p.is_file() and p.name not in (unpack.MARK, convert.RECORD)]      # the notes did not stay
 
     write_zip(data / "raw.zip", {"000101.rld": b"\x00", "000102.rld": b"\x00"})
     with pytest.raises(intake.IntakeError, match="hold 2 .rld files, which need their converter first"):

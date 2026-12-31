@@ -238,8 +238,9 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
     opened = None
     archives = unpack.find(path) if path.is_dir() else [path] if unpack.kind(path) else []
     if archives:
+        from .. import convert  # noqa: PLC0415
         from ..pipeline import safe_name  # noqa: PLC0415
-        dest = out_root / "converted" / safe_name(path.name if path.is_dir() else unpack.stem(path))
+        dest = convert.home(out_root, path, safe_name(path.name if path.is_dir() else unpack.stem(path)))
         opened = unpack.unpack(archives, path if path.is_dir() else path.parent, dest, log=log, keep=_logger_text)
         if path.is_file() and dest.is_dir():   # an archive chosen by itself: what it held is the data folder
             path = dest
