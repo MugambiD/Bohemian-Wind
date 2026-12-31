@@ -289,7 +289,7 @@
       else { S = null; S = await api('/api/state'); view = 'home'; }
     } catch (e) { toast(e.message, true); if (!S) S = { project: null, app: {}, recent: [] }; return; }
     box.hidden = true; box.innerHTML = ''; box.dataset.folder = ''; $('#app').inert = false;
-    job = S.job || null; logLines = []; lastError = null; SEL = null; OV.data = null; SM.cacheFor = null; REP = null; toolResult = null; toolError = null;
+    job = S.job || null; logLines = []; lastError = null; SEL = null; OV.data = null; smAgain(); REP = null; toolResult = null; toolError = null;
     if (job) poll(); render();
   }
 
@@ -2270,6 +2270,8 @@
     return SM.m;
   }
   const smStamp = () => S.project ? S.project.folder + '|' + S.project.map_mark : '';
+  // the project may have changed without its mark saying so: its map is asked for again, and the one of a moment ago stays until then
+  const smAgain = () => { SM.cacheFor += '|earlier'; };
   // the open project's map data: asked for once, for all pages, until the project changes. null: the project has moved on while
   // the answer was on its way, so that it is no longer the map of what the page shows
   async function mapData() {
@@ -3291,7 +3293,7 @@
       if (!r) return;
       const at = (r.app || {}).reloaded_at;
       S = r;
-      if (at && at !== reloadedSeen) { reloadedSeen = at; OV.data = null; SM.cacheFor = null; render(true); toast('This project was changed by another program (a run from QGIS or the command line). The window now shows it as it is.'); }
+      if (at && at !== reloadedSeen) { reloadedSeen = at; OV.data = null; smAgain(); render(true); toast('This project was changed by another program (a run from QGIS or the command line). The window now shows it as it is.'); }
     } catch (e) { /* the next look tries again */ }
   }
   // While another program holds the project file, the program asks for it again with every look (server.refresh_from_disk): look until it is free.

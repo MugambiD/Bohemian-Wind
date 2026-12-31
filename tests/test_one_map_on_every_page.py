@@ -319,6 +319,36 @@ def test_five_thousand_buildings_move_without_stutter(finished, chrome, tmp_path
     assert middle <= 34 and nine <= 60 and worst <= 250
 
 
+def test_no_map_stays_empty_after_somebody_else_touched_the_project(finished, chrome, tmp_path):
+    """QGIS or the command line writes the project while its window is open, or another window opens a second project: every page draws its map again."""
+    from bohemian_wind.project import Project
+    ridge, second = (shutil.copytree(finished["demo-ridge"], tmp_path / "projects" / n) for n in ("ridge", "second"))
+    with on_screen.Program(tmp_path / "user", ridge, **CUT) as app:
+        page = on_screen.page_of(chrome, app.url)
+        page.evaluate(HOOK)
+        drawn(page, "home")
+        p = Project.open(ridge)                                                                        # another program
+        p.s["environment"]["noise_limit_dba"] = 41.0
+        p.save()
+        page.evaluate("() => { window.__map = null; window.dispatchEvent(new Event('focus')); }")
+        page.wait_for_function("() => window.__said.some(t => t.includes('changed by another program'))")
+        for view in ("home", "sitemap", "layout"):
+            assert drawn(page, view)["turbines"] == 10, view
+        other = on_screen.page_of(chrome, app.url)                                                     # another window
+        other.evaluate("""async f => { const h = { 'X-BW-Token': document.querySelector('meta[name=bw-token]').content, 'Content-Type': 'application/json', 'X-BW-Project': '' };
+                          await fetch('/api/project', { method: 'POST', headers: h, body: JSON.stringify({ action: 'open', folder: f }) }); }""", str(second))
+        page.bring_to_front()
+        page.evaluate("() => { window.__map = null; window.dispatchEvent(new Event('focus')); }")
+        page.wait_for_selector("#other:not([hidden])")
+        page.click("[data-other=mine]")
+        page.wait_for_selector("#other", state="hidden")
+        for view in ("sitemap", "home"):
+            assert drawn(page, view)["turbines"] == 10, view
+        assert not page.faults
+        other.context.close()
+        page.context.close()
+
+
 def test_the_place_under_the_pointer_and_the_ruler_agree_with_the_program(chrome, tmp_path):
     with on_screen.Program(tmp_path, None) as app:
         page = on_screen.page_of(chrome, app.url)
