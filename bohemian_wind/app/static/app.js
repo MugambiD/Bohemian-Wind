@@ -1383,6 +1383,7 @@
         (C.length ? `<p>Its completed results come back with the settings they were made with. This changes:</p>
           <div class="tablewrap"><table><thead><tr><th>Setting</th><th>Now</th><th>With ${esc(name)}</th></tr></thead><tbody>${C.slice(0, 14).map(x => `<tr><td>${esc(x.what)}</td><td>${esc(x.now)}</td><td>${esc(x.then)}</td></tr>`).join('')}</tbody></table></div>
           ${C.length > 14 ? `<p class="note">And ${C.length - 14} more.</p>` : ''}` : '<p>Its completed results come back. The settings are the same as now.</p>')
+        + ((q.moved_aside || []).length ? `<p class="note">${esc(q.moved_aside.join(', '))}: the file of now stays in the project, in constraints/earlier.</p>` : '')
         + (q.why_stale ? `<p class="note">${ICON.warn}The layout is out of date then. ${esc(q.why_stale)}</p>` : '')
         + (C.length ? '<p class="note">To keep the settings of now, take only its positions: the layout then has to run again.</p>' : ''),
         [['restore', 'Restore it with its settings'], ...(C.length ? [['use', 'Take only its positions']] : []), ['back', 'Leave everything as it is']],

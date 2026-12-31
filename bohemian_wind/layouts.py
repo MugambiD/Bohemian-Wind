@@ -23,6 +23,10 @@ completed run itself: the step 4 and 5 results, their settings and their files, 
 scenario puts that run back as the project's current result, without running anything again, and keeps the layout
 that was there first (if it was not kept already). A scenario can be renamed; its files keep their first name.
 
+A scenario carries the files it rests on: homes, zones, boundary, site baseline, and positions of your own. Each content is
+kept once, in layouts/.files/. Where such a file was replaced or taken away since, a restore brings it back, and what stood
+in its place goes to constraints/earlier/.
+
     bohemian-wind layout new FOLDER BASE NEW --remove T07 --move T02:300:-150     a new scenario from a kept one
     bohemian-wind layout add FOLDER NAME FILE            positions from a file (GeoJSON, KML, CSV) as a draft to use and run
     bohemian-wind layout restore FOLDER NAME             make a kept scenario the project's current result again
@@ -34,7 +38,9 @@ that was there first (if it was not kept already). A scenario can be renamed; it
 """
 from __future__ import annotations
 
+import contextlib
 import csv
+import hashlib
 import json
 import re
 import shutil
@@ -43,13 +49,15 @@ from pathlib import Path
 
 import numpy as np
 
-from . import APP_NOTICE, __version__, trial
+from . import APP_NOTICE, __version__, paths, trial
 from .energy import record as energy_record
 
 FOLDER = "layouts"
 MOVED_M = 1.0              # a turbine counts as moved beyond this
 RUNS = ".runs"             # layouts/.runs/NAME/: the completed run a scenario was kept with, to restore it
 REGISTRY = "scenarios.json"
+KEPT_FILES = ".files"      # layouts/.files/: the files that the kept scenarios rest on, each content once, named by its SHA-256
+SETTING_FILES = ("boundary_file", "exclusions_file", "receptors_file", "buildings_file", "baseline_file", "positions_file")
 RUN_PARTS = ("layout", "environment", "reports", "provenance.json")
 
 
@@ -142,6 +150,7 @@ def save(project, name: str) -> dict:
     if made_from and made_from != key and not reg.get(made_from, {}).get("kept"):
         reg[made_from] = dict(reg.get(made_from) or {}, absorbed_into=key)  # the draft became this scenario: no longer a draft
     _write_registry(project, reg)
+    _sweep(project)
     return kept
 
 
@@ -161,12 +170,95 @@ def _set_aside_run(project, key: str, with_screening: bool) -> bool:
                 shutil.copy2(src, dest / part)
         state = {"settings": {k: project.s.get(k) for k in ("layout", "environment")},
                  "results": {k: project.result(k) for k in (("layout", "environment") if with_screening else ("layout",))},
-                 "upstream": {k: (project.result(k) or {}).get("at") for k in ("data", "longterm", "map", "buildings")}}
+                 "upstream": {k: (project.result(k) or {}).get("at") for k in ("data", "longterm", "map", "buildings")},
+                 "files": _keep_files(project), "buildings": project.result("buildings")}
         (dest / "run.json").write_text(json.dumps(state, indent=1), encoding="utf-8")
         return True
     except OSError:
         shutil.rmtree(dest, ignore_errors=True)
         return False
+
+
+def _keep_files(project) -> list:
+    """A copy of each file of the project that its layout rests on, whatever becomes of the file later: [{"key" of the setting, "path" in the
+    project, "mark" of its content, "copy"}]. A content that is kept already is not kept twice. A file outside the project stays where it is."""
+    from .project import _file_mark  # noqa: PLC0415
+    out, store = [], project.folder / FOLDER / KEPT_FILES
+    for key in SETTING_FILES:
+        rel = str(project.s["layout"].get(key) or "")
+        f = project.folder / rel
+        if not rel or rel.startswith(f"{FOLDER}/") or not f.is_file() or project.folder.resolve() not in f.resolve().parents:      # the positions of a scenario stand beside it
+            continue
+        name = hashlib.sha256(f.read_bytes()).hexdigest()[:32] + f.suffix.lower()
+        if not (store / name).is_file():
+            store.mkdir(parents=True, exist_ok=True)
+            part = store / f"{name}.part"
+            shutil.copyfile(f, part)
+            paths.put_in_place(part, store / name)
+        out.append({"key": key, "path": project.rel(f), "mark": _file_mark(f), "copy": name})
+    return out
+
+
+def _states(project) -> list:
+    """What was set aside with every kept run."""
+    out = []
+    for f in (project.folder / FOLDER / RUNS).glob("*/run.json"):
+        try:
+            out.append(json.loads(f.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def _sweep(project) -> None:
+    """Copies of files that no kept scenario rests on any more go. Where a run cannot be read, nothing goes: it may need them."""
+    store, runs = project.folder / FOLDER / KEPT_FILES, project.folder / FOLDER / RUNS
+    if not store.is_dir():
+        return
+    states = _states(project)
+    if len(states) < sum(1 for _ in runs.glob("*/run.json")):
+        return
+    used = {x.get("copy") for s in states for x in s.get("files") or []}
+    for f in store.iterdir():
+        if f.name not in used:
+            with contextlib.suppress(OSError):                      # held open by another program: it goes with the next one
+                f.unlink()
+
+
+def _files_then(project, state: dict) -> list:
+    """The files that a kept run rests on and that are not in the project any more as they were then: each with its copy and what stands there now."""
+    from .project import _file_mark  # noqa: PLC0415
+    out = []
+    for x in state.get("files") or []:
+        copy, here = project.folder / FOLDER / KEPT_FILES / Path(str(x["copy"])).name, project.folder / str(x["path"])
+        if project.folder.resolve() not in here.resolve().parents:                  # a project of somebody else's writes nowhere but in its folder
+            continue
+        if copy.is_file() and _file_mark(here) != x["mark"]:
+            out.append({"key": x["key"], "path": x["path"], "copy": copy, "here": here, "gone": not here.is_file()})
+    return out
+
+
+def _bring_files(project, state: dict) -> list:
+    """Puts the files of a kept run back in their places. What stands there now goes to constraints/earlier first. All of them or none: a
+    file that another program holds leaves everything as it was. [{"what", "file", "earlier"}]."""
+    done = []
+    for x in _files_then(project, state):
+        here, earlier = x["here"], None
+        try:
+            if not x["gone"]:
+                earlier = project.path("constraints", "earlier", f"{here.stem}, until {datetime.now():%Y-%m-%d %H%M%S}{here.suffix}")
+                shutil.copy2(here, earlier)
+            here.parent.mkdir(parents=True, exist_ok=True)
+            part = here.with_name(f"{here.name}.part")
+            shutil.copyfile(x["copy"], part)
+            paths.put_in_place(part, here)
+        except OSError as e:
+            for here_, earlier_ in done:
+                with contextlib.suppress(OSError):
+                    shutil.copyfile(earlier_, here_) if earlier_ else here_.unlink()
+            raise LayoutError(f"{here.name} is in use by another program ({e.strerror or e}). Nothing was restored. Close it and restore the scenario again.") from e
+        done.append((here, earlier))
+    return done
 
 
 def kept(project, name: str) -> dict:
@@ -412,10 +504,16 @@ def before_restoring(project, name: str) -> dict:
             if key in ("rated_kw", "rotor_m") and a.get("turbine") != b.get("turbine"):      # the name of the turbine says it
                 continue
             changes.append({"key": f"{sec}.{key}", "what": WORDS.get(key, key.replace("_", " ")), "now": _in_words(a.get(key)), "then": _in_words(b.get(key))})
+    back = _files_then(project, state)
+    named = {c["key"] for c in changes}
+    for x in back:                                                  # the same name with another content, or a file that is gone
+        if f"layout.{x['key']}" not in named:
+            changes.append({"key": f"layout.{x['key']}", "what": WORDS.get(x["key"], "Your own turbine positions"), "now": "the file is gone" if x["gone"] else f"{x['here'].name}, as it is now", "then": f"{x['here'].name}, as it was then"})
     after = copy.copy(project)                                  # how the layout would stand then: worked out on a copy
-    after.s = {**project.s, **then, "results": {**project.s["results"], **state["results"]}}
+    after.moved_to = {**project.moved_to, **{x["path"]: str(x["copy"]) for x in back}}
+    after.s = {**project.s, **then, "results": {**project.s["results"], **state["results"], **_buildings_then(state, back)}}
     unkept = bool(project.result("layout")) and project.status("layout") == "done" and current(project) is None
-    return {"name": k["name"], "changes": changes, "unkept": unkept, "why_stale": after.stale_reason("layout") or ""}
+    return {"name": k["name"], "changes": changes, "unkept": unkept, "files": [x["here"].name for x in back], "moved_aside": [x["here"].name for x in back if not x["gone"]], "why_stale": after.stale_reason("layout") or ""}
 
 
 def delete(project, name: str) -> dict:
@@ -444,18 +542,29 @@ def delete(project, name: str) -> dict:
             (project.folder / FOLDER / f"{q}.{ext}").unlink(missing_ok=True)
         reg.pop(q, None)
     _write_registry(project, reg)
+    _sweep(project)
     return {"deleted": shown}
+
+
+def _buildings_then(state: dict, back: list) -> dict:
+    """The record of the fetch goes with the buildings it brought."""
+    return {"buildings": state["buildings"]} if state.get("buildings") and any(x["key"] == "buildings_file" for x in back) else {}
 
 
 def restore(project, name: str, keep_first: bool = True) -> dict:
     """Make a kept scenario's completed run the project's current result again, without a rerun, with the settings it was made with
     (before_restoring says which change). The layout the project held first is kept as a scenario of its own if it was up to date and
     not kept already; keep_first=False: somebody has said that it is not wanted."""
+    from .project import ProjectError  # noqa: PLC0415
     k, src, state = _run_of(project, name)
     kept_first = None
     if keep_first and project.result("layout") and project.status("layout") == "done" and current(project) is None:
         kept_first = f"Before restoring {k['name']}, {datetime.now():%d %b %H.%M}"
         save(project, kept_first)
+    back = _files_then(project, state)
+    fetched = _buildings_then(state, back)
+    earlier = [e.name for _, e in _bring_files(project, state) if e]
+    project.s["results"].update(fetched)
     upstream_same = all((project.result(n) or {}).get("at") == at for n, at in (state.get("upstream") or {}).items())
     parts = [p for p in RUN_PARTS if not (p == "reports" and not upstream_same)]   # reports of other steps are never put back older
     for part in parts:
@@ -475,8 +584,11 @@ def restore(project, name: str, keep_first: bool = True) -> dict:
             project.s[sec] = values
     for step, res in state["results"].items():
         project.s["results"][step] = res
+    if project.s["layout"].get("baseline_file"):                    # its check belongs to the baseline that is in use now
+        with contextlib.suppress(ProjectError):
+            project.baseline_check()
     project.save()
-    return {"restored": k["name"], "kept_first": kept_first, "reports_put_back": "reports" in parts,
+    return {"restored": k["name"], "kept_first": kept_first, "reports_put_back": "reports" in parts, "files": [x["here"].name for x in back], "earlier": earlier,
             "layout": project.status("layout"), "environment": project.status("environment"),
             "why": project.stale_reason("layout")}
 

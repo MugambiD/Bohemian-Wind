@@ -94,7 +94,7 @@ def test_a_layout_with_every_turbine_in_reach_is_not_asked_about(mine):
 def test_a_restore_says_first_which_settings_it_brings_back(mine):
     p = mine
     layouts.save(p, "A")
-    assert layouts.before_restoring(p, "A") == {"name": "A", "changes": [], "unkept": False, "why_stale": ""}
+    assert layouts.before_restoring(p, "A") == {"name": "A", "changes": [], "unkept": False, "files": [], "moved_aside": [], "why_stale": ""}
     p.update("layout", {"rules": {"receptor_setback_m": 650}, "boundary_file": "", "n_turbines": 5})
     p.update("environment", {"noise_limit_dba": 43})
     was = json.dumps(p.s, sort_keys=True, default=str)
