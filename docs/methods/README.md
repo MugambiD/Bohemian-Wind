@@ -70,3 +70,7 @@ One page a method: what it does, where it comes from, what it assumes, where it 
 - [The yearly cash flow](cash-flow.md)
 - [What moves the cost of energy](economics-study.md)
 - [Alternatives side by side, with their costs](alternatives.md)
+
+## Adding to the program
+
+- [Adding a model of wind flow, wakes, long-term correction or noise, or one that learns](adding-a-model.md)

@@ -314,6 +314,8 @@ def recommend(test: dict, rejected=(), budgets: dict | None = None, all_seasons:
     """The simplest method whose errors cannot be told from the best, with the reasons in words. rejected: references that are
     not to be used. budgets: (method, reference) -> uncertainty; with it, a correction must beat no correction over years."""
     rows = [r for r in test["rows"] if not r["refused"] and r["parts"] and (r["method"] == "none" or not set(r["references"]) & set(rejected))]
+    beside = list(dict.fromkeys(mcp.METHODS[r["method"]].title for r in rows if mcp.METHODS[r["method"]].added))
+    rows = [r for r in rows if not mcp.METHODS[r["method"]].added]
     if not rows:
         return {"method": None, "reference": None, "references": [], "why": ["No method could be tested on these data."], "changed_by_years": False}
     title = lambda r: mcp.METHODS[r["method"]].title + ("" if r["method"] == "none" else f" with {r['reference']}")  # noqa: E731
@@ -346,5 +348,7 @@ def recommend(test: dict, rejected=(), budgets: dict | None = None, all_seasons:
         why.append("No reference tested here gives the weeks left out better than the rest of the measured year does.")
     if rejected:
         why.append(f"Tested and shown, but not considered: every method with {', '.join(rejected)} (rejected, see its reasons).")
+    if beside:
+        why.append(f"Tested and shown beside them, but not recommended by itself: {', '.join(beside)}. A model that was added is Experimental. To use it, choose it by name.")
     return {"method": pick["method"], "reference": pick["reference"], "references": [] if pick["method"] == "none" else pick["references"], "why": why, "changed_by_years": changed,
             "as_good": [(r["method"], r["reference"]) for r in both]}

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import models
 from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, places, register
 from .noise_bands import hard_cells, hills_words
@@ -201,6 +202,7 @@ def run(a: dict, out: Path, log) -> dict:
     no_limit = sorted({f"{p}, {'every speed' if s is None else f'{s:g} m/s'}: {x[1]}" for (p, s, _), x in why.items() if x[0] is None})
     generic = not a.get("modes") or not any(q.lw.shape[2] == 8 and (q.lw[..., 7] > nb.NONE).any() for q in mine)
     cautions = [c for c in (
+        models.untested(models.get("noise", m.key)) if m.carry else "",
         f"The neighbours alone bring {len(helpless)} home{'s' if len(helpless) != 1 else ''} over the limit ({', '.join(helpless[:5])}): no mode of your own turbines can change that, and the plan leaves them out." if helpless else "",
         "Flat ground was assumed: a valley between a turbine and a home raises the level, a hill between them lowers it." if flat else "",
         hills_words(way, m, {"g": a["ground_factor"]}, np.array([q.at(w["ws"])[0][0] for q in mine]), rc.db(rc.energies(gain, np.array([q.at(w["ws"])[0][0] for q in mine])).sum(axis=1))).replace("A limit can be set under 'Most that hills may take off'.", "Another method can be chosen."),
@@ -235,7 +237,7 @@ def run(a: dict, out: Path, log) -> dict:
         + ([f"{off:g} dB was taken off every calculated level, as the step from LAeq to LA90."] if off else [])
         + ([f"Energy: Weibull A {a['weibull_a']:g} m/s and k {a['weibull_k']:g} at the height of the table's wind speeds, the same by day and night, {', '.join(f'{hours[p]:g} h {p}' for p in periods)}; wakes and losses are not in it."] if energy else [])
         + ["A noise study for a permit follows the country's own rules; this is a screening."],
-        "files": files, "images": images, "models_used": ["noise:octave_bands"],
+        "files": files, "images": images, "models_used": [f"noise:{m.key}" if m.carry else "noise:octave_bands"],
         "data": {"method": m.key, "over_limit": over, "over_limit_with_uncertainty": more, "over_with_the_plan": left, "least_margin_db": w["margin_db"], "n_receptors": len(rows), "neighbours_alone_over": helpless, "energy": energy, "proven_best": proven,
                  "homes": [{k: r[k] for k in ("name", "margin_db", "period", "ws", "level_dba", "limit_dba", "own_dba", "neighbours_dba", "over_limit", "over_after", "loudest_turbine")} for r in rows[:500]],
                  "plan": [{"period": periods[p], "ws": speeds[v], "modes": {own_names[i]: own_modes[i][s] for i, s in enumerate(r["state"]) if s > 0}, "kept": r["kept"]} for (p, v), r in sorted(plans.items()) if (r["state"] > 0).any()]}}
@@ -260,7 +262,7 @@ def _params():
             Param("limit_evening_dba", "Limit in the evening", "number", unit="dB(A)", low=10, high=90, help="Empty: as by day."), setting("limit_night_dba", label="Limit at night"),
             Param("background_plus_db", "Or the background noise plus", "number", unit="dB", low=0, high=30, help="With the typed limits: the higher of the two counts. Needs the background noise."),
             Param("background", "Background noise at homes", "file", help="CSV: wind_speed, background_dba, and period if it differs."), TERRAIN,
-            setting("method", of="sound_method", choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}),
+            setting("method", of="sound_method", choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}, models=("noise",)),
             Param("find_modes", "Find quieter modes", "bool", default=True), Param("may_stop", "Turbines may be stopped", "bool", default=True),
             setting("weibull_a", default=ASKED, help="At the height of the wind speeds in the table. Empty: no energy is worked out."), setting("weibull_k"),
             Param("hours", "Hours of day, evening and night", "text", advanced=True, help="Three figures that add up to 24. Empty: 12,4,8, or those of the document chosen."),

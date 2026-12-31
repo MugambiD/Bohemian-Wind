@@ -26,6 +26,7 @@ from functools import cached_property
 import numpy as np
 import pandas as pd
 
+from . import models as _models
 from . import odd_cup
 
 STEP = pd.Timedelta("10min")
@@ -41,10 +42,22 @@ WORTH = 0.25                        # percentage points of the block's mean that
 ORDER = ("one factor", "straight line", "sector and hour", "all cups", "similar records")          # from simple to fine; the last is learned
 SAYS = {"one factor": "one factor to the nearest cup", "straight line": "a straight line to the nearest cup", "sector and hour": "a factor by wind sector and part of the day",
         "all cups": "least squares on every cup of the mast", "similar records": "the mean of the most similar records (learned)"}
+LEARNERS: dict = {}                 # {key: model}: learned methods that were added (models.py)
 
 
 class GapError(ValueError):
     pass
+
+
+def order() -> tuple:
+    """Every way of rebuilding, from simple to fine, with those that were added at the end."""
+    return (*ORDER, *LEARNERS)
+
+
+def take_in(model) -> None:
+    """A learned method that was added: it learns the target cup's share of the nearest cup from the shape of the profile, the hour and the direction."""
+    LEARNERS[model.key] = model
+    SAYS[model.key] = f"{model.name} (learned, added)"
 
 
 @dataclass
@@ -162,9 +175,13 @@ def _many(m: Mast, target: str, learn: np.ndarray, want: np.ndarray, method: str
                 continue
             if len(pick) > SAMPLE:
                 pick = np.sort(np.random.default_rng(seed).choice(pick, SAMPLE, replace=False))
+            ratio = y[pick] / base[pick]
+            if method in LEARNERS:
+                own = LEARNERS[method]
+                est[rows] = _models.checked(own, own.adapter(shape[pick], ratio)(shape[rows]), (int(rows.sum()),), "the records to rebuild", 0.0) * base[rows]
+                continue
             tree = cKDTree(shape[pick])
             _, near = tree.query(shape[rows], k=NEAR)
-            ratio = y[pick] / base[pick]
             est[rows] = ratio[near].mean(axis=1) * base[rows]
     return est
 
@@ -242,19 +259,19 @@ def try_out(m: Mast, target: str, lengths: dict | None = None, per_length: int =
 
 def judge(rows: list) -> dict:
     """{method: {"mean_abs_error_pct", "worst_pct", "rmse_ms", "by_length"}} and the method to propose: the simplest that no
-    finer one beats by more than what is worth having."""
+    finer one beats by more than what is worth having. One that was added is shown beside them and never proposed by itself."""
     if not rows:
         return {"methods": {}, "propose": None}
     d = pd.DataFrame(rows)
     d["abs"] = d["error_pct"].abs()
     out = {}
-    for k in ORDER:
+    for k in order():
         q = d[d["method"] == k]
         if len(q):
             out[k] = {"blocks": len(q), "mean_abs_error_pct": float(q.groupby("length")["abs"].mean().mean()), "bias_pct": float(q["error_pct"].mean()), "worst_pct": float(q["abs"].max()),
                       "cube_abs_error_pct": float(q["cube_error_pct"].abs().mean()), "rmse_ms": float(q["rmse_ms"].mean()), "by_length": {n: float(v) for n, v in q.groupby("length", sort=False)["abs"].mean().items()}}
     best = None
-    for k in out:                                                      # in the order from simple to fine
+    for k in (k for k in out if k not in LEARNERS):                    # in the order from simple to fine
         if best is None or out[k]["mean_abs_error_pct"] < out[best]["mean_abs_error_pct"] - WORTH:
             best = k
     return {"methods": out, "propose": best}
@@ -288,7 +305,7 @@ def wanted(m: Mast, target: str, longest: int | None = None, edges: bool = False
 def fill(m: Mast, target: str, method: str, longest: int | None = None, seed: int = 1, edges: bool = False) -> pd.DataFrame:
     """A series of its own: measured where measured, rebuilt where another cup turned, blank elsewhere, with a mark on every rebuilt record
     ("rebuilt"), and a second one on those before the cup's first good record or after its last ("at_edge")."""
-    if method not in ORDER:
+    if method not in order():
         raise GapError(f"Unknown method: {method}")
     y = m.speeds[target]
     want = wanted(m, target, longest, edges)

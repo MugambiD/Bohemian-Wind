@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from .. import checked, longterm
+from .. import models
 from ..longterm import mcp, reference_check as rc, references, testing
 from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
@@ -291,6 +292,7 @@ def run(a: dict, out: Path, log) -> dict:
     # tests on time left out
     whole_year = len(checks[names[0]]["calendar_months"]) == 12
     deciding = "weeks" if whole_year else "seasons"
+    a["learned"] = bool(a["learned"]) or (a["method"] in mcp.METHODS and mcp.METHODS[a["method"]].learned)       # a learned method that is asked for by name is tested like the others
     tests = {d: testing.out_of_time(mast, tables, d, correct_lag=bool(a["correct_lag"]), learned=bool(a["learned"]), rejected=rejected, say=log) for d in ("weeks", "seasons", "years")}
     main = tests[deciding]
     if moved:
@@ -422,7 +424,8 @@ def run(a: dict, out: Path, log) -> dict:
     _plot_months(out / "months.png", c, height)
     _plot_years(out / "years.png", monthly, (c.t[0].year + (c.t[0].dayofyear - 1) / 366 - 0.5, c.t[-1].year + c.t[-1].dayofyear / 366 - 0.5))
 
-    cautions, between = [], []
+    came = {m.key: m for m in models.added("longterm", "ai")}
+    cautions, between = [models.untested(came[k]) for k in dict.fromkeys((key[0], chosen[0])) if k in came], []
     if rejected:
         cautions.append(f"Rejected: {', '.join(rejected)}. " + " ".join(checks[n]["reasons"][0] for n in rejected))
     if len(rejected) == len(names):
@@ -475,7 +478,7 @@ def run(a: dict, out: Path, log) -> dict:
                  "long_term_years": [y0, y1], "height_m": height, "step_h": step, "references": {n: {**refs[n].describe(), "check": {k: v for k, v in checks[n].items() if k != "lag"}, "lag": lags.get(n), "moved_h": moved.get(n, 0.0)} for n in names},
                  "between_references": between, "clock": {"ahead_h": clock, "changed": None if changed is None else str(changed), "after_h": after, "seen": seen}, "deciding_test": deciding, "tests": {d: {**t, "rows": [{k: v for k, v in r.items() if k != "info"} for r in t["rows"]]} for d, t in tests.items()},
                  "fits": {f"{r['method']} | {r['reference']}": r.get("info") for r in main["rows"] if not r["refused"]}, "uncertainty": {f"{k[0]} | {k[1]}": b for k, b in budgets.items()}},
-        "models_used": sorted({f"longterm:{r['method']}" for r in main["rows"] if not r["refused"] and r["method"] != "none"})}
+        "models_used": sorted({f"{came[r['method']].family if r['method'] in came else 'longterm'}:{r['method']}" for r in main["rows"] if not r["refused"] and r["method"] != "none"})}
 
 
 def _assumptions(a: dict) -> dict:
@@ -506,7 +509,7 @@ register(Tool(
      setting("mast_utc_offset_h", help="East Africa 3, Zambia 2, UTC 0. The result says when another clock would fit better."),
      setting("height_m", of="work_height", help="Leave empty for the highest."),
      setting("years", of="reference_years", help="The last whole years that all references have, up to this number."),
-     setting("method", of="long_term_method", choices=(AUTO, *(m.key for m in mcp.ordered())), words={AUTO: "The recommended one", **{m.key: m.title for m in mcp.ordered()}}, advanced=True, help="The comparison is the same; only the hourly file changes."),
+     setting("method", of="long_term_method", choices=(AUTO, *(m.key for m in mcp.ordered())), words={AUTO: "The recommended one", **{m.key: m.title for m in mcp.ordered()}}, models=("longterm", "ai"), advanced=True, help="The comparison is the same; only the hourly file changes."),
      Param("learned", "Also test a learned method", "bool", default=False, help="Gradient boosting. Needs the optional package scikit-learn and about a minute.", advanced=True),
      Param("correct_lag", "Move each reference to the hour at which it fits best", "bool", default=False, help="Off: a shift is only reported. In the tests the shift is found on the learned part alone.", advanced=True),
      Param("clock_change", "The moment the logger's clock was changed", "text", help="As the logger wrote it: 2017-02-08 or 2017-02-08 10:30. The records themselves stay as they are.", advanced=True),

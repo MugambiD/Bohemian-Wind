@@ -368,6 +368,25 @@ def models_used(project) -> list:
     if res.get("environment"):
         add("Noise at homes", "noise", "iso9613")
         add("Shadow flicker", "flicker", "astronomical")
+    for title, name in _added_models(project):
+        family, _, key = name.partition(":")
+        if (family, key) not in {(m["family"], m["key"]) for m in out}:
+            add(title, family, key)
+    return out
+
+
+def _added_models(project) -> list:
+    """[(tool, "family:key")]: the models that were added to the program (models.py) and have a part in the runs of this project's tools that count
+    today. Nobody else has tested them, so a report names each one."""
+    from . import models, standing  # noqa: PLC0415
+    if not models.added():
+        return []
+    came = lambda rec: [n for n, v in (rec.get("models") or {}).items() if models.FILE_MARK in str(v)]  # noqa: E731
+    now, out = standing.Now(project), []
+    for tool in dict.fromkeys(rec["tool"] for _, rec in standing.runs(project, stages=True) if came(rec)):
+        _, counts, why = now.run_of(tool, True) or (None, {}, [])
+        if not why:                                        # one that is out of date gives nothing to a report
+            out += [(counts.get("title", ""), n) for n in came(counts)]
     return out
 
 

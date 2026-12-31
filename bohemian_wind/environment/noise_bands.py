@@ -33,12 +33,14 @@ to the rules of the country.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
 from . import noise
+from .. import models as _models
 from .. import tables
 
 BANDS = (63, 125, 250, 500, 1000, 2000, 4000, 8000)
@@ -73,6 +75,36 @@ class Method:
     valley: bool = False
     edition: int = 1996
     says: str = ""
+    carry: Callable | None = field(default=None, repr=False)      # a method that was added and works the whole way out by itself (SoundCase -> dB)
+
+
+@dataclass
+class SoundCase:
+    """What an added noise method is given: every way from a turbine to a home. Arrays by home and turbine, in this order."""
+    distance_m: np.ndarray        # [home, turbine] from the hub to the ear, in a straight line
+    along_ground_m: np.ndarray    # [home, turbine] the same on the map
+    hub_m: np.ndarray             # [turbine] above its ground
+    receiver_m: float             # the ear above its ground
+    mean_height_m: np.ndarray     # [home, turbine] mean height of that straight line above the ground
+    tip_hidden: np.ndarray        # [home, turbine] whether the ground hides even the blade tips
+    grid: object                  # the terrain (terrain.Grid): grid.sample(x, y) gives the height of the ground anywhere, for a method that follows it
+    turbines_xy: np.ndarray       # [turbine, 2] m, east and north
+    homes_xy: np.ndarray          # [home, 2]
+    ground_factor: float          # 0 hard, 1 soft
+    temperature_c: float
+    humidity_pct: float
+    pressure_kpa: float
+    bands_hz: tuple = BANDS
+
+
+MOST_DB = 10.0                    # sound grows weaker on its way; the ground and a valley give back a few decibels, and no more than this
+
+
+def take_in(model) -> None:
+    """A noise method that was added (models.py) stands beside the named ones: chosen, compared at the loudest homes, drawn on the map."""
+    m = model.more
+    METHODS[model.key] = Method(model.key, model.name, model.source, str(m.get("where") or "added to this program"), g=float(m.get("ground_factor", 0.5)), receiver_m=float(m.get("receiver_m", 4.0)),
+                                temp_c=float(m.get("temperature_c", 10.0)), humidity=float(m.get("humidity_pct", 70.0)), screening="none", says=model.assumptions, carry=model.adapter)
 
 
 METHODS = {m.key: m for m in (
@@ -246,7 +278,8 @@ def paths(grid, turbines: list, receptors: list, hub_m: float, rotor_m: float | 
     R, T = len(rx), len(tx)
     zs, zr = grid.sample(tx, ty) + hub, grid.sample(rx, ry) + receiver_m
     dp = np.maximum(np.hypot(rx[:, None] - tx[None, :], ry[:, None] - ty[None, :]), 1.0)
-    out = {"dp": dp, "d": np.sqrt(dp ** 2 + (zr[:, None] - zs[None, :]) ** 2), "hs": hub, "hr": float(receiver_m), "hm": np.zeros((R, T)), "tip_hidden": np.zeros((R, T), bool)}
+    out = {"dp": dp, "d": np.sqrt(dp ** 2 + (zr[:, None] - zs[None, :]) ** 2), "hs": hub, "hr": float(receiver_m), "hm": np.zeros((R, T)), "tip_hidden": np.zeros((R, T), bool),
+           "grid": grid, "turbines": np.column_stack([tx, ty]), "homes": np.column_stack([rx, ry])}
     out |= {k: np.zeros((R, T)) for k in ("edges", "first", "last", "between", "longer")}
     if hard is not None:
         out |= {k: np.zeros((R, T)) for k in ("hard_s", "hard_m", "hard_r")}
@@ -287,6 +320,9 @@ def transfer(p: dict, method: Method, *, g: float | None = None, temp_c: float |
     the paths p. None: as the method says. favourable: for CNOSSOS-EU, the share of the time in which the air bends sound
     down (0 to 1)."""
     g = method.g if g is None else float(g)
+    if method.carry is not None:
+        case = SoundCase(p["d"], p["dp"], p["hs"], p["hr"], p["hm"], p["tip_hidden"], p["grid"], p["turbines"], p["homes"], g, method.temp_c if temp_c is None else float(temp_c), method.humidity if humidity is None else float(humidity), float(kpa))
+        return _models.checked(_models.get("noise", method.key), method.carry(case), (*p["d"].shape, len(BANDS)), "the way of the sound (home, turbine, octave band)", high=MOST_DB)
     air = np.array(method.air) if method.air is not None and temp_c is None and humidity is None else \
         air_absorption(method.temp_c if temp_c is None else temp_c, method.humidity if humidity is None else humidity, kpa)
     dp, d = p["dp"], p["d"]
@@ -423,7 +459,6 @@ def read_spectra(path, weighting: str = "A") -> list:
     return out
 
 
-from .. import models as _models  # noqa: E402
 
 _models.register(_models.Model(
     "octave_bands", "noise", "ISO 9613-2 in octave bands, 63 Hz to 8 kHz",

@@ -108,7 +108,7 @@ def run(a: dict, out: Path, log) -> dict:
             continue
         log(f"{h}: hiding stretches of its record and rebuilding them")
         like = gp.silences(m, c, gp.wanted(m, c, longest, edges))
-        got = gp.judge(gp.try_out(m, c, per_length=a["blocks"], like=like))
+        got = gp.judge(gp.try_out(m, c, per_length=a["blocks"], like=like, methods=(*gp.ORDER, *({a["method"]} & set(gp.LEARNERS)))))
         most = max((x["blocks"] for x in got["methods"].values()), default=0)
         method = got["propose"] if a["method"] == "tested" else a["method"]
         if most < LEAST_BLOCKS:
@@ -157,6 +157,7 @@ def run(a: dict, out: Path, log) -> dict:
     total, made = sum(d["missing"] for d in data.values()), sum(d["rebuilt"] for d in data.values())
     top = next(iter(data.values()))
     learned = [f"{d['height_m']:g} m" for d in data.values() if d["method"] == "similar records"]
+    cautions += [_models.untested(_models.get("ai", k)) for k in sorted({d["method"] for d in data.values()} & set(gp.LEARNERS))]
     if learned:
         notes.append("The learned way was the best on this mast at " + ", ".join(learned) + ". It ran on this computer with plain arithmetic.")
     big = [d for d in data.values() if abs(d["mean_with_rebuilt_ms"] / d["mean_measured_ms"] - 1) > 0.01]
@@ -174,7 +175,7 @@ def run(a: dict, out: Path, log) -> dict:
                   "A gap in which the whole mast is silent stays a gap: only another mast or a long-term reference can speak of it."]
         + ([f"{at_ends:,} records were rebuilt before a cup began or after it ended. They carry the mark 2, the others 1. Nothing on the far side of such a gap shows that the cup would have read as it did later."] if at_ends else []) + notes,
         "files": [{"file": "series_with_rebuilt.csv", "what": "Measured, with the rebuilt records, and a mark on each rebuilt one (1; 2 before a cup began or after it ended)"}, {"file": "gaps.csv", "what": "Every gap"}],
-        "data": {"heights": data, "longest_days": a["longest_days"], "edges": edges}, "models_used": ["measurement:gap_filling"] + (["measurement:third_height"] if any(d["left_out_of_learning"] for d in data.values()) else []),
+        "data": {"heights": data, "longest_days": a["longest_days"], "edges": edges}, "models_used": ["measurement:gap_filling"] + (["measurement:third_height"] if any(d["left_out_of_learning"] for d in data.values()) else []) + [f"ai:{k}" for k in sorted({d["method"] for d in data.values()} & set(gp.LEARNERS))],
     }
 
 
@@ -195,6 +196,6 @@ register(Tool(
      Param("height", "Only this height", "number", unit="m", help="Leave empty for every height."),
      setting("longest_days"),
      Param("edges", "Also before a cup began and after it ended", "bool", default=False, help="While other cups of the mast turned. These records carry a mark of their own: nothing on the far side shows that the cup came back as it was."),
-     setting("method", of="way_of_rebuilding", choices=tuple(CHOICES), words=CHOICES, advanced=True),
+     setting("method", of="way_of_rebuilding", choices=tuple(CHOICES), words=CHOICES, models=("ai",), advanced=True),
      setting("blocks", advanced=True, help="More make the test steadier and slower.")],
     run, gives="The error of each way on this mast, the gaps, and a file with the measured and the rebuilt series side by side.", label="Experimental", example=_example))

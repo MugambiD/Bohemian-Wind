@@ -94,7 +94,7 @@ NEEDS = {
     "cash_flow": "Your cost table; a project or an energy figure",
 }
 
-_BLANK = {"default": None, "required": False, "help": "", "choices": [], "words": {}, "unit": "", "low": None, "high": None, "advanced": False, "or_file": False, "of": "", "why": ""}
+_BLANK = {"default": None, "required": False, "help": "", "choices": [], "words": {}, "unit": "", "low": None, "high": None, "advanced": False, "or_file": False, "of": "", "why": "", "models": []}
 _READ = None
 
 
@@ -102,7 +102,11 @@ def make() -> dict:
     """The list from the tools themselves: every one of them is loaded for it."""
     from .. import jsonout  # noqa: PLC0415
     from .. import mapdata, toolbox  # noqa: PLC0415
+    from .. import models  # noqa: PLC0415
+    came = {m.key for m in models.added()}                 # a model in a file of its own joins the list where it is read, and never stands in it
     tools = [{**t.describe(), "needs": NEEDS[t.key], "file": t.file, "places": mapdata.holds_places([(p.key, p.kind) for p in t.params])} for t in toolbox.tools()]
+    for p in (p for t in tools for p in t["params"] if p["models"]):
+        p.update(choices=[c for c in p["choices"] if c not in came], words={k: v for k, v in p["words"].items() if k not in came})
     return json.loads(jsonout.dumps(tools, default=str))
 
 
@@ -112,7 +116,7 @@ def read() -> list:
     if _READ is None:
         rows = json.loads(FILE.read_text(encoding="utf-8"))
         for t in rows:
-            t["params"] = [{**_BLANK, "choices": [], "words": {}, **p} for p in t["params"]]
+            t["params"] = [{**_BLANK, "choices": [], "words": {}, "models": [], **p} for p in t["params"]]
         _READ = rows
     return _READ
 

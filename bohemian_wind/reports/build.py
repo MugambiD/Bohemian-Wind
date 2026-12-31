@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import checked, issuer, trial
 from .. import climate as _climate
+from .. import models as _models
 from ..energy.turbine import called
 from ..energy.wakes import WAKE_MODELS
 from ..environment.buildings import counted
@@ -31,6 +32,13 @@ ENGINES = {"linear": "Bohemian Wind's own linear flow model (terrain only)",
            "windninja": "WindNinja (mass-conserving flow, an outside program)",
            "atlas": "the Global Wind Atlas pattern, scaled to the mast",
            "cfd": "a CFD screening run (OpenFOAM, steady RANS, k-epsilon, neutral)"}
+
+
+def _flow_model(key) -> str:
+    """The wind flow model a figure rests on, in a sentence: one of the program's own, or the name of one that was added (models.py)."""
+    return ENGINES.get(key) or _models.called("flow", str(key))
+
+
 SCOPE_NOT = ("It is a developer's own analysis, made with open-source tools. It has not been made or reviewed by an "
              "accredited laboratory, and it does not follow a measurement or energy-yield standard in full: where it "
              "departs from usual practice is listed in the text. A financing decision needs an independent assessment.")
@@ -239,7 +247,7 @@ def _basis(src: Source) -> list:
     if src.lt:
         rows.append(("Long-term reference", f"{src.lt.get('method', 'monthly index')}; {src.lt.get('credit', '')}"))
     if src.map:
-        rows.append(("Terrain and flow model", "; ".join((src.map.get("credits") or [])[:1]) + f" {ENGINES.get(src.map['engine'], src.map['engine'])}."))
+        rows.append(("Terrain and flow model", "; ".join((src.map.get("credits") or [])[:1]) + f" {_flow_model(src.map['engine'])}."))
     rows.append(("Software", f"Bohemian Wind v{trial.version()} (open source, MIT licence)"))
     rows.append(("Results of", ", ".join(f"{k} {src.p.result(k)['at']}" for k in ("data", "longterm", "map", "layout", "environment")
                                          if src.p.result(k) and src.p.result(k).get("at"))))
@@ -667,7 +675,7 @@ def _stage_rows(src: Source) -> list:
         ["Mast data", state("data"), f"{c['mean_ws']:.2f} m/s at {c['height_m']:g} m over the valid time; {c['recovery_pct']:.0f} % of the period valid"
          + ("; from summary tables" if _tables(c) else "")],
         ["Long-term correction", state("longterm"), f"{lt['long_term']:.2f} m/s at {c['height_m']:g} m ({applied})" if lt else "–"],
-        ["Wind map", state("map"), f"{wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s at {wm['height_m']:g} m, {ENGINES.get(wm['engine'], wm['engine'])}; "
+        ["Wind map", state("map"), f"{wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s at {wm['height_m']:g} m, {_flow_model(wm['engine'])}; "
                                      "Google Earth file written" if wm else "–"],
         ["Layout and energy", state("layout"), f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW; net P50 {lay['p50_gwh']:.1f} GWh a year" if lay else "–"],
         ["Noise and shadow flicker", state("environment"), f"{env['noise']['over_limit']:,} of {env['noise']['n_receptors']:,} homes above the noise level used" if env else "–"],
@@ -688,7 +696,7 @@ def _site_wind(doc, src: Source, note: str = "") -> None:
         doc.p("The wind map is out of date and is not shown: run the wind map again. Until then the results above hold at the mast only."
               if src.p.result("map") else "No wind map has been made yet. Until then the results above hold at the mast only.")
         return
-    doc.p(f"The mast's long-term wind was carried over {wm['area_km2']:.0f} km² of terrain with {ENGINES.get(wm['engine'], wm['engine'])}. At "
+    doc.p(f"The mast's long-term wind was carried over {wm['area_km2']:.0f} km² of terrain with {_flow_model(wm['engine'])}. At "
           f"{wm['height_m']:g} m above ground the mean wind speed runs from {wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s over the map. "
           "The classed map is also written as a Google Earth file (wind_map.kmz) with its key and the mast.")
     doc.figure(src.p.folder / wm["map_print"] if wm.get("map_print") else None, f"Mean wind speed at {wm['height_m']:g} m above ground", 15.5)
@@ -905,7 +913,7 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
 # ---------------------------------------------------------------- assumptions and evidence (an annex to every report)
 
 ANNEX = "Assumptions and evidence"
-FAMILY_OF = {"data": ("resource",), "longterm": ("longterm",), "map": ("flow",), "layout": ("wake",), "environment": ("noise", "flicker")}
+FAMILY_OF = {"data": ("resource", "ai"), "longterm": ("longterm", "ai"), "map": ("flow",), "layout": ("wake",), "environment": ("noise", "flicker")}
 
 
 def _annex(doc, project, steps: tuple, full: bool = True) -> None:
@@ -974,7 +982,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
 
     doc.h1(titles[0])
     doc.p(f"This report sets out an indicative wind farm layout for {src.name} and its energy estimate. The wind measured at the met mast "
-          f"is carried over the terrain with {ENGINES.get(lay.get('engine'), lay.get('engine'))}; turbines are placed inside the area the "
+          f"is carried over the terrain with {_flow_model(lay.get('engine'))}; turbines are placed inside the area the "
           "siting rules leave, and wakes, losses and uncertainty are applied.")
     doc.kv([("Turbines", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW, rotor {t['rotor_m']:g} m, hub height {t['hub_m']:g} m ({t['name']})"),
             ("Installed capacity", f"{lay['capacity_mw']:.1f} MW")] + _energy_rows(lay, project)
@@ -996,7 +1004,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
 
     doc.h1(titles[2])
     if wm:
-        doc.kv([("Flow model", ENGINES.get(wm["engine"], wm["engine"])), ("Map height", f"{wm['height_m']:g} m above ground"),
+        doc.kv([("Flow model", _flow_model(wm["engine"])), ("Map height", f"{wm['height_m']:g} m above ground"),
                 ("Area and cell size", f"{wm['area_km2']:.0f} km², {wm['cell_m']:g} m cells"),
                 ("Ground elevation", f"{wm['elev_min']:.0f} to {wm['elev_max']:.0f} m; mast at {wm['mast_elev']:.0f} m"),
                 ("Ground steeper than 30 %", f"{wm['steep_share_pct']:.0f} % of the map" + (f"; {wm['steep_share_mast_pct']:.0f} % within 3.5 km of the mast"
@@ -1060,7 +1068,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     if wc:
         doc.table(["Wake model", "Wake loss, %", "Net P50, GWh a year"],
                   [[f"{lay['wake_model_name']} (used)", f"{lay['wake_loss_pct']:.1f}", f"{lay['p50_gwh']:.1f}"]]
-                  + [[WAKE_MODELS.get(k, k), f"{v['wake_loss_pct']:.1f}", f"{v['p50_gwh']:.1f}"] for k, v in wc.items()],
+                  + [[_models.called("wake", k, WAKE_MODELS), f"{v['wake_loss_pct']:.1f}", f"{v['p50_gwh']:.1f}"] for k, v in wc.items()],
                   widths=[8, 4, 4], caption="The same layout with other wake models")
     mc = lay.get("mast_wind_ceiling")
     if mc:
@@ -1230,7 +1238,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
 
     doc.h1(titles[3])
     if wm:
-        doc.p(f"The mast's wind was carried over {wm['area_km2']:.0f} km² of terrain with {ENGINES.get(wm['engine'], wm['engine'])}. At {wm['height_m']:g} m "
+        doc.p(f"The mast's wind was carried over {wm['area_km2']:.0f} km² of terrain with {_flow_model(wm['engine'])}. At {wm['height_m']:g} m "
               f"the mean wind speed runs from {wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s; {wm['steep_share_pct']:.0f} % of the ground is steeper than 30 %.")
         doc.figure(f / wm["map_print"] if wm.get("map_print") else None, f"Mean wind speed at {wm['height_m']:g} m", 15.5)
         if wm.get("complex_terrain"):

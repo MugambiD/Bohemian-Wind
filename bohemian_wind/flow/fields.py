@@ -534,14 +534,18 @@ def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", 
     if rotate_deg:
         centres = (centres + rotate_deg) % 360.0
     energy = np.asarray(f) * np.asarray(A) ** 3 * np.array([math.gamma(1.0 + 3.0 / max(float(v), 0.5)) for v in np.broadcast_to(k, np.shape(f))])
-    res = model.adapter(FlowContext(grid=grid, centres=centres, height_m=float(height_m), z0_m=float(z0_m), mast_xy=mast_xy,
-                                    keep_half_m=keep_half_m, gwa_dir=gwa_dir, cfd_dir=cfd_dir, settings=dict(settings or {}),
-                                    energy_share=energy / energy.sum() if energy.sum() > 0 else None))
+    try:
+        res = model.adapter(FlowContext(grid=grid, centres=centres, height_m=float(height_m), z0_m=float(z0_m), mast_xy=mast_xy,
+                                        keep_half_m=keep_half_m, gwa_dir=gwa_dir, cfd_dir=cfd_dir, settings=dict(settings or {}),
+                                        energy_share=energy / energy.sum() if energy.sum() > 0 else None))
+        if engine not in ENGINES:
+            _models.checked(model, res.ratio, (len(centres), *res.grid.shape), "the map (direction, row, column)", 0.0)
+    except _models.ModelError as e:
+        raise FlowError(str(e)) from e
     ratio, grid, keep_half_m = res.ratio, res.grid, res.keep_half_m
     notes, cautions = list(res.notes), list(res.cautions)
     if model.label == "Experimental" and engine not in ENGINES:
-        cautions.append(f"{model.name} is listed as Experimental: it runs and its inputs are documented, but its results "
-                        "have not been compared with published cases in this program. Set it beside another method.")
+        cautions.append(_models.untested(model))
     clipped = (ratio < RATIO_LIMITS[0]) | (ratio > RATIO_LIMITS[1])
     clipped_share = float(clipped.mean())
     ratio = np.clip(ratio, *RATIO_LIMITS)

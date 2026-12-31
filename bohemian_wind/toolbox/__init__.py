@@ -61,6 +61,7 @@ class Param:
     or_file: bool = False            # a folder that may be given as one of its files
     of: str = ""                     # the quantity it is, by its one definition (definitions.py)
     why: str = ""                    # why it starts at another value here than that quantity does elsewhere
+    models: tuple = ()               # families of models: those that were added in a file of their own join its choices (models.py)
 
 
 @dataclass
@@ -79,7 +80,7 @@ class Tool:
     def describe(self) -> dict:
         return {"key": self.key, "title": self.title, "workspace": self.workspace, "summary": self.summary,
                 "gives": self.gives, "label": self.label, "has_example": bool(self.example),
-                "params": [{k: (list(v) if isinstance(v, tuple) else v) for k, v in p.__dict__.items()} | {"words": p.words or {}} for p in self.params]}
+                "params": [{k: (list(v) if isinstance(v, tuple) else v) for k, v in p.__dict__.items()} | {"words": p.words or {}} | (_joined(p.choices, p.words, p.models) if p.models else {}) for p in self.params]}
 
 
 _REGISTRY: dict = {}
@@ -136,9 +137,20 @@ def title(key: str) -> str:
 
 
 def listing() -> list:
-    """Every tool as a list or a form shows it, from the list made with the program (listed.py): no tool is loaded."""
+    """Every tool as a list or a form shows it, from the list made with the program (listed.py): no tool is loaded. A model that was added in a
+    file of its own (models.py) stands among the choices, though that list was made before it."""
     from . import listed  # noqa: PLC0415
-    return listed.read()
+    from .. import models  # noqa: PLC0415
+    rows = listed.read()
+    if not models.added():
+        return rows
+    return [{**t, "params": [{**p, **_joined(p["choices"], p["words"], p["models"])} if p["models"] else p for p in t["params"]]} for t in rows]
+
+
+def _joined(choices, words, families) -> dict:
+    from .. import models  # noqa: PLC0415
+    more = {k: v for k, v in models.words(*families).items() if k not in choices} if families else {}
+    return {"choices": [*choices, *more], "words": {**(words or {}), **more}}
 
 
 # ---------- running ----------
@@ -194,10 +206,11 @@ def coerce(tool: Tool, values: dict) -> dict:
         elif p.kind == "bool":
             v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on", "y")
         elif p.kind == "choice":
-            if str(v) not in [str(c) for c in p.choices]:                       # given in the words of the screens
-                v = next((c for c, w in (p.words or {}).items() if w.lower() == str(v).lower()), v)
-            if str(v) not in [str(c) for c in p.choices]:
-                raise ToolError(f"{p.label} must be one of: {', '.join(str(c) for c in p.choices)}; not {v!r}.")
+            can = _joined(p.choices, p.words, p.models) if p.models else {"choices": p.choices, "words": p.words or {}}
+            if str(v) not in [str(c) for c in can["choices"]]:                       # given in the words of the screens
+                v = next((c for c, w in can["words"].items() if w.lower() == str(v).lower()), v)
+            if str(v) not in [str(c) for c in can["choices"]]:
+                raise ToolError(f"{p.label} must be one of: {', '.join(str(c) for c in can['choices'])}; not {v!r}.")
             v = str(v)
         elif p.kind in ("file", "folder"):
             path = Path(str(v)).expanduser()

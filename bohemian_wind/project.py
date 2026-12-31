@@ -142,6 +142,7 @@ FEEDS = {
                                                                "terrain_corrections": (False, None), "terrain_flicker": (False, None)}),
     "pack": lambda s: {"name": s["name"]},
 }
+MODEL_OF = {"map": ("flow", "engine"), "layout": ("wake", "wake")}           # the setting of a step that names a model of the catalogue
 _FILE_MARKS: dict = {}
 
 
@@ -1187,6 +1188,11 @@ class Project:
             files.update({k: _file_mark(v) for k, v in self.roughness_settings().items() if k.endswith("_file") and v})
         if step == "map" and feed.get("engine") == "several":       # the list of masts, and every series it names
             files["masts"] = self._mast_marks()
+        if step in MODEL_OF:                                        # a model that was added in a file of its own (models.py) stands for what that file holds
+            from . import models  # noqa: PLC0415
+            family, setting = MODEL_OF[step]
+            if came := models.mark_of(family, feed.get(setting)):
+                files["model"] = came
         text = json.dumps([_canon(feed), files], sort_keys=True)
         return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]  # noqa: S324 (a change mark, not a secret)
 
@@ -1710,6 +1716,9 @@ class Project:
                "alpha": round(alpha, 5), "climate": (self.result("data") or {}).get("at"), "half_km": float(m["half_km"]),
                "rotate_deg": offset, "gwa_dir": str(m.get("gwa_dir") or "") if m["engine"] == "atlas" else "",
                "field_version": fields.VERSION}
+        from . import models  # noqa: PLC0415
+        if came := models.mark_of("flow", m["engine"]):
+            key["model"] = came
         if m["engine"] == "cfd":
             key["cfd"] = self.cfd_key(clim, offset)
         if m["engine"] == "several":
@@ -1738,6 +1747,7 @@ class Project:
 
     def wind_field(self, height_m: float, log=lambda m: None):
         """Wind field at height_m: the stored one if it matches, else computed from the stored terrain."""
+        from . import models  # noqa: PLC0415
         from .flow import fields  # noqa: PLC0415
         m = self.s["map"]
         key, clim, factor, alpha, offset = self._field_key(height_m)
@@ -1747,7 +1757,7 @@ class Project:
         grid = self.grid()
         if m["engine"] == "cfd":
             self.ensure_cfd(grid, clim, offset, log)
-        log(f"Computing the wind field at {height_m:g} m ({ENGINE_NAMES.get(m['engine'], m['engine']).lower()}) ...")
+        log(f"Computing the wind field at {height_m:g} m ({models.called('flow', m['engine'], ENGINE_NAMES).lower()}) ...")
         gwa = self.resolve(m.get("gwa_dir")) if m["engine"] == "atlas" else None
         if m["engine"] == "atlas" and not gwa:
             raise ProjectError("The atlas engine needs the folder with the Global Wind Atlas GeoTIFF files for this area "
@@ -3038,14 +3048,14 @@ def describe() -> dict:
     """Fixed texts and choices the interface shows."""
     from .energy import wakes  # noqa: PLC0415
     from .energy.turbine import PRESETS  # noqa: PLC0415
-    from . import trial  # noqa: PLC0415
+    from . import models, trial  # noqa: PLC0415
     from .economics import terms  # noqa: PLC0415
     from .turbines import library  # noqa: PLC0415
     return {"version": __version__, "trial": trial.commit(), "disclaimer": DISCLAIMER, "notice": APP_NOTICE, "estimate_note": ESTIMATE_NOTE,
             "steps": [{"key": k, "name": STEP_NAMES[k]} for k in STEPS],
             "turbines": [{"key": k, **v.as_dict()} for k, v in PRESETS.items()] + library.choices(),
-            "wake_models": [{"key": k, "name": v} for k, v in wakes.WAKE_MODELS.items()],
-            "engines": [{"key": k, "name": v} for k, v in ENGINE_NAMES.items()],
+            "wake_models": [{"key": k, "name": v} for k, v in wakes.names().items()],
+            "engines": [{"key": k, "name": v} for k, v in {**ENGINE_NAMES, **models.words("flow")}.items()],
             "terms": terms.describe(),
             "cfd": {"available": cfd_available(), "resolutions": [{"key": k, "cell_m": v} for k, v in _cfd_resolutions().items()]}}
 

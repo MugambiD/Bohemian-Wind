@@ -365,7 +365,7 @@ SUMS_UP = ("decision_record", "project_report")
 # ---------- the runs that are kept ----------
 
 _LIGHT: dict = {}
-KEEP = ("tool", "title", "method", "at", "seconds", "folder", "example", "inputs", "input_files", "versions", "label", KEPT_AS, "result_mark", "question")
+KEEP = ("tool", "title", "method", "at", "seconds", "folder", "example", "inputs", "input_files", "versions", "models", "label", KEPT_AS, "result_mark", "question")
 
 
 def result_mark(result: dict) -> str:
@@ -569,7 +569,8 @@ class Now:
         return self._why[key]
 
     def _reasons(self, rec: dict) -> list:
-        out = [f"An earlier version of the program {w}." for w in self.earlier(rec)]
+        from . import models  # noqa: PLC0415
+        out = [f"An earlier version of the program {w}." for w in self.earlier(rec)] + models.changed(rec.get("models"))
         marks = rec.get(KEPT_AS)
         return out + (self._by_marks(rec, marks) if isinstance(marks, dict) else self._by_what_is_known(rec))
 
@@ -884,12 +885,13 @@ def _program() -> str:
 def question(tool: str, inputs: dict, marks: dict | None, params) -> str:
     """The mark of what a run is asked: its tool and the method of today, every number it is given, the content of its files, and what it rests on in
     the project. Two runs with the same one give the same answer. Empty for a run outside a project."""
-    from . import methods  # noqa: PLC0415
+    from . import methods, models  # noqa: PLC0415
     if not marks:
         return ""
     files = {p.key for p in params if p.kind in ("file", "folder")}
+    came = [x for p in params for f in p.models if (x := models.mark_of(f, inputs.get(p.key)))]          # the state of the files of added models
     return mark([_program(), tool, methods.number(tool), {k: v for k, v in inputs.items() if k not in files}, marks.get("parts"), {k: v for k, v in (marks.get("given") or {}).items() if k in files}, marks.get("files"),
-                 {k: [v.get("file"), v.get("mark")] for k, v in (marks.get("runs") or {}).items()}, marks.get("read")])
+                 {k: [v.get("file"), v.get("mark")] for k, v in (marks.get("runs") or {}).items()}, marks.get("read"), *([came] if came else [])])
 
 
 def answered(tool: str, asked: str, out) -> dict | None:

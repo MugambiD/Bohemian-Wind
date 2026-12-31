@@ -47,6 +47,8 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from .. import models
+
 SECTORS = 12
 MIN_STEP_SHARE = 2.0 / 3.0     # a step of the reference counts when this share of the mast's records in it is valid
 MIN_DAYS = 90                  # distinct days both have, for a method with one line
@@ -60,6 +62,7 @@ SCATTER_CLASSES = 10           # tenths of the reference's speed, each with its 
 VEER_MIN_WS = 3.0              # below this the direction is mostly noise
 MIN_VEER = 50                  # hours a sector needs for a turn of its own
 MAX_LAG_H = 14                 # a logger on local time is at most this far from UTC
+MOST_MS = 90.0                 # no hour of wind anywhere was stronger: a method that says so is wrong
 CLOCK_STEP_H, CLOCK_GAIN = 2.0, 0.05      # a logger clock was changed: by this many hours, and the daily correlation gains this much
 
 
@@ -331,6 +334,7 @@ class Method:
     several: bool = False           # takes two or more references together
     learned: bool = False
     slow: bool = False
+    added: bool = False             # came in a file of its own (models.py): tested and shown beside the others, never recommended by itself
 
 
 METHODS: dict = {}
@@ -690,16 +694,70 @@ def _trees(F, y) -> Callable:
          "Freely shaped: it can follow what is there and what is chance alike. It knows no wind above the strongest it was shown. The scatter given back is measured on weeks it did not see.",
          "Without scikit-learn, below 180 shared days, or when a reference runs against the mast.", 20, needs_days=MIN_DAYS_FINE, learned=True, slow=True)
 def _learned(c, seed):
+    return _learn_with(_trees, "learned", c, seed)
+
+
+def _learn_with(learner: Callable, key: str, c: Hours, seed: int) -> Fitted:
+    """Any learner of the shape learner(table, values) -> function of a table. The scatter given back is that of weeks it did not see."""
     F, turn = _features(c), Turn(c)
     part = (np.arange(len(c)) * 3 // len(c))                                  # three runs of weeks, each predicted from the other two
     unseen = np.empty(len(c))
     for p in range(3):
-        unseen[part == p] = _trees(F[part != p], c.y[part != p])(F[part == p])
-    line, whole = _Line(c.y, unseen), _trees(F, c.y)
+        unseen[part == p] = learner(F[part != p], c.y[part != p])(F[part == p])
+    line, whole = _Line(c.y, unseen), learner(F, c.y)
 
     def speed(big, target, rng):
         return line.around(np.tile(whole(_features(target)), len(big) // len(target)), rng), turn.predict(big.D[:, 0], rng)
-    return Fitted("learned", speed, {"r_on_hours_not_seen": correlation(unseen, c.y), "learned": True})
+    return Fitted(key, speed, {"r_on_hours_not_seen": correlation(unseen, c.y), "learned": True})
+
+
+def _added(model, c: Hours, seed: int) -> Fitted:
+    """A method that was added: what it learned gives the speed for any hours, and the direction turns as for the program's own."""
+    turn = Turn(c)
+    try:
+        speeds = model.adapter(c, seed)
+        if not callable(speeds):
+            raise models.ModelError(f"{model.name} gave no function that says the wind of other hours.")
+    except models.ModelError as e:
+        raise Refusal(str(e)) from e
+
+    def speed(big, target, rng):
+        try:
+            return models.checked(model, speeds(big, rng), (len(big),), "the wind of the hours asked for", 0.0, MOST_MS), turn.predict(big.D[:, 0], rng)
+        except models.ModelError as e:
+            raise Refusal(str(e)) from e
+    return Fitted(model.key, speed, {"r": correlation(c.X[:, 0], c.y)})
+
+
+def _added_learner(model) -> Callable:
+    """A learned method that was added, with its answers looked at before they are used."""
+    def learn(F, y):
+        try:
+            value = model.adapter(F, y)
+        except models.ModelError as e:
+            raise Refusal(str(e)) from e
+
+        def said(table):
+            try:
+                return models.checked(model, value(table), (len(table),), "the hours asked for")
+            except models.ModelError as e:
+                raise Refusal(str(e)) from e
+        return said
+    return learn
+
+
+def take_in(model) -> None:
+    """A method that was added (models.py): of the long term itself, or a learned one, which learns the mast's wind from the references' speed,
+    direction and hour of the day. It then stands beside the others: chosen by name, tested on time it has not seen, and refused where it should
+    not be used. It is never recommended by itself (testing.recommend)."""
+    m = model.more
+    refuses = str(m.get("refuses") or "Below the days it needs, or when a reference runs against the mast.")
+    if model.family == "ai":
+        METHODS[model.key] = Method(model.key, model.name, model.method, model.assumptions, refuses, int(m.get("order") or 60), lambda c, seed: _learn_with(_added_learner(model), model.key, c, seed),
+                                    needs_days=int(m.get("needs_days") or MIN_DAYS_FINE), learned=True, slow=True, added=True)
+    else:
+        METHODS[model.key] = Method(model.key, model.name, model.method, model.assumptions, refuses, int(m.get("order") or 50), lambda c, seed: _added(model, c, seed),
+                                    needs_days=int(m.get("needs_days") or MIN_DAYS), needs_direction=bool(m.get("needs_direction")), several=bool(m.get("several")), slow=bool(m.get("slow")), added=True)
 
 
 def ordered(learned: bool = True) -> list:
@@ -710,7 +768,6 @@ def ordered(learned: bool = True) -> list:
 # ---------- the catalogue ----------
 
 def _register() -> None:
-    from .. import models  # noqa: PLC0415
     checked = {"linear": "Intercept and slope agree with statsmodels 0.15.0 and brightwind 2.8.0 to ten figures. The regression only: not the scatter given back.",
                "total_least_sq": "Intercept and slope agree with SciPy's orthogonal distance regression to seven figures and with brightwind 2.8.0 to four (its search stops earlier). The line only.",
                "several": "The weights agree with statsmodels 0.15.0 to ten figures. The regression only: not the scatter given back."}

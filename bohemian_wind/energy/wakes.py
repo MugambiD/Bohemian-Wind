@@ -3,6 +3,8 @@ climate times a ratio per turbine and sector)."""
 from __future__ import annotations
 
 import warnings
+from dataclasses import dataclass
+from typing import Callable
 
 import numpy as np
 
@@ -49,7 +51,67 @@ def wake_model(name: str, site, wt):
     if name == "turbopark":
         from py_wake.literature.turbopark import Nygaard_2022  # noqa: PLC0415
         return Nygaard_2022(site, wt)
-    raise EnergyError(f"Unknown wake model '{name}'. Choose one of: {', '.join(WAKE_MODELS)}.")
+    if name in names():
+        return _through_the_door(_models.get("wake", name), site, wt)
+    raise EnergyError(f"Unknown wake model '{name}'. Choose one of: {', '.join(names())}.")
+
+
+# ---------- a wake model that is added (models.py) ----------
+
+@dataclass
+class WakeCase:
+    """What an added wake model is given. Arrays by turbine, wind direction and wind speed, in this order."""
+    x: np.ndarray                 # [turbine] m, east
+    y: np.ndarray                 # [turbine] m, north
+    hub_m: np.ndarray             # [turbine]
+    rotor_m: np.ndarray           # [turbine]
+    wd: np.ndarray                # [direction] degrees from north, where the wind comes from
+    free_ws: np.ndarray           # [turbine, direction, speed] m/s: the wind at each turbine if it stood alone, the terrain included
+    ti: float                     # turbulence intensity of the free wind
+    thrust: Callable              # thrust(ws) -> the thrust coefficient of each turbine at these speeds, a table with the turbines first
+
+
+MOST_OF_FREE = 1.3                # a wake takes wind away; a little more than the free wind can stand beside other rotors, and no more than this
+
+
+def names() -> dict:
+    """{key: name} of every wake model a layout can be worked out with: the three that come with the program, and those that were added."""
+    return {**WAKE_MODELS, **_models.words("wake")}
+
+
+def take_in(model) -> None:
+    """Nothing to prepare: a wake model is looked up where a layout is worked out."""
+
+
+def _through_the_door(model, site, wt):
+    """An added model in the shape of PyWake's own, so that every calculation that works with those works with it: the layout, the hourly table,
+    the search and the comparisons. The model gives the wind that each turbine meets; power and energy come from the turbine's curve as for the others."""
+    from py_wake.wind_farm_models.wind_farm_model import WindFarmModel  # noqa: PLC0415
+
+    class Added(WindFarmModel):
+        turbulenceModel = superpositionModel = None
+        externalWindFarms: tuple = ()
+
+        def calc_wt_interaction(self, x_ilk, y_ilk, h_ilk=None, type_i=0, wd=None, ws=None, time=False, **kw):
+            if any(np.any(v) for k, v in kw.items() if k.startswith(("yaw", "tilt")) and v is not None):
+                raise EnergyError(f"{model.name} knows no turbine that is turned out of the wind.")
+            h, D = wt.get_defaults(len(x_ilk), type_i, h_ilk)
+            wd, ws = site.get_defaults(wd, ws, time)
+            x, y, h = (np.asarray(v, dtype=float).reshape(len(x_ilk), -1).mean(axis=1) for v in (x_ilk, y_ilk, h))
+            lw = site.local_wind(x=x, y=y, h=h, wd=wd, ws=ws, time=time)
+            kinds = np.zeros(len(x), int) + np.asarray(type_i, dtype=int)
+            free = np.array(np.broadcast_to(lw.WS_ilk, (len(x), len(np.atleast_1d(wd)), 1 if time is not False else len(np.atleast_1d(ws)))), dtype=float)
+            ti = np.broadcast_to(lw.TI_ilk if hasattr(lw, "TI_ilk") else 0.1, free.shape)
+            of = self.get_wt_kwargs(ti, {"type_i": kinds})
+            case = WakeCase(x, y, h, np.asarray(D, dtype=float), np.atleast_1d(np.asarray(wd, dtype=float)), free, float(ti.mean()), lambda v: np.asarray(wt.ct(np.asarray(v, dtype=float), **of), dtype=float))
+            try:
+                met = _models.checked(model, model.adapter(case), free.shape, "the wind at the turbines (turbine, direction, speed)", 0.0, MOST_OF_FREE * free + 0.01)
+            except _models.ModelError as e:
+                raise EnergyError(str(e)) from e
+            n = (len(x), 1, 1)
+            return (met, np.array(ti), np.asarray(wt.power(met, **of), dtype=float), np.asarray(wt.ct(met, **of), dtype=float), lw,
+                    {"type_i": kinds, "x_ilk": x.reshape(n), "y_ilk": y.reshape(n), "h_ilk": h.reshape(n)})
+    return Added(site, wt)
 
 
 def _pywake_version() -> str:

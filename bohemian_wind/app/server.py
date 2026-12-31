@@ -630,7 +630,7 @@ class App:
                         except (OSError, ValueError):
                             continue
         recent.sort(key=lambda r: r["at"] or "", reverse=True)
-        return {"models": models.catalogue(), "recent": recent[:15]}
+        return {"models": models.catalogue(), "refused_models": models.refused(), "recent": recent[:15]}
 
     def tool_run(self, body: dict, alone: bool = False) -> dict:
         """alone: the window shows no project, so the run is kept with the tools' own runs, whatever another window has open."""

@@ -183,7 +183,7 @@ def call(name: str, args: dict) -> str:
     if name == "list_tools":
         from . import toolbox  # noqa: PLC0415
         # what a setting does not have is left out: the whole list then fits in one answer, whole
-        tools = [{**t, "params": [{k: v for k, v in q.items() if v not in (None, "", [], (), False)} for q in t["params"]]} for t in ([toolbox.get(str(args["tool"])).describe()] if args.get("tool") else toolbox.listing())]
+        tools = [{**t, "params": [{k: v for k, v in q.items() if v not in (None, "", [], (), False)} for q in t["params"]]} for t in ([t for t in toolbox.listing() if t["key"] == toolbox.get(str(args["tool"])).key] if args.get("tool") else toolbox.listing())]
         return _tool_list(tools)
     if name == "run_tool":
         from . import toolbox  # noqa: PLC0415

@@ -23,6 +23,7 @@ import time
 import numpy as np
 
 from .. import climate as _climate
+from .. import models as _models
 from ..flow.fields import WindField
 from . import EnergyError, budget, placement, wakes
 from . import cost as _cost
@@ -105,8 +106,8 @@ def design(field: WindField, clim: dict, mask: np.ndarray, turbine: Turbine, n_t
         raise EnergyError("To fine-tune the layout for cost of energy, enter the costs first (capital cost per MW at least).")
     if abs(field.height_m - turbine.hub_m) > 0.5:
         raise EnergyError(f"The wind field is at {field.height_m:g} m but the hub height is {turbine.hub_m:g} m.")
-    if wake not in wakes.WAKE_MODELS:
-        raise EnergyError(f"Unknown wake model '{wake}'.")
+    if wake not in wakes.names():
+        raise EnergyError(f"Unknown wake model '{wake}'. Choose one of: {', '.join(wakes.names())}.")
     grid = field.grid
     _, f, A, k = _climate.at_height(clim, turbine.hub_m, alpha=alpha, factor=lt_factor)
     centres = field.centres
@@ -260,6 +261,8 @@ def design(field: WindField, clim: dict, mask: np.ndarray, turbine: Turbine, n_t
             f" The horizontal uncertainty of {'every turbine' if n_complex == n else f'those {n_complex} turbines'} is multiplied by "
             f"{budget.H_COMPLEX_FACTOR:g}. Before relying on the wind at the turbine positions, have an independent flow study "
             "(for example CFD) made by an independent assessor.")
+    if wake not in wakes.WAKE_MODELS:
+        cautions.append(_models.untested(_models.get("wake", wake)))
     if ceiling["change_pct"] < -CEILING_CAUTION_PCT:
         cautions.append(f"{-ceiling['change_pct']:.0f} % of the P50 rests on turbine positions being windier than the mast "
                         f"according to the wind map (the windiest by {100 * (hi - 1):.0f} %). With no position windier than "
@@ -267,7 +270,7 @@ def design(field: WindField, clim: dict, mask: np.ndarray, turbine: Turbine, n_t
                         "needs a measurement at the positions before it is relied on.")
     res.update({
         "turbine": turbine.as_dict(), "n_requested": n_requested, "n_placed": n, "capacity_mw": rated_mw,
-        "positions": positions, "wake_model": wake, "wake_model_name": wakes.WAKE_MODELS[wake], "wake_checks": checks,
+        "positions": positions, "wake_model": wake, "wake_model_name": wakes.names()[wake], "wake_checks": checks,
         "mast_wind_ceiling": ceiling, "energy_per_speed": energy_per_speed, "uncertainty": unc,
         "losses": budget.losses_table(losses), "prevailing_deg": theta, "ti": ti, "rho_hub": float(rho_hub),
         "spacing": {"cross_d": cross_d, "along_d": along_d, "link_m": link_m,

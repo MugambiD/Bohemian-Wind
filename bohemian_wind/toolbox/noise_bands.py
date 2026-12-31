@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import models
 from ..definitions import ASKED, setting
 from . import Param, Tool, ToolError, common, register
 from .screening import HOMES, TERRAIN, TURBINES, _HUB, _MAP, _ROTOR, _maps, _place
@@ -84,6 +85,8 @@ def run(a: dict, out: Path, log) -> dict:
            "favourable": a["favourable_pct"] / 100.0}
     if m.ground == "cnossos" and own["screening"] not in (None, "none"):
         raise ToolError("CNOSSOS-EU works hills out in its own way: leave 'Hills in the way' as the method says.")
+    if m.carry and (own["screening"] is not None or own["valley"] is not None or own["screening_max"] is not None or own["c0"]):
+        raise ToolError(f"{m.name} works hills, valleys and the correction C0 out in its own way: leave them as the method says.")
     log(f"Working out {len(homes):,} homes against {len(turbines)} turbines in eight bands ...")
     seen = {}
 
@@ -105,9 +108,13 @@ def run(a: dict, out: Path, log) -> dict:
              "paths_hidden": int((p["edges"][i] > 0).sum()), "tips_hidden": int(p["tip_hidden"][i].sum())} for i in order]
     # the other named methods at the loudest homes, each with its own ground, air, receiver height and hills
     top = [homes[i] for i in order[:COMPARE_HOMES]]
-    others = {}
+    others, silent = {}, []
     for k, q in nb.METHODS.items():
-        others[k] = nb.levels(nb.transfer(way(q, q.receiver_m, top, "top"), q), lw)["total"]
+        try:
+            others[k] = nb.levels(nb.transfer(way(q, q.receiver_m, top, "top"), q), lw)["total"]
+        except models.ModelError as e:                 # a method that was added and fails here takes nothing from the others
+            silent.append(f"{e} It is left out of the comparison.")
+    named = {k: q for k, q in nb.METHODS.items() if k in others}
     single = noise.at_receptors(grid, turbines, top, a["hub_m"], float(nb.add(lw)))["receptors"]
     others["single"] = np.array([{r["name"]: r["level_dba_precise"] for r in single}[h["name"]] for h in top])
     common.write_csv(out / "noise_bands_at_homes.csv",
@@ -115,8 +122,8 @@ def run(a: dict, out: Path, log) -> dict:
                      + ["nearest_turbine", "distance_m", "loudest_turbine", "hubs_behind_a_hill", "tips_behind_a_hill"],
                      [[r["name"], r["lat"], r["lon"], round(r["level_dba"], 2), round(r["level_dba"] + unc, 2), limit, round(limit - r["level_dba"], 2), "yes" if r["over_limit"] else "no"]
                       + [round(float(v), 2) if v > -20 else "" for v in r["bands"]] + [r["nearest_turbine"], round(r["distance_m"]), r["loudest_turbine"], r["paths_hidden"], r["tips_hidden"]] for r in rows])
-    common.write_csv(out / "noise_by_method.csv", ["home"] + [q.key for q in nb.METHODS.values()] + ["single_band_500_hz"],
-                     [[h["name"]] + [round(float(others[k][i]), 2) for k in [*nb.METHODS, "single"]] for i, h in enumerate(top)])
+    common.write_csv(out / "noise_by_method.csv", ["home"] + [q.key for q in named.values()] + ["single_band_500_hz"],
+                     [[h["name"]] + [round(float(others[k][i]), 2) for k in [*named, "single"]] for i, h in enumerate(top)])
     files = [{"file": "noise_bands_at_homes.csv", "what": "Every home with its level, by band"}, {"file": "noise_by_method.csv", "what": "The loudest homes by every named method"}]
     images = []
     if a["map"]:
@@ -128,12 +135,13 @@ def run(a: dict, out: Path, log) -> dict:
         r = gridfile.write_geo(out / "noise_level", gridfile.geometry(grid), field, quantity="A-weighted sound pressure level", units="dB(A)")
         files += [{"file": i["file"], "what": "The map"} for i in images] + [{"file": "noise_lines.geojson", "what": "Lines of equal level, for a GIS program"}, {"file": r.name, "what": "The level in every cell, for a GIS program"}]
     over, more = sum(r["over_limit"] for r in rows), sum(r["over_with_uncertainty"] for r in rows)
-    first = [float(others[k][0]) for k in nb.METHODS]
+    first = [float(others[k][0]) for k, q in named.items() if not q.carry]
     one = lambda v: f"{v:.1f}"      # noqa: E731
     changed = [w for w, v in (("ground factor", a["ground_factor"]), ("receiver height", a["receiver_m"]), ("temperature", a["temperature_c"]), ("humidity", a["humidity_pct"]),
                               ("height above the sea", a["altitude_m"]), ("limit on hills", a["hills_max_db"]), ("C0", a["c0"])) if v is not None]
     changed += [w for w, v in (("hills", a["hills"]), ("valleys", a["valley"])) if v != AS_METHOD]
     cautions = [c for c in (
+        models.untested(models.get("noise", m.key)) if m.carry else "", *silent,
         "Flat ground was assumed: a valley between a turbine and a home raises the level, a hill between them lowers it." if flat else "",
         "No spectrum was given. Large turbines often have more low sound than the generic spectrum, and low sound travels further: ask the supplier for the octave bands." if not a.get("spectrum") else "",
         hills_words(p, m, own, lw, got["total"]),
@@ -148,7 +156,7 @@ def run(a: dict, out: Path, log) -> dict:
                     "rows": [[r["name"], one(r["level_dba"]), one(r["level_dba"] + unc), f"{limit - r['level_dba']:+.1f}", r["nearest_turbine"], f"{r['distance_m']:.0f}", "yes" if r["over_limit"] else "no"] for r in rows[:200]],
                     "note": f"{m.name}. {m.source}. {m.where}."},
                    {"title": "The named methods at the loudest homes, dB(A)", "head": ["Method", "Where and when"] + [h["name"] for h in top[:5]],
-                    "rows": [[q.name, q.where] + [one(others[k][i]) for i in range(min(5, len(top)))] for k, q in nb.METHODS.items()]
+                    "rows": [[q.name, q.where] + [one(others[k][i]) for i in range(min(5, len(top)))] for k, q in named.items()]
                     + [["This program's single band at 500 Hz", "noise.py"] + [one(others["single"][i]) for i in range(min(5, len(top)))]],
                     "note": "Each with its own ground, air, receiver height and treatment of hills. A name says how a document calculates, not what an authority asks for today: check the current rule."},
                    {"title": "The loudest home, band by band", "head": ["Band, Hz"] + [str(b) for b in nb.BANDS],
@@ -156,7 +164,7 @@ def run(a: dict, out: Path, log) -> dict:
         "cautions": cautions,
         "notes": [f"The spectrum: {words}.", m.says, f"Receiver {rcv:g} m above the ground. Trees, buildings, reflections, tones and low-frequency noise indoors are left out.",
                   "A noise study for a permit follows the country's own rules; this is a screening."],
-        "files": files, "images": images, "models_used": ["noise:octave_bands", "noise:iso9613"],
+        "files": files, "images": images, "models_used": [f"noise:{m.key}" if m.carry else "noise:octave_bands", "noise:iso9613"],
         "data": {"method": m.key, "over_limit": over, "over_limit_with_uncertainty": more, "highest_dba": rows[0]["level_dba"], "n_receptors": len(rows), "limit_dba": limit, "spectrum_dba": [None if v <= nb.NONE else float(v) for v in lw],
                  "by_method_at_the_loudest": {k: float(v[0]) for k, v in others.items()},
                  "homes": [{**{k: r[k] for k in ("name", "level_dba", "over_limit", "distance_m", "nearest_turbine", "paths_hidden", "tips_hidden")}, "bands_dba": [round(float(v), 2) for v in r["bands"]]} for r in rows[:500]]}}
@@ -168,7 +176,7 @@ def _params():
             Param("spectrum", "Sound power by octave band", "file", help="CSV: two columns, band_hz and level_db; or a column for each band, 63 to 8000. Empty: a generic spectrum, scaled to the level below."),
             setting("sound_power_dba", default=ASKED, help=f"Empty: the total of the file, or {DEFAULT_LW:g} for the generic spectrum."),
             Param("weighting", "The levels in the file are", "choice", default="A-weighted", choices=("A-weighted", "not weighted")),
-            setting("method", of="sound_method", choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}),
+            setting("method", of="sound_method", choices=tuple(METHODS), words={k: m.name for k, m in METHODS.items()}, models=("noise",)),
             setting("limit_dba"), TERRAIN,
             setting("uncertainty_db", advanced=True),
             setting("ground_factor", advanced=True, help="0 hard (water, rock, tarmac), 1 soft (farmland, grass). Empty: as the method says."),
