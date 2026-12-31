@@ -49,7 +49,7 @@ def test_the_line_the_costs_and_the_tariff_go_on_to_the_next_tool(mine, tmp_path
             {"quantities.csv": "item,quantity,unit\nroad,9.1,km\ncable,8.2,km\nline,23.456,km\n"})
     for tool, line in (("grid_connection", "length_km"), ("compare_projects", "line_km")):
         got = workflows.prefill(p, tool)
-        assert got[line] == 23.5                                                       # as the design worked it out along its route
+        assert got[line] == 23.456                                                     # as the design worked it out along its route, to the metre: rounded, the tools gave two costs
     econ = workflows.prefill(p, "cash_flow")
     assert econ["costs"] == str(table) and econ["tariff_per_mwh"] == 61.0 and econ["quantities"] == str(d / "quantities.csv") and econ["return_pct"] == 8.0      # a setting of the project
     assert "civil_bill" not in econ                                                     # that design made none

@@ -99,8 +99,8 @@ def run(a: dict, out: Path, log) -> dict:
     zero = [i.name for i in t.items if i.amount == 0]
     if zero:
         cautions.append(f"Given as zero, and counted as such: {', '.join(zero)}.")
-    if econkit.used_straight_tree(r, bill):
-        cautions.append("Roads or cables are priced on the shortest straight tree between the turbines. Real routes are longer: give the routed lengths.")
+    if said := econkit.rough(r):
+        cautions.append(said)
     if cap > 0 and quoted < 0.5 * cap:
         cautions.append(f"{100 * quoted / cap:.0f} % of the capital rests on quotes. The rest is an estimate or an assumption.")
     common.write_csv(out / "costs_priced.csv", ["item", "group", "amount", "counted_by", "quantity", "comes_to", "range", "basis", "years", "source"],

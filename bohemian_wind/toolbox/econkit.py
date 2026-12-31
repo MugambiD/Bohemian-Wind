@@ -105,6 +105,14 @@ def of_layout(positions: list, capacity_mw, turbines, rotor_m, source: str) -> d
     return q
 
 
+def rough(r: "Inputs") -> str:
+    """The caution for a cost that stands on rough lengths; "" where the roads and cables were laid out, or are not priced."""
+    used = costs.names_used(r.table)
+    if not any(n in used and "straight tree" in r.quantities[n].source for n in ("road", "cable") if n in r.quantities):
+        return ""
+    return f"The roads and cables stand on {cost.ROUGH}: the shortest straight tree between the turbines. Real routes are longer. Run “From the layout to its cost” for the lengths of its roads and cables."
+
+
 def inputs(a: dict, table: costs.Table | None = None) -> Inputs:
     table = table or costs.read(a["costs"])
     names = sorted({n for i in table.items for n in i.alternatives})
@@ -118,7 +126,11 @@ def inputs(a: dict, table: costs.Table | None = None) -> Inputs:
     if lay:
         lay = exceedance.hold_back(lay)
         r.project, r.layout = p, lay
-        r.quantities = of_layout(lay["positions"], lay["capacity_mw"], lay["n_placed"], (lay.get("turbine") or {}).get("rotor_m"), "the project's layout")
+        if any(a.get(k) for k, _ in QUANTITY_FILES):
+            r.quantities = of_layout(lay["positions"], lay["capacity_mw"], lay["n_placed"], (lay.get("turbine") or {}).get("rotor_m"), "the project's layout")
+        else:                                             # no file is named: the lengths that the project's own design laid out, else rough ones, as everywhere
+            from ..economics import record  # noqa: PLC0415
+            r.quantities = dict(record.quantities(p, lay)[0])
         if p.status("layout") != "done":
             r.cautions.append("The layout is out of date with its settings: run Layout and energy again before using these figures.")
     by = quantities_from({k: a[k] for k, _ in QUANTITY_FILES if a.get(k)}, r.notes)
@@ -210,6 +222,8 @@ def case_cautions(c: cashflow.Case, r: Inputs) -> list:
         out.append("No ageing is in it: the last year gives as much energy as the first. Published losses run from 0.17 % a year (newer plants, United States) to 1.6 % a year (United Kingdom).")
     if r.layout is not None and not r.project.measured():
         out.append("Nobody measured the wind here: the energy is an indication, and so is every figure that rests on it.")
+    if said := rough(r):
+        out.append(said)
     gone = costs.missing(r.table)
     if gone:
         out.append(f"{len(gone)} item{'s are' if len(gone) != 1 else ' is'} not considered: {', '.join(n for n, _ in gone[:6])}{' and more' if len(gone) > 6 else ''}.")
@@ -246,10 +260,6 @@ def p90_of(a: dict, r: Inputs) -> dict:
     if got >= r.energy_gwh:
         raise ToolError(f"The P90 ({got:g} GWh) must be below the energy of a normal year ({r.energy_gwh:g} GWh).")
     return {"p90": got, "allowed": True, "words": where, "why": ""}
-
-
-def used_straight_tree(r: Inputs, bill: costs.Bill) -> bool:
-    return any("straight tree" in ln.source for ln in bill.lines)
 
 
 def open_items(table: costs.Table) -> dict:

@@ -16,6 +16,7 @@ from bohemian_wind.economics import costs  # noqa: E402
 from bohemian_wind.economics import study as st  # noqa: E402
 from bohemian_wind.economics.costs import Item, Quantity, Table  # noqa: E402
 from bohemian_wind.energy import exceedance  # noqa: E402
+from bohemian_wind.project import Project  # noqa: E402
 from bohemian_wind.toolbox import econkit  # noqa: E402
 
 quiet = lambda m: None  # noqa: E731
@@ -135,17 +136,22 @@ def layout(complex_terrain=False, measured=True) -> dict:
             "positions": [{"id": f"T{i}", "x": 800.0 * i, "y": 0.0, "complex_terrain": complex_terrain and i == 1, "sigma_energy_pct": 12} for i in range(2)]}
 
 
-class Stub:
-    def __init__(self, lay, measured=True):
-        self.lay, self.is_measured = lay, measured
+class Told(Project):
+    """A project of its own with no wind in it, which says what the test wants about its layout and its mast."""
+
+    @classmethod
+    def at(cls, folder, lay: dict, measured: bool):
+        p = cls.create(folder, "Told")
+        p.lay, p.is_measured = lay, measured
+        return p
 
     def result(self, step):
         return self.lay if step == "layout" else None
 
-    def status(self, step):
+    def status(self, step, memo=None):
         return "done"
 
-    def measured(self):
+    def measured(self, clim=None):
         return self.is_measured
 
 
@@ -157,7 +163,8 @@ def table(tmp_path):
 
 
 def of(monkeypatch, tmp_path, table, lay, measured=True, **more) -> dict:
-    monkeypatch.setattr(econkit, "open_project", lambda folder: Stub(lay, measured))
+    project = Told.at(tmp_path / "told", {**lay, "positions": [{**q, "lat": 0.0, "lon": 0.0} for q in lay["positions"]]}, measured)
+    monkeypatch.setattr(econkit, "open_project", lambda folder: project)
     return toolbox.run("economics_study", {"costs": table, "project": str(tmp_path), "tariff_per_mwh": 60, **more}, out=tmp_path / "r", log=quiet)["result"]
 
 

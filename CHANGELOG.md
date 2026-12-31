@@ -30,6 +30,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed
+- **A design that left a turbine without a road prices nothing.** *From the layout to its cost* gave no cost of energy then, because it would be too low, and *Yearly cash flow*, *What moves the cost of energy* and *Cost table* still took its lengths. They now stand on rough lengths and say so, and the form gives the reason.
+- **A cost tool takes the lengths that were laid out for the layout, also where its form names no file.** It used to take the shortest straight tree between the turbines. The length of the line goes from one tool to the next to the metre.
 - **The time that was measured stands beside the data recovery.** The overview said "Data recovery 100 %" for a mast of ten months. It now adds the length of the record and how many of the 12 calendar months it holds.
 - **An older layout says why a missing month cannot be filled in it,** and that one more run of *Layout and energy* is enough. The offer was missing there without a word.
 - **Land that is known in part is called so.** The decision record, the overview and the stage reviews said "Land rights: unknown" above 46 counted parcels. Where parcels are on record and not all of them are signed, the state is now "known in part", with the count of each.

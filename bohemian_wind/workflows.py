@@ -506,6 +506,9 @@ def _of_the_layout(project, tool_key: str) -> dict:
 def not_filled(project, tool_key: str) -> dict:
     """{input: why the project cannot fill it}, for an input that a tool cannot do without and that the project could have."""
     lay = project.result("layout")
+    from . import carried  # noqa: PLC0415
+    if why := carried.not_whole(project, tool_key):
+        return {"quantities": why}
     if tool_key not in WHOLE_YEAR or tool_key in ("collector_network", "grid_connection") or not lay or _whole_year(project):
         return {}
     gone = (lay.get("hourly") or {}).get("missing_months") or []

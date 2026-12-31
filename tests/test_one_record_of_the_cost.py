@@ -293,3 +293,34 @@ def test_a_layout_without_a_design_is_priced_on_rough_lengths_and_the_line_of_th
     longer = run(project, "compare_projects", "20260301-000006", names="As it is; Moved, run", line_km=a["km"]["line"] + 10)                 # a line that is typed goes before the one of another layout, and never before a routed one
     x, y = (q["cost_of_energy"] for q in data(longer)["alternatives"])
     assert x == pytest.approx(a["cost_of_energy"], rel=1e-9) and y > b["cost_of_energy"]
+
+
+def test_a_design_that_left_a_turbine_without_a_road_prices_nothing(project):
+    """At a second public mast no road reached one of ten turbines. The design gave no cost of energy, because it would be too low, and Yearly
+    cash flow gave one from the lengths of that same design."""
+    table = project.folder / "my_costs.csv"
+    econkit.costs.write_csv(econkit.costs.Table([i for i in econkit.costs.read(table).items if i.key != "foundations"], "USD", 2026), table)       # nobody has laid out concrete for it
+    whole = {t: data(run(project, t, f"2026030{n}-000000"))["cost_of_energy"] for n, t in enumerate(("cash_flow", "economics_study"), 1)}
+    f = project.folder / "tools" / CHAIN / "run.json"
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    rec["result"]["data"].update(unreached=["T03"], cost_of_energy=None)
+    f.write_text(json.dumps(rec), encoding="utf-8")
+    (project.folder / "tools" / CHAIN).touch()
+    p = Project.open(project.folder)
+    for tool in ("cash_flow", "economics_study", "cost_table"):
+        assert "quantities" not in workflows.prefill(p, tool) and "civil_bill" not in workflows.prefill(p, tool), tool
+        assert "found no road to T03" in workflows.not_filled(p, tool)["quantities"]
+    now = record.of(p)
+    assert now["lengths"] == ROUGH and now["cost_of_energy"] != pytest.approx(whole["cash_flow"], rel=1e-6)
+    for n, tool in enumerate(("cash_flow", "economics_study"), 4):
+        r = run(p, tool, f"2026030{n}-000000")
+        assert data(r)["cost_of_energy"] == pytest.approx(now["cost_of_energy"], rel=1e-12), tool
+        assert any("rough lengths" in c for c in r["result"]["cautions"]), tool
+
+
+def test_a_cost_tool_takes_the_lengths_of_the_design_where_the_form_names_no_file(project):
+    """One source for every quantity: the lengths that were laid out for these very turbines, whether the form names their file or not."""
+    v = workflows.prefill(project, "cash_flow")
+    named = data(run(project, "cash_flow", "20260301-000000"))["cost_of_energy"]
+    alone = toolbox.run("cash_flow", {k: x for k, x in v.items() if k not in ("quantities", "civil_bill")}, out=project.folder / "tools" / "cash_flow_20260301-000001", log=quiet, fill=False)
+    assert data(alone)["cost_of_energy"] == pytest.approx(named, rel=1e-12) and not any("rough" in c for c in alone["result"]["cautions"])

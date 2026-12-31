@@ -86,7 +86,7 @@ def _line_found(rec: dict) -> float | None:
     """The length of the line as the design worked it out along its route."""
     try:
         with open(Path(str(rec.get("folder") or "-")) / "quantities.csv", newline="", encoding="utf-8") as fh:
-            return next((round(float(r["quantity"]), 1) for r in csv.DictReader(fh) if r.get("item") == "line" and r.get("unit") == "km"), None)
+            return next((round(float(r["quantity"]), 3) for r in csv.DictReader(fh) if r.get("item") == "line" and r.get("unit") == "km"), None)
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -139,12 +139,30 @@ def of(project, tool: str, own=()) -> tuple:
     return {**values, **got}, {**said, **from_}
 
 
+def without_a_road(rec: dict | None) -> list:
+    """The turbines that no road reached in a design. Its lengths and quantities would price them at nothing, so nothing is priced on them."""
+    from .energy.record import data_of  # noqa: PLC0415
+    try:
+        return list(data_of(Path(str(rec["folder"]))).get("unreached") or []) if rec else []
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def not_whole(project, tool: str) -> str:
+    """Why a cost tool does not get the lengths of the last design, though there is one: "" when it does, or when there is none."""
+    if tool not in MADE:
+        return ""
+    gone = without_a_road(_runs(project).get("design_chain"))
+    return "" if not gone else (f"The last run of “From the layout to its cost” found no road to {', '.join(gone[:6])}{' and more' if len(gone) > 6 else ''}. Its lengths and quantities would price the roads too low, "
+                                "so they are not used. Until a road reaches every turbine, the costs stand on rough lengths.")
+
+
 def _made(project, made: dict, runs: dict) -> tuple:
     from . import standing  # noqa: PLC0415
     now, values, said = standing.now(project), {}, {}
     for key, (t, name) in made.items():
         rec = runs.get(t)
-        if rec and now.file_stands(rec, name):               # worked out for the layout of now, and for no other
+        if rec and now.file_stands(rec, name) and not without_a_road(rec):               # worked out for the layout of now, and for no other
             values[key], said[key] = str(Path(str(rec["folder"])) / name), f"Made by {_when(rec)}"
     return values, said
 
