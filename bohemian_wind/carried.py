@@ -39,6 +39,7 @@ FAMILIES = {
     "masts": {"several_masts": "masts", "mast_cross_check": "masts"},
     "neighbours": {t: "neighbours" for t in ("noise_receptors", "flicker_schedule", "visibility", "wake_study")},
     "viewpoints": {"visibility": "viewpoints"},
+    **{k: {"mcp_compare": k} for k in ("reference_1", "reference_2", "reference_3", "download", "mast_utc_offset_h")},
 }
 # what a run leaves behind that another tool takes as an input: {tool: {input: (the tool that made it, its file)}}
 MADE = {t: {"quantities": ("design_chain", "quantities.csv"), "civil_bill": ("design_chain", "4 Civil quantities/bill_of_quantities.csv")} for t in ("cost_table", "cash_flow", "economics_study")}

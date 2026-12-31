@@ -154,3 +154,35 @@ def test_the_form_says_where_a_value_is_from_and_leaves_empty_what_was_emptied(m
         on_screen.go(page, "tool:compare_projects")
         page.wait_for_timeout(1500)
         assert page.input_value("[data-tp='line_km']") == "" and not page.faults
+
+
+def test_the_long_term_methods_begin_with_the_references_of_the_project(mine, tmp_path):
+    """The project names its second reference in its long-term step, and the methods asked for it again."""
+    p, era5, other = mine, tmp_path / "era5.csv", tmp_path / "other.csv"
+    daily = p.resolve(p.s["longterm"]["daily_file"])
+    assert daily.is_file() and [v for k, v in workflows.prefill(p, "mcp_compare").items() if k.startswith("reference")] == [str(daily)]
+    p.s["longterm"]["daily_file"] = ""
+    assert not [k for k in workflows.prefill(p, "mcp_compare") if k.startswith("reference")]
+    for f in (era5, other):
+        f.write_text("time,ws_100m\n", encoding="utf-8")
+    ran(p, "mcp_compare", "2099-01-02 10:00:00", {"reference_1": str(other), "reference_2": str(era5), "download": True, "mast_utc_offset_h": 3.0})
+    got = workflows.prefill(p, "mcp_compare")                                             # what the tool was given the last time
+    assert (got["reference_1"], got["reference_2"], got["download"], got["mast_utc_offset_h"]) == (str(other), str(era5), True, 3.0)
+    p.s["longterm"]["second_file"] = str(era5)
+    got = workflows.prefill(p, "mcp_compare")                                             # the project's own comes first, and no file twice
+    assert got["reference_1"] == str(era5) and "reference_2" not in got
+
+
+def test_a_name_that_means_something_else_is_left_empty(mine, tmp_path):
+    """The project's name is no name for a turbine, a profile or a data set, and its rotor is not the one of a turbine that is brought in."""
+    p = mine
+    assert workflows.prefill(p, "site_check")["name"] == p.s["name"]                       # there it is the name asked for
+    for tool in ("turbine_import", "screening_profiles", "data_rights"):
+        assert "name" not in workflows.prefill(p, tool), tool
+    # so a turbine comes in as its file says, whatever turbine the project has now
+    toolbox.run("turbine_library", {"turbine": "reference:nrel-5-126", "export": "json"}, out=tmp_path / "library", log=quiet)
+    f = next(q for q in (tmp_path / "library").glob("*.json") if q.name != "run.json")
+    toolbox.run("turbine_import", {**workflows.prefill(p, "turbine_import"), "file": str(f), "library": str(tmp_path / "kept")}, out=tmp_path / "in", log=quiet)
+    from bohemian_wind.turbines import library
+    kept = library.entries(folder=tmp_path / "kept", reference=False)
+    assert [e.turbine.rotor_m for e in kept] == [126.0] and p.s["name"] not in kept[0].turbine.name
