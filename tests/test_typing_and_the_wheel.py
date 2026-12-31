@@ -151,6 +151,25 @@ def test_a_value_that_is_refused_goes_back_and_the_field_beside_it_keeps_its_own
     done(page)
 
 
+def test_a_number_that_is_selected_stays_selected(window, program):
+    """Selected to be typed over, and the page is drawn again in that moment: the next key still takes the place of the whole number."""
+    page = opened(window, program, "home")
+    held = []
+    page.route("**/api/prefill*", lambda r: held.append(r))
+    on_screen.go(page, "tool:design_chain")
+    page.locator("#tp-line_km").fill("21")
+    page.locator("#tp-line_km").press("Control+A")
+    on_screen.until(lambda: held, 10, "the question for the project's inputs")
+    held.pop().fulfill(json={"values": {"tariff_per_mwh": 61}})
+    page.wait_for_function("() => document.querySelector('#tp-tariff_per_mwh').value === '61'")
+    page.keyboard.type("35")
+    assert page.input_value("#tp-line_km") == "35"
+    page.locator("#tp-line_km").press("Control+A")
+    page.keyboard.press("Delete")
+    assert page.input_value("#tp-line_km") == ""
+    done(page)
+
+
 def test_what_comes_late_from_the_project_never_mixes_with_what_is_typed(window, program):
     """ "Filled in from ..." arrives while a field of the tool is being typed, or has only just got the cursor."""
     page = opened(window, program, "home")

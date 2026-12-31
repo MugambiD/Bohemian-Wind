@@ -2166,7 +2166,8 @@
     const mark = fieldMark(el), text = el.tagName !== 'SELECT' && !['checkbox', 'radio', 'range'].includes(el.type);
     let from = null, to = null;
     try { from = el.selectionStart; to = el.selectionEnd; } catch (e) { /* a number field does not tell */ }
-    return { mark, n: alike(mark).indexOf(el), view, folder: S && S.project ? S.project.folder : '', text, value: el.value, typed: text && (el === typedOver || el.value !== el.defaultValue), from, to };
+    const all = text && from === null && !!el.value && String(window.getSelection()) === el.value;      // but the page knows when the whole number is selected, to be typed over
+    return { mark, n: alike(mark).indexOf(el), view, folder: S && S.project ? S.project.folder : '', text, value: el.value, typed: text && (el === typedOver || el.value !== el.defaultValue), from, to, all };
   }
   function cursorBack(c) {
     if (!c || c.view !== view || c.folder !== (S && S.project ? S.project.folder : '')) return;
@@ -2177,7 +2178,7 @@
     if (c.typed) { if (el.defaultValue !== c.value) typedOver = el; el.value = ''; el.value = c.value; }      // set anew: the cursor of a number field, which cannot be placed, stands at its end then
     el.focus({ preventScroll: true });
     if (!c.text) return;
-    if (!c.typed && el.value !== c.value) { el.select(); return; }        // filled in while the user was about to type: the first key takes its place
+    if (c.all || (!c.typed && el.value !== c.value)) { el.select(); return; }        // selected, or filled in while the user was about to type: the first key takes its place
     try { if (c.from !== null) el.setSelectionRange(c.from, c.to); } catch (e) { /* a number field has no such place */ }
   }
   let drawing = false;                           // while a page is drawn again nothing is left and nothing is saved: a browser may say "changed" of the field that goes
