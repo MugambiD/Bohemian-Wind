@@ -419,6 +419,24 @@ def _from_the_project(project, tool_key: str) -> dict:
     return out
 
 
+def again(project, tool_key: str) -> dict:
+    """The inputs of a tool's newest run in this project, to run it once more: the project's own as they stand now, the files where they
+    are now. An input that this version does not know, or a file that is gone, is left out."""
+    from . import places, toolbox  # noqa: PLC0415
+    rec = latest_tool_run(project, tool_key)
+    if not rec:
+        raise WorkflowError(f"“{toolbox.title(tool_key)}” has not run in this project.")
+    kinds, out = {p["key"]: p["kind"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}, {}
+    for k, v in (rec.get("inputs") or {}).items():
+        if k not in kinds or v in (None, ""):
+            continue
+        if kinds[k] in ("file", "folder"):
+            v = str(project.folder) if k == "project" else str(v) if Path(str(v)).exists() else str(places.look(project, str(v)) or "")
+        if v != "":
+            out[k] = v
+    return out
+
+
 def carried_over(project, tool_key: str, own: dict | None = None) -> tuple:
     """({input: value}, {input: from which run}) of what earlier runs in the project were given or found (carried.py)."""
     from . import carried  # noqa: PLC0415

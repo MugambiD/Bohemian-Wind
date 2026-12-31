@@ -643,6 +643,13 @@ class App:
         threading.Thread(target=work, daemon=True).start()
         return job.view()
 
+    def again(self, key: str) -> dict:
+        from .. import workflows  # noqa: PLC0415
+        try:
+            return workflows.again(self.need_project(), key)
+        except workflows.WorkflowError as e:
+            raise ProjectError(str(e)) from e
+
     def latest_tool_run(self, key: str) -> dict | None:
         """The newest record of a tool run inside the open project (the model comparison view shows it)."""
         from .. import workflows  # noqa: PLC0415
@@ -1176,6 +1183,10 @@ class Handler(BaseHTTPRequestHandler):
                                "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0]),
                                "from": workflows.carried_over(self.app.need_project(), (q.get("tool") or [""])[0])[1],
                                "why_not": workflows.not_filled(self.app.need_project(), (q.get("tool") or [""])[0])})
+        elif path == "/api/again":            # the inputs of a tool's newest run in this project, to run it once more
+            from .. import workflows  # noqa: PLC0415
+            key = (urllib.parse.parse_qs(url.query).get("tool") or [""])[0]
+            self._api(lambda: {"tool": key, "values": self.app.again(key)})
         elif path == "/api/scenario":         # what restoring a kept scenario would change
             name = (urllib.parse.parse_qs(url.query).get("name") or [""])[0]
             self._api(lambda: self.app.before_restoring(name))

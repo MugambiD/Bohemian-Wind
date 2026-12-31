@@ -1135,7 +1135,7 @@
         : r.up_to_date ? `<span class="runstate complete">${ICON.check}Calculations up to date</span>` : `<span class="runstate stale">${ICON.warn}Out of date</span>`;
       const files = r.files.length ? `<div class="links rep-files">${r.files.map(f => `<a href="${fileUrl(f, REP.stamp)}" target="_blank" rel="noopener">${esc(f.split('/').pop())}</a>`).join('')}</div>${r.older ? `<small class="rep-older">${ICON.warn}Written before the last run: create it again to carry today's results.</small>` : ''}` : '';
       return `<tr${r.key === mine ? ' class="cur"' : ''} id="rep-${esc(r.key)}"><td><b>${esc(r.title)}</b>${r.key === mine ? ' <span class="chip cur">This workflow\'s report</span>' : ''}<br><small>${esc(r.holds)}</small>
-          ${r.based_on ? `<br><small>${esc(r.based_on)}</small>` : ''}${files}</td>
+          ${r.based_on ? `<br><small>${esc(r.based_on)}</small>` : ''}${r.again ? `<small class="rep-older">${ICON.warn}${esc(r.again.text)}</small><div class="links rep-again">${r.again.tools.map(t => `<button class="btn small" type="button" data-act="tool-again" data-tool="${esc(t.key)}"${busy ? ' disabled title="A calculation is running"' : ''}>Run “${esc(t.title)}” again</button>`).join('')}</div>` : ''}${files}</td>
         <td>${state}${calcWords(r) ? `<br><small>${calcWords(r)}</small>` : ''}</td>
         <td>${r.open ? `<button class="linkish" type="button" data-rep-open="${esc(r.key)}">${r.open} point${r.open === 1 ? '' : 's'} open</button>` : '<small>None recorded</small>'}</td>
         <td>${repButton(r, mine, busy)}</td></tr>
@@ -2731,6 +2731,16 @@
     try { await begin(() => api('/api/tool', { key, values, example }), ['tool:' + key], key); } catch (e) { toolError = { tool: key, message: e.message }; render(true); }
   }
 
+  // Once more with the inputs of its newest run in this project: the project's own as they stand now, the files where they are now.
+  async function toolAgain(key) {
+    let got;
+    try { got = await api('/api/again?tool=' + encodeURIComponent(key)); } catch (e) { toast(e.message, true); return; }
+    if (!TB) await loadToolbox();
+    toolValues[key] = { ...got.values }; toolError = null; toolResult = null; delete settingsOpen['tool:' + key];
+    view = 'tool:' + key;
+    try { await begin(() => api('/api/tool', { key, values: got.values }), ['tool:' + key], key); } catch (e) { toolError = { tool: key, message: e.message }; render(true); }
+  }
+
   // ---------- runs ----------
   // A run shows at the click. The program answers when it has read the inputs and what the calculation needs, and on a busy computer that took
   // half a minute in which the page stood still. "Stop" pressed before the answer is passed on with it.
@@ -2977,6 +2987,8 @@
     if (tr) { act(async () => { toolResult = await api('/api/toolrun', { folder: tr.dataset.toolrun }); toolError = null; view = 'tool:' + tr.dataset.tool; render(); }); return; }
     const ta = e.target.closest('[data-act="tool-run"], [data-act="tool-example"]');
     if (ta) { runTool(ta.dataset.tool, ta.dataset.act === 'tool-example'); return; }
+    const tg = e.target.closest('[data-act="tool-again"]');
+    if (tg) { if (!tg.disabled) toolAgain(tg.dataset.tool); return; }
     const tc = e.target.closest('[data-act="tool-choose"]');
     if (tc) { const b = (tc.dataset.want ? null : main.querySelector('[data-toolform] [data-pick="file"]')) || main.querySelector('[data-toolform] [data-pick]'); if (b) b.click(); return; }
     if (e.target.closest('[data-act="tool-dismiss"]')) { toolError = null; render(true); return; }

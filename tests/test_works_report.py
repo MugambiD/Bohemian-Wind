@@ -50,7 +50,7 @@ def test_the_report_waits_for_a_run_and_says_which(project):
 def test_every_stage_of_the_chain_stands_in_it_with_the_figures_of_its_run(project):
     rec = chain_run(project, costs=True)
     assert rec["result"]["data"]["cost_of_energy"]
-    now, older = works.runs(project)
+    now, older, _ = works.runs(project)
     assert set(now) == {"access_roads", "earthworks", "foundations", "civil_quantities", "collector_network", "grid_connection", "cost_table", "cash_flow"} and not older
     st = reporting.status(project, "works_costs")
     assert st["can_create"] and st["based_on"].startswith("8 tool runs")
@@ -78,7 +78,7 @@ def test_a_run_for_another_project_or_on_invented_data_or_before_the_layout_stay
             else:
                 r.update(change)
             f.write_text(json.dumps(r), encoding="utf-8")
-        now, older = works.runs(project)
+        now, older, _ = works.runs(project)
         assert older == ["Roads to the turbines"] and not {"access_roads", "earthworks", "foundations"} & set(now)
         text = words(works.works_costs(project, tmp_path / "w.docx"))
         assert "Left out, because made before the present layout: Roads to the turbines" in text and "Not worked out for this layout" in text
@@ -96,7 +96,7 @@ def test_columns_hold_their_longest_word_and_fill_the_page():
 
 def test_two_costs_of_energy_in_one_report_are_told_with_their_reason(project, tmp_path):
     """Found on 31 December 2026: 55.3 on one page and 58.4 on another. The first run knew of no ageing, the second of 0.4 % a year."""
-    now, _ = works.runs(project)
+    now, _, _ = works.runs(project)
     assert "cash_flow" in now and works.two_answers(now) == ""                                    # one of them alone says nothing
     folder, rec = now["cash_flow"]
     cost = rec["result"]["data"]["cost_of_energy"]

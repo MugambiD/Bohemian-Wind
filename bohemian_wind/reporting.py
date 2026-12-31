@@ -166,7 +166,7 @@ def status(project, key: str | None = None):
         if k == "measurements" and project.result("data") and not project.result("data").get("report"):
             why = ("This mast is known from summary tables, so there are no records to report on. The wind resource analysis sets out "
                    "what the tables say.")
-        works = _works(project) if k == "works_costs" and project.result("layout") else ({}, [])
+        works = _works(project) if k == "works_costs" and project.result("layout") else ({}, [], [])
         if k == "works_costs" and not why and not works[0]:
             why = (("Every run of roads, foundations, cables, grid or costs in this project is older than the layout. " if works[1] else "")
                    + "Needs a run of roads, foundations, cables, grid or costs for this layout: \"From the layout to its cost in one go\" makes them all.")
@@ -189,7 +189,7 @@ def status(project, key: str | None = None):
             based = f"Model comparison of {rec.get('at', '')}" if rec else ""
         rows.append({"key": k, "title": title, "holds": holds, "calculations": calcs, "based_on": based,
                      "up_to_date": all(c["state"] == "done" for c in calcs), "open": len(pts), "open_points": [p for _, p in pts],
-                     "files": made, "older": older, "can_create": not why, "why_not": why})
+                     "files": made, "older": older, "can_create": not why, "why_not": why, "again": _again(works[2])})
     return rows[0] if key else rows
 
 
@@ -204,6 +204,15 @@ def _at(run_json) -> str:
 def _works(project) -> tuple:
     from .reports import works  # noqa: PLC0415
     return works.runs(project)
+
+
+def _again(earlier: list) -> dict | None:
+    """What a report leaves out because an earlier version worked it out in another way, and the tools that make it anew."""
+    if not earlier:
+        return None
+    from . import toolbox  # noqa: PLC0415
+    from .reports import works  # noqa: PLC0415
+    return {"text": works.earlier_words(earlier), "tools": [{"key": k, "title": toolbox.title(k)} for k in dict.fromkeys(r["again"] for r in earlier)]}
 
 
 def _site_check(project):

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Callable
 
 from .. import APP_NOTICE, __version__, jsonout, stopping
+from . import methods
 
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
 KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")
@@ -310,7 +311,7 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
         result["cautions"] = [*said, *(result.get("cautions") or [])]
     from .. import models  # noqa: PLC0415
     used = result.pop("models_used", None)
-    record = {"tool": tool.key, "title": tool.title, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    record = {"tool": tool.key, "title": tool.title, "method": methods.number(tool.key), "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
               "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "example": bool(example), "inputs": inputs, "input_files": marks,
               "versions": _versions(), "models": {m: models.versions().get(m, "") for m in used} if used else {},
               "label": tool.label, "notice": APP_NOTICE, "result": _jsonable(result)}
