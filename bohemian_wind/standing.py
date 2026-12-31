@@ -336,7 +336,7 @@ ALL = tuple(k for k in PARTS if k not in ("mast", "land_left", "year", "output",
 # counts only for a run on the project's own terrain.
 READS = {
     "access_roads": ("closed", "ground"), "earthworks": ("ground",), "civil_quantities": ("ground",), "foundations": ("ground",), "lengths": ("closed",), "mast_position": ("ground",),
-    "collector_network": ("year",), "grid_connection": ("year",), CHAIN: ("positions", "turbine", "output", "year", "closed", "ground", "terms"),
+    "collector_network": ("year", "closed"), "grid_connection": ("year",), CHAIN: ("positions", "turbine", "output", "year", "closed", "ground", "terms"),
     "mcp_compare": ("records", "place"), "cfd_cell_check": ("wind", "ground", "map_settings", "positions", "turbine"),
     "wake_compare": ("wind", "positions", "turbine", "energy"), "wake_study": ("wind", "records", "wind_map", "positions", "turbine", "energy"), "flow_compare": ("wind", "ground", "map_settings", "positions"),
     "model_lineup": ("wind", "wind_map", "ground", "positions", "turbine", "siting", "homes"), "map_confidence": ("wind", "wind_map", "positions"), "several_masts": ("wind", "ground", "map_settings", "positions"),

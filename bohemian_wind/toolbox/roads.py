@@ -69,6 +69,7 @@ def plan(a: dict, turbines: list, entrance, grid, log) -> dict:
     if a.get("baseline") or a.get("restrictions"):
         from .infrastructure import constraint_masks  # noqa: PLC0415
         over, rows = keepout.kept_clear(a, base)
+        rows = rows + (keepout.of_baseline(a["baseline"], base, over, 170.0, 140.0) if a.get("baseline") else [])
         ends = [(t["x"], t["y"]) for t in turbines + ([entrance] if entrance else [])]
         closed, _, _, kept = constraint_masks(base, grid, 170.0, 140.0, over, rows, float(a["cell_m"]), ends, lim.width_m / 2)
     ex_segs, _, ex_lines = existing(a, "existing_roads", grid, "existing roads")
@@ -76,7 +77,7 @@ def plan(a: dict, turbines: list, entrance, grid, log) -> dict:
     pts = [(t["x"], t["y"]) for t in turbines]
     start = (entrance["x"], entrance["y"]) if entrance else None
     window = pts + ([start] if start else [])
-    kw = dict(cell_m=float(a["cell_m"]), closed=closed, roads=ex_segs, streams=st_segs, stream_km2=0.0 if a["terrain"] == "flat" else float(a["stream_km2"]), by_metres=bool(rows))
+    kw = dict(cell_m=float(a["cell_m"]), closed=closed, roads=ex_segs, streams=st_segs, stream_km2=0.0 if a["terrain"] == "flat" else float(a["stream_km2"]))
     try:
         g = road.Ground(grid, window, lim, **kw)
         done, net = road.routes(g, pts, [t["name"] for t in turbines], start=start, log=log)

@@ -155,7 +155,8 @@ def pull(pts: list, router: Router) -> list:
 
 def constraint_masks(baseline, grid, tip_m: float, rotor_m: float, over=None, rows: list = (), cell_m: float = 0.0, points: list = (), wide_m: float = 0.0) -> tuple:
     """(cells a road keeps out of, cells a substation keeps out of, cells inside the project area, the names of the first). over: the
-    project's own distances by category; rows: the entries of a restrictions register, of which those for roads and for a substation hold. cell_m, points: see keepout.shut. wide_m: half the width of the road."""
+    project's own distances by category; rows: the entries of a restrictions register and the features of the baseline (keepout.of_baseline), of
+    which those for roads and for a substation hold. cell_m, points: see keepout.shut. wide_m: half the width of the road."""
     from ..environment import baseline as bl  # noqa: PLC0415
     from ..environment import restrictions as restr  # noqa: PLC0415
     from ..environment.constraints import Feature, polygon_mask  # noqa: PLC0415
@@ -172,8 +173,8 @@ def constraint_masks(baseline, grid, tip_m: float, rotor_m: float, over=None, ro
     if rows:
         size = restr.Turbine(tip_m, rotor_m, half={"roads": wide_m})
         road |= keepout.shut(rows, "roads", grid, size, cell_m, points)
-        named += [restr.layer_label(r, size) for r in keepout.of(rows, "roads")]
-        anything |= keepout.shut(rows, "substation", grid, size)
+        named += [restr.layer_label(r, size) for r in keepout.of(rows, "roads") if r.get("of") != keepout.BASELINE]          # those of the baseline stand there by their kind
+        anything |= keepout.shut([r for r in rows if r.get("of") != keepout.BASELINE], "substation", grid, size)
     inside = np.zeros(grid.shape, bool)
     for rings in baseline.project_area:
         inside |= polygon_mask(grid, Feature("polygon", rings))
@@ -251,8 +252,9 @@ def run(a: dict, out: Path, log) -> dict:
     P = common.locate(pts, grid)
     x, y = np.array([p["x"] for p in P[:len(turbines)]]), np.array([p["y"] for p in P[:len(turbines)]])
     rotor, tip = float(a.get("rotor_m") or 140.0), float(a.get("hub_m") or 100.0) + float(a.get("rotor_m") or 140.0) / 2
-    held = keepout.kept_clear(a, base)
-    road_shut, no_station, area, kept_out = constraint_masks(base, grid, tip, rotor, *held, cell or ROUTE_RES_M, list(zip(x, y))) if base else (None, None, None, [])
+    over, held = keepout.kept_clear(a, base)
+    held = held + (keepout.of_baseline(a["baseline"], base, over, tip, rotor) if a.get("baseline") else [])
+    road_shut, no_station, area, kept_out = constraint_masks(base, grid, tip, rotor, over, held, cell or ROUTE_RES_M, list(zip(x, y))) if base else (None, None, None, [])
     router = Router(grid, float(a["max_slope_pct"]), road_shut, cell) if a["terrain"] != "flat" or central or base else None
     names, spot = [t["name"] for t in turbines], None
     if central:
@@ -311,10 +313,9 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append("No terrain heights were used: the routed lengths equal the straight ones. Choose terrain heights to route round steep ground.")
     if blocked:
         cautions.append("No way was found on ground under the slope limit for: " + "; ".join(blocked) + ". Their straight length is shown; expect more.")
-    if held[1]:
+    if held:
         from ..environment.restrictions import Turbine  # noqa: PLC0415
-        size = Turbine(tip, rotor)
-        cautions += keepout.still_met(held[1], "roads", [(k, p) for k, p in lines], grid, size)
+        cautions += keepout.still_met(held, "roads", [(k, p) for k, p in lines], grid, Turbine(tip, rotor))
     if central:
         cautions.append("The substation is the spot with the easiest ways to all the turbines. The grid company, a soil survey and the land agreements decide where it can stand.")
     between = "From the substation to every turbine" if central else "Between turbines"

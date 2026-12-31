@@ -206,10 +206,14 @@ def run(a: dict, out: Path, log) -> dict:
             cautions.append(f"{title}: the voltage at a turbine moves by {d['voltage_rise_pct']:+.1f} % at full load, beyond the {limit:g} % you set.")
         if d["crossings"]:
             cautions.append(f"{title}: {d['crossings']} crossing(s) of cables are left.")
-    if register_rows:
-        drawn = {(names[i], names[j]): way.path(j, i) if way else np.array([xy[j], xy[i]]) for key, _ in LAYOUTS for i, j in b["layouts"][key].edges}
-        cautions += keepout.still_met(register_rows, "cables", [(f"The cable from {i} to {j}", q) for (i, j), q in drawn.items()], grid, size)
-        cautions += keepout.still_met(register_rows, "substation", [("The substation", xy[:1])], grid, size)
+    places = keepout.of_the_project(a["project"]) if a.get("project") else []           # what the baseline closes: the cables do not go round it yet, so it is said
+    if register_rows or places:
+        from ..environment.restrictions import Turbine  # noqa: PLC0415
+        drawn = [(f"The cable from {names[i]} to {names[j]}", way.path(j, i) if way else np.array([xy[j], xy[i]])) for i, j in dict.fromkeys(tuple(e) for key, _ in LAYOUTS for e in b["layouts"][key].edges)]
+        met = [keepout.still_met(rows_, kind, lines, grid, size or Turbine()) for rows_ in (register_rows, places) for kind, lines in (("cables", drawn), ("substation", [("The substation", xy[:1])]))]
+        cautions += [c for some in met for c in some]
+        if met[2]:
+            cautions.append("Cables go round the areas of a restrictions register, and not round those of the site baseline. Enter the place in the register as an area without any works, or let the cables follow the roads.")
     if data["tree"]["side_by_side"] > 1:
         cautions.append(f"The shortest tree gathers more than one cable can carry: up to {data['tree']['side_by_side']} lie side by side in one trench, where they warm each other. Take it as the least trench, not as a layout to build.")
     if not b["own"]:

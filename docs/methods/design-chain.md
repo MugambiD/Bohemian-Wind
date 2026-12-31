@@ -39,6 +39,8 @@ place. The yearly energy, the costs and the reports then hold that one. Never bo
 - Without the length of the line, it is the straight distance to the connection point and a tenth more.
 - Of the voltages given, the figures at the top are those of the one that loses the least energy.
 - The heights are those of the project. Nothing is downloaded.
+- The roads keep out of what the site baseline and the restrictions register close to them. The cables go round the areas of the
+  register. One that crosses a closed place of the baseline is named.
 
 ## The cost of energy
 
