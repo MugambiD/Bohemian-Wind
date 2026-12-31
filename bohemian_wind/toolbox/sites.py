@@ -15,10 +15,10 @@ MOST_ASKED = 12      # boundaries the public map is asked for in one run: each i
 
 
 def outlines(path) -> list:
-    """The closed areas of a file as [{"name", "ring"}], in the file's order; a name used twice is numbered."""
+    """The closed areas of a file as [{"name", "rings"}] (the outline, then its holes), in the file's order; a name used twice is numbered."""
     out = []
     for i, f in enumerate(f for f in common.features(path) if f.kind == "polygon"):
-        out.append({"name": str(f.name or f"Site {i + 1}").strip(), "ring": [tuple(p) for p in f.coords[0]]})
+        out.append({"name": str(f.name or f"Site {i + 1}").strip(), "rings": [[tuple(p) for p in r] for r in f.coords]})
     if len(out) < 2:
         raise ToolError(f"{Path(path).name} holds {len(out)} closed area{'' if len(out) == 1 else 's'}: two or more boundaries are needed to compare. "
                         "For one site, use Site check from a boundary.")
@@ -68,7 +68,7 @@ def run(a: dict, out: Path, log) -> dict:
         d.mkdir(parents=True, exist_ok=True)
         b = d / "boundary_given.geojson"
         b.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": s["name"]},
-                     "geometry": {"type": "Polygon", "coordinates": [[[lon, lat] for lat, lon in s["ring"]]]}}]}), encoding="utf-8")
+                     "geometry": {"type": "Polygon", "coordinates": [[[lon, lat] for lat, lon in r] for r in s["rings"]]}}]}), encoding="utf-8")
         r = one.run(coerce(tool, {**shared, "boundary": str(b), "name": s["name"], "draw": True}), d, log)
         got.append({"name": s["name"], "folder": d.name, "record": r, "res": r["data"]})
     names = [g["name"] for g in got]
@@ -94,10 +94,13 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append("The wind is not known at every site: choose the folder with the Global Wind Atlas files to have it in the table.")
     if not asked:
         cautions.append(f"The map was not asked, so {'' if a.get('buildings_file') else 'homes, '}roads, power lines and protected areas are unknown at every site.")
-    if held:
-        cautions.insert(0, f"No capacity is given yet for {'any site' if len(held) == len(got) else ', '.join(g['name'] for g in held)}: {held[0]['res']['capacity']['held_back']}. Ask both sources, or choose a list of buildings of your own.")
+    why: dict = {}                                 # a list of buildings can cover some of the sites and not the others: each group with its own reason
+    for g in held:
+        why.setdefault((g["res"]["capacity"]["held_back"], g["res"]["capacity"]["second_source_says"]), []).append(g["name"])
+    cautions[:0] = [f"No capacity is given yet for {'any site' if len(names_) == len(got) else ', '.join(names_)}: {held_back}. " + (f"{says} " if says else "")
+                    + "Ask both sources, or choose a list of buildings of your own that covers every site." for (held_back, says), names_ in why.items()]
     return {
-        "headline": f"{len(got)} sites checked the same way: " + (f"room for about {min(mw):.0f} to {max(mw):.0f} MW each" + (f", and none given for {len(held)} of them yet" if held else "") if mw else "no capacity is given yet, because the buildings were not asked of two sources") + ". Nothing is scored or ranked.",
+        "headline": f"{len(got)} sites checked the same way: " + (f"room for about {min(mw):.0f} to {max(mw):.0f} MW each" + (f", and none given for {len(held)} of them yet" if held else "") if mw else "no capacity is given yet: the buildings were not asked of two sources that speak of these places") + ". Nothing is scored or ranked.",
         "tiles": [{"k": g["name"], "v": said_mw(g["res"]["capacity"]), "s": f"{g['res']['left_km2']:.1f} of {g['res']['site_km2']:.1f} km² left; {len(ev.weakest(g['res']['evidence']))} topics not settled"} for g in got[:8]],
         "tables": [{"title": "The sites side by side", "head": ["Figure"] + names, "rows": rows,
                     "note": "In the order of the file. A single score would hide which line is weak, so none is given."}],

@@ -174,9 +174,14 @@ def fit_turbines(grid: Grid, free: np.ndarray, rotor_m: float, down_d: float, cr
             "prevailing_deg": None if prevailing_deg is None else float(prevailing_deg)}
 
 
+def rings_of(area: list) -> list:
+    """An area as its rings: the outline first, its holes after it. A plain ring of corners is an area without a hole."""
+    return [list(r) for r in area] if area and isinstance(area[0][0], (list, tuple)) else [list(area)]
+
+
 def _grid(polys: list, res_m: float | None, elev=None) -> tuple:
-    lat = np.array([p[0] for ring in polys for p in ring], dtype=float)
-    lon = np.array([p[1] for ring in polys for p in ring], dtype=float)
+    lat = np.array([p[0] for area in polys for p in rings_of(area)[0]], dtype=float)
+    lon = np.array([p[1] for area in polys for p in rings_of(area)[0]], dtype=float)
     if lat.size < 3:
         raise SiteCheckError("The boundary has fewer than three corners.")
     lat0, lon0 = float((lat.min() + lat.max()) / 2), float((lon.min() + lon.max()) / 2)
@@ -190,15 +195,14 @@ def _grid(polys: list, res_m: float | None, elev=None) -> tuple:
 
 
 def area_km2(polys: list) -> float:
-    """Area of the outlines (holes not read), on the ellipsoid's local metres."""
-    total = 0.0
-    for ring in polys:
+    """The land of the areas, without their holes, on the ellipsoid's local metres."""
+    def one(ring: list) -> float:
         lat0 = float(np.mean([p[0] for p in ring]))
         m_lon, m_lat = metres_per_degree(lat0)
         x = np.array([p[1] for p in ring]) * m_lon
         y = np.array([p[0] for p in ring]) * m_lat
-        total += 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
-    return total / 1e6
+        return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+    return sum(one(rings[0]) - sum(one(h) for h in rings[1:]) for rings in map(rings_of, polys)) / 1e6
 
 
 def _wind(gwa_dir, grid: Grid, inside: np.ndarray, height_m: float) -> dict | None:
@@ -226,7 +230,8 @@ def _wind(gwa_dir, grid: Grid, inside: np.ndarray, height_m: float) -> dict | No
 def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings: dict | None = None, gwa_dir=None,
           wind_height_m: float = 100.0, confirmed: dict | None = None, terrain_known: bool = True, source: str = OSM_NAME,
           map_meta: dict | None = None, second: dict | None = None) -> dict:
-    """boundary: polygons, each [(lat, lon), ...]. layers: parse()'s result, or None when the map was not asked.
+    """boundary: areas, each a ring [(lat, lon), ...] or its rings with the holes after the outline. layers: parse()'s result, or None when
+    the map was not asked.
     confirmed: {layer key: {"state": "absent" or "present", "by", "date", "note"}}: what a person checked.
     map_meta: answer_meta()'s result, when the map answer is at hand.
     second: what a second source of buildings said (with_second), or None when only the map was asked. No capacity is given then: the map
@@ -242,8 +247,8 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
         raise SiteCheckError("No road class is named: give at least one (for example primary, secondary), or set the road distance to 0.")
     cell = grid.res ** 2 / 1e6
     inside = np.zeros(grid.shape, bool)
-    for ring in boundary:
-        inside |= constraints.polygon_mask(grid, Feature("polygon", [list(ring)]))
+    for area in boundary:
+        inside |= constraints.polygon_mask(grid, Feature("polygon", rings_of(area)))
     if not inside.any():
         raise SiteCheckError("The boundary encloses no area on the grid: is it a closed outline?")
     site_km2 = float(inside.sum() * cell)
@@ -378,6 +383,8 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
                  "and the capacity is counted from turbine spacing instead)"] + common_notes
     known = bool(second) or "homes" in confirmed                               # a second source, or a person who has looked
     held = "" if known else ("the buildings were asked of one source only, and it often misses the homes of the countryside" if asked else "nobody was asked where the homes are")
+    if str((confirmed.get("homes") or {}).get("state") or "").strip().lower() == "present" and not homes:      # known to be there, and no distance kept from any
+        held = "somebody has seen homes here and none of them has a place yet, so no distance is kept from them"
     return {
         "site_km2": round(site_km2, 3), "excluded_km2": round(excluded_km2, 3), "left_km2": round(left_km2, 3),
         "left_share_pct": round(100.0 * left_km2 / site_km2, 1), "steps": steps, "challenging": challenging,
@@ -390,6 +397,21 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
         "wind": wind, "evidence": lines, "evidence_counts": ev.counts(lines), "map_quality": quality, "asked": bool(asked),
         "settings": s, "credit": OSM_CREDIT if asked else "", "_inside": inside, "_ruled": ruled, "_layers": L, "_steep": steep,
     }
+
+
+ROUND_KM = 10.0         # a list of buildings that holds none in the area looked at speaks of it only when some stand on every side, the nearest within this
+
+
+def speaks_of(points: list, grid: Grid) -> tuple:
+    """(whether a list of places, [(lat, lon), ...], can say anything about the area of this grid, how many km from its edge the nearest
+    stands). A list made for another place holds none here either, and that is no answer."""
+    if not points:
+        return False, None
+    x, y = grid.to_xy(np.array([p[0] for p in points], dtype=float), np.array([p[1] for p in points], dtype=float))
+    x, y, half = np.atleast_1d(x), np.atleast_1d(y), float(grid.x[-1])
+    away = float(np.hypot(np.maximum(np.abs(x) - half, 0.0), np.maximum(np.abs(y) - half, 0.0)).min()) / 1000.0
+    round_it = x.min() < -half and x.max() > half and y.min() < -half and y.max() > half
+    return bool(away == 0.0 or (round_it and away <= ROUND_KM)), away
 
 
 def with_second(layers: dict | None, points: list, grid: Grid, name: str) -> tuple:
@@ -410,8 +432,8 @@ def with_second(layers: dict | None, points: list, grid: Grid, name: str) -> tup
 def geojson(boundary: list, layers: dict) -> dict:
     """The boundary and what was found, for a GIS program or the next tool."""
     feats = [{"type": "Feature", "properties": {"layer": "boundary"},
-              "geometry": {"type": "Polygon", "coordinates": [[[p[1], p[0]] for p in ring] + ([[ring[0][1], ring[0][0]]] if ring[0] != ring[-1] else [])]}}
-             for ring in boundary]
+              "geometry": {"type": "Polygon", "coordinates": [[[p[1], p[0]] for p in ring] + ([[ring[0][1], ring[0][0]]] if ring[0] != ring[-1] else []) for ring in rings_of(area)]}}
+             for area in boundary]
     for key, fs in (layers or {}).items():
         for f in fs:
             if f.kind == "point":
@@ -449,7 +471,7 @@ def draw(path, grid: Grid, res: dict, boundary: list, title: str = "Site check")
         if L[key]:
             px, py = grid.to_xy(np.array([f.coords[0][0] for f in L[key]]), np.array([f.coords[0][1] for f in L[key]]))
             ax.scatter(px / 1000, py / 1000, s=size, marker=marker, color=colour, zorder=4)
-    for ring in boundary:
+    for ring in (r for area in boundary for r in rings_of(area)):
         px, py = grid.to_xy(np.array([p[0] for p in ring] + [ring[0][0]]), np.array([p[1] for p in ring] + [ring[0][1]]))
         ax.plot(px / 1000, py / 1000, color="#111", lw=1.8)
     handles = [plt.Rectangle((0, 0), 1, 1, color="#a8d5a2"), plt.Rectangle((0, 0), 1, 1, color="#e7c9a0"),

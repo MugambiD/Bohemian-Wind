@@ -71,6 +71,25 @@ FOOTPRINTS = "Microsoft's building footprints"
 KEPT = "buildings_second_source.csv"            # what the second source showed, kept with the run: it serves again as a list of one's own
 
 
+def _km(v: float) -> str:
+    return f"{v:,.0f} km" if v >= 10 else f"{v:.1f} km"
+
+
+def _for_here(obj: dict, layers: dict, grid, name: str) -> str:
+    """Why a saved answer of the map cannot be one for this area; empty when it can. An answer that this program saved says for which area
+    it was asked; any other is known by where its things stand."""
+    area = obj.get("_area")
+    (south, north), (west, east) = ((float(v) for v in q) for q in grid.to_latlon([grid.x[0], grid.x[-1]], [grid.y[0], grid.y[-1]])[:2])
+    if isinstance(area, list) and len(area) == 4:
+        s, w, n, e = (float(v) for v in area)
+        if not (s <= (south + north) / 2 <= n and w <= (west + east) / 2 <= e):
+            return f"{name} is the map's answer for another place."
+        return ""
+    points = [p for fs in layers.values() for f in fs for p in (f.coords[0] if f.kind == "polygon" else f.coords)]
+    here, away = sitecheck.speaks_of(points, grid)
+    return "" if here or not points else f"{name} holds nothing in this area: what stands nearest in it is {_km(away)} away, so it is taken to be the map's answer for another place."
+
+
 def _second_source(a: dict, layers: dict | None, grid, out: Path, log) -> tuple:
     """(layers, what the second source of buildings said or None, why it was not asked, its credit)."""
     from ..environment import buildings  # noqa: PLC0415
@@ -80,12 +99,16 @@ def _second_source(a: dict, layers: dict | None, grid, out: Path, log) -> tuple:
             raise ToolError("Choose the list of buildings that is to be the second source, or have both public sources asked.")
         name = Path(a["buildings_file"]).name
         points = [(p["lat"], p["lon"]) for p in common.latlon_points(a["buildings_file"], "B", "buildings")]
+        here, away = sitecheck.speaks_of(points, grid)
+        if not here:
+            log(f"  {name} holds no building here: it is not counted as a source.")
+            return layers, None, (f"{name} holds {len(points):,} building{'' if len(points) == 1 else 's'} and none of them in this area. The nearest stands {_km(away)} from it, so the list says nothing about this place."), ""
         layers, said = sitecheck.with_second(layers, points, grid, f"the list {name}")
         return layers, said, "", ""
     if how == ONE or a["map"] == "none":
         return layers, None, "", ""
     if a["map"] == "file":
-        return layers, None, "The saved answer of the map is one source.", ""
+        return layers, None, "The saved answer of the map is one source." if layers else "", ""
     south, west = (float(v) for v in grid.to_latlon(float(grid.x[0]), float(grid.y[0])))
     north, east = (float(v) for v in grid.to_latlon(float(grid.x[-1]), float(grid.y[-1])))
     log(f"Asking {FOOTPRINTS} as well: the map alone often misses the homes of the countryside ...")
@@ -105,13 +128,13 @@ def _second_source(a: dict, layers: dict | None, grid, out: Path, log) -> tuple:
 
 
 def run(a: dict, out: Path, log) -> dict:
-    polys = [[tuple(pt) for pt in rings[0]] for rings in common.boundary(a["boundary"])]      # outlines; holes are not read
+    polys = common.boundary(a["boundary"])                        # each area with its holes: land inside a hole is not part of the site
     try:
         lat0, lon0, half_km, res = sitecheck._grid(polys, None)      # noqa: SLF001
     except sitecheck.SiteCheckError as e:
         raise ToolError(str(e)) from e
     grid = common.grid_for(lat0, lon0, half_km, res, a["terrain"], log=log)
-    layers, asked, source, meta = None, False, sitecheck.OSM_NAME, None
+    layers, asked, source, meta, elsewhere = None, False, sitecheck.OSM_NAME, None, ""
     try:
         numbers, rows, prof = assume.resolve({k: a.get(k) for k in assume.SHIPPED}, a.get("profile") or None)
     except assume.AssumptionError as e:
@@ -128,6 +151,10 @@ def run(a: dict, out: Path, log) -> dict:
                 raise ToolError(f"{Path(a['map_file']).name} could not be read as a map answer: {e}") from e
             layers, asked, source = sitecheck.parse(obj), True, f"{sitecheck.OSM_NAME} (saved answer {Path(a['map_file']).name})"
             meta = sitecheck.answer_meta(obj)
+            elsewhere = _for_here(obj, layers, grid, Path(a["map_file"]).name)
+            if elsewhere:
+                log(f"  {elsewhere}")
+                layers, asked, meta = None, False, None
         elif a["map"] == "download":
             X, Y = grid.mesh()
             south, west = grid.to_latlon(float(grid.x[0]), float(grid.y[0]))
@@ -135,6 +162,7 @@ def run(a: dict, out: Path, log) -> dict:
             log("Asking OpenStreetMap for buildings, main roads, power lines, substations and protected areas ...")
             try:
                 obj = sitecheck.fetch(float(south), float(west), float(north), float(east), log=log)
+                obj["_area"] = [float(south), float(west), float(north), float(east)]          # for which place it was asked: the file may be used again
                 (out / "map_answer.json").write_text(json.dumps(obj), encoding="utf-8")
                 layers, asked, meta = sitecheck.parse(obj), True, sitecheck.answer_meta(obj)
             except sitecheck.SiteCheckError as e:
@@ -146,6 +174,7 @@ def run(a: dict, out: Path, log) -> dict:
                                wind_height_m=float(a["wind_height_m"]), confirmed=_confirmed(a), terrain_known=a["terrain"] != "flat",
                                source=source, map_meta=meta, second=second)
         res_["credit"] = "; ".join(x for x in (res_["credit"], credit) if x)
+        res_["capacity"]["second_source_says"] = not_asked if res_["capacity"]["held_back"] else ""
     except (sitecheck.SiteCheckError, ev.EvidenceError) as e:
         raise ToolError(str(e)) from e
     name = str(a.get("name") or Path(a["boundary"]).stem)
@@ -217,7 +246,12 @@ def run(a: dict, out: Path, log) -> dict:
                         + ": settle it before relying on either.")
     if cap["held_back"]:
         cautions.insert(0, f"No capacity is given yet: {cap['held_back']}. " + (f"{not_asked} " if not_asked else "")
-                        + "Ask both sources, choose a list of buildings of your own, or have somebody look at a recent picture of the site and enter what they found (What a person has checked).")
+                        + ("Choose a list with their coordinates as the second source: buildings.csv of a project, or points set on a recent picture of the site." if "none of them has a place" in cap["held_back"] else
+                           "Ask both sources, choose a list of buildings of your own, or have somebody look at a recent picture of the site and enter what they found (What a person has checked)."))
+    elif not_asked:                                # a person has settled it, and a list that was given says nothing here
+        cautions.append(not_asked)
+    if elsewhere:
+        cautions.append(f"{elsewhere} Ask the map anew, or choose the answer that was saved for this place.")
     if not asked:
         cautions.append(f"The map was not asked, so {'' if second else 'homes, '}roads, power lines and protected areas are unknown and nothing is ruled out for them.")
     return {
@@ -227,7 +261,7 @@ def run(a: dict, out: Path, log) -> dict:
                     + (f"{len(weak)} topic{'s' if len(weak) != 1 else ''} not settled." if weak else "Every topic has a source."),
         "tiles": [{"k": "Inside the boundary", "v": f"{res_['site_km2']:.1f} km²", "s": ""},
                   {"k": "Left by the rules", "v": f"{res_['left_km2']:.1f} km²", "s": f"{res_['left_share_pct']:.0f} % of the site" + (", before the homes that this check does not know" if cap["held_back"] else "")},
-                  {"k": "Room for about", "v": said_mw(cap), "s": "the buildings were not asked of two sources" if cap["held_back"] else (f"{sp['turbines']} turbines by spacing: an assumption" if sp else f"at {cap['density_mw_km2']:g} MW per km²: a provisional assumption")},
+                  {"k": "Room for about", "v": said_mw(cap), "s": ("homes are here, and none has a place yet" if "none of them has a place" in cap["held_back"] else "the buildings were not asked of two sources") if cap["held_back"] else (f"{sp['turbines']} turbines by spacing: an assumption" if sp else f"at {cap['density_mw_km2']:g} MW per km²: a provisional assumption")},
                   {"k": "Challenging ground", "v": (f"{ch['site_km2']:.1f} km²" if ch["known"] else "not known"),
                    "s": (f"steeper than {ch['limit_pct']:g} % ({ch['limit_deg']:g}°); " + ("ruled out" if ch["excluded"] else "marked, not ruled out")) if ch["known"] else "no terrain heights used"},
                   {"k": "Wind (atlas)", "v": f"{w['mean_ms']:.1f} m/s" if w else "not known", "s": f"at {w['height_m']:g} m, not measured" if w else "no atlas files given"},
