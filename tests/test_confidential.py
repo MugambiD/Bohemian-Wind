@@ -1,4 +1,5 @@
 """Confidential entries on everything that leaves the project: every file is opened and searched. Invented names; the invented demo site."""
+import hashlib
 import io
 import json
 import re
@@ -56,7 +57,7 @@ def with_secrets(built: Path, folder: Path, way: str) -> tuple:
 
 def write_everything(p: Project) -> list:
     """Every kind of file the program writes of a project, apart from what it keeps for itself: its settings, the baseline files, and the
-    settings of each scenario it can go back to."""
+    settings and the files of each scenario it can go back to (the project folder is not a thing to pass on: confidential.FOLDER)."""
     p.run("layout", log=quiet)
     p.run("environment", log=quiet)
     baselines.write(p)
@@ -79,7 +80,7 @@ def write_everything(p: Project) -> list:
     files = []
     for f in sorted(p.folder.rglob("*")):
         rel = f.relative_to(p.folder).as_posix()
-        if f.is_file() and f.name not in keep and not rel.startswith(("constraints/open data", "constraints/photos", ".", "data/", "map/", "cache/", "history/", "layouts/.runs/")) and not (rel.startswith("constraints/") and not rel.startswith("constraints/assessment/")):
+        if f.is_file() and f.name not in keep and not rel.startswith(("constraints/open data", "constraints/photos", ".", "data/", "map/", "cache/", "history/", "layouts/.runs/", "layouts/.files/")) and not (rel.startswith("constraints/") and not rel.startswith("constraints/assessment/")):
             files.append(f)
     return files
 
@@ -120,6 +121,8 @@ def written(request, built, tmp_path_factory):
 def test_no_file_names_what_is_confidential(written):
     way, p, ids, at, files = written
     assert len(files) > 40
+    own = {hashlib.sha256(f.read_bytes()).hexdigest() for f in (p.folder / "constraints").rglob("*") if f.is_file()}
+    assert {hashlib.sha256(f.read_bytes()).hexdigest() for f in (p.folder / "layouts" / ".files").iterdir()} <= own | {hashlib.sha256(f.read_bytes()).hexdigest() for f in files}      # what a scenario carries is a copy of the project's own file, and nothing more
     for f in files:
         for name, text in texts(f):
             m = NAMES.search(text)

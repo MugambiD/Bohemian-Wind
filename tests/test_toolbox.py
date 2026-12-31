@@ -43,7 +43,7 @@ def test_inputs_are_checked_before_a_tool_runs(tmp_path):
         toolbox.coerce(t, {})
     f = tmp_path / "t.csv"
     f.write_text("name,latitude,longitude\nT1,-5,35\n")
-    with pytest.raises(toolbox.ToolError, match="between 20 and 250"):
+    with pytest.raises(toolbox.ToolError, match="Hub height must be between 10 and 300 m, not 900"):
         toolbox.coerce(t, {"turbines": str(f), "homes": str(f), "hub_m": 900})
     with pytest.raises(toolbox.ToolError, match="no input called"):
         toolbox.coerce(t, {"turbines": str(f), "homes": str(f), "hubheight": 100})

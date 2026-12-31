@@ -117,7 +117,7 @@ def test_the_lengths_and_mast_position_tools_say_what_their_working_values_are(t
     t = {x["title"]: x for x in rec["result"]["tables"]}["Assumptions used"]
     rows = {r[0]: r for r in t["rows"]}
     assert rows["Steepest ground a road may cross"][1] == "20 % (11.3°)" and rows["Steepest ground a road may cross"][2] == "engineering assumption (provisional)"
-    assert rows["Ground walked on cells of"][1] == "100 m"
+    assert rows["Cells the ground is walked on"][1] == "100 m"
     rec = toolbox.run("lengths", {"max_slope_pct": 12}, out=tmp_path / "l2", example=True)
     rows = {r[0]: r for r in {x["title"]: x for x in rec["result"]["tables"]}["Assumptions used"]["rows"]}
     assert rows["Steepest ground a road may cross"][1] == "12 % (6.8°)" and rows["Steepest ground a road may cross"][3] == "set for this run"
