@@ -79,6 +79,17 @@ def test_what_the_project_holds_comes_from_the_project_and_not_from_a_run(mine, 
     assert "wind" not in workflows.prefill(p, "hybrid_connection")                     # a file that is gone is not given
 
 
+def test_the_folder_of_the_wind_atlas_is_given_once(mine, tmp_path):
+    """Several sites side by side and the first check of a site take the same folder; it had to be given to each."""
+    p, atlas, own = mine, tmp_path / "atlas", tmp_path / "own"
+    atlas.mkdir(), own.mkdir()
+    ran(p, "compare_sites", "2099-01-02 10:00:00", {"boundaries": "sites.geojson", "atlas_dir": str(atlas)})
+    assert [workflows.prefill(p, t).get("atlas_dir") for t in ("site_check", "wind_climate")] == [str(atlas)] * 2
+    assert "atlas_dir" not in workflows.prefill(p, "mast_cross_check")                 # there it adds a method to the test, which is for the user to say
+    p.s["map"]["gwa_dir"] = str(own)
+    assert workflows.prefill(p, "site_check")["atlas_dir"] == str(own)                  # the project's own comes first
+
+
 def test_a_design_of_an_earlier_layout_says_nothing_of_this_one(mine):
     p = mine
     ran(p, "design_chain", "2020-01-02 10:00:00", {"line_km": 21.0}, {"quantities.csv": "item,quantity,unit\nroad,9.1,km\n"})
