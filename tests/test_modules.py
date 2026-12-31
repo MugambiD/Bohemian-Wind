@@ -66,6 +66,9 @@ def test_where_a_project_stands_counts_the_work_and_scores_nothing(project):
     assert not st["economics"]["fact"]                                    # no costs given: no price made up
     project.update("layout", {"costs": {"capex_per_mw": 1_400_000}})
     st = modules.states(project)
+    assert "per MWh, rough lengths" in st["economics"]["fact"] and st["turbines"]["state"] == st["land"]["state"] == "done"          # a cost moves no turbine
+    project.update("layout", {"rules": {"slope_max_pct": 12}})
+    st = modules.states(project)
     assert st["turbines"]["state"] == st["land"]["state"] == "stale" and st["flow"]["state"] == "done"
     text = json.dumps(st).lower()
     for word in ("score", "ready to build", "approved", "bankable", "compliant"):
