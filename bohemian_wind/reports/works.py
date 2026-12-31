@@ -50,7 +50,8 @@ def runs(project) -> tuple:
     """({tool: (folder, record)} for the present layout, [titles of tools that only ran before it], [runs for this layout that an earlier
     version worked out in another way: {"tool", "title", "at", "version", "why", "again", "instead"}]). again: the tool that makes it anew;
     instead: an older run that this change does not touch stands in its place."""
-    from ..toolbox import is_example, methods  # noqa: PLC0415
+    from .. import methods  # noqa: PLC0415
+    from ..toolbox import is_example  # noqa: PLC0415
     since = str((project.result("layout") or {}).get("at") or "")
     kept = [(f, r) for f, r in _records(project) if not is_example(r) and not _elsewhere(project, r)]
     # a cost inside a chain that was given the energy after the chain's own losses rests on those losses

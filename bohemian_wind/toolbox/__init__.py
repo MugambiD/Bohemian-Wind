@@ -27,8 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from .. import APP_NOTICE, __version__, jsonout, paths, stopping
-from . import methods
+from .. import APP_NOTICE, __version__, jsonout, methods, paths, stopping
 
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
 KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")

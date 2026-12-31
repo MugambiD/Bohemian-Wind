@@ -13,9 +13,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 pytest.importorskip("docx")
-from bohemian_wind import demo, reporting, toolbox, workflows  # noqa: E402
+from bohemian_wind import demo, methods, reporting, toolbox, workflows  # noqa: E402
 from bohemian_wind.reports import works  # noqa: E402
-from bohemian_wind.toolbox import methods  # noqa: E402
 from test_works_report import chain_run, words  # noqa: E402
 
 quiet = lambda *a, **k: None  # noqa: E731
