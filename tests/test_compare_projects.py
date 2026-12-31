@@ -16,6 +16,7 @@ from bohemian_wind.economics import compare as cp  # noqa: E402
 from bohemian_wind.economics import costs  # noqa: E402
 from bohemian_wind.economics import study as st  # noqa: E402
 from bohemian_wind.economics.costs import CostTableError, Item, Quantity, Table  # noqa: E402
+from bohemian_wind.project import Project  # noqa: E402
 from bohemian_wind.toolbox import compare_projects, econkit  # noqa: E402
 
 quiet = lambda m: None  # noqa: E731
@@ -164,14 +165,16 @@ def test_two_layouts_with_their_own_files_cost_what_their_quantities_say(tmp_pat
 
 # ---------- the layouts kept in a project ----------
 
-class Stub:
-    def __init__(self, folder, measured=True):
-        self.folder, self.is_measured = Path(folder), measured
+class Told(Project):
+    """A project of its own with no wind in it, which says what the test wants about its mast."""
 
-    def path(self, *parts):
-        return self.folder.joinpath(*parts)
+    @classmethod
+    def at(cls, folder, measured: bool):
+        p = cls.create(folder, "Kept layouts")
+        p.is_measured = measured
+        return p
 
-    def measured(self):
+    def measured(self, clim=None):
         return self.is_measured
 
 
@@ -187,7 +190,8 @@ def keep(folder, name, gwh, step, withheld=None, p90=None):
 def test_the_layouts_of_a_project_and_the_p90_they_may_not_have(monkeypatch, tmp_path, withheld, p90s, words):
     keep(tmp_path, "First", 45.0, 1000.0, withheld, p90s[0])
     keep(tmp_path, "Second", 43.0, 600.0, withheld, p90s[1])
-    monkeypatch.setattr(econkit, "open_project", lambda f: Stub(tmp_path, words != "wind not measured"))
+    project = Told.at(tmp_path, words != "wind not measured")
+    monkeypatch.setattr(econkit, "open_project", lambda f: project)
     c = tmp_path / "c.csv"
     c.write_text("item,amount,per,low,high,currency\nturbines,1000000,MW,-5%,+10%,USD\nroads,300000,km of road,,,USD\nom_fixed,40000,MW,,,USD\n", encoding="utf-8")
     r = toolbox.run("compare_projects", {"costs": str(c), "project": str(tmp_path), "tariff_per_mwh": 60}, out=tmp_path / "r", log=quiet)["result"]

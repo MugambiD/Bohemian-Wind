@@ -747,7 +747,9 @@ def _origin(project, b: bl.Baseline) -> tuple:
     try:
         s = project.site()
         return float(s["lat"]), float(s["lon"])
-    except (ProjectError, KeyError, TypeError, ValueError):
+    except (ProjectError, KeyError, TypeError, ValueError) as e:
+        if b is None:
+            raise ProjectError("The place of this project is not known yet, so nothing can be measured in it.") from e
         return b.origin
 
 
