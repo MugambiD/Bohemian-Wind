@@ -308,9 +308,8 @@ def adopt(project_folder, key: str) -> Entry:
 def named(name: str) -> str:
     """The key a project's setting takes for a turbine named by a person: its full key, its name, or its id with or without a version."""
     e = get(name)
-    if e.shipped:
-        raise TurbineError(f"{e.turbine.name} is one of the public reference turbines that come with the program. Copy it into your library first (Turbine library, "
-                           "\"Copy the reference turbine into my library\"), then choose it here.")
+    if e.shipped:                                                  # a public reference turbine: the library keeps a copy of it, and the project names that version
+        e = add(e.turbine, note="a copy of the reference turbine")[0]
     key = str(name).strip() if in_project(name) else e.project_key
     for_layout(key, max((e.turbine.hub_heights_m or [0.0])[0], e.turbine.rotor_m / 2 + 15))          # it needs its thrust curve
     return key
@@ -381,6 +380,17 @@ def said_today(lay: dict) -> None:
     if isinstance(u, dict) and budget.GENERIC_CURVE in (u.get("terms_energy_pct") or {}):
         named = next(k for k in budget.energy_terms_for(lay["turbine"]) if k.startswith("Power curve"))
         u["terms_energy_pct"] = {named if k == budget.GENERIC_CURVE else k: v for k, v in u["terms_energy_pct"].items()}
+
+
+def references() -> list:
+    """The public reference turbines that a layout can use and the library holds no copy of yet: [{"key", "name", sizes}]. Chosen in a project, one of
+    them is copied into the library."""
+    try:
+        own = {e.turbine.name: e.turbine for e in entries(reference=False)}
+        return [{"key": e.ref, "name": e.turbine.name, "rated_kw": e.turbine.rated_kw, "rotor_m": e.turbine.rotor_m} for e in shipped()
+                if not (e.turbine.name in own and _same(own[e.turbine.name], e.turbine)) and e.turbine.hub_heights_m and all(x.ct is not None for x in e.turbine.mode().tables)]
+    except (TurbineError, OSError):
+        return []
 
 
 def choices() -> list:

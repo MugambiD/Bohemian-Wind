@@ -3053,7 +3053,7 @@ def describe() -> dict:
     from .turbines import library  # noqa: PLC0415
     return {"version": __version__, "trial": trial.commit(), "disclaimer": DISCLAIMER, "notice": APP_NOTICE, "estimate_note": ESTIMATE_NOTE,
             "steps": [{"key": k, "name": STEP_NAMES[k]} for k in STEPS],
-            "turbines": [{"key": k, **v.as_dict()} for k, v in PRESETS.items()] + library.choices(),
+            "turbines": [{"key": k, **v.as_dict()} for k, v in PRESETS.items()] + library.choices(), "reference_turbines": library.references(),
             "wake_models": [{"key": k, "name": v} for k, v in wakes.names().items()],
             "engines": [{"key": k, "name": v} for k, v in {**ENGINE_NAMES, **models.words("flow")}.items()],
             "terms": terms.describe(),

@@ -65,14 +65,30 @@ def test_a_name_that_is_no_turbine_is_refused_and_the_nearest_are_named(made):
         if wrong != "Vestas":
             assert "The nearest: " in str(err.value)
     assert e.turbine.name in str(pytest.raises(ProjectError, p.update, "layout", {"turbine": "exmple 4.0 MW - 150 m"}).value)
-    with pytest.raises(ProjectError, match="Copy it into your library first"):
-        p.update("layout", {"turbine": "reference:nrel-5-126"})
     q = Project(p.folder, json.loads(json.dumps(p.s)))
     q.save = lambda: None
     q.update("layout", {"turbine": "4.2 mw, 150 m rotor"})
     assert q.s["layout"]["turbine"] == "4.2 MW, 150 m rotor" and q.s["layout"]["rated_kw"] == 4200
     q.update("layout", {"turbine": "custom", "rated_kw": 5000, "rotor_m": 155})
     assert q.turbine().name == "Generic 5 MW / 155 m"
+
+
+def test_a_public_reference_turbine_is_chosen_directly_and_its_copy_is_kept(made, tmp_path, monkeypatch):
+    """It had to be copied into the library first, in another tool: a change of page for nothing."""
+    from bohemian_wind import project as pr
+    p, e, _ = made
+    monkeypatch.setenv(library.ENV, str(tmp_path / "library"))
+    q = Project(p.folder, json.loads(json.dumps(p.s)))
+    q.save = lambda: None
+    offered = {r["key"]: r for r in pr.describe()["reference_turbines"]}
+    one = next(k for k in offered if k.startswith("reference:nrel-5-126"))
+    q.update("layout", {"turbine": one})
+    copy, = library.entries(reference=False)
+    L = q.s["layout"]
+    assert L["turbine"] == copy.project_key and copy.turbine.name == offered[one]["name"] and (L["rated_kw"], L["rotor_m"]) == (offered[one]["rated_kw"], offered[one]["rotor_m"]) == (5000.0, 126.0)
+    assert one not in {r["key"] for r in pr.describe()["reference_turbines"]}            # it stands under the user's own now, and not twice
+    q.update("layout", {"turbine": "reference:nrel-5-126"})
+    assert len(library.entries(reference=False)) == 1 and q.s["layout"]["turbine"] == copy.project_key
 
 
 def test_every_text_names_the_turbine_of_the_layout(made, tmp_path):

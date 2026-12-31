@@ -80,7 +80,7 @@ A folder on the user's computer (`Bohemian Wind projects/Turbine library`, or th
 
 ## In a project
 
-Turbines of your own library that have a hub height and a thrust curve stand in the list of turbine sizes under Layout and energy, below the generic ones. The project keeps the turbine's name and version. The layout then uses its power and thrust curve at the site's air density. Projects that use a generic turbine are unchanged. A result made with a library turbine says so in its points to check. To use a reference turbine, copy it into your library first (Turbine library, "Copy the reference turbine into my library").
+Turbines of your own library that have a hub height and a thrust curve stand in the list of turbine sizes under Layout and energy, below the generic ones. The project keeps the turbine's name and version. The layout then uses its power and thrust curve at the site's air density. Projects that use a generic turbine are unchanged. A result made with a library turbine says so in its points to check. The public reference turbines stand in the list as well: choose one, and the program keeps a copy of it in your library, which the project then names. *Turbine library* makes such a copy too.
 
 A turbine that runs above 25 m/s loses that part in a layout, whose wake calculation stops at 25 m/s. The result says so.
 
