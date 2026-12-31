@@ -92,3 +92,29 @@ def test_columns_hold_their_longest_word_and_fill_the_page():
     w = works._widths(head, [["T01", "the road to T02", 500, 2.3, 0, 0.0, 0.0, 0]])
     assert sum(w) == pytest.approx(works.TEXT_W_CM) and all(x >= max(len(q) for q in h.split()) * works.CHAR_CM for x, h in zip(w, head))
     assert works._widths(["A", "B"], [["x", "y"]]) == pytest.approx([works.TEXT_W_CM / 2] * 2)
+
+
+def test_two_costs_of_energy_in_one_report_are_told_with_their_reason(project, tmp_path):
+    """Found on 31 December 2026: 55.3 on one page and 58.4 on another. The first run knew of no ageing, the second of 0.4 % a year."""
+    now, _ = works.runs(project)
+    assert "cash_flow" in now and works.two_answers(now) == ""                                    # one of them alone says nothing
+    folder, rec = now["cash_flow"]
+    cost = rec["result"]["data"]["cost_of_energy"]
+    given = {**rec["inputs"], "ageing_pct": 0.4, "build_pct": "40, 60", "rotor_m": 120.0}
+    study = {**rec, "tool": "economics_study", "inputs": given, "result": {"headline": "What moves it.", "data": {"cost_of_energy": cost + 3.1}}}
+    said = works.two_answers({**now, "economics_study": (folder, study)})
+    assert f"{cost:.1f}" in said and f"{cost + 3.1:.1f}" in said and "ageing, a year (0 and 0.4 %)" in said and "construction (100 and 40, 60)" in said
+    assert "Rotor" not in said and "Tariff" not in said                                           # the rotor of the other is the project's own, and the tariff is the same
+    without = {**study, "input_files": {k: m for k, m in rec["input_files"].items() if k != "civil_bill"}}
+    assert "(given to one of them only)" in works.two_answers({**now, "economics_study": (folder, without)})
+    assert works.two_answers({**now, "economics_study": (folder, {**study, "result": {"data": {"cost_of_energy": cost + 0.001}}})}) == ""
+    # and it stands in the report, before the parts it speaks of
+    d = project.folder / "tools" / "economics_study_20990101-000000"
+    d.mkdir(parents=True)
+    try:
+        (d / "run.json").write_text(json.dumps({**study, "at": "2099-01-01 00:00:00", "folder": str(d)}), encoding="utf-8")
+        text = " ".join(words(works.works_costs(project, tmp_path / "two.docx")).split())
+        assert text.index("This report holds two costs of energy") < text.index("Roads and earthworks", text.index("One line for each part"))
+    finally:
+        (d / "run.json").unlink()
+        d.rmdir()

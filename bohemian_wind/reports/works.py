@@ -68,6 +68,38 @@ def _elsewhere(project, rec: dict) -> bool:
         return False
 
 
+def two_answers(found: dict) -> str:
+    """The cash flow and the study of what moves it each give a cost of energy. Two runs with different settings give two of them, and a
+    report that holds both says so and why. Empty when the two agree as printed, or one is not there."""
+    from .. import toolbox  # noqa: PLC0415
+    runs_ = [found[k][1] for k in ("cash_flow", "economics_study") if k in found]
+    costs = [(r["result"].get("data") or {}).get("cost_of_energy") for r in runs_]
+    if len(costs) < 2 or not all(costs) or f"{costs[0]:.1f}" == f"{costs[1]:.1f}":
+        return ""
+    differ = []
+    for p in next(t["params"] for t in toolbox.listing() if t["key"] == "economics_study"):
+        key, was = p["key"], [(r.get("inputs") or {}).get(p["key"]) for r in runs_]
+        if key == "project" or key not in (runs_[0].get("inputs") or {}):
+            continue
+        if p["kind"] in ("file", "folder"):
+            marks = [((r.get("input_files") or {}).get(key) or {}).get("sha256") for r in runs_]
+            if marks[0] != marks[1]:
+                differ.append(f"{p['label']} ({'another file' if all(marks) else 'given to one of them only'})")
+            continue
+        given = [v not in (None, "") for v in was]
+        was = [v if g else p.get("default") for v, g in zip(was, given)]
+        if key in ("energy_gwh", "capacity_mw", "turbines", "rotor_m") and not all(given):        # left to the project, which is the same for both
+            continue
+        said = [f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else "none" if v in (None, "") else str(v) for v in was]
+        if said[0] != said[1]:
+            unit = f" {p['unit']}" if p.get("unit") else ""
+            differ.append(f"{p['label']} ({said[0]} and {said[1]}{unit})")
+    money = (runs_[0]["result"].get("data") or {}).get("currency") or ""
+    why = f"The two runs were given different settings: {'; '.join(differ)}." if differ else "The two runs were made with the same settings at different times: something they rest on has changed between them."
+    return (f"This report holds two costs of energy: {costs[0]:.1f} {money} per MWh from Cash flow and {costs[1]:.1f} from What moves the result. {why} "
+            "Run one of them again with the settings of the other, and one figure is left.")
+
+
 def _widths(head: list, rows: list) -> list:
     """Column widths in cm: each holds its longest word, and what is left goes to those with more to say."""
     def text(v):
@@ -125,6 +157,8 @@ def works_costs(project, path, date: datetime | None = None) -> Path:
     doc.kv(rows, caption="One line for each part")
     if older:
         doc.flag(f"Left out, because made before the present layout: {', '.join(older)}. Run {'them' if len(older) > 1 else 'it'} again to have {'them' if len(older) > 1 else 'it'} here.", label="Check:")
+    if two_answers(found):
+        doc.flag(two_answers(found), label="Check:")
     missing = [n for title, tools in PARTS for k, n, _ in tools if k not in found and n not in older and k not in ("line_rating", "hybrid_connection", "economics_study")]
     if missing:
         doc.p(f"Not worked out for this layout: {', '.join(missing).lower()}.")
