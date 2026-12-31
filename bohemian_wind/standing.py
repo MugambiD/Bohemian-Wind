@@ -165,12 +165,23 @@ def _hours(p, lay) -> list:
 
 
 def _year(p, lay) -> dict | None:
-    """What the output of the farm is spread over the hours of a year by (energy/spread.py)."""
+    """What enters the cables, and what it is spread over the hours of a year by (energy/spread.py). The electrical loss is no part of it: it is
+    what the cables and the line are worked out for."""
+    from .energy import record  # noqa: PLC0415
     if not lay:
         return None
-    hours = _hours(p, lay)
-    return {"p50": lay.get("p50_gwh"), "mw": lay.get("capacity_mw"), "losses": [[r.get("group"), r.get("pct")] for r in lay.get("losses") or []], "hours": hours,
-            "wind": None if any(hours) else [mark(_wind(p, lay)), mark(_turbine(p, lay)), [q.get("free_ws") for q in lay.get("positions") or []]]}
+    h = lay.get("hourly") or {}
+    return {"into_the_cables": record.into_the_cables(lay), "mw": lay.get("capacity_mw"), "records": _records(p, lay), "months": [h.get(k) for k in ("months_used", "missing_months", "filled_months", "filled_with", "measured_hours")],
+            "wind": [mark(_wind(p, lay)), mark(_turbine(p, lay)), [q.get("free_ws") for q in lay.get("positions") or []]]}
+
+
+def _output(p, lay) -> dict | None:
+    """The energy of the layout before its electrical loss, and what its table assumes for that loss."""
+    from .energy import record  # noqa: PLC0415
+    if not lay:
+        return None
+    others = [[r.get("group"), r.get("item"), r.get("pct")] for r in lay.get("losses") or [] if not str(r.get("group") or "").lower().startswith(record.GROUP)]
+    return {"into_the_cables": record.into_the_cables(lay), "assumed": [[r.get("item"), r.get("pct")] for r in record.assumed_rows(lay)], "others": others, "mw": lay.get("capacity_mw"), "wake": lay.get("wake_loss_pct")}
 
 
 def _marked(p, feed: dict) -> dict:
@@ -180,13 +191,15 @@ def _marked(p, feed: dict) -> dict:
 
 def _siting(p, lay) -> dict:
     """The rules, the turbine and the losses that a search for a layout works with; not where the turbines stand."""
+    from .energy import record  # noqa: PLC0415
     from .project import FEEDS  # noqa: PLC0415
-    return _marked(p, {k: v for k, v in FEEDS["layout"](p.s).items() if k not in ("positions_file", "n_turbines", "objective", "hourly")})
+    return {**_marked(p, {k: v for k, v in FEEDS["layout"](p.s).items() if k not in ("positions_file", "n_turbines", "objective", "hourly", "losses", "electrical")}),
+            "losses": [[r.get("group"), r.get("item"), r.get("pct")] for r in record.losses_of(p)]}
 
 
 def _map_settings(p, lay) -> dict:
-    from .project import FEEDS  # noqa: PLC0415
-    return _marked(p, dict(FEEDS["map"](p.s)))
+    """All but the method: a tool that takes these has methods of its own."""
+    return _marked(p, {k: v for k, v in p.s["map"].items() if k != "engine"})
 
 
 def _closed(p, lay) -> dict:
@@ -246,6 +259,7 @@ PARTS = {
     "energy": ("the energy of the layout", ("layout",), _energy),
     "hours": ("the hourly output of the layout", ("layout",), _hours),
     "year": ("the output of the layout through the year", ("layout",), _year),
+    "output": ("the energy of the layout", ("layout",), _output),
     "siting": ("the rules, the turbine or the losses for the layout", (), _siting),
     "map_settings": ("the settings of the wind map", (), _map_settings),
     "closed": ("the ground that is kept clear", (), _closed),
@@ -261,16 +275,16 @@ PARTS = {
 }
 SEARCH = ("wind", "wind_map", "ground", "land_left", "siting", "homes", "noise_rules")
 PRICED = ("positions", "turbine", "energy")
-ALL = tuple(k for k in PARTS if k not in ("mast", "land_left", "year", "place", "map_settings"))
+ALL = tuple(k for k in PARTS if k not in ("mast", "land_left", "year", "output", "place", "map_settings"))
 
 # What a tool takes from the project it is given, beside its other inputs. Every tool with an input "project" stands here (a test holds it). "ground"
 # counts only for a run on the project's own terrain.
 READS = {
     "access_roads": ("closed", "ground"), "earthworks": ("ground",), "civil_quantities": ("ground",), "foundations": ("ground",), "lengths": ("closed",), "mast_position": ("ground",),
-    "collector_network": ("year",), "grid_connection": ("year",), CHAIN: ("positions", "turbine", "energy", "year", "closed", "ground"),
+    "collector_network": ("year",), "grid_connection": ("year",), CHAIN: ("positions", "turbine", "output", "year", "closed", "ground"),
     "mcp_compare": ("records", "place"), "cfd_cell_check": ("wind", "ground", "map_settings", "positions", "turbine"),
-    "wake_compare": ("wind", "positions", "turbine", "energy"), "wake_study": ("wind", "records", "wind_map", "positions", "turbine", "energy"), "flow_compare": ("wind", "ground", "positions"),
-    "model_lineup": ("wind", "wind_map", "ground", "positions", "turbine", "siting", "homes"), "map_confidence": ("wind", "wind_map", "positions"), "several_masts": ("wind", "ground", "positions"),
+    "wake_compare": ("wind", "positions", "turbine", "energy"), "wake_study": ("wind", "records", "wind_map", "positions", "turbine", "energy"), "flow_compare": ("wind", "ground", "map_settings", "positions"),
+    "model_lineup": ("wind", "wind_map", "ground", "positions", "turbine", "siting", "homes"), "map_confidence": ("wind", "wind_map", "positions"), "several_masts": ("wind", "ground", "map_settings", "positions"),
     "turbine_count": SEARCH, "layout_search": SEARCH, "layout_quiet_modes": SEARCH, "signed_land": SEARCH, "owner_change": (*SEARCH, "positions"),
     "parcels": ("wind", "wind_map", "land_left", "positions", "turbine"), "scenarios": ("scenarios",), "land_cover": ("place",),
     "loss_budget": ("energy", "hours", "records"), "uncertainty_budget": ("energy", "hours"), "production_tables": ("wind", "wind_map", "positions", "turbine", "energy", "hours"),
@@ -281,7 +295,9 @@ READS = {
     "decision_record": ALL, "project_report": ALL,
 }
 # the runs of other tools that a tool reads in the project without being given them
-RUNS_READ = {"decision_record": ("parcels", "scenarios", CHAIN), "project_report": ("parcels", "scenarios", CHAIN)}
+RUNS_READ = {"decision_record": ("parcels", "scenarios", CHAIN), "project_report": ("parcels", "scenarios", CHAIN), "grid_connection": ("collector_network",)}
+# and only where this input holds what that run gives
+READ_FOR = {("grid_connection", "collector_network"): "collector_loss_pct"}
 # what a calculation of the project takes from the ones before it, beside its settings (project.py, FEEDS)
 STEP_READS = {"longterm": ("mast",), "map": ("wind",), "layout": ("wind", "wind_map", "records", "homes"), "environment": ("positions", "turbine", "wind", "homes")}
 # a tool that sums up what stands in the project at its day: written anew, last of all
@@ -479,6 +495,8 @@ class Now:
         losses rests on those losses."""
         from . import methods  # noqa: PLC0415
         out = methods.earlier(rec)
+        if not out and rec.get("tool") == CHAIN:                  # a chain is as old as its stages
+            out = [w for f in sorted(Path(str(rec.get("folder") or "-")).glob("*/run.json")) if (r := _at_home(f)) for w in methods.earlier(r)][:1]
         chain = Path(str(rec.get("folder") or "-")).parent
         if not out and chain.name.startswith(CHAIN) and (rec.get("inputs") or {}).get("energy_gwh") is not None:
             if any(methods.earlier(r) for f in chain.glob("*/run.json") if (r := _at_home(f))):
@@ -518,8 +536,9 @@ class Now:
                 out.append(f"{label(key)}: {Path(str(inputs[key])).name} has changed since.")
         for key, was in (marks.get("runs") or {}).items():
             out += self._other_run(rec, was, label(key))
-        for tool, was in (marks.get("read") or {}).items():
-            got = self.run_of(tool)
+        stage = Path(str(rec.get("folder") or "-")).parent.name.startswith(f"{CHAIN}_")
+        for tool, was in ((marks.get("read") or {}).items() if not stage else ()):       # a stage was given what it needs by its chain
+            got = self.run_of(tool, True)
             if got and got[2]:
                 first.add(tool)
                 out.append(f"It rests on “{toolbox.title(tool)}”, which is out of date.")
@@ -577,6 +596,8 @@ class Now:
         tool, inputs, at = rec["tool"], rec.get("inputs") or {}, str(rec.get("at") or "")
         needs, same_turbines = set(), False
         for part in READS.get(tool, ()) if inputs.get("project") else ():
+            if part == "map_settings":                                        # which settings it had nobody noted: those of the wind map that ran before it
+                needs.add("map")
             if part in NOT_BY_THE_CLOCK or (part == "ground" and inputs.get("terrain") not in (None, "project")):
                 continue
             needs |= set(PARTS[part][1])
@@ -620,8 +641,8 @@ class Now:
         if inputs.get("project"):
             out["parts"] = {k: self.part(k) for k in READS.get(tool, ALL) if not (k == "ground" and inputs.get("terrain") not in (None, "project"))}
         for tool_read in RUNS_READ.get(tool, ()) if inputs.get("project") else ():
-            now = self.run_of(tool_read)
-            if now:
+            now, only = self.run_of(tool_read, True), READ_FOR.get((tool, tool_read))
+            if now and (only is None or (inputs.get(only) not in (None, "") and mark(inputs[only]) == mark(given.get(only)))):
                 out["read"][tool_read] = now[1].get("result_mark")
         for key, v in inputs.items():
             kind = (words.get(key) or {}).get("kind")
@@ -775,25 +796,28 @@ def _program() -> str:
 
 
 def question(tool: str, inputs: dict, marks: dict | None, params) -> str:
-    """The mark of what a run is asked: its tool, every number it is given, the content of its files, and what it rests on in the project. Two
-    runs with the same one give the same answer. Empty for a run outside a project."""
+    """The mark of what a run is asked: its tool and the method of today, every number it is given, the content of its files, and what it rests on in
+    the project. Two runs with the same one give the same answer. Empty for a run outside a project."""
+    from . import methods  # noqa: PLC0415
     if not marks:
         return ""
     files = {p.key for p in params if p.kind in ("file", "folder")}
-    return mark([_program(), tool, {k: v for k, v in inputs.items() if k not in files}, marks.get("parts"), {k: v for k, v in (marks.get("given") or {}).items() if k in files}, marks.get("files"),
+    return mark([_program(), tool, methods.number(tool), {k: v for k, v in inputs.items() if k not in files}, marks.get("parts"), {k: v for k, v in (marks.get("given") or {}).items() if k in files}, marks.get("files"),
                  {k: [v.get("file"), v.get("mark")] for k, v in (marks.get("runs") or {}).items()}, marks.get("read")])
 
 
 def answered(tool: str, asked: str, out) -> dict | None:
     """The run of this project that was asked the very same, copied to the folder of a new run: nothing is worked out twice. None when there is
-    none, or when one of its files is gone."""
+    none, when one of its files is gone, or when it was made in the way of an earlier version. A chain is not copied as one: its stages are runs
+    of their own, and each answers for itself."""
+    from . import methods  # noqa: PLC0415
     from .project import Project  # noqa: PLC0415
     folder = home_of(out)
-    if not asked or not folder:
+    if not asked or not folder or tool == CHAIN:
         return None
     try:
         for f, rec in runs(Project.open(folder), tool, True):
-            if rec.get("question") != asked or f.resolve() == Path(out).resolve():
+            if rec.get("question") != asked or f.resolve() == Path(out).resolve() or methods.earlier(rec):
                 continue
             full = json.loads((f / "run.json").read_text(encoding="utf-8"))
             named = [q["file"] for k in ("files", "images") for q in (full.get("result") or {}).get(k) or []]
@@ -926,6 +950,12 @@ def bring(project, key: str, log=print, stop=None) -> bool:
     return True
 
 
+def once_more(project, ran: list, only=None, also=()) -> list:
+    """What is out of date again after an update, by what the update itself brought: a layout that counts the electrical loss of the project's own
+    cables and line runs once more when these give another loss, and what rests on its energy after it."""
+    return [r for r in chosen(plan(project), also, only) if r["key"] == "layout" or "layout" in ran] if CHAIN in ran or {"collector_network", "grid_connection"} & set(ran) else []
+
+
 def update(project, log=print, only: list | None = None, stop=None) -> dict:
     """Brings what is out of date up to date, in the order in which one rests on the other. After each result the project is looked at again:
     what stands after all is not run. only: the keys to run, None for all that do not take long. Returns {"ran", "stood", "failed", "left"}."""
@@ -934,17 +964,25 @@ def update(project, log=print, only: list | None = None, stop=None) -> dict:
     rows = plan(project)
     todo = chosen(rows, only=only)
     done: dict = {"ran": [], "stood": [], "failed": [], "left": [r["title"] for r in rows if r not in todo and (only is None or r["key"] in only)]}
+    ran: list = []
     with project.reports_at_end(log):
-        for r in todo:
-            try:
-                done["ran" if bring(project, r["key"], log, stop) else "stood"].append(r["title"])
-            except RunCancelled:
-                raise
-            except (toolbox.ToolError, ProjectError, workflows.WorkflowError) as e:
-                log(f"  {r['title']}: {e}")
-                done["failed"].append({"title": r["title"], "why": str(e)})
-                if r["kind"] == "calc":
-                    break                                                 # nothing is built on a calculation that is out of date
+        for go in (0, 1):
+            for r in todo:
+                try:
+                    if bring(project, r["key"], log, stop):
+                        ran.append(r["key"])
+                        done["ran"].append(r["title"])
+                    elif not go:
+                        done["stood"].append(r["title"])
+                except RunCancelled:
+                    raise
+                except (toolbox.ToolError, ProjectError, workflows.WorkflowError) as e:
+                    log(f"  {r['title']}: {e}")
+                    done["failed"].append({"title": r["title"], "why": str(e)})
+                    if r["kind"] == "calc":
+                        return done                                       # nothing is built on a calculation that is out of date
+            todo = once_more(project, ran, only) if not go and not done["failed"] else []
+    done["ran"] = list(dict.fromkeys(done["ran"]))
     return done
 
 

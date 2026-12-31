@@ -587,6 +587,20 @@
     else if (r) source = `Run of ${when(r.at)}`;
     return { models: ms.filter(Boolean).map(m => ({ name: m.name, label: m.label })), state: runState(st), source };
   }
+  // the one record of a layout's energy, from the wind to the grid connection (energy/record.py)
+  function energyCard(E) {
+    if (!E) return '';
+    const rows = [['Gross energy', '', num(E.gross_gwh, 1), 'the wind at every turbine through its power curve'], ['Wakes', num(E.wake_loss_pct, 1), '−' + num(E.wakes_gwh, 1), 'the wake model of this layout']]
+      .concat(E.losses.map(x => [x.item, num(x.pct, x.electrical && E.electrical.how === 'calculated' ? 2 : 1), '−' + num(x.gwh, 1), x.basis]));
+    return card('From the wind to the grid', `<div class="tablewrap"><table class="fitcols"><thead><tr><th>Step</th><th class="num">%</th><th class="num">GWh a year</th><th>What it rests on</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td>${esc(r[3])}</td></tr>`).join('')}
+      <tr><td><b>At the grid connection</b></td><td></td><td class="num"><b>${num(E.at_grid_gwh, 1)}</b></td><td>${esc(E.words)}</td></tr></tbody></table></div>
+      <p class="hint">An average year of ${num(E.hours_per_year, 0)} hours. Every tool, cost and report takes the energy from here.</p>`);
+  }
+  function designLoss() {
+    const D = ((stepOf('layout') || {}).energy || {}).design, on = S.project.layout.electrical === 'calculated';
+    return D ? `This project’s own design loses ${num(D.pct, 2)} %: cables ${num(D.cables_pct, 2)} %, transformers and line ${num(D.grid_pct, 2)} %. The energy holds one of the two losses, never both.`
+      : on ? 'No cables and line are worked out for this layout yet. Until then the table counts: run “From the layout to its cost”.' : 'The energy holds one of the two losses, never both. The second needs a run of “From the layout to its cost”.';
+  }
   const evidenceLine = e => e ? e.models.map(m => `${labelChip(m.label)} <b>${esc(m.name)}</b>`).concat([stateHtml(e.state)]).concat(e.source ? [`<span>${esc(e.source)}</span>`] : []).join(' ') : '';
 
   // ---------- what is out of date: one list for the calculations and the tools, each with its reason, and one button (standing.py) ----------
@@ -1188,7 +1202,7 @@
       const state = !r.can_create ? `<span class="runstate none">${ICON.ring}${esc(r.why_not)}</span>`
         : !r.calculations.length ? `<span class="runstate none">${ICON.ring}No calculation needed first</span>`
         : r.up_to_date ? `<span class="runstate complete">${ICON.check}Calculations up to date</span>` : `<span class="runstate stale">${ICON.warn}Out of date</span>`;
-      const files = r.files.length ? `<div class="links rep-files">${r.files.map(f => `<a href="${fileUrl(f, REP.stamp)}" target="_blank" rel="noopener">${esc(f.split('/').pop())}</a>`).join('')}</div>${r.older ? `<small class="rep-older">${ICON.warn}Written before the last run: create it again to carry today's results.</small>` : ''}` : '';
+      const files = r.files.length ? `<div class="links rep-files">${r.files.map(f => `<a href="${fileUrl(f, REP.stamp)}" target="_blank" rel="noopener">${esc(f.split('/').pop())}</a>`).join('')}</div>${r.older ? `<small class="rep-older">${ICON.warn}It does not hold today's results: create it again.</small>` : ''}` : '';
       return `<tr${r.key === mine ? ' class="cur"' : ''} id="rep-${esc(r.key)}"><td><b>${esc(r.title)}</b>${r.key === mine ? ' <span class="chip cur">This workflow\'s report</span>' : ''}<br><small>${esc(r.holds)}</small>
           ${r.based_on ? `<br><small>${esc(r.based_on)}</small>` : ''}${r.again ? `<small class="rep-older">${ICON.warn}${esc(r.again.text)}</small><div class="links rep-again">${r.again.tools.map(t => `<button class="btn small" type="button" data-act="tool-again" data-tool="${esc(t.key)}"${busy ? ' disabled title="A calculation is running"' : ''}>Run “${esc(t.title)}” again</button>`).join('')}</div>` : ''}${files}</td>
         <td>${state}${calcWords(r) ? `<br><small>${calcWords(r)}</small>` : ''}</td>
@@ -1683,6 +1697,7 @@
             ${fSelect('layout', 'wake', 'Wake model', S.app.wake_models.map(w => [w.key, w.name]))}
             <label class="check"><input type="checkbox" data-s="layout" data-k="refine"${L.refine ? ' checked' : ''}><span>Fine-tune positions against wakes (slower)</span></label>
             ${fSelect('layout', 'objective', 'Fine-tuning aims at', [['energy', 'Most energy'], ['cost', 'Lowest cost of energy (needs the costs in Project economics)']])}
+            ${fSelect('layout', 'electrical', 'Loss in cables, transformers and line', [['assumed', 'As the table below assumes it'], ['calculated', 'As this project’s own cables and line give it']], { help: designLoss() })}
             <details class="more"><summary>Losses other than wakes: ${num(lossSum, 1)} %</summary>${losses.map((x, i) => `<div class="field"><label for="loss${i}">${esc(x.item)}, %</label><input id="loss${i}" type="number" step="any" min="0" max="99" value="${x.pct}" data-loss="${i}"><small>${esc(x.basis)}</small></div>`).join('')}</details>`) };
     },
     environment() {
@@ -2003,6 +2018,7 @@
         ${short ? card(`${ICON.warn}Fewer turbines than asked for`, `<p class="note">${r.n_placed} of ${r.n_requested} fit in the buildable area with this spacing. Loosen a buffer, widen the search, or ask for fewer.</p>`, 'warnbox') : ''}
         ${drawn('The layout as drawn for print, with the buildable area', mapPic(r.map, r.map_print, st.result.at, 'Map of the turbine layout over the wind map, with the buildable area'))}
         ${card(`Buildable area <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, `<p class="note">What each rule takes, the homes and the zones are in <a href="#" data-go="mod:land">Land and constraints</a>.</p>`)}
+        ${energyCard(st.energy)}
         ${card('Turbines', `<p class="note">The turbine by turbine table is in the canvas above, under Table: a turbine chosen there is chosen on the map and in the chart too.</p>`
           + ((r.beyond_radius || []).length ? `<p class="note" style="margin-top:12px">${r.beyond_radius.length} position${r.beyond_radius.length > 1 ? 's' : ''} of your file ${r.beyond_radius.length > 1 ? 'lie' : 'lies'} more than ${num(r.rules.radius_km, 0)} km from the mast and ${r.beyond_radius.length > 1 ? 'are' : 'is'} left out: ${r.beyond_radius.slice(0, 12).map(b => esc(b.name)).join(', ')}${r.beyond_radius.length > 12 ? ' and others' : ''}.</p>` : '')
           + `<div class="links" style="margin-top:12px"><a class="btn" href="${fileUrl(r.csv)}">Download the coordinates</a><a class="btn" href="${fileUrl(r.map_print)}" target="_blank" rel="noopener">Open the print map</a>${outputLinks(r)}</div>`)}
@@ -2869,7 +2885,7 @@
     }
     if (j.update) {
       behindSaid = j.status === 'error' ? j.error : ''; behindAlso.clear();
-      toast(j.kind === 'cancelled' ? 'Stopped. What had finished is kept.' : j.status === 'error' ? 'Not everything could be brought up to date.' : `${j.steps.length} result${j.steps.length === 1 ? '' : 's'} brought up to date in ${num(j.seconds, 0)} s.`, j.status === 'error' && j.kind !== 'cancelled');
+      toast(j.kind === 'cancelled' ? 'Stopped. What had finished is kept.' : j.status === 'error' ? 'Not everything could be brought up to date.' : `${new Set(j.steps).size} result${new Set(j.steps).size === 1 ? '' : 's'} brought up to date in ${num(j.seconds, 0)} s.`, j.status === 'error' && j.kind !== 'cancelled');
       if (toolResult) { try { toolResult = await api('/api/toolrun', { folder: toolResult.folder }); } catch (e) { /* the page keeps the run it shows */ } }
       job = null; SM.cancelAsked = false; quietBar(); render(true);
       return;

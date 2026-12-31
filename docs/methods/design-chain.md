@@ -22,6 +22,16 @@
 
 Each stage is a run of its own tool, with its own folder and record. Open any of them, change an input and run it alone.
 
+## The energy at the grid
+
+The cables take the output of the layout before the electrical loss that the layout assumes. What they leave goes into the
+transformers and the line. What comes out is the energy at the grid connection with this design, and every stage gives the
+same figure for it.
+
+The layout's own yearly energy holds the assumed loss, 2.5 % at first, until you choose otherwise. In *Layout and energy*,
+*Loss in cables, transformers and line*, *As this project's own cables and line give it* puts the loss of this design in its
+place. The yearly energy, the costs and the reports then hold that one. Never both.
+
 ## Choices it makes
 
 - The cables are counted in strings. The other two layouts stand in that stage's own result.
@@ -36,7 +46,7 @@ Each stage is a run of its own tool, with its own folder and record. Open any of
 
 ## What it does not do
 
-- It does not change the layout. The electrical loss that the layout assumed stands beside the one worked out here, with the net energy that each gives. `losses.csv` holds the layout's table with this design's figures in place of the assumed ones: the tool *Losses of the wind farm* reads it. The costs take them only if you ask for it.
+- It does not change the layout by itself. The electrical loss that the layout assumed stands beside the one worked out here, with the net energy that each gives. `losses.csv` holds the layout's table with this design's figures in place of the assumed ones: the tool *Losses of the wind farm* reads it. The costs take them only if you ask for it.
 - When the line would hold energy back, the design's losses are not used: that is a limit of the connection and no loss of a cable.
 - It does not move a turbine because its road or its foundation is dear.
 - A turbine that no road reaches stops the cost: without its road the figure would be too low. Without any entrance, the costs take the layout's shortest straight length, and say so.

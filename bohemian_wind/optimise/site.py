@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .. import climate as _climate
-from ..energy import assess, budget, cost, placement, wakes
+from ..energy import assess, budget, cost, placement, record, wakes
 from ..energy.turbine import air_density, generic_model
 from . import OptimiseError, fast
 
@@ -140,7 +140,7 @@ def from_project(project) -> Site:
     today = [{"id": q["id"], "x": float(a), "y": float(b), "lat": q["lat"], "lon": q["lon"], "p50_mwh": q["p50_mwh"]} for q, a, b in zip(lay["positions"], x, y)]
     return Site(grid, np.asarray(wf.ratio, dtype=float), np.asarray(wf.centres, dtype=float), np.asarray(f, dtype=float), np.asarray(A, dtype=float),
                 np.asarray(k, dtype=float), turbine, float(rho), float((clim.get("ti") or {}).get("mean_above_3") or 0.12), L.get("wake") or "niayifar",
-                budget.loss_factor(L.get("losses")), mask, float(L.get("cross_d") or 3.0), float(L.get("along_d") or 7.0), float(L.get("link_m") or 0.0) or None,
+                budget.loss_factor(record.losses_of(project)), mask, float(L.get("cross_d") or 3.0), float(L.get("along_d") or 7.0), float(L.get("link_m") or 0.0) or None,
                 today, costs, homes, {"lw": float(E["sound_power_dba"]), "limit": float(E["noise_limit_dba"]), "terrain": bool(E.get("terrain_corrections"))},
                 {"hours": float(E["flicker_hours_limit"]), "minutes": float(E["flicker_minutes_limit"]), "year": int(E["year"]), "terrain": bool(E.get("terrain_flicker"))}, ground)
 

@@ -43,7 +43,10 @@ carries the farm at the power factor wanted.
 **Reactive power.** The load flow is solved for the Mvar at the busbar that gives the wanted power factor at the point of
 connection, giving and taking. What the turbines can do themselves is taken off if you type their power factor.
 
-**Year.** 101 levels of load, with hours from an hourly output or from a wind climate and a plain power curve.
+**Year.** 101 levels of load, with hours from an hourly output or from a wind climate and a plain power curve. In a project
+the output is the layout's own, as it comes out of the [cables](collector-network.md): before the electrical loss that the
+layout assumes, and after the *Energy lost in the cables before the substation*, which the newest run of that tool gives. So each loss is taken off once,
+and the energy given here is the one at the grid connection.
 
 ## Starting values
 
@@ -61,7 +64,7 @@ connection, giving and taking. What the turbines can do themselves is taken off 
 - Nothing is known of the grid behind the point of connection. A short distance is not a sign of capacity.
 - One rating for the whole line. Sag, joints, crossings and breakers can bind first.
 - The tap changer of the transformers is not modelled: the voltage of the collector busbar moves with the load.
-- Losses in the collector cables and the turbine transformers come before this tool.
+- Losses in the turbine transformers come before this tool, and so do those in the cables where no loss is given for them.
 - With a cable instead of a line, type its four values. The program has no example for high-voltage cables.
 
 ## How it was tested

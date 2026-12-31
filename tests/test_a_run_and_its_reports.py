@@ -45,15 +45,20 @@ def test_a_run_in_the_program_writes_no_report_and_create_writes_it(app):
     assert f and (p.folder / f[0]).is_file() and not reporting.status(p, "wind_resource")["older"]
 
 
-def test_a_report_older_than_the_last_run_says_so(app):
+def test_a_report_of_other_results_than_todays_says_so_and_its_age_alone_says_nothing(app):
     p = app.project
     if not reporting.status(p, "wind_resource")["files"]:
         app.create_report({"key": "wind_resource"})
     for x in reporting.status(p, "wind_resource")["files"]:
         os.utime(p.folder / x, (time.time() - 3600,) * 2)
-    p.result("map")["at"] = p.result("map")["at"]
+    ran(app, ["map"])
+    assert not reporting.status(p, "wind_resource")["older"]                                 # the same wind map, worked out once more
+    p.update("map", {"half_km": float(p.s["map"]["half_km"]) + 1.0})
+    ran(app, ["map"])
     assert reporting.status(p, "wind_resource")["older"]
-    assert "Written before the last run" in JS
+    p.s.pop("reports_made")                                                                  # a report from before its results were noted: only the times are known
+    assert reporting.status(p, "wind_resource")["older"]
+    assert "It does not hold today's results" in JS
 
 
 def test_from_the_command_line_the_reports_stand_beside_the_results(tmp_path):

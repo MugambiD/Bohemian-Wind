@@ -120,7 +120,7 @@ FEEDS = {
                           if (s["data"].get("source") or "mast") != "mast" else {})},
     "longterm": _feed_longterm,
     "map": _feed_map,
-    "layout": lambda s: {**_without_unset({k: v for k, v in s["layout"].items() if k not in NOT_THE_LAYOUT}, {"objective": ("energy", None, ""), "costs": ({}, None)}),
+    "layout": lambda s: {**_without_unset({k: v for k, v in s["layout"].items() if k not in NOT_THE_LAYOUT}, {"objective": ("energy", None, ""), "costs": ({}, None), "electrical": ("assumed", None, "")}),
                          # the distances stated for a named place are rules of the layout as soon as there is one
                          **({"stated": [{k: x.get(k) for k in ("id", "kind", "coords", "distance_m", "feature")} for x in s["study"]["stated"]]} if (s.get("study") or {}).get("stated") else {}),
                          # and so are the other restrictions of the register that keep land clear
@@ -208,12 +208,13 @@ class NoHomes(ProjectError):
 CANCELLED = "The run was stopped. The last completed result and its files are as they were."
 # What a run writes in the project. It is set aside while the run works, so that "Stop" in the middle leaves everything as it was. "x/*": a folder
 # in which a run only adds things of its own, such as the folder of a mast analysis: what it added is taken away. What came from the internet for
-# the run (terrain tiles, the parts of the map of buildings) stays: it is no result, and the next run then asks only for the rest.
-RUN_WRITES = {"data": ("runs/*", "runs/site_settings.json", "runs/reader_settings.json", "converted/*", "maps/mast.kmz", "provenance.json"),
-              "longterm": ("longterm", "maps/mast.kmz", "provenance.json"),
-              "map": ("maps", "terrain/grid.npz", "provenance.json"),
+# the run (terrain tiles, the parts of the map of buildings) stays: it is no result, and the next run then asks only for the rest. "reports": the
+# Word reports, which a run from the command line writes from its result; a run in the window writes none, and then the folder is left alone.
+RUN_WRITES = {"data": ("runs/*", "runs/site_settings.json", "runs/reader_settings.json", "converted/*", "maps/mast.kmz", "reports", "provenance.json"),
+              "longterm": ("longterm", "maps/mast.kmz", "reports", "provenance.json"),
+              "map": ("maps", "terrain/grid.npz", "reports", "provenance.json"),
               "layout": ("layout", "reports", "provenance.json"),
-              "environment": ("environment", "layouts/*", "provenance.json"),
+              "environment": ("environment", "layouts/*", "reports", "provenance.json"),
               "pack": ("permitting/*", "reports", "provenance.json"),
               "buildings": ("constraints/buildings.csv", "constraints/buildings_map.png"),
               "desk": ("constraints/*", "constraints/open data", "constraints/baseline_check.md", "constraints/baseline_check.csv")}
@@ -455,7 +456,10 @@ def defaults() -> dict:
                    "positions_file": "",
                    "rules": {"radius_km": 8.0, "slope_max_pct": 15.0, "exclusion_buffer_m": 100.0, "line_buffer_m": 250.0,
                              "receptor_setback_m": 500.0, "min_mean_ws": None, "elevation_max_m": None},
-                   "losses": budget.losses_table()},
+                   "losses": budget.losses_table(),
+                   # the electrical loss that the energy holds: "assumed" (the row of the table above) or "calculated" (what this project's own
+                   # cables, transformers and line give, energy/record.py)
+                   "electrical": "assumed"},
         "environment": {"sound_power_dba": 105.0, "noise_limit_dba": 45.0, "flicker_hours_limit": 30.0,
                         # the IOA Good Practice Guide's terrain corrections for noise: +3 dB across valleys, -2 dB where
                         # the ground hides the blade tips (environment.noise)
@@ -942,7 +946,7 @@ class Project:
         result or nothing. "x/*" in RUN_WRITES: only what the run adds to the folder x is taken away again.
         kept_earlier: the copy of the result before this run, when this run made one (the folder of earlier results)."""
         from .flow import procs  # noqa: PLC0415
-        names = RUN_WRITES[step]
+        names = [n for n in RUN_WRITES[step] if n != "reports" or self.reports_with_runs or step == "pack"]
         side = self.folder / SET_ASIDE
         shutil.rmtree(side, ignore_errors=True)
         kept = copy.deepcopy(self.s)
@@ -1122,6 +1126,9 @@ class Project:
                         else f"'{STEP_NAMES[n]}' was run again after it.")
             if n in STEPS and self.stale_reason(n, memo):
                 return f"It rests on '{STEP_NAMES[n]}', which is out of date."
+        if step == "layout":
+            from .energy import record  # noqa: PLC0415
+            return record.behind(self, r) or None
         return None
 
     def _changed_for(self, step: str, r: dict) -> list | None:
@@ -1153,11 +1160,21 @@ class Project:
             if why:
                 raise ProjectError(f"'{STEP_NAMES[n]}' is out of date. {why} Run it again, then this one.")
 
+    def _energy(self) -> dict | None:
+        """The record of the layout's energy, and what the project's own cables and line would take (energy/record.py)."""
+        from .energy import record  # noqa: PLC0415
+        try:
+            lay = self.result("layout")
+            design = record.design_of(self)
+            return {**record.of(lay), "words": record.in_words(lay), "design": {k: design[k] for k in ("pct", "cables_pct", "grid_pct", "line")} if design else None}
+        except (KeyError, TypeError, ValueError, OSError):          # a layout of a very early version, without what the record needs
+            return None
+
     def state(self) -> dict:
         out = {k: v for k, v in self.s.items() if k != "results"}
         out["folder"] = str(self.folder)
         memo: dict = {}
-        out["steps"] = [{"key": k, "name": STEP_NAMES[k], "status": self.status(k, memo), "result": self.result(k),
+        out["steps"] = [{"key": k, "name": STEP_NAMES[k], "status": self.status(k, memo), "result": self.result(k), **({"energy": self._energy()} if k == "layout" and self.result(k) else {}),
                          "needs": [STEP_NAMES[n] for n in NEEDS[k] if not self.result(n)],
                          "why": self.stale_reason(k, memo), "redo": self.redo(k, memo)} for k in STEPS]
         out["buildings"] = self.result("buildings")
@@ -2342,6 +2359,12 @@ class Project:
             self.check_cancelled()
             log(m)
         self.check_cancelled()
+        from .energy import budget, record  # noqa: PLC0415
+        design = record.design_of(self, any_layout=True) if L.get("electrical") == record.CALCULATED else None
+        losses, electrical = record.counted(budget.losses_table(L.get("losses")), design)
+        if L.get("electrical") == record.CALCULATED:
+            log(f"Electrical loss: {electrical['pct']:.2f} %, worked out for this project's own cables ({electrical['cables_pct']:.2f} %) and its transformers and line ({electrical['grid_pct']:.2f} %)." if design else
+                "Electrical loss: as the table assumes it. This project has no cables and line worked out yet: run From the layout to its cost, then this once more.")
         try:
             costs = cost.read(L.get("costs"))
         except cost.CostError as e:
@@ -2356,7 +2379,7 @@ class Project:
                                 along_d=_num(L.get("along_d"), "Spacing along the wind", 1.5, 20),
                                 link_m=_num(L.get("link_m"), "Link distance", 0, 20000, True) or None,
                                 wake=L.get("wake") or "niayifar", refine=bool(L.get("refine")), refine_seconds=45.0,
-                                losses=L.get("losses"), top_m=clim.get("height_m"),
+                                losses=losses, top_m=clim.get("height_m"),
                                 profile_clean=not (clim.get("shear") or {}).get("warning"),
                                 long_term=self.long_term_uncertainty(clim), costs=costs,
                                 objective=str(L.get("objective") or "energy"), power_table=True, log=cancellable)
@@ -2364,6 +2387,7 @@ class Project:
             raise ProjectError(str(e)) from e
         self.check_cancelled()
         table, other_factor = res.pop("_power_table", None), res.pop("_other_loss_factor", None)
+        res["electrical"] = electrical
         if not self.measured(clim):                # nobody measured this wind: a range, and no exceedance level
             from . import resource  # noqa: PLC0415
             u0 = res["uncertainty"]

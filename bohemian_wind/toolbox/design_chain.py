@@ -47,22 +47,24 @@ def _costs_example(folder: Path) -> str:
 
 
 def _loss_assumed(lay: dict) -> float | None:
-    rows = [float(r["pct"]) for r in lay.get("losses") or [] if str(r.get("group") or "").lower().startswith(ELECTRICAL)]
+    from ..energy import record  # noqa: PLC0415
+    rows = [float(r["pct"]) for r in record.assumed_rows(lay)]
     return sum(rows) if rows else None
 
 
 def _own_losses(lay: dict, cables_pct: float, grid_pct: float, line: str) -> list:
     """The layout's table of losses with its electrical rows replaced by what this design gives. The other rows stay as they are."""
-    from ..energy import losses  # noqa: PLC0415
+    from ..energy import losses, record  # noqa: PLC0415
     items = losses.from_budget(lay.get("losses"))
-    ours = [losses.item("electrical", "Cables between the turbines", cables_pct, losses.CALCULATED, f"load flow over the year, {CABLE_LAYOUT}"),
-            losses.item("electrical", "Transformers and line to the grid", grid_pct, losses.CALCULATED, f"load flow over the year, {line}")]
+    ours = [losses.item("electrical", record.CABLES, cables_pct, losses.CALCULATED, f"load flow over the year, {CABLE_LAYOUT}"),
+            losses.item("electrical", record.GRID, grid_pct, losses.CALCULATED, f"load flow over the year, {line}")]
     at = next((i for i, x in enumerate(items) if x.category == ELECTRICAL), len(items))
     return [x for x in items[:at] if x.category != ELECTRICAL] + ours + [x for x in items[at:] if x.category != ELECTRICAL]
 
 
 def run(a: dict, out: Path, log) -> dict:
     from . import run as run_tool  # noqa: PLC0415
+    from ..energy import record  # noqa: PLC0415
     p = open_project(a["project"])
     lay = p.result("layout")
     if not lay:
@@ -124,19 +126,21 @@ def run(a: dict, out: Path, log) -> dict:
         from ..terrain import metres_per_degree  # noqa: PLC0415
         mx, my = metres_per_degree(s["lat"])
         km = 1.1 * (((a["connection_lat"] - s["lat"]) * my) ** 2 + ((a["connection_lon"] - s["lon"]) * mx) ** 2) ** 0.5 / 1000.0          # a line is seldom straight: the grid tool's own factor
-    g = stage("grid", {"farm_mw": lay["capacity_mw"], "length_km": km, "voltages_kv": a["voltages_kv"], **output, "collector_mvar": cab["charging_mvar"] if cab else None},
+    g = stage("grid", {"farm_mw": lay["capacity_mw"], "length_km": km, "voltages_kv": a["voltages_kv"], **output, "collector_mvar": cab["charging_mvar"] if cab else None, "collector_loss_pct": cab["loss_year_pct"] if cab else None},
               "" if km else "Give the connection point, or the length of the line.")
-    con = min(g["data"]["connections"].items(), key=lambda kv: kv[1]["lost_mwh"] if not kv[1]["held_back_mwh"] else float("inf")) if g else None
+    con = record.best_line(g["data"]["connections"]) if g else None
 
     # the layout's energy with the electrical losses of this design in place of the assumed ones
     held = float(con[1]["held_back_mwh"]) if con else 0.0
     own_gwh = None
     if cab and con and not held:
         from ..energy import losses  # noqa: PLC0415
-        ours, theirs = _own_losses(lay, cab["loss_year_pct"], con[1]["loss_year_pct"], con[0]), losses.from_budget(lay.get("losses"))
-        own_gwh = float(lay["p50_gwh"]) * losses.factor(ours) / losses.factor(theirs)
-        losses.to_csv(ours, out / "losses.csv")
-    counts = own_gwh if a["losses"] == DESIGN else None
+        own_gwh = record.with_design(lay, cab["loss_year_pct"], con[1]["loss_year_pct"])
+        losses.to_csv(_own_losses(lay, cab["loss_year_pct"], con[1]["loss_year_pct"], con[0]), out / "losses.csv")
+    as_assumed = record.with_assumed(lay)
+    counts = own_gwh if a["losses"] == DESIGN and own_gwh else as_assumed
+    given = None if abs(counts / float(lay["p50_gwh"]) - 1.0) < 1e-9 else counts          # the project's own P50 is taken from the project
+    counts = counts if given else lay["p50_gwh"]
 
     # 7 and 8 what it costs, on the user's own table
     quantities = [["road", f"{r['data']['total_m'] / 1000:.3f}", "km"]] if r else []
@@ -144,7 +148,7 @@ def run(a: dict, out: Path, log) -> dict:
     quantities += [["line", f"{km:.3f}", "km"]] if km else []
     qf = out / common.write_csv(out / "quantities.csv", ["item", "quantity", "unit"], quantities) if quantities else None
     bill = str(out / f"4 {STAGES[3][1]}" / "bill_of_quantities.csv") if b else None
-    money = {"costs": a.get("costs"), "project": folder, "quantities": str(qf) if qf else None, "civil_bill": bill, "energy_gwh": counts}
+    money = {"costs": a.get("costs"), "project": folder, "quantities": str(qf) if qf else None, "civil_bill": bill, "energy_gwh": given}
     no_road = f"No road reaches {', '.join(str(u) for u in missed[:6])}{' and more' if len(missed) > 6 else ''}: a cost without {'it' if len(missed) == 1 else 'them'} would be too low." if missed else ""
     no_costs = no_road if a.get("costs") and no_road else "" if a.get("costs") else "Give your cost table: the tool Cost table writes an empty one to fill in. The program holds no prices."
     k = stage("costs", money, no_costs)
@@ -162,7 +166,7 @@ def run(a: dict, out: Path, log) -> dict:
         parts += [("transformers and line", con[1]["loss_year_pct"])] if con else []
         beside.append(["Electrical losses, % of the energy", f"{assumed:g}" if assumed is not None else "not in the table", f"{sum(v for _, v in parts):.2f}", " + ".join(f"{n} {v:.2f}" for n, v in parts)])
     if own_gwh:
-        beside.append(["Net energy, GWh a year", f"{lay['p50_gwh']:.2f}", f"{own_gwh:.2f}", "the same layout and wakes, and every other loss as it was"])
+        beside.append(["Energy at the grid connection, GWh a year", f"{as_assumed:.2f}", f"{own_gwh:.2f}", f"of {record.into_the_cables(lay):.2f} that enter the cables: the same layout and wakes, and every other loss as it was"])
     rows = []
     for key, title, _tool in STAGES:
         rows.append([title, made[key]["headline"] if key in made else "Not run", why.get(key, "") if key not in made else ""])
@@ -179,19 +183,19 @@ def run(a: dict, out: Path, log) -> dict:
     done = [title for key, title, _ in STAGES if key in made]
     figures = {"turbines": len(pos), "capacity_mw": lay["capacity_mw"], "energy_gwh": lay["p50_gwh"], "road_km": r["data"]["total_m"] / 1000 if r else None, "unreached": r["data"]["unreached"] if r else None,
                "cable_km": cab["cable_m"] / 1000 if cab else None, "cable_loss_pct": cab["loss_year_pct"] if cab else None, "line_km": km, "line": con[0] if con else None,
-               "line_loss_pct": con[1]["loss_year_pct"] if con else None, "electrical_assumed_pct": assumed, "energy_own_losses_gwh": own_gwh, "energy_for_costs_gwh": counts or lay["p50_gwh"], "concrete_m3": made["foundations"]["data"]["concrete_m3"] * len(pos) if "foundations" in made else None,
+               "line_loss_pct": con[1]["loss_year_pct"] if con else None, "electrical_assumed_pct": assumed, "energy_own_losses_gwh": own_gwh, "energy_for_costs_gwh": counts, "into_the_cables_gwh": record.into_the_cables(lay), "concrete_m3": made["foundations"]["data"]["concrete_m3"] * len(pos) if "foundations" in made else None,
                "capital": m["data"]["capital"] if m else None, "cost_of_energy": m["data"]["cost_of_energy"] if m else None, "irr_pct": m["data"]["irr_pct"] if m else None, "currency": cur or None}
     end = f"{figures['cost_of_energy']:.1f} {cur} per MWh on your costs{', with the roads as straight lines' if straight else ''}" if m else "no cost of energy yet, the table below says why"
     bits = [("no road to any turbine" if len(missed) == len(pos) else f"{figures['road_km']:.1f} km of road" + (f", and none to {len(missed)} of the turbines" if missed else "")) if r else "", f"{figures['cable_km']:.1f} km of cable" if cab else "", f"{km:.1f} km of line" if g else ""]
     return {"headline": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW: " + ", ".join(x for x in bits if x) + ("; " if any(bits) else "") + end + "." + typed,
-            "tiles": [{"k": "Net energy, P50" if lay.get("uncertainty") else "Net energy, indication", "v": f"{lay['p50_gwh']:.0f} GWh a year", "s": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW"},
+            "tiles": [{"k": "Net energy, P50" if lay.get("uncertainty") else "Net energy, indication", "v": f"{counts:.0f} GWh a year", "s": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW"},
                       *([{"k": "Roads", "v": f"{figures['road_km']:.1f} km", "s": f"steepest stretch {r['data']['steepest_pct']:.0f} %"}] if r else []),
                       *([{"k": "Cables", "v": f"{figures['cable_km']:.1f} km", "s": f"{cab['loss_year_pct']:.2f} % of the energy lost"}] if cab else []),
                       *([{"k": "Line to the grid", "v": f"{km:.1f} km", "s": f"{con[0]}: {con[1]['loss_year_pct']:.2f} % lost with the transformers"}] if con else []),
                       *([{"k": "Cost of energy", "v": f"{figures['cost_of_energy']:.1f} {cur}/MWh", "s": f"capital {figures['capital'] / 1e6:.1f} million, your costs"}] if m else [])],
             "tables": [{"title": "Stage by stage", "head": ["Stage", "What came out", "Why not"], "rows": rows, "note": "Each stage is a run of its own tool, with its own folder, figures and limits."},
                        *([{"title": "What the layout assumed, and what this design gives", "head": ["Figure", "Assumed in the layout", "This design", "Made of"], "rows": beside,
-                           "note": f"The costs rest on {'this design' if counts else 'the assumed figure'}." + (" The table losses.csv holds this design's figures: give it to Losses of the wind farm, or type them under Layout and energy." if own_gwh else " Change it under Layout and energy if this design is to count.")}] if beside else [])],
+                           "note": f"The costs rest on {'this design' if a['losses'] == DESIGN and own_gwh else 'the assumed figure'}: one of the two, never both." + (" Layout and energy can count this design's losses in place of the assumed one. The table losses.csv holds them for the tool Losses of the wind farm." if own_gwh else "")}] if beside else [])],
             "cautions": cautions, "notes": ["Example cables, conductors and transformers stand in where you gave none of your own.", "The foundation rests on a rough rule for the loads and on the soil you gave: a geotechnical study decides.",
                                             "The costs are yours. The program holds no price list."],
             "files": [{"file": "turbines.csv", "what": "The positions every stage was given"}, *([{"file": "losses.csv", "what": "The layout's losses with the electrical ones of this design"}] if own_gwh else []), *([{"file": "quantities.csv", "what": "Lengths handed to the cost table"}] if quantities else [])]

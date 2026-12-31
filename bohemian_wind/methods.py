@@ -18,10 +18,18 @@ def _losses_on_a_typed_wind(rec: dict) -> str:
     return f"worked out the losses over the year on a general wind (A {wind[0]:g} m/s, k {wind[1]:g}) and not on this project's own output"
 
 
+def _loss_taken_twice(rec: dict) -> str:
+    """Until 0.8.0-dev, and in the trials before 31 December 2026: a project's own output came with the electrical loss that its layout assumes
+    taken off, and the loss of the cables or of the line was taken off again."""
+    i = rec.get("inputs") or {}
+    own = str(i.get("generation") or "").replace("\\", "/").endswith("layout/hourly_output_typical_year.csv") or (i.get("project") and not i.get("generation"))
+    return "started from an energy that had lost the electrical loss of the layout already, and took the loss off once more" if own else ""
+
+
 # tool: ((number, what a run before it did, or "" for one that the change does not touch), ...)
 CHANGES = {
-    "collector_network": ((2, _losses_on_a_typed_wind),),
-    "grid_connection": ((2, _losses_on_a_typed_wind),),
+    "collector_network": ((2, _losses_on_a_typed_wind), (3, _loss_taken_twice)),
+    "grid_connection": ((2, _losses_on_a_typed_wind), (3, _loss_taken_twice)),
 }
 
 

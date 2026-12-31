@@ -44,6 +44,7 @@ from pathlib import Path
 import numpy as np
 
 from . import APP_NOTICE, __version__, trial
+from .energy import record as energy_record
 
 FOLDER = "layouts"
 MOVED_M = 1.0              # a turbine counts as moved beyond this
@@ -111,6 +112,7 @@ def save(project, name: str) -> dict:
             "parent": rec.get("parent"), "changes": rec.get("changes") or [],
             "figures": {k: lay.get(k) for k in ("n_placed", "capacity_mw", "gross_gwh", "wake_loss_pct", "other_loss_pct", "p50_gwh",
                                                  "capacity_factor")},
+            "energy": energy_record.of(lay),
             "cost": ({k: lay["cost"][k] for k in ("cost_of_energy_per_mwh", "currency", "link_m")} if lay.get("cost") else None),
             "p90_10_year_gwh": (lay.get("uncertainty") or {}).get("p90_10_year"),    # None where it is held back
             "exceedance_withheld": (lay.get("uncertainty") or {}).get("withheld"),
@@ -570,14 +572,21 @@ def p90(project, k: dict) -> tuple:
     return exceedance.kept_layout(k, run)
 
 
+def energy(k: dict) -> dict:
+    """The record of a kept layout's energy (energy/record.py), also for one kept before the record was."""
+    return k.get("energy") or energy_record.of({**k["figures"], "losses": (k.get("basis") or {}).get("losses")})
+
+
 def compare(project, a: str, b: str) -> dict:
     A, B = kept(project, a), kept(project, b)
     fa, fb = A["figures"], B["figures"]
+    ea, eb = energy(A)["electrical"], energy(B)["electrical"]
     (pa, why_a), (pb, why_b) = p90(project, A), p90(project, B)
     rows = {"Turbines": _change(fa["n_placed"], fb["n_placed"]), "Capacity, MW": _change(fa["capacity_mw"], fb["capacity_mw"]),
             "Gross energy, GWh a year": _change(fa["gross_gwh"], fb["gross_gwh"]),
             "Wake loss, %": _change(fa["wake_loss_pct"], fb["wake_loss_pct"]),
             "Other losses, %": _change(fa["other_loss_pct"], fb["other_loss_pct"]),
+            "Of them in cables, transformers and line, %": _change(ea["pct"], eb["pct"]),
             "Net energy P50, GWh a year": _change(fa["p50_gwh"], fb["p50_gwh"]),
             "P90 over 10 years, GWh a year": {**_change(pa, pb), **({"instead": [why_a, why_b]} if why_a or why_b else {})}}
     if A.get("cost") and B.get("cost"):
@@ -592,8 +601,16 @@ def compare(project, a: str, b: str) -> dict:
             rows[label] = _change(sa.get(key), sb.get(key))
     warnings = []
     ba, bb = A["basis"], B["basis"]
+    if ea["how"] != eb["how"]:
+        own, other = (A, B) if ea["how"] == energy_record.CALCULATED else (B, A)
+        warnings.append(f"'{own['name']}' holds the electrical loss of its own cables and line, and '{other['name']}' the one that the table assumes: part of the difference between them comes from that. "
+                        "Give both the same choice in Layout and energy before you compare them.")
+    elif ea["how"] == energy_record.CALCULATED:              # each has cables and a line of its own: that loss belongs to the layout
+        ba, bb = ({**q, "losses": [r for r in q.get("losses") or [] if r.get("group") != "Electrical"]} for q in (ba, bb))
     for what, key in (("wind (mast data, long-term correction or wind map)", "wind"), ("turbine", "turbine"), ("wake model", "wake_model"),
                       ("loss assumptions", "losses"), ("wind map method", "engine")):
+        if key == "losses" and ea["how"] != eb["how"]:
+            continue
         if ba.get(key) != bb.get(key):
             warnings.append(f"The two layouts did not rest on the same {what}: part of the difference between them comes from that, "
                             "not from where the turbines stand.")

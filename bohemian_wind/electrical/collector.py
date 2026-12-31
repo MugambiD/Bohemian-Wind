@@ -415,7 +415,7 @@ def sized(name: str, edges: list, D: np.ndarray, cables: list, *, kv: float, tur
         if not by_value:
             return min(fits, key=lambda c: c.amps)
         I = amps[k] / side[k]                                                                      # noqa: E741
-        lost = lambda c: 3 * I ** 2 * c.r * 1e-6 * duration.loss_factor * 8760.0                   # noqa: E731, B023  (MWh a year for each km)
+        lost = lambda c: 3 * I ** 2 * c.r * 1e-6 * duration.loss_factor * float(duration.hours.sum())      # noqa: E731, B023  (MWh a year for each km)
         return min(fits, key=lambda c: 1000.0 * c.price + lost(c) * loss_value * life_factor)
     out = Sized(name, edges, length, behind, [pick(k, amps[k] / side[k]) for k in range(len(edges))], side)
     p = np.full((n - 1, 1), turbine_mw)

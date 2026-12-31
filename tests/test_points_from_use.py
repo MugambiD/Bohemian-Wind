@@ -2,21 +2,26 @@
 
 Written from the report of a run on a real site; the tests use invented records only."""
 import json
-from types import SimpleNamespace
 
 import pytest
 
 from bohemian_wind import reporting, review
 from bohemian_wind.flow import cfd
+from bohemian_wind.project import Project
 from bohemian_wind.reports import build
 
 
-def _project(tmp_path, runs, map_at="2026-12-23T03:00:00"):
+def _project(tmp_path, runs, map_at="2026-12-23 03:00:00"):
+    """A project with a wind map, and runs of an earlier version: their records say when they ran and not what they rest on."""
+    p = Project.create(tmp_path / "P", "P")
+    p.s["results"]["map"] = {"at": map_at, "inputs": p.inputs("map")}
+    p.save()
     for key, at, data in runs:
-        d = tmp_path / "tools" / f"{key}_{at.replace(':', '')}"
+        d = p.folder / "tools" / f"{key}_{at.replace('-', '').replace(':', '').replace(' ', '-')}"
         d.mkdir(parents=True)
-        (d / "run.json").write_text(json.dumps({"tool": key, "at": at, "inputs": {}, "result": {"data": data}}))
-    return SimpleNamespace(folder=tmp_path, result=lambda s: {"at": map_at} if s == "map" else None, stale_reason=lambda s: "")
+        (d / "run.json").write_text(json.dumps({"tool": key, "title": key, "at": at, "inputs": {"project": str(p.folder)}, "result": {"data": data}}))
+    assert not p.stale_reason("map")
+    return p
 
 
 def test_the_top_anemometer_and_the_one_worked_from_are_told_apart():
@@ -27,26 +32,26 @@ def test_the_top_anemometer_and_the_one_worked_from_are_told_apart():
 
 
 def test_two_wind_maps_that_part_leave_an_open_point(tmp_path):
-    p = _project(tmp_path, [("flow_compare", "2026-12-23T04:00:00", {"look_share_pct": 76.0, "name_a": "Linear", "name_b": "Atlas"})])
+    p = _project(tmp_path, [("flow_compare", "2026-12-23 04:00:00", {"look_share_pct": 76.0, "name_a": "Linear", "name_b": "Atlas"})])
     pts = review.flow_points(p)
     assert len(pts) == 1 and "76 %" in pts[0] and "Linear against Atlas" in pts[0]
 
 
 def test_maps_that_agree_or_a_comparison_older_than_the_map_leave_none(tmp_path):
-    assert review.flow_points(_project(tmp_path / "a", [("flow_compare", "2026-12-23T04:00:00", {"look_share_pct": 3.0})])) == []
-    assert review.flow_points(_project(tmp_path / "b", [("flow_compare", "2026-12-23T02:00:00", {"look_share_pct": 76.0})])) == []
+    assert review.flow_points(_project(tmp_path / "a", [("flow_compare", "2026-12-23 04:00:00", {"look_share_pct": 3.0})])) == []
+    assert review.flow_points(_project(tmp_path / "b", [("flow_compare", "2026-12-23 02:00:00", {"look_share_pct": 76.0})])) == []
     assert review.flow_points(_project(tmp_path / "c", [])) == []
 
 
 def test_methods_far_apart_at_the_turbines_leave_an_open_point(tmp_path):
     flow = [{"key": "linear", "mean_ms": 7.0, "mean_at_turbines_ms": 7.0}, {"key": "atlas", "mean_ms": 7.1, "mean_at_turbines_ms": 7.7}]
-    p = _project(tmp_path, [("model_lineup", "2026-12-23T04:00:00", {"flow": flow})])
+    p = _project(tmp_path, [("model_lineup", "2026-12-23 04:00:00", {"flow": flow})])
     pts = review.flow_points(p)
     assert len(pts) == 1 and "7.00 to 7.70 m/s at the turbines" in pts[0] and "10 %" in pts[0]
 
 
 def test_a_report_on_the_wind_alone_names_them_too(tmp_path):
-    p = _project(tmp_path, [("flow_compare", "2026-12-23T04:00:00", {"look_share_pct": 76.0, "name_a": "Linear", "name_b": "Atlas"})])
+    p = _project(tmp_path, [("flow_compare", "2026-12-23 04:00:00", {"look_share_pct": 76.0, "name_a": "Linear", "name_b": "Atlas"})])
     stg = [{"key": "measure", "title": "Measure", "open": []}, {"key": "design", "title": "Design", "open": review.flow_points(p)}]
     assert [t for t, _ in reporting.open_points(p, ("measure",), stg)] == ["Design"]
     assert len(reporting.open_points(p, ("measure", "design"), stg)) == 1                                    # and not twice where Design is covered

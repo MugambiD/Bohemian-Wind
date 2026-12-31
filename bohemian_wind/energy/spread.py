@@ -13,6 +13,10 @@ layout of 306 GWh. This finds the best the project has:
 less, as an exponential of the output (the change of the weights that says the least beyond the energy it has to meet). No
 hour's output is changed, so the farm never runs above its rated power and never below nought.
 
+It is the output that enters the cables: after the wakes and every other loss of the layout, and before its electrical loss. That loss is
+what the cables, the transformers and the line are worked out for, so what the layout assumes for it is not taken off here
+(energy/record.py). The year has 8,766 hours, the average year that the P50 of a layout stands for.
+
 [COMPLIANCE] A spread over the hours for screening losses, not a forecast of any hour.
 """
 from __future__ import annotations
@@ -32,7 +36,7 @@ LEAST_HOURS = 2000            # with fewer measured hours the wind climate says 
 @dataclass
 class Spread:
     share: np.ndarray             # output over the installed power, 0 to 1
-    hours: np.ndarray             # hours a year at each; they add up to 8,760
+    hours: np.ndarray             # hours a year at each; they add up to 8,766
     source: str                   # in words, for the notes and the first line of a tool
     own: bool = True              # from the project; False: a wind that somebody typed
 
@@ -61,15 +65,16 @@ def weighted(share: np.ndarray, weight: np.ndarray, target: float) -> np.ndarray
     return mean(0.5 * (lo + hi))[1]
 
 
-def _typical(f: Path, mw: float) -> Spread | None:
+def _typical(f: Path, mw: float, cf: float) -> Spread | None:
     with open(f, encoding="utf-8-sig", newline="") as fh:
-        x = np.array([float(r["net_mw"]) for r in csv.DictReader(fh)])
-    if len(x) < 8000:
+        x = np.array([float(r["net_mw"]) for r in csv.DictReader(fh)]) / mw
+    if len(x) < 8000 or not x.mean() > 0:
         return None
-    return Spread(np.clip(x / mw, 0, 1), np.full(len(x), 8760.0 / len(x)), "the layout's typical year, hour by hour")
+    return Spread(np.clip(x * cf / x.mean(), 0, 1), np.full(len(x), HOURS_P50 / len(x)), "the layout's typical year, hour by hour")
 
 
-def _measured(f: Path, mw: float, cf: float) -> Spread | None:
+def _measured(f: Path, mw: float, cf: float, upon: float) -> Spread | None:
+    """upon: the output that enters the cables over the net output in the file."""
     months, x = [], []
     with open(f, encoding="utf-8-sig", newline="") as fh:
         for r in csv.DictReader(fh):
@@ -78,14 +83,14 @@ def _measured(f: Path, mw: float, cf: float) -> Spread | None:
                 x.append(float(r["net_mw"]))
     if len(x) < LEAST_HOURS:
         return None
-    m, x = np.array(months), np.clip(np.array(x) / mw, 0, 1)
+    m, x = np.array(months), np.clip(np.array(x) * upon / mw, 0, 1)
     days = np.array([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], dtype=float)
     n = np.bincount(m, minlength=13)[1:]
     w = (days / np.maximum(n, 1))[m - 1]
     gone = [MONTHS[i] for i in range(12) if not n[i]]
     text = f"the {len(x):,} hours of output that the mast measured, weighted to the year's energy of the layout" + (
         f"; no hour of {' and '.join(gone) if len(gone) < 3 else str(len(gone)) + ' calendar months'} was measured, so the other months stand for {'it' if len(gone) == 1 else 'them'}" if gone else "")
-    return Spread(x, 8760.0 * weighted(x, w, cf), text)
+    return Spread(x, HOURS_P50 * weighted(x, w, cf), text)
 
 
 def _climate(project, lay: dict, cf: float) -> Spread:
@@ -106,7 +111,7 @@ def _climate(project, lay: dict, cf: float) -> Spread:
     out = np.append(np.clip(out, 0, 1), 0.0)                                 # above cut-out: no output
     p = np.append(p, max(0.0, 1.0 - p.sum()))
     out = out * min(1.0, max(0.5, cf / max(float((out * p).sum()), 1e-9)))   # the wakes and the other losses take their share of every hour
-    return Spread(out, 8760.0 * weighted(out, p, cf), f"the project's own wind climate at hub height ({u:.1f} m/s, k {k:.1f}) through {curve}, weighted to the year's energy of the layout")
+    return Spread(out, HOURS_P50 * weighted(out, p, cf), f"the project's own wind climate at hub height ({u:.1f} m/s, k {k:.1f}) through {curve}, weighted to the year's energy of the layout")
 
 
 def _shape(c: dict) -> float:
@@ -123,16 +128,17 @@ def _shape(c: dict) -> float:
 
 
 def of_project(project) -> Spread:
-    """The spread of a project's layout. ValueError when the project has no layout, or nothing to spread it by."""
+    """The spread of what a project's layout feeds into its cables. ValueError when the project has no layout, or nothing to spread it by."""
+    from . import record  # noqa: PLC0415
     lay = project.result("layout")
     if not lay:
         raise ValueError("The project has no layout yet: run Layout and energy first.")
-    mw, h = float(lay["capacity_mw"]), lay.get("hourly") or {}
-    cf = float(lay["p50_gwh"]) * 1000.0 / HOURS_P50 / mw
+    mw, h, enters = float(lay["capacity_mw"]), lay.get("hourly") or {}, record.into_the_cables(lay)
+    cf = enters * 1000.0 / HOURS_P50 / mw
     typical, measured = (project.folder / str(h.get(k) or "none") for k in ("typical_csv", "measured_csv"))
-    got = _typical(typical, mw) if typical.is_file() else None
+    got = _typical(typical, mw, cf) if typical.is_file() else None
     if got is None and measured.is_file():
-        got = _measured(measured, mw, cf)
+        got = _measured(measured, mw, cf, enters / float(lay["p50_gwh"]))
     if got is None:
         got = _climate(project, lay, cf)
     return got

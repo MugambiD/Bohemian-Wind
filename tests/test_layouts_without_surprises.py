@@ -110,9 +110,11 @@ def test_a_restore_says_first_which_settings_it_brings_back(mine):
 def test_what_has_changed_outside_the_settings_is_said_too(mine):
     p = mine
     layouts.save(p, "A")
-    p.run("longterm", log=quiet)
-    q = layouts.before_restoring(p, "A")
-    assert "run again after it" in q["why_stale"] or "out of date" in q["why_stale"]
+    p.run("map", log=quiet)
+    assert layouts.before_restoring(p, "A")["why_stale"] == ""                      # the same wind map, worked out once more
+    p.update("data", {"direction_offset_deg": 12.0})
+    p.run("map", log=quiet)
+    assert "has changed since" in layouts.before_restoring(p, "A")["why_stale"]
 
 
 def test_the_layout_of_now_is_kept_first_unless_nobody_wants_it(mine):

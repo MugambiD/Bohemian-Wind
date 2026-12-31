@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..energy import EnergyError, production, series
+from ..energy import A_YEAR, EnergyError, production, series
 from ..notices import FOOT
 from . import Param, Tool, ToolError, common, register, remark
 
@@ -92,7 +92,7 @@ def _run(a: dict, out: Path, log) -> dict:
     rows.append(["All", f"{total:.2f}", pc(mean), "", ""] + (["", "", ""] if ranges else []))
     tables = [{"title": f"Month by month ({s.column.replace('_mw', '').replace('_', ' ')})", "head": head, "rows": rows,
                "note": "Capacity factors. A poor day is passed on nine days of ten, a good one on one day of ten." + (
-                   f" The lowest and the highest are the same calendar month in different years of the record, months with {100 * production.MONTH_SHARE:.0f} % of their hours or more." if ranges else "")},
+                   f" The lowest and the highest are the same calendar month in different years of the record, months with {100 * production.MONTH_SHARE:.0f} % of their hours or more." if ranges else "") + (f" {A_YEAR}" if s.is_year else "")},
               {"title": "Mean output by month and hour of the day, MW", "head": ["Month"] + [f"{i:02d}" for i in range(24)],
                "rows": [[series.MONTHS[i]] + ["" if np.isnan(v) else f"{v:.1f}" for v in grid["mw"][i]] for i in range(12)]}]
     common.write_csv(out / "month_by_hour_mw.csv", ["month"] + [f"h{i:02d}" for i in range(24)], [[i + 1] + ["" if np.isnan(v) else f"{v:.6f}" for v in grid["mw"][i]] for i in range(12)])
@@ -108,7 +108,7 @@ def _run(a: dict, out: Path, log) -> dict:
         dr = [[nm, f"{e / 1000:.2f}", f"{100 * e / 1000 / total if total else 0:.1f}", f"{100 * q / (d['hours'].sum() + d['no_direction_hours']):.1f}"] for nm, e, q in zip(names, d["mwh"], d["hours"])]
         if d["no_direction_hours"]:
             dr.append(["No direction measured", f"{d['no_direction_mwh'] / 1000:.2f}", f"{100 * d['no_direction_mwh'] / 1000 / total:.1f}", f"{100 * d['no_direction_hours'] / (d['hours'].sum() + d['no_direction_hours']):.1f}"])
-        tables.append({"title": "The farm by wind direction", "head": ["Wind from", unit, "% of the energy", "% of the time"], "rows": dr})
+        tables.append({"title": "The farm by wind direction", "head": ["Wind from", unit, "% of the energy", "% of the time"], "rows": dr, "note": A_YEAR if s.is_year else ""})
         common.write_csv(out / "farm_by_direction.csv", ["sector_centre_deg", "gwh", "hours"], [[f"{c:g}", f"{e / 1000:.6f}", f"{q:g}"] for c, e, q in zip(d["centres"], d["mwh"], d["hours"])]
                          + [["none", f"{d['no_direction_mwh'] / 1000:.6f}", f"{d['no_direction_hours']:g}"]])
         files.append({"file": "farm_by_direction.csv", "what": "The farm's energy by wind direction"})

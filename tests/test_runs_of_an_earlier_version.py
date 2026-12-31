@@ -36,7 +36,7 @@ def as_0_8_0_left_it(p, losses=None) -> None:
     """The records as that version wrote them: no number of a method, no marks, no project among the inputs of the cables and the line."""
     for f in sorted((p.folder / "tools").glob("design_chain_*/*/run.json")):
         r = json.loads(f.read_text(encoding="utf-8"))
-        for k in ("method", "rests_on", "result_mark"):
+        for k in ("method", "rests_on", "result_mark", "question"):
             r.pop(k, None)
         if r["tool"] in (CABLES, LINE):
             r["inputs"].pop("project", None)
@@ -61,7 +61,7 @@ def project(made):
 def test_every_run_keeps_the_number_of_its_method(made):
     now, older, earlier = works.runs(made)
     assert {CABLES, LINE} <= set(now) and not older and not earlier
-    assert now[CABLES][1]["method"] == methods.number(CABLES) == 2 and now["access_roads"][1]["method"] == 1
+    assert now[CABLES][1]["method"] == methods.number(CABLES) == 3 and now["access_roads"][1]["method"] == 1
 
 
 def test_the_report_names_the_run_says_why_and_leaves_its_figures_out(project, tmp_path):

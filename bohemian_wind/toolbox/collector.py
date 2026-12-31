@@ -24,22 +24,49 @@ def assumptions(a: dict, own_cables: bool) -> dict:
     return rows_table(rows)
 
 
+def own_year(a: dict) -> str | None:
+    """The project whose own output the hours are: the one that is given, or the one whose layout wrote the file of hours. Such a file holds
+    the energy after the electrical loss that the layout counts, and that loss is what is worked out here."""
+    f = a.get("generation")
+    if not f:
+        return a.get("project")
+    from ..project import Project, ProjectError  # noqa: PLC0415
+    home = Path(str(f)).resolve().parent.parent
+    if not (home / "project.json").is_file():
+        return None
+    try:
+        p = Project.open(home)
+        own = ((p.result("layout") or {}).get("hourly") or {}).get("typical_csv")
+        return str(home) if own and (home / own).resolve() == Path(str(f)).resolve() else None
+    except (ProjectError, OSError):
+        return None
+
+
 def duration_of(a: dict, rated_mw: float) -> flow.Duration:
-    if a.get("generation"):
+    home = own_year(a)
+    if a.get("generation") and not home:
         mw = _column(a["generation"], ("net_mw", "generation_mw", "mw"), "generation")
         if mw.size < 8000:
             raise ToolError(f"{Path(a['generation']).name} holds {mw.size:,} hours; about a year (8,760) is needed.")
         if mw.max() > 1.02 * rated_mw:
             raise ToolError(f"{Path(a['generation']).name} goes up to {mw.max():.1f} MW, more than the {rated_mw:g} MW of these turbines: are the number and the rated power right?")
         return flow.from_hours(mw, rated_mw)
-    if a.get("project"):                                              # no year of hours given: what the project itself knows of its output
+    if home:                                                          # what the project itself knows of its output, before the electrical loss
         from ..energy import EnergyError, spread  # noqa: PLC0415
         from ..project import Project, ProjectError  # noqa: PLC0415
         try:
-            s = spread.of_project(Project.open(a["project"]))
+            p = Project.open(home)
+            s = spread.of_project(p)
+            mw = float(p.result("layout")["capacity_mw"])
         except (ProjectError, EnergyError, ValueError, KeyError) as e:
             raise ToolError(f"The output of the project's layout could not be read: {e} Give an hourly generation, or take the project out to use a wind you type.") from e
-        return flow.from_shares(s.share, s.hours, s.source)
+        said = s.source
+        if abs(rated_mw / mw - 1.0) > 0.02:                           # another wind farm than the one that was worked out
+            if not a.get("scale_output"):
+                raise ToolError(f"The project's layout has {mw:g} MW and {rated_mw:g} MW are given here. Its output is not brought to another size without your word: give the power of the layout, "
+                                f"or tick “{SCALE.label}” under More settings.")
+            said += f"; brought from the layout's {mw:g} MW to {rated_mw:g} MW, as you asked: another wind farm has other wakes"
+        return flow.from_shares(s.share, s.hours, said, year_h=float(s.hours.sum()))
     return flow.from_weibull(float(a["weibull_a"]), float(a["weibull_k"]), rated=float(a["rated_speed_ms"]))
 
 
@@ -48,7 +75,9 @@ def typed_wind(dur: flow.Duration) -> str:
     return f" The losses over the year rest on {dur.typed}, typed in the form and not taken from a project." if dur.typed else ""
 
 
-PROJECT = Param("project", "Or a project", "folder", help="Optional: its layout's own output through the year, when there is no hourly file of a whole year. The year's energy is then that of the layout.")
+SCALE = Param("scale_output", "Bring the project's output to this power", "bool", default=False, advanced=True, help="Only for a wind farm of another size than the project's layout. The output is then the layout's, hour by hour, "
+              "times the power given over the layout's. Its wakes and its places stay the layout's, so it is a rough guess.")
+PROJECT = Param("project", "Or a project", "folder", help="Optional: its layout's own output through the year, after the wakes and every other loss and before the electrical one.")
 
 
 def cables_of(a: dict, kv: float) -> tuple:
@@ -244,7 +273,7 @@ register(Tool(
      Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv, for the losses over the year. Without it the project below is used, and without a project the wind climate you type."),
      PROJECT,
      Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
-     Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6),
+     Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6), SCALE,
      Param("voltage_kv", "Voltage", "number", default=33.0, unit="kV", low=1, high=150),
      Param("loss_value", "Value of a lost MWh", "number", low=0, high=1e6, help="Optional, with prices in the cable table: each stretch then gets the cable that costs least over the life."),
      Param("max_per_string", "Most turbines to a cable", "integer", low=1, high=100, advanced=True, help="Empty: as many as the largest cable carries."),

@@ -1033,8 +1033,11 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     doc.kv(_energy_rows(lay)[:5], caption="From gross to net energy")
     doc.figure(fg.cascade(lay["gross_gwh"], lay.get("after_wake_gwh", lay["gross_gwh"] * (1 - lay["wake_loss_pct"] / 100)), lay["p50_gwh"]),
                "Gross energy, energy after wakes, and net energy", 10.5)
-    doc.table(["Group", "Loss", "%", "Basis"], [[x["group"], x["item"], f"{x['pct']:.1f}", x["basis"]] for x in lay.get("losses") or []],
-              widths=[3.0, 4.6, 1.2, 7.1], caption="Losses other than wakes (developer assumptions)", numeric_from=2)
+    from ..energy import record  # noqa: PLC0415
+    rec = record.of(lay)
+    doc.table(["Group", "Loss", "%", "GWh a year", "Basis"], [[x["group"], x["item"], f"{x['pct']:.2f}" if x["electrical"] else f"{x['pct']:.1f}", f"{x['gwh']:.1f}", x["basis"]] for x in rec["losses"]],
+              widths=[2.7, 4.2, 1.2, 1.7, 6.1], caption="Losses other than wakes, each taken once from what the one before leaves", numeric_from=2)
+    doc.p(f"The energy at the grid connection is {rec['at_grid_gwh']:.1f} GWh in an average year of {rec['hours_per_year']:,.0f} hours, {record.in_words(lay)}.")
     doc.table(["Turbine", "Free wind, m/s", "Gross, MWh", "Wake loss, %", "Net P50, MWh", "Capacity factor, %", "From mast, km",
                "Wind σ, % of speed" if held else "Energy σ, %"],
               [[p["id"], f"{p['free_ws']:.2f}", f"{p['gross_mwh']:,.0f}", f"{p['wake_loss_pct']:.1f}", f"{p['p50_mwh']:,.0f}",

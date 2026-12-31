@@ -49,10 +49,11 @@ def test_no_typical_year_and_the_reason(without_december):
 
 
 def test_the_spread_is_the_projects_own_and_gives_the_layouts_energy(without_december):
+    """The output that enters the cables: the layout's energy with its assumed electrical loss given back (energy/record.py)."""
     lay = without_december.result("layout")
     s = spread.of_project(without_december)
-    cf = lay["p50_gwh"] * 1000 / 8766 / lay["capacity_mw"]
-    assert abs(s.capacity_factor - cf) < 1e-6 and abs(s.hours.sum() - 8760) < 1e-6
+    cf = lay["p50_gwh"] / 0.975 * 1000 / 8766 / lay["capacity_mw"]
+    assert abs(s.capacity_factor - cf) < 1e-6 and abs(s.hours.sum() - 8766) < 1e-6
     assert s.share.min() >= 0 and s.share.max() <= 1 and "no hour of December was measured" in s.source
     d = flow.from_shares(s.share, s.hours, s.source)
     assert abs(d.capacity_factor - cf) < 1e-3 and not d.typed
@@ -70,7 +71,7 @@ def test_the_chain_and_the_tools_rest_on_it_and_a_typed_wind_is_named_first(with
     assert "do not rest on this project" not in rec["headline"] and "no hour of December was measured" in rec["data"]["year_from"]
     grid = json.loads(next((tmp_path / "chain").glob("6 */run.json")).read_text(encoding="utf-8"))["result"]
     made = next(iter(grid["data"]["connections"].values()))["made_mwh"]
-    assert abs(made / 1000 / lay["p50_gwh"] - 8760 / 8766) < 0.002                       # one energy in every report of the project
+    assert abs(made / 1000 / (lay["p50_gwh"] / 0.975 * (1 - rec["data"]["cable_loss_pct"] / 100)) - 1) < 1e-6            # one energy in every report of the project
     given = {"turbines": str(p.folder / "layout" / "turbines.csv"), "rated_mw": lay["capacity_mw"] / lay["n_placed"]}
     own = toolbox.run("collector_network", {**given, "project": str(p.folder)}, out=tmp_path / "own", log=quiet)["result"]
     typed = toolbox.run("collector_network", given, out=tmp_path / "typed", log=quiet)["result"]

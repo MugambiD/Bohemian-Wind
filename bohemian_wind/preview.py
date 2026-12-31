@@ -37,7 +37,7 @@ class Context:
     """What a preview needs from the project, read once for a completed layout run and kept while it stands."""
 
     def __init__(self, project):
-        from .energy import assess, budget  # noqa: PLC0415
+        from .energy import assess, budget, record  # noqa: PLC0415
         from .energy.turbine import air_density, generic_model  # noqa: PLC0415
         from . import climate as _climate  # noqa: PLC0415
         lay = project.result("layout")
@@ -76,7 +76,7 @@ class Context:
         mean_speed = np.asarray(A, dtype=float) * np.array([math.gamma(1.0 + 1.0 / max(float(kk), 0.5)) for kk in k])
         ct = np.clip(np.asarray(wt.ct(np.clip(mean_speed, 3.0, 25.0)), dtype=float), 0.05, 0.95)
         self.deficit0 = 1.0 - np.sqrt(1.0 - ct)                    # per sector, right behind the rotor
-        self.other = float(budget.loss_factor(project.s["layout"].get("losses")))
+        self.other = float(budget.loss_factor(record.losses_of(project)))
         self.wake_name = lay.get("wake_model_name") or lay.get("wake_model") or ""
         self.base = [{"id": q["id"], "lat": float(q["lat"]), "lon": float(q["lon"]), "p50_mwh": float(q["p50_mwh"]),
                       "wake_loss_pct": float(q.get("wake_loss_pct") or 0.0)} for q in lay["positions"]]

@@ -6,6 +6,9 @@ Turbines are generic: power and thrust curves from rotor diameter and rating (Py
 [COMPLIANCE] A developer estimate, not an accredited or bankable energy yield assessment.
 """
 
+# under every table that adds up the hours of a year without 29 February
+A_YEAR = "This is a year of 8,760 hours. The yearly energy of a layout is for the average year of 8,766, leap years counted, which is 0.07 % more."
+
 
 class EnergyError(RuntimeError):
     pass

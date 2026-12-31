@@ -403,6 +403,8 @@ def _from_the_project(project, tool_key: str) -> dict:
         except (TypeError, ValueError):
             return False
     out = {k: v for k, v in from_project(project).items() if k in keys and k not in OF_ITS_OWN.get(tool_key, ()) and fits(k, v)}
+    if tool_key in ("collector_network", "grid_connection"):
+        out.pop("generation", None)                # they take the project's own output by themselves, before the electrical loss (energy/spread.py)
     if "generation" in out and tool_key in WHOLE_YEAR and not _whole_year(project):
         out.pop("generation")                      # only the measured months: these tools need every hour of a year, or take the project's own load instead
     if tool_key == "mast_position" and (project.folder / "terrain" / "grid.npz").is_file():
@@ -465,6 +467,13 @@ def _of_the_layout(project, tool_key: str) -> dict:
     out = {}
     if tool_key == "grid_connection" and lay.get("capacity_mw"):
         out["farm_mw"] = round(float(lay["capacity_mw"]), 3)
+        cab = standing.now(project).run_of("collector_network", True)      # what is lost, and made, in the cables before the substation
+        if cab and not cab[2]:
+            from .energy import record  # noqa: PLC0415
+            net = (record.data_of(cab[0]).get("layouts") or {}).get(record.LAYOUT) or {}
+            out.update({"collector_loss_pct": net.get("loss_year_pct"), "collector_mvar": net.get("charging_mvar")})
+    if tool_key == "design_chain" and project.s["layout"].get("electrical") == "calculated":
+        out["losses"] = "as this design gives"
     if tool_key == "collector_network" and t.get("rated_kw"):
         out["rated_mw"] = round(float(t["rated_kw"]) / 1000.0, 3)
     if tool_key in ("turbine_operation", "turbine_density", "turbine_suitability") and str(project.s["layout"].get("turbine") or "").endswith("]"):

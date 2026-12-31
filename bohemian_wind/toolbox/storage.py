@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..energy import A_YEAR
 from . import Param, Tool, ToolError, common, register
 from .demand import HOURS, _column, year_of
 from .demand import _example as demand_example
@@ -117,7 +118,7 @@ def run(a: dict, out: Path, log) -> dict:
                   {"k": "Imports", "v": f"{gwh(s['imported'])} GWh", "s": f"{gwh(none['imported'])} without the battery"},
                   {"k": "Curtailed", "v": f"{gwh(s['curtailed'])} GWh", "s": f"{gwh(none['curtailed'])} without the battery"},
                   {"k": "Lost in the battery", "v": f"{gwh(s['lost'])} GWh", "s": f"{100 * rt:g} % round trip"}],
-        "tables": [{"title": "Without and with the battery", "head": ["A year", "Without", "With"], "rows": before_after},
+        "tables": [{"title": "Without and with the battery", "head": ["A year", "Without", "With"], "rows": before_after, "note": A_YEAR},
                    {"title": "Other sizes at the same power", "head": ["Energy, MWh", "Hours at full power", "Given back, GWh", "Curtailed, GWh", "Imported, GWh", "Full cycles a year"], "rows": sizes}],
         "cautions": cautions,
         "notes": [f"Every hour balances: generation = used + exported + curtailed + charged (off by {off_g:.6f} MWh over the year); demand = used + battery + imported (off by {off_d:.6f} MWh).",

@@ -104,8 +104,9 @@ def from_hours(mw, rated_mw: float, levels: int = 101) -> Duration:
     return from_shares(np.asarray(mw, dtype=float) / rated_mw, np.ones(np.size(mw)), f"hourly output ({np.size(mw):,} hours)", levels)
 
 
-def from_shares(share, hours, source: str, levels: int = 101) -> Duration:
-    """From the output as a share of the installed power, with the hours a year it stands for. The hours are brought to 8,760."""
+def from_shares(share, hours, source: str, levels: int = 101, year_h: float = 8760.0) -> Duration:
+    """From the output as a share of the installed power, with the hours a year it stands for. The hours are brought to year_h: 8,760 for a
+    file of hours, and 8,766, the average year of a P50, for a project's own output."""
     f, w = np.clip(np.asarray(share, dtype=float), 0.0, 1.0), np.asarray(hours, dtype=float)
     x = np.linspace(0, 1, levels)
     pos = f * (levels - 1)
@@ -113,7 +114,7 @@ def from_shares(share, hours, source: str, levels: int = 101) -> Duration:
     h = np.zeros(levels)
     np.add.at(h, lo, w * (1 - (pos - lo)))
     np.add.at(h, lo + 1, w * (pos - lo))
-    return Duration(x, h * 8760.0 / w.sum(), source)
+    return Duration(x, h * year_h / w.sum(), source)
 
 
 def from_weibull(scale: float, shape: float, *, cut_in: float = 3.0, rated: float = 12.0, cut_out: float = 25.0, levels: int = 101) -> Duration:

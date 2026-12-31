@@ -144,6 +144,11 @@ class Job:
                 "result": self.result if self.status == "done" else None}
 
 
+def _step(row: dict) -> str:
+    """A row of what is out of date (standing.plan) as a step of a run."""
+    return row["key"] if row["kind"] == "calc" else f"tool:{row['key']}"
+
+
 def project_id(folder) -> str:
     """The short name a window calls its project by: the same folder always gives the same one."""
     return hashlib.sha256(os.path.normcase(str(Path(folder).resolve())).encode("utf-8")).hexdigest()[:12]
@@ -526,13 +531,13 @@ class App:
 
     def update(self, body: dict) -> dict:
         """Brings what is out of date up to date, in the order in which one result rests on the other. A long calculation runs when it is named."""
-        rows = standing.plan(self.need_project())
-        steps = [r["key"] if r["kind"] == "calc" else f"tool:{r['key']}" for r in standing.chosen(rows, [str(k) for k in body.get("also") or []])]
+        rows, also = standing.plan(self.need_project()), [str(k) for k in body.get("also") or []]
+        steps = [_step(r) for r in standing.chosen(rows, also)]
         if not steps:
             raise ProjectError("Nothing is out of date." if not rows else "What is out of date takes long: tick what is to run.")
-        return self.start(steps, update=True)
+        return self.start(steps, update=True, also=also)
 
-    def start(self, steps: list, update: bool = False) -> dict:
+    def start(self, steps: list, update: bool = False, also=()) -> dict:
         project = self.need_project()
         steps = [s for s in steps if s in Project.RUNNERS or s == "compare" or s.startswith("tool:")]   # the six steps, the buildings, the model comparison, a tool that is brought up to date
         if not steps:
@@ -549,9 +554,11 @@ class App:
         def work():
             with self.lock, stopping.heed(job.halt.is_set):
                 project.halt, project.reports_with_runs = job.halt.is_set, False       # a run calculates; a report is made on the Reports page
-                end, failed = {"status": "done"}, []
+                end, failed, ran, once_more = {"status": "done"}, [], [], update
+                todo = list(steps)
                 with project.reports_at_end(job.say):
-                    for step in steps:
+                    while todo:
+                        step = todo.pop(0)
                         if job.halt.is_set():        # asked for in the moment an earlier calculation of this run finished
                             end = {"status": "error", "kind": "cancelled", "error": f"The run was stopped after {modules.title(job.done[-1])}. What had finished is kept, and nothing more was started."
                                    if job.done else "The run was stopped before it began."}
@@ -561,9 +568,9 @@ class App:
                             if step == "compare":          # the model comparison, run as one of a workflow's calculations
                                 workflows.run_one(project, "compare", log=job.say)
                             elif step.startswith("tool:"):
-                                standing.bring(project, step[5:], log=job.say, stop=job.halt.is_set)
+                                ran += [step[5:]] if standing.bring(project, step[5:], log=job.say, stop=job.halt.is_set) else []
                             elif update:
-                                standing.bring(project, step, log=job.say)
+                                ran += [step] if standing.bring(project, step, log=job.say) else []
                             else:
                                 project.run(step, log=job.say)
                             job.done.append(step)
@@ -582,6 +589,9 @@ class App:
                             job.say(traceback.format_exc())
                             end = {"status": "error", "error": f"Something went wrong in this step ({type(e).__name__}: {e}). The details are in the working log."}
                             break
+                        if once_more and not todo and not failed:          # what this update itself has put out of date: a layout that counts the loss of its own cables
+                            once_more, todo = False, [_step(r) for r in standing.once_more(project, ran, also=also)]
+                            job.steps = job.steps + todo
                 if failed and end["status"] == "done":
                     end = {"status": "error", "error": f"{len(job.done)} of {len(steps)} were brought up to date. What could not run: " + " ".join(failed)}
                 project.halt = None

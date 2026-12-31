@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..energy import EnergyError, budget, losses, series
+from ..energy import A_YEAR, EnergyError, budget, losses, record, series
 from . import Param, Tool, ToolError, common, register, remark
 from .demand import _column, year_of
 from .. import tables
@@ -74,7 +74,7 @@ def _project(folder) -> dict:
     lay = p.result("layout")
     if not lay:
         raise ToolError("This project has no layout yet: run Layout and energy first, or leave the project out and give the figures.")
-    return {"table": p.s["layout"].get("losses"), "capacity_mw": lay["capacity_mw"], "after_wake_gwh": lay.get("after_wake_gwh"), "gross_gwh": lay["gross_gwh"],
+    return {"table": record.losses_of(p), "capacity_mw": lay["capacity_mw"], "after_wake_gwh": lay.get("after_wake_gwh"), "gross_gwh": lay["gross_gwh"],
             "wake_pct": lay["wake_loss_pct"], "carry": h["carry"] * h["factor"] if (h := lay.get("hourly") or {}).get("carry") and h.get("factor") else None,
             "height_m": p.climate().get("height_m")}
 
@@ -197,7 +197,7 @@ def _run(a: dict, out: Path, log) -> dict:
     if rows:
         tables.append({"title": "What each takes", "head": ["Loss", f"Before, {unit}", "Lost, GWh", "%", "% if it were the only one", "Records touched"],
                        "rows": [[x["item"], f"{x['before'] / 1000:.2f}", f"{x['loss'] / 1000:.2f}", _pct(x["pct"]), _pct(x["alone_pct"]), "all" if x["records"] is None else f"{x['records']:,}"] for x in rows],
-                       "note": "Losses that follow the hours meet each other: one taken later finds less to take than it would alone."})
+                       "note": "Losses that follow the hours meet each other: one taken later finds less to take than it would alone." + (f" {A_YEAR}" if s is not None and s.is_year else "")})
     tables.append({"title": "Not considered", "head": ["Loss", "What that means"], "rows": [[losses.NAMES[k], "counted as nought; nobody looked"] for k in missing],
                    "note": "A loss that was not looked at is not a loss that is not there."})
     if found:

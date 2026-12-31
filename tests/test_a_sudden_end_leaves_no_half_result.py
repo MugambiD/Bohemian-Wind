@@ -102,7 +102,9 @@ def site(tmp_path_factory):
     looks, lines = {}, {}
     for step in STEPS:
         p.run(step, log=quiet)
-        p.halt = c = Count()                                 # counted in a second run: what the first one stored may shorten it
+    for step in STEPS:                                       # counted in the whole project, and in a second run: what the first one stored may shorten it
+        p.run(step, log=quiet)
+        p.halt = c = Count()
         p.run(step, log=quiet)
         p.halt = None
         looks[step] = c.n

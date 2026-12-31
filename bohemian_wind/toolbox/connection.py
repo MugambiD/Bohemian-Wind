@@ -8,7 +8,7 @@ import numpy as np
 from ..electrical import ElectricalError, collector
 from ..electrical import export as ex
 from . import Param, Tool, ToolError, civilkit, common, register
-from .collector import PROJECT, duration_of, typed_wind
+from .collector import PROJECT, SCALE, duration_of, own_year, typed_wind
 from .. import tables
 
 COLUMNS = ("name", "voltage_kv", "length_km", "latitude", "longitude", "aluminium_mm2", "r_ohm_per_km", "x_ohm_per_km", "c_nf_per_km", "ampacity_a", "circuits", "bundle", "spacing_m",
@@ -98,6 +98,20 @@ def _example(folder: Path) -> dict:
     return {"farm_mw": 85.0, "alternatives": str(f), "collector_mvar": 0.9}
 
 
+def _beside_the_layout(project: str | None) -> list:
+    """What the layout itself counts beside the energy that this design brings to the grid."""
+    if not project:
+        return []
+    from ..energy import record  # noqa: PLC0415
+    from ..project import Project, ProjectError  # noqa: PLC0415
+    try:
+        lay = Project.open(project).result("layout")
+    except ProjectError:
+        return []
+    return [f"The turbines feed {record.into_the_cables(lay):,.1f} GWh a year into the cables. The layout counts {float(lay['p50_gwh']):,.1f} GWh at the grid connection, {record.in_words(lay)}. "
+            "Only one of the two losses counts at a time: Layout and energy holds the choice."] if lay else []
+
+
 def run(a: dict, out: Path, log) -> dict:
     farm, hz, pf = float(a["farm_mw"]), float(a["frequency_hz"]), float(a["power_factor"])
     station = civilkit.pair(a, "substation", "the substation")
@@ -118,6 +132,8 @@ def run(a: dict, out: Path, log) -> dict:
     if len(set(names)) != len(names):
         raise ToolError("Two connections have the same name.")
     dur = duration_of(a, farm)
+    cables, of_project = a.get("collector_loss_pct"), own_year(a)
+    dur.share = dur.share * (1.0 - float(cables or 0.0) / 100.0)                    # what is left of it at the busbar of the substation
     q_idle, own = float(a["collector_mvar"]), farm * float(np.tan(np.arccos(float(a["turbine_pf"]))))
     allowed = ex.temperature_factor(float(a["mean_air_c"])) * (1 + float(a["overload_pct"]) / 100.0)
     value, lf, cur = a.get("loss_value"), collector.life(float(a["years"]), float(a["return_pct"])), str(a.get("currency") or "USD")[:8]
@@ -190,10 +206,11 @@ def run(a: dict, out: Path, log) -> dict:
             f"{next(iter(data))}: {first['delivered_mwh'] / 1000:,.1f} GWh a year reach the grid and {first['loss_year_pct']:.1f} % is lost on the way.") + typed_wind(dur),
             "tiles": [{"k": k, "v": f"{d['delivered_mwh'] / 1000:,.1f} GWh", "s": f"a year; {d['loss_year_pct']:.1f} % lost, {d['km']:.0f} km at {d['kv']:g} kV"} for k, d in list(data.items())[:5]],
             "tables": tables, "cautions": cautions, "images": [image],
-            "notes": ["The energy is what the farm feeds into the collector busbar. Losses in the collector cables come before it: see the collector network tool.",
-                      f"Load over the year: {100 * dur.capacity_factor:.0f} % ({dur.source})."],
+            "notes": [(f"The energy is what reaches the busbar of the substation: {float(cables):.2f} % is lost in the cables before it, as given." if cables is not None else
+                       "The energy is taken as what reaches the busbar of the substation. No loss in the cables before it was given, so none is taken off: the tool Cables from the turbines to the substation works it out."),
+                      f"Load over the year: {100 * dur.capacity_factor:.0f} % ({dur.source}).", *_beside_the_layout(of_project)],
             "files": [{"file": "connections.csv", "what": "Every connection with its data and results"}],
-            "data": {"connections": data, "farm_mw": farm, "capacity_factor": dur.capacity_factor}, "models_used": ["electrical:radial_flow", "electrical:grid_connection"]}
+            "data": {"connections": data, "farm_mw": farm, "capacity_factor": dur.capacity_factor, "collector_loss_pct": cables}, "models_used": ["electrical:radial_flow", "electrical:grid_connection"]}
 
 
 register(Tool(
@@ -207,9 +224,10 @@ register(Tool(
      Param("generation", "Hourly generation", "file", help="Optional: a layout's hourly_output_typical_year.csv. Without it the project below is used, and without a project the wind climate you type."),
      PROJECT,
      Param("weibull_a", "Wind climate, scale A", "number", default=8.0, unit="m/s", low=2, high=20, help="At hub height; used without an hourly file and without a project. The result then says that this wind belongs to no project."),
-     Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6),
+     Param("weibull_k", "Wind climate, shape k", "number", default=2.0, low=1, high=6), SCALE,
      Param("power_factor", "Power factor wanted at the connection", "number", default=0.95, low=0.8, high=1.0),
      Param("turbine_pf", "Power factor the turbines can hold", "number", default=1.0, low=0.8, high=1.0, help="1: they give no reactive power. 0.95 is common; the maker says."),
+     Param("collector_loss_pct", "Energy lost in the cables before the substation", "number", unit="%", low=0, high=30, help="From the tool Cables from the turbines to the substation. In a project it is filled in from its newest run."),
      Param("collector_mvar", "Reactive power the collector cables make", "number", default=0.0, unit="Mvar", low=0, high=200, help="From the collector network tool."),
      Param("transformers", "Transformers side by side", "integer", default=2, low=1, high=8),
      Param("transformer_mva", "Rating of each transformer", "number", unit="MVA", low=0.5, high=1000, help="Empty: the smallest common size that carries the farm."),

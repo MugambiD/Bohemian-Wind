@@ -7,6 +7,7 @@ import numpy as np
 
 from . import Param, Tool, ToolError, common, register
 from .. import tables
+from ..energy import A_YEAR
 
 HOURS = 8760
 MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
@@ -116,7 +117,7 @@ def run(a: dict, out: Path, log) -> dict:
                   {"k": "Exported", "v": f"{tot['exported']:.1f} GWh", "s": "no limit" if limit is None else f"limit {limit:g} MW"},
                   {"k": "Curtailed", "v": f"{tot['curtailed']:.1f} GWh", "s": "above the export limit"},
                   {"k": "Imported", "v": f"{tot['imported']:.1f} GWh", "s": f"in {int((b['imported'] > 1e-9).sum()):,} hours"}],
-        "tables": [{"title": "Month by month, GWh", "head": ["Month", "Generation", "Demand", "Used on site", "Exported", "Curtailed", "Imported"], "rows": monthly}],
+        "tables": [{"title": "Month by month, GWh", "head": ["Month", "Generation", "Demand", "Used on site", "Exported", "Curtailed", "Imported"], "rows": monthly, "note": A_YEAR}],
         "cautions": cautions,
         "notes": [f"Every hour balances: generation = used + exported + curtailed (off by {check_g:.6f} GWh over the year); demand = used + imported (off by {check_d:.6f} GWh).",
                   f"Clocks: the generation is at UTC{float(a['generation_utc_offset_h']):+g} h and the demand at UTC{float(a['demand_utc_offset_h']):+g} h; the demand was moved by {shift:+d} h.",

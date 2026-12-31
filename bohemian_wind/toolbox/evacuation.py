@@ -8,6 +8,7 @@ import numpy as np
 
 from ..electrical import evacuation as ev
 from ..electrical import export as ex
+from ..energy import A_YEAR
 from . import Param, Tool, ToolError, civilkit, common, register
 from .demand import HOURS, MONTH_DAYS, MONTHS, _column
 from .storage import dispatch, summary
@@ -121,7 +122,7 @@ def run_rating(a: dict, out: Path, log) -> dict:
     return {"headline": f"A fixed rating of {min(fixed, ceiling):.0f} MW holds back {F['held_mwh']:,.0f} MWh a year ({100 * F['held_mwh'] / total if total else 0:.1f} %); one that follows the weather holds back {W['held_mwh']:,.0f} MWh.",
             "tiles": [{"k": "Fixed rating", "v": f"{fixed:.0f} MW", "s": f"{float(a['hot_air_c']):g} °C, {float(a['slow_wind_ms']):g} m/s"}, {"k": "In the weather, middle hour", "v": f"{q[2]:.0f} MW", "s": f"{q[1]:.0f} MW in the worst tenth"},
                       {"k": "Held back, fixed", "v": f"{F['held_mwh']:,.0f} MWh", "s": f"in {F['hours']:,} hours"}, {"k": "Held back, weather", "v": f"{W['held_mwh']:,.0f} MWh", "s": f"in {W['hours']:,} hours"}],
-            "tables": [{"title": "What gets out in a year", "head": ["Limit", "Sent, GWh", "Held back, MWh", "Held back, %", "Hours limited"], "rows": rows},
+            "tables": [{"title": "What gets out in a year", "head": ["Limit", "Sent, GWh", "Held back, MWh", "Held back, %", "Hours limited"], "rows": rows, "note": A_YEAR},
                        {"title": "The rating in the weather, MW", "head": ["Fixed", "Worst 1 % of hours", "Worst tenth", "Middle", "Best tenth", "Middle when the farm runs above 80 %"], "rows": [[f"{fixed:.0f}", *[f"{x:.0f}" for x in q], f"{np.median(follow[busy]):.0f}" if busy.any() else "–"]]},
                        {"title": "Held back by month, MWh", "head": ["Limit", *MONTHS], "rows": [[k, *[f"{x:,.0f}" for x in months(got[k]["held"])]] for k in ("Fixed rating", "Rating that follows the weather")]}, table],
             "cautions": cautions, "images": [image], "files": [{"file": "hourly_limits.csv", "what": "Every hour: output, weather, both limits and what each holds back"}],
@@ -218,7 +219,7 @@ def run_hybrid(a: dict, out: Path, log) -> dict:
                         + (f"; a battery of {P:g} MW and {E:g} MWh brings that down to {H['held_back_mwh']:,.0f} MWh." if P > 0 else "."),
             "tiles": [{"k": k, "v": f"{d['sent_mwh'] / 1000:,.1f} GWh", "s": f"{d['held_back_mwh']:,.0f} MWh held back; connection used {d['connection_used_pct']:.0f} %"} for k, d in data.items()],
             "tables": [{"title": "Alone and together", "head": ["", "Made, GWh", "Sent, GWh", "Held back, MWh", "Held back, %", "Lost in the battery, MWh", "Connection used, %", "Hours at the limit"], "rows": rows,
-                        "note": f"Of what both hold back without a battery, {by_sun:,.0f} MWh is sun and {data['Both']['held_back_mwh'] - by_sun:,.0f} MWh wind, shared hour by hour as they were made."},
+                        "note": f"Of what both hold back without a battery, {by_sun:,.0f} MWh is sun and {data['Both']['held_back_mwh'] - by_sun:,.0f} MWh wind, shared hour by hour as they were made. {A_YEAR}"},
                        {"title": "With more or less sun" + (", the same battery" if P > 0 else ""), "head": ["Solar file times", "Solar peak, MW", "Made, GWh", "Sent, GWh", "Held back, MWh", "Held back, %"], "rows": more}],
             "cautions": cautions, "images": [image], "files": [{"file": "hybrid_hourly.csv", "what": f"Every hour of the year: {last.lower()}"}],
             "notes": [f"Every hour balances: made = sent + held back + lost in the battery + left in it (off by {off:.6f} MWh over the year).", "The battery stores only what the connection would hold back, and sends it when there is room. No price, forecast or ageing.",

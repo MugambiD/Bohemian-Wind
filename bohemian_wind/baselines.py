@@ -956,7 +956,7 @@ def energy_without(project, key: str, log=print) -> dict:
 
     It is a difference between two quick layouts, to say whether a constraint is worth a conversation. It is not the energy of a
     layout: run Layout and energy for that."""
-    from .energy import EnergyError, assess  # noqa: PLC0415
+    from .energy import EnergyError, assess, record  # noqa: PLC0415
     from .energy.turbine import air_density  # noqa: PLC0415
     from .project import _num  # noqa: PLC0415
     out = take_out(project, key)
@@ -972,7 +972,7 @@ def energy_without(project, key: str, log=print) -> dict:
     rho, _ = air_density(elev, turbine.hub_m, d.get("mean"), d.get("sensor_height_m"), reference=(project.result("longterm") or {}).get("reference_air"))
     n = int(_num(L.get("n_turbines"), "Number of turbines", 1, 150))
     kw = dict(lt_factor=project.speed_scale(clim)["scale"], alpha=project.alpha(clim)[0], rho_hub=rho, cross_d=float(L.get("cross_d")), along_d=float(L.get("along_d")),
-              link_m=_num(L.get("link_m"), "Link distance", 0, 20000, True) or None, wake=L.get("wake") or "niayifar", refine=False, losses=L.get("losses"), top_m=clim.get("height_m"),
+              link_m=_num(L.get("link_m"), "Link distance", 0, 20000, True) or None, wake=L.get("wake") or "niayifar", refine=False, losses=record.losses_of(project), top_m=clim.get("height_m"),
               log=quiet)
 
     def place(mask) -> dict | None:

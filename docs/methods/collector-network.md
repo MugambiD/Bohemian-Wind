@@ -40,6 +40,11 @@ it is the one with the least price plus lost energy over the life. The program h
 **Losses over the year.** The load flow is solved at 101 levels of load. The hours at each level come from an hourly output
 of the layout, or from a wind climate and a plain power curve that rises with the cube of the wind.
 
+In a project the output is the layout's own, as it enters the cables: after the wakes and every other loss, and before the
+electrical loss that the layout assumes. That loss is what this tool works out, so it is not taken off first. The year has
+8,766 hours, as the yearly energy of the layout has. With another power for the farm than the layout's, the tool stops and
+asks: *Bring the project's output to this power* scales it, and the result says so.
+
 **Example cables.** Without a table of your own the program works out invented cables from the size of the conductor:
 aluminium, plastic insulation (XLPE), three single cores touching in the ground.
 

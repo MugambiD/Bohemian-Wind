@@ -43,6 +43,8 @@ The seven rows of Layout and energy, unchanged: turbine availability 3 %, balanc
 
 For setting a degradation rate: 1.6 ± 0.2 % a year was found for farms in the United Kingdom (Staffell and Green, 2014) and 0.17 to 0.53 % a year over the first ten years in the United States (Hamilton and others, 2020). The two differ by a factor of three to nine: neither is a default here.
 
+**The record of a layout.** *Layout and energy* shows its energy from the wind to the grid connection: the gross energy, the wakes, each other loss once, and what is left. Every tool, cost and report takes the energy from there. The electrical loss is the row of the table, or the one that the project's own cables, transformers and line give (`layout.electrical`, `bohemian_wind/energy/record.py`). The record says which.
+
 ## Limits
 
 - From hourly means, high-wind hysteresis is a lower limit: short gusts past cut-out are hidden. Give the mast's 10-minute records to see them. Their share is then taken evenly off all hours.
