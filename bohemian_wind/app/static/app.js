@@ -594,8 +594,8 @@
     if (!E) return '';
     const rows = [['Gross energy', '', num(E.gross_gwh, 1), 'the wind at every turbine through its power curve'], ['Wakes', num(E.wake_loss_pct, 1), '−' + num(E.wakes_gwh, 1), 'the wake model of this layout']]
       .concat(E.losses.map(x => [x.item, num(x.pct, x.electrical && E.electrical.how === 'calculated' ? 2 : 1), '−' + num(x.gwh, 1), x.basis]));
-    return card('From the wind to the grid', `<div class="tablewrap"><table class="fitcols"><thead><tr><th>Step</th><th class="num">%</th><th class="num">GWh a year</th><th>What it rests on</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td>${esc(r[3])}</td></tr>`).join('')}
-      <tr><td><b>At the grid connection</b></td><td></td><td class="num"><b>${num(E.at_grid_gwh, 1)}</b></td><td>${esc(E.words)}</td></tr></tbody></table></div>
+    return card('From the wind to the grid', `<div class="tablewrap"><table class="fitcols"><thead><tr><th>Step</th><th class="num">%</th><th class="num">GWh a year</th><th>What it rests on</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="wrap">${esc(r[3])}</td></tr>`).join('')}
+      <tr><td><b>At the grid connection</b></td><td></td><td class="num"><b>${num(E.at_grid_gwh, 1)}</b></td><td class="wrap">${esc(E.words)}</td></tr></tbody></table></div>
       <p class="hint">An average year of ${num(E.hours_per_year, 0)} hours. Every tool, cost and report takes the energy from here.</p>`);
   }
   // the one cost of energy beside a layout: on the cost table of the project, else the first figure (economics/record.py)
