@@ -2378,11 +2378,13 @@
   }
 
   const MAP_OF = { map: 'flow', layout: 'turbines', environment: 'environment', home: 'overview', sitemap: 'sitemap' };      // the module whose layers a page starts with
-  // earlier: the map as it was a moment ago, to look at until the one of now is ready. Nothing is moved or drawn on it
+  // earlier: the map as it was a moment ago, to look at until the one of now is ready. A place can be chosen on it for the site baseline, because
+  // a place is the same on both. No turbine is moved or added on it: the buttons for that wait with the map (smButtons)
   function putMap(el, d, earlier) {
     const full = view === 'sitemap', of = (el.closest('[data-map-of]') || {}).dataset, module = of ? of.mapOf : MAP_OF[view] || 'overview';
     drawMap(el, d, view, { on: (d.defaults || {})[module] || [], small: view === 'home', open: view === 'home' ? () => { view = 'sitemap'; render(); } : null,
-      drag: full && !earlier ? () => smDragged() : null, press: earlier ? null : full ? smPress : view === 'baseline' ? BASE.press : null });
+      drag: full && !earlier ? () => smDragged() : null, press: full ? earlier ? null : smPress : view === 'baseline' ? BASE.press : null });
+    if (view === 'baseline') BASE.mapDrawn();
   }
   async function loadSiteMap() {
     const full = view === 'sitemap', forView = view, hole = document.getElementById('sitemap');
@@ -2404,7 +2406,6 @@
     if (SM.m && SM.m.el === el && SM.sig === mapSig() && view !== 'sitemap') { applySelection('render'); return; }      // drawn already, by an earlier call for the same page
     SM.moved = false;
     putMap(el, d);
-    if (view === 'baseline') BASE.mapDrawn();
     const note = document.getElementById('sm-note');
     if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run Layout and energy to place them.' : '');
     // A draft outlives the map being drawn again. A run that finishes clears it only when it was run for these very
@@ -2498,11 +2499,11 @@
   function smButtons() {
     const q = k => main.querySelector(`.smbar [data-sm="${k}"]`);
     if (!q('save')) return;
-    const busy = !!(job && job.status === 'running');
-    q('save').disabled = busy || !SM.moved; q('undo').disabled = busy || !SM.moved;
+    const busy = !!(job && job.status === 'running'), soon = !SM.map || SM.sig === 'earlier';      // nothing starts from the map of a moment ago
+    q('save').disabled = busy || soon || !SM.moved; q('undo').disabled = busy || soon || !SM.moved;
     freshStops();
-    q('draw').hidden = !!SM.drawing; q('finish').hidden = !SM.drawing; q('cancel').hidden = !SM.drawing;
-    if (q('add')) { q('add').disabled = busy || !!SM.drawing || !SM.markers.length; q('add').textContent = SM.adding ? 'Click on the map ...' : 'Add a turbine'; }
+    q('draw').disabled = soon; q('draw').hidden = !!SM.drawing; q('finish').hidden = !SM.drawing; q('cancel').hidden = !SM.drawing;
+    if (q('add')) { q('add').disabled = busy || soon || !!SM.drawing || !SM.markers.length; q('add').textContent = SM.adding ? 'Click on the map ...' : 'Add a turbine'; }
     q('finish').disabled = !SM.drawing || SM.drawing.pts.length < 3;
   }
   async function smAct(act) {

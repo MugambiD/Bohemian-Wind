@@ -190,6 +190,35 @@ def test_a_project_without_a_boundary_begins_by_drawing_its_area(ridge, chrome, 
         page.context.close()
 
 
+def test_a_place_can_be_chosen_while_the_map_is_brought_up_to_date(ridge, chrome, tmp_path):
+    """Found on 31 December 2026 on a slow computer: the map of a moment ago stays there until the new one is ready, and a click on it for a
+    place was lost without a word. The place counts now, and an outline that was begun goes on when the new map comes."""
+    slow = """() => { const f = window.fetch; window.__hold = []; window.fetch = async (u, o) => { if (/\\/api\\/sitemap/.test(String(u))) await new Promise(d => window.__hold.push(d)); return f(u, o); }; }"""
+    with on_screen.Program(tmp_path, shutil.copytree(ridge, tmp_path / "projects" / "ridge"), **CUT) as app:
+        page = on_screen.page_of(chrome, app.url, width=1366, height=900)
+        page.evaluate(HOOK)
+        drawn(page, "baseline")
+        page.evaluate(slow)
+        page.click('[data-base="desk"]')
+        new_figures(page, "revision 1")
+        page.wait_for_selector("#sitemap .map-wait")
+        press = lambda fx, fy: (lambda box: page.mouse.click(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy))(page.query_selector("#sitemap").bounding_box())      # noqa: E731
+        if not page.locator('.baseways [data-base="draw"]').first.is_visible():
+            page.click('details[data-fold="base-add"] > summary')
+        page.click('.baseways [data-base="draw"][data-kind="polygon"]')
+        page.wait_for_function("() => document.querySelector('#sitemap .leaflet-container, #sitemap.leaflet-container').classList.contains('drawing')")
+        page.query_selector("#sitemap").scroll_into_view_if_needed()
+        press(0.40, 0.40)
+        press(0.60, 0.40)
+        assert page.evaluate("() => !!document.querySelector('#sitemap .map-wait')")                 # both on the map of a moment ago
+        page.wait_for_function("() => { window.__hold.splice(0).forEach(d => d()); return !document.querySelector('.map-wait'); }", timeout=30_000)
+        press(0.55, 0.62)
+        page.click('[data-base="draw-finish"]')
+        page.wait_for_selector("#ba-coords")
+        assert len(re.findall(r"-?\d+\.\d+\s*,\s*-?\d+\.\d+", page.input_value("#ba-coords"))) == 3 and not page.faults
+        page.context.close()
+
+
 def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_back(ridge, chrome, tmp_path):
     """The form for a stated distance stands far below the map. "Choose a point on the map" used to leave the user between the
     two, with another card opened above."""
