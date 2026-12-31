@@ -912,6 +912,9 @@ class App:
                     layouts.delete(p, str(body.get("name") or ""))
                 elif action == "rename":
                     layouts.rename(p, str(body.get("name") or ""), str(body.get("new") or ""))
+                elif action == "choose":                               # the one that the developer has chosen: a mark, no figure changes
+                    from .. import comparison  # noqa: PLC0415
+                    comparison.choose(p, str(body.get("name") or ""), body.get("on") is not False)
                 elif action == "compare":
                     self.compare = layouts.write_comparison(p, str(body.get("a") or ""), str(body.get("b") or ""))
                     self.compare_for = str(p.folder)
@@ -1227,6 +1230,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/sitemap":
             from .. import sitemap  # noqa: PLC0415
             self._api(lambda: sitemap.data(self.app.need_project()))
+        elif path == "/api/layouts/table":                                   # every layout of the project in one table, with what changed and why
+            from .. import comparison  # noqa: PLC0415
+            base = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("base") or [""])[0]
+            self._api(lambda: comparison.table(self.app.need_project(), base))
         elif path == "/api/sitemap/outward":                                # the map as it may be passed on, for a picture that is saved
             from .. import sitemap  # noqa: PLC0415
             self._api(lambda: sitemap.data(self.app.need_project(), True))

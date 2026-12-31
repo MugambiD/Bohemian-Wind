@@ -186,6 +186,9 @@ def facts(project) -> tuple:
     if lay:
         t = lay["turbine"]
         f.append(("Layout", f"{lay['n_placed']} x {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW", f"{called(t) or 'generic turbine'}, hub {t['hub_m']:g} m; Layout and energy"))
+        from . import comparison  # noqa: PLC0415
+        if comparison.which(project):
+            f.append(("Chosen layout", comparison.which(project)["said"], "marked by the developer under Scenarios; the program recommends none"))
         if lay.get("uncertainty"):
             u = lay["uncertainty"]
             f.append(("Net energy, P50", f"{lay['p50_gwh']:.0f} GWh a year", f"wake loss {lay['wake_loss_pct']:.1f} %, other losses {lay['other_loss_pct']:.1f} %"))

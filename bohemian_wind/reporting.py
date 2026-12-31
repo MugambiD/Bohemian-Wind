@@ -359,18 +359,21 @@ def create(project, key: str, log=print) -> dict:
         project.run("pack", log=log)
         files += _files(project, "environment")
     elif k == "scenarios":
-        from . import landstates, layouts  # noqa: PLC0415
-        t = layouts.table(project)
-        fmt = lambda v, nd=1: "" if v is None else (f"{v:,.{nd}f}" if isinstance(v, float) else e(v))  # noqa: E731
-        rows = "".join(f"<tr><td>{e(x['name'])}{' (in use)' if x.get('current') else ''}</td><td>{e(x.get('parent') or '')}</td>"
-                       f"<td>{e('; '.join(x.get('changes') or []))}</td><td>{fmt(x.get('turbines'))}</td><td>{fmt(x.get('capacity_mw'))}</td>"
-                       f"<td>{fmt(x.get('p50_gwh'))}</td><td>{fmt(x.get('wake_loss_pct'), 2)}</td><td>{fmt(x.get('noise_homes_over'))}</td>"
-                       f"<td>{fmt(x.get('flicker_homes_over'))}</td><td>{e(x.get('ran_at') or '')}</td></tr>"
-                       for x in t["scenarios"])
-        body = ("<h2>Scenarios</h2><table><tr><th>Scenario</th><th>Made from</th><th>What changed</th><th>Turbines</th><th>MW</th>"
-                f"<th>Net P50, GWh a year</th><th>Wake loss, %</th><th>Homes over the noise level</th><th>Homes over a flicker limit (worst case)</th><th>Run</th></tr>{rows}</table>"
-                "<p class='small'>Each scenario's figures are those of its own completed run. Nothing here ranks them.</p>"
-                "<h2>The ground under the turbines</h2><table><tr><th>Turbines (MW)</th>" + "".join(f"<th>{e(x['name'])}</th>" for x in t["scenarios"]) + "</tr>"
+        from . import comparison, landstates, layouts  # noqa: PLC0415
+        t, one = layouts.table(project), comparison.table(project)
+        L = one["layouts"]
+        cell = lambda x, r: e(x["says"].get(r["key"]) or "–") if x["values"].get(r["key"]) is None else f"{x['values'][r['key']]:,.{r['digits']}f}"  # noqa: E731
+        rows = "".join(f"<tr><th colspan='{len(L) + 1}'>{e(name)}</th></tr>" + "".join(f"<tr><td>{e(r['label'])}{', ' + e(r['unit']) if r['unit'] else ''}</td>" + "".join(f"<td>{cell(x, r)}</td>" for x in L) + "</tr>"
+                                                                                       for r in one["rows"] if r["group"] == g) for g, name in one["groups"])
+        against = "".join(f"<h3>{e(x['name'])} against {e(one['base'])}</h3><p>{e('; '.join(x['changed']))}.</p><ul>" + "".join(f"<li>{e(w)}</li>" for w in x["why"] + x["mind"]) + "</ul>" for x in L if x["name"] != one["base"])
+        chosen = comparison.which(project)
+        made = "".join(f"<tr><td>{e(x['name'])}</td><td>{e(x.get('parent') or '')}</td><td>{e('; '.join(x.get('changes') or []))}</td><td>{e(x.get('ran_at') or '')}</td></tr>" for x in t["scenarios"])
+        body = ("<h2>Every layout side by side</h2>" + (f"<p><b>The developer's choice: {e(chosen['said'])}.</b> The program recommends none.</p>" if chosen else "<p>No layout has been marked as chosen. The program recommends none.</p>")
+                + "<table><tr><th></th>" + "".join(f"<th>{e(x['name'])}{'<br><small>chosen by the developer</small>' if x['chosen'] else ''}{'<br><small>in use</small>' if x['in_use'] else ''}</th>" for x in L) + f"</tr>{rows}</table>"
+                "<p class='small'>The energy is that of each layout's own completed run. The costs of all stand on the costs and terms of the project as they are now. Nothing here ranks them.</p>"
+                + (f"<h2>What changed, and why</h2>{against}<p class='small'>The parts of a change add up to it: each is the share that one factor has in it.</p>" if against else "")
+                + (f"<h2>Where they come from</h2><table><tr><th>Scenario</th><th>Made from</th><th>What was changed</th><th>Run</th></tr>{made}</table>" if made else "")
+                + "<h2>The ground under the turbines</h2><table><tr><th>Turbines (MW)</th>" + "".join(f"<th>{e(x['name'])}</th>" for x in t["scenarios"]) + "</tr>"
                 + "".join(f"<tr><td>{e(r[0])}</td>" + "".join(f"<td>{e(c)}</td>" for c in r[1:]) + "</tr>" for r in landstates.rows([x["land"] for x in t["scenarios"]]))
                 + f"</table><p class='small'>As the parcels, the register and the zones stand now. A turbine stands in one state. {e(landstates.RECORD)}</p>")
         out = project.path("reports", f"Scenario_comparison_{s}.html")

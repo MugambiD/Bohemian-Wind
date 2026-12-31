@@ -984,8 +984,10 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     doc.p(f"This report sets out an indicative wind farm layout for {src.name} and its energy estimate. The wind measured at the met mast "
           f"is carried over the terrain with {_flow_model(lay.get('engine'))}; turbines are placed inside the area the "
           "siting rules leave, and wakes, losses and uncertainty are applied.")
+    from .. import comparison  # noqa: PLC0415
+    chosen = comparison.which(project)
     doc.kv([("Turbines", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW, rotor {t['rotor_m']:g} m, hub height {t['hub_m']:g} m ({t['name']})"),
-            ("Installed capacity", f"{lay['capacity_mw']:.1f} MW")] + _energy_rows(lay, project)
+            ("Installed capacity", f"{lay['capacity_mw']:.1f} MW")] + ([("Chosen layout", chosen["said"])] if chosen else []) + _energy_rows(lay, project)
            + [("Mean free wind speed at the turbines", f"{lay['mean_free_ws']:.2f} m/s at {t['hub_m']:g} m (mast: {lay['mast_mean_ws']:.2f} m/s)")],
            caption="Overview of results")
     own = _own_turbine(lay)

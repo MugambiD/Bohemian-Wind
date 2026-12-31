@@ -82,7 +82,7 @@ def figure(project, lay: dict | None = None, name: str = "") -> dict | None:
     alone where the cost table cannot be priced and there is no other."""
     got, lay = of(project, lay, name), lay or project.result("layout")
     if got and got.get("cost_of_energy") is not None:
-        return {"cost_of_energy": got["cost_of_energy"], "currency": got["currency"], "capital": got["capital"], "lengths": got["lengths"], "km": got["km"], "on": f"your cost table {got['table']}", "first": False}
+        return {"cost_of_energy": got["cost_of_energy"], "currency": got["currency"], "capital": got["capital"], "lengths": got["lengths"], "km": got["km"], "on": f"your cost table {got['table']}", "first": False, "irr_pct": got.get("irr_pct"), "npv": got.get("npv")}
     first = project.first_cost(lay) if lay and lay.get("positions") else None
     if first and first["cost_of_energy_per_mwh"] is not None:
         return {"cost_of_energy": first["cost_of_energy_per_mwh"], "currency": first["currency"], "capital": first["capex"], "lengths": ROUGH, "km": {"road and cable": first["link_m"] / 1000.0},

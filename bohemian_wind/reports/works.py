@@ -173,7 +173,9 @@ def works_costs(project, path, date: datetime | None = None) -> Path:
     doc.contents()
 
     doc.h1(titles[0])
-    rows = [("Turbines", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW")]
+    from .. import comparison  # noqa: PLC0415
+    chosen = comparison.which(project)
+    rows = [("Turbines", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW")] + ([("Chosen layout", chosen["said"])] if chosen else [])
     for _, tools in parts:
         rows += [(n, str(found[k][1]["result"].get("headline") or "")) for k, n, _ in tools]
     doc.kv(rows, caption="One line for each part")

@@ -186,7 +186,7 @@ def test_the_page_asks_before_it_restores_and_before_it_deletes(mine, tmp_path):
         assert page.is_hidden("#other") and run.ask("state")["project"]["layout"]["rules"]["receptor_setback_m"] == 650
         page.click("[data-scn='restore'][data-name='A']")
         page.click("[data-answer='restore']")
-        page.wait_for_function("() => /A[^]*In use/.test((document.querySelector('table.scn tr.cur') || {}).textContent || '')")
+        page.wait_for_function("() => [...document.querySelectorAll('table.side thead th')].some(h => /^A/.test(h.innerText) && /In use/.test(h.innerText))")
         assert run.ask("state")["project"]["layout"]["rules"]["receptor_setback_m"] == 500
         page.click("[data-scn='delete'][data-name='B']")
         page.wait_for_selector("[data-answer='delete']")
@@ -205,7 +205,7 @@ def test_the_map_asks_about_a_turbine_that_would_be_left_out(mine, tmp_path):
         at = on_map(p, T01=reach + 0.4)
         page.evaluate("""at => { const real = window.fetch; window.__sent = [];
           window.fetch = (u, o) => { if (String(u).endsWith('/api/sitemap') && o && o.body && JSON.parse(o.body).action === 'turbines') { const q = JSON.parse(o.body); q.turbines = at; window.__sent.push(q); o = { ...o, body: JSON.stringify(q) }; } return real(u, o); }; }""", at)
-        on_screen.go(page, "sitemap")
+        on_screen.go(page, "layout")
         page.wait_for_selector(".sm-turbine", timeout=60_000)
         box = page.query_selector(".sm-turbine").bounding_box()
         page.mouse.move(box["x"] + 13, box["y"] + 13)
@@ -233,10 +233,10 @@ def test_the_line_above_the_map_says_that_an_estimate_is_on_its_way(mine, tmp_pa
     import on_screen
     with on_screen.Program(tmp_path / "user", mine.folder) as run, on_screen.browser() as b:
         page = on_screen.page_of(b, run.url)
-        on_screen.go(page, "sitemap")
+        on_screen.go(page, "layout")
         page.wait_for_selector(".sm-turbine", timeout=60_000)
         page.wait_for_function("() => !document.querySelector('.map-wait')")
-        assert "Drag a turbine" in page.inner_text("#sm-line")
+        assert "Drag a turbine" in page.inner_text("#work") and page.is_hidden("#sm-draft")      # nothing is said on the map until a turbine is moved
         held = []
         page.route("**/api/preview", lambda r: held.append(r))
         box = page.query_selector(".sm-turbine").bounding_box()

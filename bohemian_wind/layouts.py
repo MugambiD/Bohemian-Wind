@@ -436,15 +436,26 @@ def rename(project, name: str, new: str) -> str:
 
 
 def current(project) -> str | None:
-    """The kept scenario whose completed run the project holds now, if any."""
+    """The kept scenario that the project holds now, if any: the one whose completed run this is, or else one with the same turbines in the same
+    places and the same energy, because a run that is repeated and gives the same is the same layout."""
     lay = project.result("layout")
     if not lay:
         return None
+    same = None
     for x in listing(project):
         k = kept(project, x["name"])
         if (k.get("basis") or {}).get("layout_ran_at") == lay.get("at"):
             return x["name"]
-    return None
+        if same is None and _same_layout(k, lay):
+            same = x["name"]
+    return same
+
+
+def _same_layout(k: dict, lay: dict) -> bool:
+    a, b, f = k.get("positions") or [], lay.get("positions") or [], k["figures"]
+    if len(a) != len(b) or not a or abs(float(f.get("p50_gwh") or 0) - float(lay.get("p50_gwh") or 0)) > 1e-9 * abs(float(lay.get("p50_gwh") or 1)):
+        return False
+    return all(str(p["id"]) == str(q["id"]) and abs(p["lat"] - q["lat"]) < 1e-7 and abs(p["lon"] - q["lon"]) < 1e-7 for p, q in zip(a, b))
 
 
 # the settings a kept run brings back with it, in the words of the pages
@@ -847,6 +858,13 @@ def main(argv, say=print) -> int:
             p.add_argument(e)
         if cmd == "delete":
             p.add_argument("--yes", action="store_true", help="delete it: this cannot be undone")
+    t = sub.add_parser("table", help="every layout in one table: energy, losses, lengths, homes, land, costs, and what changed and why")
+    t.add_argument("folder")
+    t.add_argument("--base", default="", metavar="NAME", help="the layout that the others are set against")
+    c = sub.add_parser("choose", help="mark the layout that you have chosen: the reports name it so")
+    for e in ("folder", "name"):
+        c.add_argument(e)
+    c.add_argument("--off", action="store_true", help="take the mark off again")
     d = sub.add_parser("add")
     for e in ("folder", "name", "file"):
         d.add_argument(e)
@@ -917,6 +935,10 @@ def main(argv, say=print) -> int:
             for d in t["drafts"]:
                 say(f"  draft: {d['name']} ({len(d['turbines'])} turbines) {'; '.join(d['changes'])}")
             say(APP_NOTICE)
+        elif args.cmd in ("table", "choose"):
+            from . import comparison  # noqa: PLC0415
+            for line in comparison.words(comparison.table(project, args.base) if args.cmd == "table" else comparison.choose(project, args.name, not args.off)):
+                say(line)
         elif args.cmd == "design":
             design_again(project)
             say("The program places the turbines itself again. Run Layout and energy, then Noise and shadow flicker.")

@@ -210,7 +210,8 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
                     opens.append("No long-term correction has been made.")
             opens += warnings_of(project, done)                     # every warning, the most serious first
             if key == "design":
-                opens += flow_points(project) + homes_points(project)
+                from . import comparison  # noqa: PLC0415
+                opens += flow_points(project) + homes_points(project) + comparison.open_point(project)
             missing = [s for s in steps if not project.result(s) and not (s == "longterm" and project.result("data") and not project.measured())]
             if done and missing:
                 opens.append("Not run yet: " + ", ".join(STEP_NAMES[s] for s in missing) + ".")
