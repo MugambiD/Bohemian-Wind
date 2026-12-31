@@ -264,6 +264,12 @@ def test_the_modules_say_the_same_as_the_list(project):
     assert after != states and "stale" in json.dumps(after)
 
 
+def test_a_path_is_given_only_where_a_path_is_asked(project):
+    """The names of turbines to compare were filled with the path of the file of positions, and the tool stopped."""
+    assert "turbines" not in workflows.prefill(project, "turbine_compare")
+    assert workflows.prefill(project, "noise_receptors")["turbines"].endswith("turbines.csv")
+
+
 def test_a_repeated_run_says_what_of_its_project_has_changed(project, tmp_path):
     move(project)
     project.run("layout", log=quiet)

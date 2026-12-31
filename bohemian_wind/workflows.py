@@ -385,11 +385,17 @@ def prefill(project, tool_key: str) -> dict:
     return given
 
 
+# what the project gives as a file or a folder (from_project)
+PATHS = ("project", "turbines", "homes", "boundary", "baseline", "restrictions", "wildlife_run", "flicker_run", "noise_run", "atlas_dir", "data", "timeseries", "generation")
+
+
 def _from_the_project(project, tool_key: str) -> dict:
     from . import toolbox  # noqa: PLC0415
     keys = {p["key"]: p["kind"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}
 
-    def fits(k: str, v) -> bool:                   # "turbines" is a file of positions in one tool and their number in another
+    def fits(k: str, v) -> bool:                   # "turbines" is a file of positions in one tool, their number in another and their names in a third
+        if k in PATHS and keys[k] not in ("file", "folder"):
+            return False
         if keys[k] not in ("number", "integer"):
             return True
         try:
