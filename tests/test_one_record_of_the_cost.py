@@ -243,3 +243,53 @@ def test_a_run_with_a_value_of_its_own_is_what_somebody_tried_and_not_the_projec
     assert why == ["Tariff per MWh: 90 in this run, 70 in the project."]
     standing.update(project, log=quiet)
     assert not standing.plan(project) and standing.now(project).run_of("cash_flow")[1]["inputs"]["tariff_per_mwh"] == 70
+
+
+def beside_the_layout(p) -> dict:
+    """The cost of energy wherever the program shows one beside a layout."""
+    from bohemian_wind import everyday, modules
+    from bohemian_wind.reports import build
+    step = next(x for x in p.state()["steps"] if x["key"] == "layout")["cost"]
+    said = everyday.cost(p, "What does the energy cost?")["answer"]
+    row = next(v for k, v in build._energy_rows(p.result("layout"), p) if k.startswith("Cost of energy"))
+    table = run(p, "scenarios", "20260301-000004")["result"]["data"]["scenarios"][0]
+    two = layouts.compare(p, "As it is", "As it is")["rows"]
+    return {"page": step["cost_of_energy"], "answer": float(said.split("costs ")[1].split()[0]), "report": float(row.split()[0]), "module": float(modules.fact(p, "economics").split()[0]),
+            "table": table["cost_per_mwh"], "two": next(v["a"] for k, v in two.items() if k.startswith("Cost of energy"))}
+
+
+def test_the_cost_beside_a_layout_is_the_same_wherever_it_stands(project):
+    layouts.save(project, "As it is")
+    want = record.of(project)["cost_of_energy"]
+    for given in ({}, {"layout": {"capex_per_mw": 1_250_000, "opex_per_mw_year": 40_000, "link_per_m": 300, "currency": "USD"}}):          # amounts per MW beside a cost table: the table counts
+        if given:
+            project.update("layout", {"costs": given["layout"]})
+        got = beside_the_layout(project)
+        assert got["page"] == got["table"] == got["two"] == pytest.approx(want, rel=1e-12) and got["answer"] == round(want, 1) == got["report"] and got["module"] == round(want)
+    project.update("economics", {"costs": None})
+    first = project.result("layout")["cost"]["cost_of_energy_per_mwh"]
+    got = beside_the_layout(project)
+    assert abs(first - want) > 0.5 and got["page"] == got["table"] == got["two"] == pytest.approx(first, rel=1e-12) and got["answer"] == round(first, 1) == got["report"]
+    project.update("economics", {"ageing_pct": 1.0})                                          # a kept layout is priced on the terms of today, not on those of the day it was kept
+    now = beside_the_layout(project)
+    assert now["page"] == now["table"] == now["two"] == project.result("layout")["cost"]["cost_of_energy_per_mwh"] > first
+
+
+def test_a_layout_without_a_design_is_priced_on_rough_lengths_and_the_line_of_the_project(project):
+    econkit.costs.write_csv(econkit.costs.Table([i for i in econkit.costs.read(project.folder / "my_costs.csv").items if i.key != "foundations"], "USD", 2026), project.folder / "my_costs.csv")      # no volumes are asked for
+    layouts.save(project, "As it is")
+    layouts.duplicate(project, "As it is", "Moved")
+    t = project.result("layout")["positions"][0]["id"]
+    layouts.move(project, "Moved", str(t), 60.0, 40.0)
+    layouts.use(project, "Moved")
+    project.run("layout", log=quiet)
+    layouts.save(project, "Moved, run")
+    a, b = (record.figure(project, layouts.layout_of(project, n), n) for n in ("As it is", "Moved, run"))
+    assert (a["lengths"], b["lengths"]) == ("routed lengths", ROUGH) and b["km"]["line"] == a["km"]["line"] and b["km"]["road"] != a["km"]["road"]
+    two = layouts.compare(project, "As it is", "Moved, run")
+    assert any("'Moved, run' stands on rough lengths" in w for w in two["warnings"]) and two["rows"]["Line, km"]["change"] == 0
+    beside = run(project, "compare_projects", "20260301-000005", names="As it is; Moved, run")
+    assert [x["cost_of_energy"] for x in data(beside)["alternatives"]] == pytest.approx([a["cost_of_energy"], b["cost_of_energy"]], rel=1e-9)
+    longer = run(project, "compare_projects", "20260301-000006", names="As it is; Moved, run", line_km=a["km"]["line"] + 10)                 # a line that is typed goes before the one of another layout, and never before a routed one
+    x, y = (q["cost_of_energy"] for q in data(longer)["alternatives"])
+    assert x == pytest.approx(a["cost_of_energy"], rel=1e-9) and y > b["cost_of_energy"]

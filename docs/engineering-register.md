@@ -40,7 +40,7 @@ Where can turbines stand, and whose land is it?
 | [An owner leaves or joins](methods/owner-change.md) | Takes one or more landowners out of a project's layout, or adds them: the turbines lost, those that can be placed again, and a new layout, side by side, with energy, roads, homes, rent and cost; and what each owner is worth to the project. | Experimental |
 | [Layouts on signed land](methods/owner-change.md) | The layout the signed land allows, the one with the land in negotiation, and the one with every parcel, side by side; and what the next signature would bring. | Experimental |
 | Two baselines compared | The baseline of a site from the desk and the one checked in the field, or any two revisions, side by side: the features added, removed and changed, and the land and capacity each change takes or gives. | Experimental |
-| Layouts and land side by side | Every kept layout of a project in one table: energy, wakes, homes affected, lengths, cost, and the parcels its turbines stand on with their land rights. | Experimental |
+| Layouts and land side by side | Every kept layout of a project in one table: energy, wakes, homes affected, lengths, cost, and the ground its turbines stand on, in six states. | Experimental |
 | Screening profiles | Named sets of screening values for a country, a project stage or a turbine class, each value said for what it is: an assumption, a rule, or your own. | Experimental |
 
 **Simplified:** A parcel's rights are what your file says. Nothing is looked up in a land registry. The starting distances of the site baseline are provisional engineering assumptions, not any country's rules.

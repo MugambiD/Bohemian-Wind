@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from .. import layouts
+from .. import landstates, layouts
 from ..economics import compare as cp
 from ..economics import costs, record
 from ..economics import study as st
@@ -119,7 +119,7 @@ def gather(a: dict, table: costs.Table, notes: list) -> tuple:
         found = kept_layouts(p, names)
         if a.get("line_km") and "line" not in common_q:
             given = costs.Quantity("line", float(a["line_km"]), "km", "the length given in the form, the same for every alternative")
-            found = [(n, {**q, **({} if "line" in q else {"line": given})}, e, low, w) for n, q, e, low, w in found]
+            found = [(n, {**q, **({} if "line" in q and q["line"].source != record.BORROWED else {"line": given})}, e, low, w) for n, q, e, low, w in found]
         stray = [n for n in by if n not in [x[0] for x in found]]
         if stray:
             raise ToolError(f"The quantities name '{stray[0]}', which is not one of the layouts compared ({', '.join(x[0] for x in found)}).")
@@ -211,6 +211,8 @@ def _run(a: dict, out: Path, log) -> dict:
     if any(h != "not priced" for h in how):
         rows.append(["Roads and cables priced on"] + how)
     rows.append(["Items not considered"] + [str(len(b["missing"])) for b in base])
+    under = [landstates.outward(landstates.of(project, layouts.layout_of(project, n)) or {}) for n in names] if project is not None else []          # each layout stands on ground of its own
+    rows += landstates.rows(under)
     items = list(dict.fromkeys(n for b in base for n in b["items"]))
     capital = [[n] + ["not considered" if n not in b["items"] else mil(b["items"][n]) for b in base] for n in items]
     differ = [x for x in capital if len(set(x[1:])) > 1]
@@ -226,7 +228,7 @@ def _run(a: dict, out: Path, log) -> dict:
         diff.append([r["name"], f"{base[j]['energy_gwh'] - base[0]['energy_gwh']:+,.1f}", f"{(base[j]['capital'] - base[0]['capital']) / 1e6:+,.2f}", f"{r['cost_of_energy']:+,.1f}", f"{v['low']:+,.1f} to {v['high']:+,.1f}" if v else "no ranges", said]
                     + ([f"{r['npv'] / 1e6:+,.2f}", f"{w['low'] / 1e6:+,.2f} to {w['high'] / 1e6:+,.2f}" if w else "no ranges", cp.in_words(w, "it is worth less", "it is worth more") if w else ""] if paid else [])
                     + (["the words on the " + " and the ".join(changes) + " change" if changes else "the words stay"] if d["energy_drawn"] else []))
-    tables = [{"title": "The alternatives side by side", "head": ["Figure"] + names, "rows": rows, "note": "In the order you gave. Nothing is ranked."},
+    tables = [{"title": "The alternatives side by side", "head": ["Figure"] + names, "rows": rows, "note": "In the order you gave. Nothing is ranked." + (f" {landstates.OWN}" if under else "")},
               {"title": f"The difference to {first}", "head": ["Alternative", "Energy, GWh a year", f"Capital, million {cur}", f"Cost of energy, {cur} per MWh", "Nine draws in ten", "In words"]
                + ([f"Present value, million {cur}", "Nine draws in ten", "In words"] if paid else []) + (["If all of the energy's error were common, or none"] if d["energy_drawn"] else []), "rows": diff,
                "note": f"{d['draws']:,} draws (seed {int(a['seed'])}), the same for all: what the alternatives have in common cancels. Outside the spread: nine draws in ten lie on one side of zero." if d["draws"] else "Give lows and highs to see which differences are larger than what your inputs leave open."},
@@ -254,7 +256,7 @@ def _run(a: dict, out: Path, log) -> dict:
         cautions.append(f"The draws have not settled after {d['draws']:,}: their sampling error is {d['error_pct']:.2f} % of the cost of energy.")
     if project is not None:
         for n in names[1:]:
-            cautions += [w for w in layouts.compare(project, first, n)["warnings"] if "screening" not in w and w not in cautions]
+            cautions += [w for w in layouts.compare(project, first, n)["warnings"] if "screening" not in w and "The cost of energy of '" not in w and w not in cautions]
     common.write_csv(out / "alternatives.csv", ["figure"] + names, [[k] + [b[k2] for b in base] for k, k2 in (("turbines", "turbines"), ("capacity_mw", "capacity_mw"), ("energy_gwh", "energy_gwh"), (f"capital_{cur}", "capital"),
                      (f"yearly_costs_year_1_{cur}", "yearly_first"), (f"cost_of_energy_{cur}_per_mwh", "cost_of_energy"), (f"present_value_{cur}", "npv"))] + ([["return_pct"] + [b["irr"]["irr_pct"] for b in base], ["payback_years"] + [b["payback"] for b in base]] if paid else [])
                      + [[f"capital: {n}"] + [b["items"].get(n, "") for b in base] for n in items])
@@ -267,7 +269,7 @@ def _run(a: dict, out: Path, log) -> dict:
                                      "Turbines differ in more than price and energy: noise, loads, service, warranty, delivery. None of that is here."],
             "images": [{"file": "alternatives.png", "alt": "The cost of energy of each alternative, and its difference to the first with the band of nine draws in ten"}],
             "files": [{"file": "alternatives.csv", "what": "The figures and the capital items, unrounded"}],
-            "data": {"lengths": dict(zip(names, how)), "alternatives": [{**{k: b[k] for k in ("name", "turbines", "capacity_mw", "energy_gwh", "capital", "yearly_first", "cost_of_energy", "npv", "payback", "missing", "items")}, "irr_pct": b["irr"]["irr_pct"] if b["irr"] else None} for b in base],
+            "data": {"lengths": dict(zip(names, how)), "land": {n: u.get("states") for n, u in zip(names, under)} or None, "alternatives": [{**{k: b[k] for k in ("name", "turbines", "capacity_mw", "energy_gwh", "capital", "yearly_first", "cost_of_energy", "npv", "payback", "missing", "items")}, "irr_pct": b["irr"]["irr_pct"] if b["irr"] else None} for b in base],
                      "against_first": [{k: v for k, v in r.items() if k not in ("cost_at", "npv_at")} | {"cost_words_at": {str(x): w for x, w in r.get("cost_at", {}).items()}} for r in d["against"]],
                      "draws": d["draws"], "settled": d["settled"], "energy_drawn": d["energy_drawn"], "currency": cur}, "models_used": ["economics:cash_flow"]}
 

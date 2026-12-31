@@ -359,7 +359,7 @@ def create(project, key: str, log=print) -> dict:
         project.run("pack", log=log)
         files += _files(project, "environment")
     elif k == "scenarios":
-        from . import layouts  # noqa: PLC0415
+        from . import landstates, layouts  # noqa: PLC0415
         t = layouts.table(project)
         fmt = lambda v, nd=1: "" if v is None else (f"{v:,.{nd}f}" if isinstance(v, float) else e(v))  # noqa: E731
         rows = "".join(f"<tr><td>{e(x['name'])}{' (in use)' if x.get('current') else ''}</td><td>{e(x.get('parent') or '')}</td>"
@@ -369,7 +369,10 @@ def create(project, key: str, log=print) -> dict:
                        for x in t["scenarios"])
         body = ("<h2>Scenarios</h2><table><tr><th>Scenario</th><th>Made from</th><th>What changed</th><th>Turbines</th><th>MW</th>"
                 f"<th>Net P50, GWh a year</th><th>Wake loss, %</th><th>Homes over the noise level</th><th>Homes over a flicker limit (worst case)</th><th>Run</th></tr>{rows}</table>"
-                "<p class='small'>Each scenario's figures are those of its own completed run. Nothing here ranks them.</p>")
+                "<p class='small'>Each scenario's figures are those of its own completed run. Nothing here ranks them.</p>"
+                "<h2>The ground under the turbines</h2><table><tr><th>Turbines (MW)</th>" + "".join(f"<th>{e(x['name'])}</th>" for x in t["scenarios"]) + "</tr>"
+                + "".join(f"<tr><td>{e(r[0])}</td>" + "".join(f"<td>{e(c)}</td>" for c in r[1:]) + "</tr>" for r in landstates.rows([x["land"] for x in t["scenarios"]]))
+                + f"</table><p class='small'>As the parcels, the register and the zones stand now. A turbine stands in one state. {e(landstates.RECORD)}</p>")
         out = project.path("reports", f"Scenario_comparison_{s}.html")
         out.write_text(_page(project, title, body, points), encoding="utf-8")
         files.append(project.rel(out))

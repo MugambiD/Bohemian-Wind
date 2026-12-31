@@ -56,8 +56,8 @@
   const RESULT = ['#6d28d9', '#b45309', '#0f766e', '#be185d', '#1d4ed8', '#4d7c0f', '#7c2d12'];
   const STATE = [{ c: '#2d7d46', shape: 'circle' }, { c: '#c98a0b', shape: 'diamond' }, { c: '#b3261e', shape: 'square' }];
   const stateWords = (i, x) => { const at = x.limit != null ? ` ${num(x.limit, 0)} ${x.unit}` : ' the level used'; return [`Within${at}`, `Within${at}, over it with the allowance`, `Over${at}`][i]; };
-  const AGREED = { 'signed': '#2f7d4f', 'in talks': '#c98a0b', 'refused': '#b3261e', 'none': '#8a94a0', 'unknown': '#c3cad2' };
-  const agreedColour = s => AGREED[s] || (/sign/.test(s) ? AGREED.signed : /talk/.test(s) ? AGREED['in talks'] : /refus/.test(s) ? AGREED.refused : /no|none/.test(s) ? AGREED.none : AGREED.unknown);
+  const AGREED = { 'signed': '#2f7d4f', 'in negotiation': '#c98a0b', 'refused': '#b3261e', 'none': '#8a94a0', 'unknown': '#c3cad2' };
+  const agreedColour = s => AGREED[s] || (/sign/.test(s) ? AGREED.signed : /talk|negoti/.test(s) ? AGREED['in negotiation'] : /refus/.test(s) ? AGREED.refused : /no|none/.test(s) ? AGREED.none : AGREED.unknown);
   const level = (v, limit) => { const t = Math.max(0, Math.min(1, (v - 30) / 25)), mix = (a, b) => Math.round(a + (b - a) * t); return { line: `rgb(${mix(214, 122)},${mix(142, 30)},${mix(70, 20)})`, width: v === limit ? 2.8 : 1.5 }; };
   function lookOf(x) {
     if (LOOK[x.key]) return LOOK[x.key];

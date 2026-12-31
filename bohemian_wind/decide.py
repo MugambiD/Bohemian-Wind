@@ -196,6 +196,11 @@ def facts(project) -> tuple:
             g = lay["range"]
             f.append(("Net energy, indication", f"about {lay['p50_gwh']:.0f} GWh a year, range {g['low_gwh']:.0f} to {g['high_gwh']:.0f}",
                       "no wind measured: " + g["basis"]))
+        from . import landstates  # noqa: PLC0415
+        under = landstates.of(project) or {}
+        if under.get("said"):
+            f.append(("Ground under the turbines", under["said"], (f"the parcel file {under['source']} and the ground that is closed" if under["source"] else "the ground that is closed; no land parcels have been given")
+                      + ". " + landstates.RECORD))
         trace.append(("Layout and energy", "layout/layout.json, layout/turbines.csv"))
     if env:
         nz, fl = env["noise"], env["flicker"]

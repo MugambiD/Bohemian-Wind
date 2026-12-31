@@ -746,18 +746,23 @@ class Project:
 
     def _price_layout(self) -> None:
         """The first cost of energy beside the layout, on the costs and the terms as they are now. No turbine moves and no energy changes for it."""
-        from .energy import cost  # noqa: PLC0415
         lay = self.result("layout")
         if not lay or not lay.get("positions"):
             return
+        got = self.first_cost(lay)
+        if got is None:
+            lay.pop("cost", None)
+        else:
+            lay["cost"] = got
+
+    def first_cost(self, lay: dict) -> dict | None:
+        """The first figure for the cost of a layout, on the amounts per MW and per metre and the terms as they are now; None without them."""
+        from .energy import cost  # noqa: PLC0415
         try:
             c = self._costs()
         except cost.CostError as e:
             raise ProjectError(str(e)) from e
-        if c is None:
-            lay.pop("cost", None)
-        else:
-            lay["cost"] = cost.of_layout(c, float(lay["capacity_mw"]), [q["x"] for q in lay["positions"]], [q["y"] for q in lay["positions"]], float(lay["p50_gwh"]) * 1000.0)
+        return None if c is None else cost.of_layout(c, float(lay["capacity_mw"]), [q["x"] for q in lay["positions"]], [q["y"] for q in lay["positions"]], float(lay["p50_gwh"]) * 1000.0)
 
     def _costs(self, grid=None):
         """The user's costs on the project's terms, with the place where cables and road leave the site; None without a capital cost."""
@@ -1261,11 +1266,21 @@ class Project:
         except (KeyError, TypeError, ValueError, OSError):          # a layout of a very early version, without what the record needs
             return None
 
+    def _of_the_layout(self) -> dict:
+        """The three records that stand beside the layout, worked out as the project stands: its energy, its cost, and the ground under it."""
+        from . import landstates  # noqa: PLC0415
+        from .economics import record  # noqa: PLC0415
+        try:
+            cost = record.figure(self)
+        except (ProjectError, KeyError, TypeError, ValueError, OSError):
+            cost = None
+        return {"energy": self._energy(), "cost": cost, "under": landstates.of(self)}
+
     def state(self) -> dict:
         out = {k: v for k, v in self.s.items() if k != "results"}
         out["folder"] = str(self.folder)
         memo: dict = {}
-        out["steps"] = [{"key": k, "name": STEP_NAMES[k], "status": self.status(k, memo), "result": self.result(k), **({"energy": self._energy()} if k == "layout" and self.result(k) else {}),
+        out["steps"] = [{"key": k, "name": STEP_NAMES[k], "status": self.status(k, memo), "result": self.result(k), **(self._of_the_layout() if k == "layout" and self.result(k) else {}),
                          "needs": [STEP_NAMES[n] for n in NEEDS[k] if not self.result(n)],
                          "why": self.stale_reason(k, memo), "redo": self.redo(k, memo)} for k in STEPS]
         from .economics import terms  # noqa: PLC0415

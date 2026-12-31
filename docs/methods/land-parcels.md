@@ -47,6 +47,27 @@ Distances are measured from the turbine's centre to the parcel's outline, exactl
 **Ground claimed twice** counts as both owners': both must take part. **Ground shut in between parcels** that belongs to none
 is listed with its place. Both are measured on points; pieces under 500 m² are left out as drawing slivers.
 
+**The ground under the turbines.** Beside every layout, the one in use and every one that is kept, stand its turbines and
+megawatts in six states:
+
+| State | The turbine stands |
+|---|---|
+| Signed | on a parcel whose agreement is signed |
+| In negotiation | on a parcel where talks go on |
+| Unknown | where nobody has recorded an agreement, or in a project without parcels |
+| Refused | on a parcel whose owner has refused |
+| Restricted | where the restrictions register, a distance of the site baseline, a closed zone or the distance to a home keeps turbines away |
+| Needs a check | where the records leave it open: two owners hold the ground, no parcel does, it lies outside the project area, an agreement has ended or is disputed, the file uses words that the program does not know, or a place is on hold until somebody has looked |
+
+A turbine counts once, so the six add up to the layout. Where several hold, the first of restricted, refused, needs a check,
+unknown, in negotiation and signed counts, and the table by turbine still names the parcel, its agreement and the reason.
+What counts is the ground under the tower.
+
+The parcels are those that a tool of this project was given last. The count is never stored: a parcel that is signed today
+counts as signed under every layout from then on. The page of the layout, the scenarios, this tool, *Layouts and land side by
+side*, *Alternatives side by side*, the decision record and the reports read the same record (`bohemian_wind/landstates.py`).
+A turbine on ground that is confidential without its area is counted, and then no list of turbines is written.
+
 **Access.** The parcels that take part are laid on cells of 5 m or a little more. Turbines are in one piece when a road could
 join them over that ground alone; up to 60 m of nobody's ground is crossed (a road reserve).
 
@@ -81,6 +102,9 @@ energy of the turbines standing on it. The share is left out, and said, when no 
 | Turbine 99 m and 101 m from a neighbour who left, 100 m asked | out, in | out, in |
 | Three farms in a row, the middle one leaves | two pieces, the far turbine cut off | the same |
 | 1,000 + 2 x 4,000 + 2 % of 70 x 22,000 MWh | 39,800 | 39,800 |
+
+`tests/test_the_ground_under_the_turbines.py` sets a parcel round each turbine of an invented layout, one for each state, with
+restrictions over three of them, and holds the count of every tool, page and report against the others.
 
 Twenty wordings of an agreement are read, among them "unsigned", "unsecured", "lease expired" and "to be signed": none of
 these counts as signed.

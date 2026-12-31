@@ -227,6 +227,21 @@ def _of_environment(what: str):
     return inner
 
 
+def _shut(p, lay) -> dict:
+    """The ground that is closed to turbines: by the register, the baseline, the zones, the boundary and the homes."""
+    L = p.s["layout"]
+    rules = L.get("rules") or {}
+    return {"closed": _closed(p, lay), "homes": _homes(p, lay), **_marked(p, {k: L.get(k) for k in ("exclusions_file", "boundary_file")}),
+            **{k: rules.get(k) for k in ("exclusion_buffer_m", "line_buffer_m", "receptor_setback_m")}}
+
+
+def _parcels(p, lay) -> list | None:
+    """The parcels that the tools of the project worked with last, with their agreements."""
+    from . import land  # noqa: PLC0415
+    one = next(iter(land.given(p)), None)
+    return [file_mark(one["path"]), file_mark(one["terms"]) if one["terms"] else "", one["words"] or ""] if one else None
+
+
 def _register(p, lay) -> dict:
     study = p.s.get("study") or {}
     return {**{k: v for k, v in study.items() if k != "register"}, "book": _closed(p, lay)["register"]}
@@ -265,6 +280,21 @@ def _lengths(p, lay) -> list:
     return out
 
 
+def _cost(p, lay) -> dict | None:
+    from .economics import record  # noqa: PLC0415
+    return record.figure(p, None if lay is p.result("layout") else lay)
+
+
+def _under(p, lay) -> dict | None:
+    from . import landstates  # noqa: PLC0415
+    return (landstates.of(p, lay) or {}).get("states")
+
+
+def _pricing(p, lay) -> dict:
+    """What moves the cost of energy: the amounts, the return, the life and the years of construction. A tariff does not."""
+    return {**(p.s["layout"].get("costs") or {}), **_terms(p, [k for k in terms.KEYS if k not in terms.PAID])}
+
+
 PARTS = {
     "mast": ("the wind climate of the mast", ("data",), lambda p, lay: _climate_of(p)),
     "records": ("the checked records of the mast", ("data",), _records),
@@ -281,6 +311,8 @@ PARTS = {
     "siting": ("the rules, the turbine or the losses for the layout", (), _siting),
     "map_settings": ("the settings of the wind map", (), _map_settings),
     "closed": ("the ground that is kept clear", (), _closed),
+    "shut": ("the ground that is closed to turbines", (), _shut),
+    "parcels": ("the land parcels and their agreements", (), _parcels),
     "homes": ("the homes", (), _homes),
     "noise_rules": ("the settings for noise and shadow flicker", (), _environment),
     "noise": ("the noise at the homes", ("environment",), _of_environment("noise")),
@@ -288,6 +320,9 @@ PARTS = {
     "register": ("the restrictions register", (), _register),
     "scenarios": ("the scenarios that are kept", (), _scenarios),
     "money": ("the costs and terms of the project", (), _money),
+    "pricing": ("the costs and terms of the project", (), _pricing),
+    "cost": ("the cost of energy of the layout", ("layout",), _cost),
+    "under": ("the ground under the turbines", ("layout",), _under),
     "terms": ("the economic terms of the project", (), lambda p, lay: _terms(p, terms.MORE)),
     "lengths": ("the lengths of roads, cables and line of the layouts that are kept", (), _lengths),
     "evidence": ("what a person has checked", (), lambda p, lay: p.s.get("evidence") or {}),
@@ -295,7 +330,7 @@ PARTS = {
 }
 SEARCH = ("wind", "wind_map", "ground", "land_left", "siting", "homes", "noise_rules")
 PRICED = ("positions", "turbine", "energy")
-ALL = tuple(k for k in PARTS if k not in ("mast", "land_left", "year", "output", "place", "map_settings", "terms", "lengths"))
+ALL = tuple(k for k in PARTS if k not in ("mast", "land_left", "year", "output", "place", "map_settings", "terms", "lengths", "pricing"))
 
 # What a tool takes from the project it is given, beside its other inputs. Every tool with an input "project" stands here (a test holds it). "ground"
 # counts only for a run on the project's own terrain.
@@ -306,11 +341,11 @@ READS = {
     "wake_compare": ("wind", "positions", "turbine", "energy"), "wake_study": ("wind", "records", "wind_map", "positions", "turbine", "energy"), "flow_compare": ("wind", "ground", "map_settings", "positions"),
     "model_lineup": ("wind", "wind_map", "ground", "positions", "turbine", "siting", "homes"), "map_confidence": ("wind", "wind_map", "positions"), "several_masts": ("wind", "ground", "map_settings", "positions"),
     "turbine_count": SEARCH, "layout_search": SEARCH, "layout_quiet_modes": SEARCH, "signed_land": SEARCH, "owner_change": (*SEARCH, "positions"),
-    "parcels": ("wind", "wind_map", "land_left", "positions", "turbine"), "scenarios": ("scenarios",), "land_cover": ("place",),
+    "parcels": ("wind", "wind_map", "land_left", "positions", "turbine", "shut"), "scenarios": ("scenarios", "parcels", "shut", "pricing", "lengths"), "land_cover": ("place",),
     "loss_budget": ("energy", "hours", "records"), "uncertainty_budget": ("energy", "hours"), "production_tables": ("wind", "wind_map", "positions", "turbine", "energy", "hours"),
     "turbine_worth": ("wind", "wind_map", "positions", "turbine", "energy", "money"),
     "turbine_operation": ("wind", "records"), "turbine_density": ("wind",), "turbine_suitability": ("wind", "records", "positions", "turbine", "ground"), "turbine_compare": ("wind",), "turbine_import": (),
-    "cost_table": PRICED, "cash_flow": PRICED, "economics_study": PRICED, "project_economics": (*PRICED, "scenarios"), "compare_projects": ("scenarios", "lengths", "wind"),
+    "cost_table": PRICED, "cash_flow": PRICED, "economics_study": PRICED, "project_economics": (*PRICED, "scenarios"), "compare_projects": ("scenarios", "lengths", "wind", "parcels", "shut"),
     "restrictions_register": ("register", "positions", "turbine", "homes", "noise", "flicker"), "baseline_assessment": (), "data_rights": (),
     "decision_record": ALL, "project_report": ALL,
 }
@@ -721,8 +756,8 @@ def _name(rec: dict) -> str:
     return f"{rec.get('folder')}|{rec.get('at')}|{rec.get('tool')}"
 
 
-PLURAL = ("records", "positions", "homes", "noise_rules", "scenarios", "siting", "money", "map_settings", "terms", "lengths")
-NOT_BY_THE_CLOCK = ("land_left", "money", "terms", "lengths", "evidence", "homes", "closed", "siting", "noise_rules", "register", "scenarios", "ground", "place", "map_settings")
+PLURAL = ("records", "positions", "homes", "parcels", "pricing", "noise_rules", "scenarios", "siting", "money", "map_settings", "terms", "lengths")
+NOT_BY_THE_CLOCK = ("land_left", "money", "pricing", "cost", "under", "terms", "lengths", "evidence", "homes", "closed", "shut", "parcels", "siting", "noise_rules", "register", "scenarios", "ground", "place", "map_settings")
 CHAIN_STEP = ("layout",)
 # the files that the chain writes itself, and the stages they come from
 OF_THE_CHAIN = {"quantities.csv": ("access_roads", "collector_network", "grid_connection"), "losses.csv": ("collector_network", "grid_connection"), "turbines.csv": ()}
@@ -893,9 +928,9 @@ def _moved(v, was: str, now: str):
 # ---------- the reports ----------
 
 # what a calculation gives to a report, and what a report holds beside the calculations it names (reporting.py, REPORTS)
-STEP_GIVES = {"data": ("mast", "records"), "longterm": ("wind",), "map": ("wind_map",), "layout": ("positions", "turbine", "energy", "hours"), "environment": ("noise", "flicker")}
+STEP_GIVES = {"data": ("mast", "records"), "longterm": ("wind",), "map": ("wind_map",), "layout": ("positions", "turbine", "energy", "hours", "cost", "under"), "environment": ("noise", "flicker")}
 REPORT_READS = {"site_baseline": ("closed", "homes", "register"), "restrictions_record": ("register", "closed", "positions"), "layout_energy": ("homes", "closed"), "environment": ("register", "closed", "homes"),
-                "scenarios": ("scenarios",), "decision": ALL, "summary": ("evidence",), "full": ALL}
+                "scenarios": ("scenarios", "parcels", "shut"), "decision": ALL, "summary": ("evidence",), "full": ALL}
 REPORT_RUNS = {"site_check": ("site_check",), "flow": ("model_lineup",), "decision": RUNS_READ["decision_record"], "full": RUNS_READ["project_report"]}
 
 

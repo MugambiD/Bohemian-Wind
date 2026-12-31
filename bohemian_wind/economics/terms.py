@@ -17,6 +17,7 @@ GIVEN = ("tariff_per_mwh", "costs")                                             
 MORE = ("first_years_pct", "curtailment_pct", "tariff_years", "after_per_mwh", "tariff_table", "tariff_rise_pct", "inflation_pct", "terms", "running_rise_pct", "start_year")
 PLAIN = {"curtailment_pct": 0.0, "terms": "real", "running_rise_pct": 0.0}               # of these, what says the same as nothing at all
 KEYS = (*START, *GIVEN, *MORE)
+PAID = ("tariff_per_mwh", "tariff_years", "after_per_mwh", "tariff_table", "tariff_rise_pct", "start_year")          # what is earned: the cost of energy does not move with it
 FILES = ("costs", "tariff_table")
 WHOLE = ("cash_flow", "economics_study", "compare_projects")                              # the tools that work with all of them
 SOME = {"design_chain": (*START, *GIVEN), "cost_table": ("costs",), "project_economics": (*START, "tariff_per_mwh"), "loss_budget": ("years",),

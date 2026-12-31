@@ -2,7 +2,8 @@
 
     energy      the energy at the grid connection, from the record of the layout's energy (energy/record.py)
     lengths     the roads, cables and line that the design laid out for these very turbines (From the layout to its cost). Where nobody has
-                laid them out, the shortest straight tree between the turbines: the figure then says "rough lengths"
+                laid them out, the shortest straight tree between the turbines, and the line to the grid of the last design in the project: the
+                figure then says "rough lengths"
     terms       the return, the life, the ageing, the years of construction and the tariff of the project (economics/terms.py)
     costs       the project's cost table, priced as the tool Cost table prices it and counted over the years as Yearly cash flow does
 
@@ -12,6 +13,7 @@ So the same settings give one cost of energy, whichever tool is asked.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from ..energy.cost import ROUGH
@@ -19,7 +21,23 @@ from ..energy.cost import ROUGH
 ROUTED = "routed lengths"
 CHAIN = "design_chain"
 LENGTHS, BILL = "quantities.csv", "4 Civil quantities/bill_of_quantities.csv"           # what the design hands to the costs
+BORROWED = "the line of the last design in this project"           # its length, for a layout that has no design of its own
 _KEPT: dict = {}
+
+
+def line_of(project):
+    """The length of the line to the grid that the newest design of this project worked with, whichever layout it was made for: turbines that move
+    within a site change it little. None without one."""
+    from .. import standing  # noqa: PLC0415
+    from . import costs  # noqa: PLC0415
+    for folder, _ in standing.runs(project, CHAIN):
+        try:
+            q = costs.read_quantities(folder / LENGTHS)[0].get("", {}).get("line") if (folder / LENGTHS).is_file() else None
+        except (costs.CostTableError, OSError):
+            continue
+        if q is not None:
+            return replace(q, source=BORROWED)
+    return None
 
 
 def design_of(project, lay: dict | None = None) -> Path | None:
@@ -50,11 +68,31 @@ def quantities(project, lay: dict, source: str = "the project's layout", own: bo
     q = econkit.of_layout(lay["positions"], lay["capacity_mw"], lay["n_placed"], (lay.get("turbine") or {}).get("rotor_m"), source)
     folder = design_of(project, None if own else lay)
     if folder is None:
-        return q, ROUGH, None
+        line = line_of(project)
+        return {**q, **({"line": line} if line is not None else {})}, ROUGH, None
     for name in (LENGTHS, BILL):
         if (folder / name).is_file():
             q.update(econkit.rotor_area(costs.read_quantities(folder / name)[0].get("", {})))
     return q, ROUTED if {"road", "cable"} <= {n for n, v in q.items() if "straight tree" not in v.source} else ROUGH, folder
+
+
+def figure(project, lay: dict | None = None, name: str = "") -> dict | None:
+    """The one cost of energy that stands beside a layout, wherever it is shown: on the project's cost table where there is one, else the first
+    figure on the amounts per MW and per metre (energy/cost.py), always on the terms of the project. None where nobody has given costs; "why"
+    alone where the cost table cannot be priced and there is no other."""
+    got, lay = of(project, lay, name), lay or project.result("layout")
+    if got and got.get("cost_of_energy") is not None:
+        return {"cost_of_energy": got["cost_of_energy"], "currency": got["currency"], "capital": got["capital"], "lengths": got["lengths"], "km": got["km"], "on": f"your cost table {got['table']}", "first": False}
+    first = project.first_cost(lay) if lay and lay.get("positions") else None
+    if first and first["cost_of_energy_per_mwh"] is not None:
+        return {"cost_of_energy": first["cost_of_energy_per_mwh"], "currency": first["currency"], "capital": first["capex"], "lengths": ROUGH, "km": {"road and cable": first["link_m"] / 1000.0},
+                "on": "the amounts per MW and per metre that you entered", "first": True}
+    return {"why": got["why"]} if got else None
+
+
+def in_words(c: dict) -> str:
+    """What the figure rests on: "on your cost table costs.csv, routed lengths: road 12.8 km, cable 19.3 km, line 38.6 km"."""
+    return f"on {c['on']}, {c['lengths']}: " + ", ".join(f"{n} {v:,.1f} km" for n, v in c["km"].items())
 
 
 def of(project, lay: dict | None = None, name: str = "") -> dict | None:

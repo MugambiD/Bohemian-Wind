@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import land, terrain
+from .. import land, landstates, terrain
 from . import Param, Tool, ToolError, common, register
 from .review import open_project
 
@@ -115,14 +115,18 @@ def run(a: dict, out: Path, log) -> dict:
     common.write_csv(out / "terms_to_edit.csv", ["parcel_id", "owner", "status", *land.RENT.values(), "setback_m"],
                      [[q.id, q.owner if q.owner_given else "", q.status, *[q.rent.get(k, "") for k in land.RENT], "" if q.setback_m is None else q.setback_m] for q in P])
     (out / "parcels_as_read.geojson").write_text(json.dumps(land.geojson(L, take=take), indent=1), encoding="utf-8")
+    under = landstates.outward(landstates.Ground(p, P, Path(str(a["parcels"])).name).under(lay)) if lay else None
     split = [n for n, idx in L.owners.items() if len(idx) > 1]
     signed = 100.0 * by_status[land.SIGNED] / max(ha.sum(), 1e-9)
     return {
         "headline": f"{len(P)} parcels of {len(L.owners)} owners, {ha.sum():,.0f} ha: {signed:.0f} % of the ground is signed"
-                    + (f"; {int(np.isin(host, [i for i, q in enumerate(P) if q.status == land.SIGNED]).sum())} of the {len(turbines)} turbines stand on it." if lay else "."),
+                    + (f"; of the {len(turbines)} turbines {under['states'][land.SIGNED]['turbines']} stand on signed land." if lay else "."),
         "tiles": [{"k": s[0].upper() + s[1:], "v": f"{v:,.0f} ha", "s": f"{sum(1 for q in P if q.status == s)} of {len(P)} parcels"} for s, v in by_status.items()]
                  + ([{"k": "Buildable on land taking part", "v": f"{build['left_km2']:.2f} km²", "s": f"of {build['all_km2']:.2f} km² inside the siting rules"}] if build else []),
-        "tables": [{"title": "The parcels", "head": head, "rows": rows,
+        "tables": ([{"title": "The ground under the turbines", "head": ["State", "Turbines", "Capacity, MW"], "rows": [[landstates.NAMES[s], v["turbines"], f"{v['mw']:.1f}"] for s, v in under["states"].items()],
+                     "note": " ".join(["A turbine stands in one state, so the six add up to the layout.", landstates.OWN, *under["notes"]])}]
+                   + ([landstates.listed(under, "What counts is the ground under the tower. Blades that reach over a neighbour's land are named above.")] if under["turbines"] else []) if lay else [])
+                  + [{"title": "The parcels", "head": head, "rows": rows,
                     "note": "The status is counted from the words in the file. It is your own record, not a title search."},
                    {"title": "The owners", "head": ["Owner", "Parcels", "Status", "Hectares"] + (["Turbines today"] if lay else []) + (["Rent a year"] if rent["given"] else []), "rows": own}],
         "cautions": cautions,
@@ -134,7 +138,7 @@ def run(a: dict, out: Path, log) -> dict:
         "data": {"parcels": L.table(), "owners": {k: [P[i].id for i in v] for k, v in L.owners.items()}, "hectares": by_status, "overlaps": L.overlaps(),
                  "gaps": [{"lat": float(to_latlon(x, y)[0]), "lon": float(to_latlon(x, y)[1]), "hectares": h} for x, y, h in L.gaps()],
                  "taking_part": [q.id for q, t in zip(P, take) if t], "rent_a_year": rent["total"] if rent["given"] else None, "buildable": build,
-                 "turbines": [{"id": q["id"], "parcel": P[h].id if h >= 0 else None} for q, h in zip(turbines, host)]},
+                 "turbines": [{"id": q["id"], "parcel": P[h].id if h >= 0 else None} for q, h in zip(turbines, host)], "states": under["states"] if lay else None},
         "models_used": [],
     }
 

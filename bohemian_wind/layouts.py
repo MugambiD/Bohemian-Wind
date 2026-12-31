@@ -484,7 +484,7 @@ def restore(project, name: str, keep_first: bool = True) -> dict:
 def table(project) -> dict:
     """Every scenario side by side (the scenario manager): capacity, energy, homes over the noise level and over a
     flicker limit, with the change against the first kept scenario, and which one the project holds now."""
-    from . import baselines  # noqa: PLC0415
+    from . import baselines, landstates  # noqa: PLC0415
     rows = []
     now = current(project)
     stated = baselines.stated_by_layout(project)
@@ -498,6 +498,8 @@ def table(project) -> dict:
                      "flicker_homes_over": sc.get("flicker_homes_over"), "screened": bool(k.get("screening")),
                      "current": k["name"] == now, "restorable": x["restorable"],
                      "wake_model": (k.get("basis") or {}).get("wake_model"), "ran_at": (k.get("basis") or {}).get("layout_ran_at")})
+        under = landstates.of(project, layout_of(project, x["name"])) or {}
+        rows[-1]["land"] = {k: under[k] for k in ("states", "said", "why") if k in under}
         if stated:                          # only where somebody has stated a distance: every scenario is checked against all of them
             rows[-1]["stated"] = stated.get(k["name"]) or []
     base = rows[0] if rows else None
@@ -585,6 +587,39 @@ def energy(k: dict) -> dict:
     return k.get("energy") or energy_record.of({**k["figures"], "losses": rows if isinstance(rows, list) else []})
 
 
+def _costs_beside(project, A: dict, B: dict) -> tuple:
+    """(the rows for the cost of two kept layouts, the warnings): each on the project's costs and terms as they are now, and on the roads and
+    cables of its own design (economics/record.py)."""
+    from .economics import record  # noqa: PLC0415
+    a, b = (record.figure(project, layout_of(project, q["name"]), q["name"]) or {} for q in (A, B))
+    said = [f"The cost of energy of '{q['name']}' is not known: {c['why']}" for q, c in ((A, a), (B, b)) if c.get("why")]
+    if "cost_of_energy" not in a and "cost_of_energy" not in b:
+        return {}, said[:1]
+    rows, cur = {}, a.get("currency") or b.get("currency")
+    rows[f"Cost of energy, {cur} per MWh"] = _change(a.get("cost_of_energy"), b.get("cost_of_energy"))
+    for n in dict.fromkeys([*(a.get("km") or {}), *(b.get("km") or {})]):
+        rows[f"{n[0].upper()}{n[1:]}, km"] = _change((a.get("km") or {}).get(n), (b.get("km") or {}).get(n))
+    if a.get("on") and b.get("on") and a["on"] != b["on"]:
+        said.append(f"The cost of energy of '{A['name']}' stands on {a['on']}, and that of '{B['name']}' on {b['on']}: part of the difference comes from that.")
+    elif a.get("on") and b.get("on") and a["lengths"] != b["lengths"]:
+        rough = A if a["lengths"] == record.ROUGH else B
+        said.append(f"The cost of energy of '{rough['name']}' stands on rough lengths of roads and cables, and the other on those that were laid out: part of the difference comes from that. "
+                    "“From the layout to its cost” lays them out for the layout in use; keep it again after that.")
+    return rows, said
+
+
+def _ground_beside(project, A: dict, B: dict) -> dict:
+    """The rows for the ground under two kept layouts, turbines and megawatts, for the states that occur."""
+    from . import landstates  # noqa: PLC0415
+    a, b = ((landstates.of(project, layout_of(project, q["name"])) or {}).get("states") for q in (A, B))
+    rows = {}
+    for s in landstates.STATES if a and b else ():
+        if a[s]["turbines"] or b[s]["turbines"]:
+            rows[f"Turbines {landstates.ON[s]}"] = _change(a[s]["turbines"], b[s]["turbines"])
+            rows[f"MW {landstates.ON[s]}"] = _change(a[s]["mw"], b[s]["mw"])
+    return rows
+
+
 def compare(project, a: str, b: str) -> dict:
     A, B = kept(project, a), kept(project, b)
     fa, fb = A["figures"], B["figures"]
@@ -597,9 +632,8 @@ def compare(project, a: str, b: str) -> dict:
             "Of them in cables, transformers and line, %": _change(ea["pct"], eb["pct"]),
             "Net energy P50, GWh a year": _change(fa["p50_gwh"], fb["p50_gwh"]),
             "P90 over 10 years, GWh a year": {**_change(pa, pb), **({"instead": [why_a, why_b]} if why_a or why_b else {})}}
-    if A.get("cost") and B.get("cost"):
-        rows[f"Cost of energy, {A['cost']['currency']} per MWh"] = _change(A["cost"]["cost_of_energy_per_mwh"], B["cost"]["cost_of_energy_per_mwh"])
-        rows["Cables and roads, km"] = _change(A["cost"]["link_m"] / 1000.0, B["cost"]["link_m"] / 1000.0)
+    more, warnings = _costs_beside(project, A, B)
+    rows.update(more)
     sa, sb = A.get("screening"), B.get("screening")
     if sa and sb:
         for label, key in (("Homes over the noise level", "noise_homes_over"), ("Highest noise level, dB(A)", "noise_highest_dba"),
@@ -607,7 +641,7 @@ def compare(project, a: str, b: str) -> dict:
                            ("Most flicker, worst case, hours a year", "flicker_worst_case_hours"),
                            ("Most flicker, expected, hours a year", "flicker_expected_hours")):
             rows[label] = _change(sa.get(key), sb.get(key))
-    warnings = []
+    rows.update(_ground_beside(project, A, B))
     ba, bb = A["basis"], B["basis"]
     if ea["how"] != eb["how"]:
         own, other = (A, B) if ea["how"] == energy_record.CALCULATED else (B, A)

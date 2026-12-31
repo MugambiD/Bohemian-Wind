@@ -211,14 +211,15 @@ def flicker(project, q: str, ids=None) -> dict:
 
 
 def cost(project, q: str, ids=None) -> dict:
+    from .economics import record, terms  # noqa: PLC0415
     lay, run, stale = _run(project, "layout")
-    c = (lay or {}).get("cost") or {}
-    if not c.get("cost_of_energy_per_mwh"):
-        return _answer("cost", f"{INSUFFICIENT}: no costs have been entered. The program holds no prices of its own.", insufficient=True,
-                       would_settle="Your own costs under Project economics (Decide), then a run of Layout and energy.")
-    return _answer("cost", f"With the costs you entered, the energy costs {c['cost_of_energy_per_mwh']:.1f} {c['currency']} per MWh: a first figure for comparing layouts.",
-                   [_fig(f"Capital cost {c['capex'] / 1e6:,.1f} million {c['currency']} for {lay['capacity_mw']:.1f} MW", run, stale),
-                    _fig(f"{c['link_m'] / 1000:.1f} km of cables and roads", run, stale)])
+    c = (record.figure(project) if lay else None) or {}
+    if "cost_of_energy" not in c:
+        return _answer("cost", f"{INSUFFICIENT}: " + (c["why"] if c.get("why") else "no costs have been entered. The program holds no prices of its own."), insufficient=True,
+                       would_settle="Your own costs under Project economics (Decide)" + ("" if lay else ", then a run of Layout and energy") + ".")
+    return _answer("cost", f"With your own costs, the energy costs {c['cost_of_energy']:.1f} {c['currency']} per MWh" + (": a first figure for comparing layouts." if c["first"] else "."),
+                   [_fig(f"Capital cost {c['capital'] / 1e6:,.1f} million {c['currency']} for {lay['capacity_mw']:.1f} MW", run, stale),
+                    _fig(f"Worked out {record.in_words(c)}", run, stale), _fig(f"Terms: {terms.in_words(terms.of(project))}", run, stale)])
 
 
 def land(project, q: str, ids=None) -> dict:

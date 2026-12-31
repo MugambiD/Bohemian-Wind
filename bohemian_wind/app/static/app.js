@@ -305,6 +305,8 @@
   // ---------- building blocks ----------
   const tile = (k, v, s, lead) => `<div class="tile${lead ? ' lead' : ''}"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
   const card = (title, body, cls = '') => `<section class="card ${cls}">${title ? `<h2>${title}</h2>` : ''}${body}</section>`;
+  const countOr2 = k => /^(Turbines|Homes)\b/.test(k) ? 0 : 2;            // turbines and homes are counted, the rest is measured
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
   const list = (items, cls = '') => `<ul class="plain ${cls}">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
   const state = (kind, text) => `<span class="state ${kind}">${kind === 'ok' ? ICON.check : kind === 'over' ? ICON.cross : ICON.warn}${esc(text)}</span>`;
 
@@ -381,7 +383,7 @@
     const c = LY.compare;
     const cmp = c ? `<div class="compare"><p class="note"><strong>${esc(c.headline)}</strong></p>
         ${(c.warnings || []).map(w => `<p class="note">${ICON.warn}${esc(w)}</p>`).join('')}
-        ${table(['', esc(c.a), esc(c.b), 'Change', 'Change, %'], Object.entries(c.rows).map(([k, r]) => [esc(k), r.a == null && r.instead && r.instead[0] ? esc(r.instead[0]) : num(r.a, 2), r.b == null && r.instead && r.instead[1] ? esc(r.instead[1]) : num(r.b, 2), r.change == null ? '–' : (r.change > 0 ? '+' : '') + num(r.change, 2), r.change_pct == null ? '–' : (r.change_pct > 0 ? '+' : '') + num(r.change_pct, 2)]), [1, 2, 3, 4])}
+        ${table(['', esc(c.a), esc(c.b), 'Change', 'Change, %'], Object.entries(c.rows).map(([k, r]) => [esc(k), r.a == null && r.instead && r.instead[0] ? esc(r.instead[0]) : num(r.a, countOr2(k)), r.b == null && r.instead && r.instead[1] ? esc(r.instead[1]) : num(r.b, countOr2(k)), r.change == null ? '–' : (r.change > 0 ? '+' : '') + num(r.change, 2), r.change_pct == null ? '–' : (r.change_pct > 0 ? '+' : '') + num(r.change_pct, 2)]), [1, 2, 3, 4])}
         ${table(['Turbine', 'Moved, m', `Wake loss, %: ${esc(c.a)}`, esc(c.b), `Net, MWh: ${esc(c.a)}`, esc(c.b), 'Change, MWh'], c.turbines.map(t => [esc(t.id), t.in !== 'both' ? esc(t.in) : (t.moved ? num(t.moved_m, 0) : '–'), num(t.wake_loss_pct.a, 2), num(t.wake_loss_pct.b, 2), num(t.p50_mwh.a, 0), num(t.p50_mwh.b, 0), t.p50_mwh.change == null ? '–' : (t.p50_mwh.change > 0 ? '+' : '') + num(t.p50_mwh.change, 0)]), [1, 2, 3, 4, 5, 6])}
         <div class="links" style="margin-top:12px">${(c.files || []).map(f => `<a class="btn" href="${fileUrl(f)}">${f.endsWith('.csv') ? 'Download the table' : 'Download the one-page comparison'}</a>`).join('')}</div></div>` : '';
     return card('Alternative layouts', `<p class="hint">Keep the layout you have, copy it, move turbines, run Layout and energy, then Noise and shadow flicker again, and set the two side by side. The earlier layout stays as it was.</p>
@@ -595,6 +597,21 @@
     return card('From the wind to the grid', `<div class="tablewrap"><table class="fitcols"><thead><tr><th>Step</th><th class="num">%</th><th class="num">GWh a year</th><th>What it rests on</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td>${esc(r[3])}</td></tr>`).join('')}
       <tr><td><b>At the grid connection</b></td><td></td><td class="num"><b>${num(E.at_grid_gwh, 1)}</b></td><td>${esc(E.words)}</td></tr></tbody></table></div>
       <p class="hint">An average year of ${num(E.hours_per_year, 0)} hours. Every tool, cost and report takes the energy from here.</p>`);
+  }
+  // the one cost of energy beside a layout: on the cost table of the project, else the first figure (economics/record.py)
+  const costTile = c => !c || c.cost_of_energy == null ? '' : tile(c.first ? 'Cost of energy, first figure' : 'Cost of energy', `${num(c.cost_of_energy, 1)} <small>${esc(c.currency)} per MWh</small>`,
+    `${esc(c.lengths)}: ${Object.entries(c.km).map(([k, v]) => `${esc(k)} ${num(v, 1)} km`).join(', ')}; not a financial model`);
+  // the ground under the turbines in six states, by the parcels, the register and the zones as they stand now (landstates.py)
+  const GROUND = ['signed', 'in negotiation', 'unknown', 'refused', 'restricted', 'needs a check'];
+  function groundCard(U) {
+    if (!U) return '';
+    if (!U.states) return card('The ground under the turbines', `<p class="note warn">${esc(U.why)}</p>`);
+    const open = U.turbines.filter(t => t.state !== 'signed' && t.state !== 'in negotiation');
+    return card('The ground under the turbines', `<div class="tablewrap"><table class="fitcols"><thead><tr><th></th>${GROUND.map(s => `<th class="num">${cap(s)}</th>`).join('')}</tr></thead><tbody>
+      <tr><td>Turbines</td>${GROUND.map(s => `<td class="num">${U.states[s].turbines}</td>`).join('')}</tr><tr><td>MW</td>${GROUND.map(s => `<td class="num">${num(U.states[s].mw, 1)}</td>`).join('')}</tr></tbody></table></div>`
+      + U.notes.map(n => `<p class="note">${esc(n)}</p>`).join('')
+      + (U.parcels || open.some(t => t.state !== 'unknown') ? (open.length ? `<details class="more"${open.length < 7 ? ' open' : ''}><summary>To settle: ${open.length} turbine${open.length > 1 ? 's' : ''}</summary>${list(open.map(t => `${t.id}: ${t.state}. ${cap(t.why)}`))}</details>` : '') : '')
+      + `<p class="hint">${U.parcels ? `From ${esc(U.source)}. ` : ''}Your own record of the agreements, and no title search. <a href="#" data-go="tool:parcels">Land parcels and owners</a></p>`);
   }
   function designLoss() {
     const D = ((stepOf('layout') || {}).energy || {}).design, on = S.project.layout.electrical === 'calculated';
@@ -1301,10 +1318,11 @@
         <span>Kept completed runs · net P50 in GWh a year · homes above the noise level each was screened at · screening estimates</span></div>` : '';
     // the distances somebody has stated for a place: every scenario says whether it keeps them all
     const far = q => { if (!q) return ''; const bad = q.filter(x => x.too_near.length); return `<br>${state(bad.length ? 'over' : 'ok', bad.length ? `Stated distance not kept: ${esc(bad.map(x => `${x.place} (${x.too_near.slice(0, 6).join(', ')}${x.too_near.length > 6 ? ' ...' : ''})`).join('; '))}` : 'Stated distances kept')}`; };
+    const ground = q => !q ? '' : `<br><small>${q.said ? `Ground: ${esc(q.said)}` : esc(q.why || '')}</small>`;
     const rows = R.map(r => {
       const wx = wakes.length > 1 ? `<br><small>${esc((model('wake', r.wake_model) || {}).name || r.wake_model || '')} ${labelChip((model('wake', r.wake_model) || {}).label)}</small>` : '';
       return `<tr${r.current ? ' class="cur"' : ''}><td><b>${esc(r.name)}</b>${r.current ? ' <span class="chip cur">In use</span>' : ''}
-          ${r.parent ? `<br><small>From ${esc(r.parent)}${r.changes.length ? ': ' + esc(r.changes.join('; ')) : ''}</small>` : '<br><small>First layout</small>'}${wx}${far(r.stated)}</td>
+          ${r.parent ? `<br><small>From ${esc(r.parent)}${r.changes.length ? ': ' + esc(r.changes.join('; ')) : ''}</small>` : '<br><small>First layout</small>'}${wx}${ground(r.land)}${far(r.stated)}</td>
         <td class="num">${num(r.turbines, 0)}${r === base ? '' : `<br><small>${signed(r.turbines_change, 0)}</small>`}</td>
         <td class="num">${num(r.capacity_mw, 1)}${r === base ? '' : `<br><small>${signed(r.capacity_mw_change, 1)}</small>`}</td>
         <td class="num">${num(r.p50_gwh, 1)}${r === base ? '' : `<br><small>${signed(r.p50_gwh_change, 1)}</small>`}</td>
@@ -1332,7 +1350,7 @@
       ${notKept ? card('Keep the layout you have now', `<p class="note">The completed layout (${num(lay.result.n_placed, 0)} turbines, ${num(lay.result.p50_gwh, 1)} GWh a year) is not kept yet.${env && env.status === 'done' ? '' : ' Run Noise and shadow flicker first if you want its screening kept with it.'}</p>
           <div class="field"><label for="scn-keep">Name</label><div class="with-btn"><input id="scn-keep" type="text" placeholder="${R.length ? 'Layout B' : 'Original layout'}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="keep">Keep as a scenario</button></div></div>`) : ''}
       ${R.length ? card('Kept scenarios', head + `<div class="tablewrap"><table class="scn"><thead><tr><th>Scenario</th><th class="num">Turbines</th><th class="num">MW</th><th class="num">GWh a year</th><th class="num">Homes over noise level</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-          <p class="hint">Changes are against ${esc(base.name)}. A completed run says the calculation finished: the label says how far the model has been tested.</p>`) : ''}
+          <p class="hint">Changes are against ${esc(base.name)}. The ground under the turbines is counted by the parcels, the register and the zones as they stand now: your own record, and no title search. A completed run says the calculation finished: the label says how far the model has been tested.</p>`) : ''}
       ${drafts ? card('Drafts', drafts) : ''}
       ${R.length ? card('New scenario from a kept one', `<div class="row2"><div class="field"><label for="scn-base">From</label><select id="scn-base">${fromOpts}</select></div>
           <div class="field"><label for="scn-new">Name</label><input id="scn-new" type="text" placeholder="Reduced impact" spellcheck="false" autocomplete="off"></div></div>
@@ -1343,7 +1361,7 @@
           <div class="field"><label for="ly-b">with</label><select id="ly-b">${R.map((r, i) => `<option${i === R.length - 1 ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
           <div class="links"><button class="btn" type="button" data-lay="compare">Compare the two</button></div>
           ${c ? `<p class="note"><strong>${esc(c.headline)}</strong></p>${c.warnings.map(w => `<p class="note warn">${esc(w)}</p>`).join('')}
-            ${table(['', c.a, c.b, 'Change'], Object.entries(c.rows).map(([k, v]) => [esc(k), num(v.a, 2), num(v.b, 2), signed(v.change, 2)]), [1, 2, 3])}` : ''}`) : ''}
+            ${table(['', c.a, c.b, 'Change'], Object.entries(c.rows).map(([k, v]) => [esc(k), num(v.a, countOr2(k)), num(v.b, countOr2(k)), signed(v.change, countOr2(k))]), [1, 2, 3])}` : ''}`) : ''}
       <p class="hint">Scenarios live in the project's layouts folder: the positions as GeoJSON any GIS opens, the figures as JSON, and a copy of each completed run so that it can be restored.</p></div>`;
   }
   async function scenarioPreview() {
@@ -2044,7 +2062,7 @@
             + tile('P90, any one year', `${num(u.p90_1_year, 0)} <small>GWh</small>`, `uncertainty ${num(u.sigma_pct['1_year'], 1)} % of energy`)
             : tile('Range', `${num(r.range.low_gwh, 0)} to ${num(r.range.high_gwh, 0)} <small>GWh</small>`, `a sensitivity case: wind ${num(r.range.speed_pct, 0)} % lower and higher. Not a statistical uncertainty and no P90: nobody measured this wind`)}
           ${tile('Gross energy', `${num(r.gross_gwh, 0)} <small>GWh a year</small>`, 'before wakes and losses')}
-          ${r.cost && r.cost.cost_of_energy_per_mwh ? tile('Cost of energy, first figure', `${num(r.cost.cost_of_energy_per_mwh, 1)} <small>${esc(r.cost.currency)} per MWh</small>`, `${num(r.cost.link_m / 1000, 1)} km of cables and roads; not a financial model`) : ''}
+          ${costTile(st.cost)}
           ${tile('Wind at the turbines', `${num(r.mean_free_ws, 2)} <small>m/s</small>`, `mean at ${num(t.hub_m, 0)} m; ${u ? 'mast' : 'reference point'} ${num(r.mast_mean_ws, 2)} m/s`)}
         </div>
         ${leftOut(r)}
@@ -2053,6 +2071,7 @@
         ${drawn('The layout as drawn for print, with the buildable area', mapPic(r.map, r.map_print, st.result.at, 'Map of the turbine layout over the wind map, with the buildable area'))}
         ${card(`Buildable area <small>${num(r.constraints.buildable_km2, 1)} km² left</small>`, `<p class="note">What each rule takes, the homes and the zones are in <a href="#" data-go="mod:land">Land and constraints</a>.</p>`)}
         ${energyCard(st.energy)}
+        ${groundCard(st.under)}
         ${card('Turbines', `<p class="note">The turbine by turbine table is in the canvas above, under Table: a turbine chosen there is chosen on the map and in the chart too.</p>`
           + ((r.beyond_radius || []).length ? `<p class="note" style="margin-top:12px">${r.beyond_radius.length} position${r.beyond_radius.length > 1 ? 's' : ''} of your file ${r.beyond_radius.length > 1 ? 'lie' : 'lies'} more than ${num(r.rules.radius_km, 0)} km from the mast and ${r.beyond_radius.length > 1 ? 'are' : 'is'} left out: ${r.beyond_radius.slice(0, 12).map(b => esc(b.name)).join(', ')}${r.beyond_radius.length > 12 ? ' and others' : ''}.</p>` : '')
           + `<div class="links" style="margin-top:12px"><a class="btn" href="${fileUrl(r.csv)}">Download the coordinates</a><a class="btn" href="${fileUrl(r.map_print)}" target="_blank" rel="noopener">Open the print map</a>${outputLinks(r)}</div>`)}

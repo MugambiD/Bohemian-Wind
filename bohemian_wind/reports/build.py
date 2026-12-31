@@ -704,7 +704,7 @@ def _later_steps(doc, src: Source) -> None:
     if lay:
         doc.p(f"An indicative layout with {_own_turbine(lay) or 'a generic turbine'} has been placed on the wind map. The micrositing report gives the siting "
               "rules, the positions and the uncertainty in full.")
-        doc.kv(_energy_rows(lay), caption="Energy estimate of the indicative layout")
+        doc.kv(_energy_rows(lay, src.p), caption="Energy estimate of the indicative layout")
     else:
         doc.p("The layout and its energy estimate are out of date and are not shown: run Layout and energy again." if src.p.result("layout")
               else "No layout or energy estimate has been made yet.")
@@ -938,15 +938,15 @@ def _annex(doc, project, steps: tuple, full: bool = True) -> None:
 
 # ---------------------------------------------------------------- micrositing
 
-def _energy_rows(lay: dict) -> list:
-    u = lay["uncertainty"]
+def _energy_rows(lay: dict, project) -> list:
+    from ..economics import record  # noqa: PLC0415
+    u, c = lay["uncertainty"], record.figure(project, None) or {}
     return [("Gross energy (no wakes, no losses)", f"{lay['gross_gwh']:.1f} GWh a year"),
             ("Wake loss", f"{lay['wake_loss_pct']:.1f} % ({lay['wake_model_name']})"),
             ("Other losses", f"{lay['other_loss_pct']:.1f} %"),
             ("Net energy, P50", f"{lay['p50_gwh']:.1f} GWh a year"),
-            *([("Cost of energy, first figure", f"{lay['cost']['cost_of_energy_per_mwh']:.1f} {lay['cost']['currency']} per MWh "
-                f"({lay['cost']['link_m'] / 1000:.1f} km of cables and roads; from the costs entered; not a financial model)")]
-              if (lay.get("cost") or {}).get("cost_of_energy_per_mwh") else []),
+            *([("Cost of energy" + (", first figure" if c["first"] else ""), f"{c['cost_of_energy']:.1f} {c['currency']} per MWh ({record.in_words(c)}; your own costs, not a financial model)")]
+              if "cost_of_energy" in c else []),
             ("Capacity factor; full-load hours", f"{100 * lay['capacity_factor']:.1f} %; {lay.get('full_load_hours', 0):,.0f} h"),
             *([("P75 and P90", u["instead"])] if u.get("withheld") else             # complex terrain (energy.exceedance)
               [("Uncertainty of the energy (1 σ)", f"{u['sigma_pct']['10_year']:.1f} % over 10 years; {u['sigma_pct']['1_year']:.1f} % for a single year"),
@@ -977,7 +977,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
           f"is carried over the terrain with {ENGINES.get(lay.get('engine'), lay.get('engine'))}; turbines are placed inside the area the "
           "siting rules leave, and wakes, losses and uncertainty are applied.")
     doc.kv([("Turbines", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW, rotor {t['rotor_m']:g} m, hub height {t['hub_m']:g} m ({t['name']})"),
-            ("Installed capacity", f"{lay['capacity_mw']:.1f} MW")] + _energy_rows(lay)
+            ("Installed capacity", f"{lay['capacity_mw']:.1f} MW")] + _energy_rows(lay, project)
            + [("Mean free wind speed at the turbines", f"{lay['mean_free_ws']:.2f} m/s at {t['hub_m']:g} m (mast: {lay['mast_mean_ws']:.2f} m/s)")],
            caption="Overview of results")
     own = _own_turbine(lay)
@@ -1028,9 +1028,19 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
               [[p["id"], f"{p['lat']:.6f}", f"{p['lon']:.6f}", p["utm_zone"], f"{p['easting']:.0f}", f"{p['northing']:.0f}",
                 f"{p['ground_elev_m']:.0f}", f"{p['tip_amsl_m']:.0f}"] for p in lay["positions"]],
               caption="Turbine positions (WGS 84)", size=7.5)
+    from .. import landstates  # noqa: PLC0415
+    under = landstates.of(project) or {}
+    if under.get("states"):
+        under = landstates.outward(under)
+        doc.table(["The ground under the turbines", "Turbines", "Capacity, MW"], [[landstates.NAMES[s], str(v["turbines"]), f"{v['mw']:.1f}"] for s, v in under["states"].items()],
+                  widths=[9.5, 3.2, 3.2], caption="Whose ground the turbines stand on, as recorded today")
+        open_ = [r for r in under["turbines"] if r["state"] not in ("signed", "in negotiation")]
+        doc.p(" ".join([landstates.RECORD, *under["notes"]]))
+        if open_ and under["source"]:
+            doc.p("To settle: " + "; ".join(f"{r['id']} ({r['state']}: {r['why']})" for r in open_[:12]) + (f"; and {len(open_) - 12} more" if len(open_) > 12 else "") + ".")
 
     doc.h1(titles[5])
-    doc.kv(_energy_rows(lay)[:5], caption="From gross to net energy")
+    doc.kv(_energy_rows(lay, project)[:4], caption="From gross to net energy")
     doc.figure(fg.cascade(lay["gross_gwh"], lay.get("after_wake_gwh", lay["gross_gwh"] * (1 - lay["wake_loss_pct"] / 100)), lay["p50_gwh"]),
                "Gross energy, energy after wakes, and net energy", 10.5)
     from ..energy import record  # noqa: PLC0415
@@ -1231,7 +1241,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
 
     doc.h1(titles[4])
     if lay:
-        doc.kv(_energy_rows(lay), caption="Energy estimate of the indicative layout")
+        doc.kv(_energy_rows(lay, src.p), caption="Energy estimate of the indicative layout")
         doc.figure(f / lay["map_print"] if lay.get("map_print") else None, "Indicative layout over the wind map", 15.5)
         mc = lay.get("mast_wind_ceiling")
         if mc:

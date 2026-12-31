@@ -91,7 +91,7 @@ B gives 3.5 GWh a year less and costs 1.7 million less to build. The cost of ene
 
 ## Limits
 
-- Alternatives differ in more than price and energy: noise, loads, service, warranty, delivery and land rights are not here.
+- Alternatives differ in more than price and energy: noise, loads, service, warranty and delivery are not here. For the layouts kept in a project the table holds [the ground under the turbines](land-parcels.md#method) as well.
 - Two makers' turbines with the same power and rotor count as one turbine in the energy's error.
 - Alternatives on different sites do not share the same wind. The tool would take it as common, and make their difference look surer than it is.
 - A difference outside the spread is outside *your* ranges. An input without a range is taken as exact, and that makes differences look surer.

@@ -1,63 +1,16 @@
-"""The kept layouts of a project side by side, with the land each one stands on and whose it is."""
+"""The kept layouts of a project side by side, with the ground each one stands on: whose it is, and what is closed."""
 from __future__ import annotations
 
-import re
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
-from .. import layouts
-from ..energy import cost
-from . import Param, Tool, ToolError, common, register
+from .. import land, landstates, layouts
+from ..economics import record
+from . import Tool, ToolError, common, register
+from .parcels import PARCELS, TERMS, WORDS, load
 from .review import PROJECT, open_project
-
-RIGHTS_FIELDS = ("rights", "land_rights", "landrights", "status", "tenure", "agreement")
-SECURED = re.compile(r"lease|owned|own |option|secured|signed|agreed|title", re.I)
-TALKS = re.compile(r"negoti|talk|pending|offer|draft|in progress|discuss", re.I)
-STATES = ("secured", "in talks", "no rights recorded")
-
-
-def rights_state(text) -> str:
-    """One of STATES from what a parcel's rights field says. Anything not understood counts as no rights recorded."""
-    t = str(text or "").strip()
-    if not t or re.search(r"\b(no|none|not|refus|declin|disput|un(signed|secured|leased|agreed))\w*", t, re.I):
-        return STATES[2]
-    return STATES[0] if SECURED.search(t) else STATES[1] if TALKS.search(t) else STATES[2]
-
-
-def _inside(lat: float, lon: float, ring: list) -> bool:
-    x, y, inside = lon, lat, False
-    for (y1, x1), (y2, x2) in zip(ring, ring[1:] + ring[:1]):
-        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
-            inside = not inside
-    return inside
-
-
-def read_parcels(path) -> list:
-    out = []
-    for i, f in enumerate(f for f in common.features(path) if f.kind == "polygon"):
-        low = {str(k).lower(): v for k, v in (f.props or {}).items()}
-        said = next((low[k] for k in RIGHTS_FIELDS if low.get(k) not in (None, "")), "")
-        out.append({"name": f.name or f"Parcel {i + 1}", "ring": [tuple(p) for p in f.coords[0]], "holes": [[tuple(p) for p in r] for r in f.coords[1:]],
-                    "rights_said": str(said), "rights": rights_state(said)})
-    if not out:
-        raise ToolError(f"No parcels (closed areas) were found in {Path(path).name}.")
-    return out
-
-
-def assign(positions: list, parcels: list) -> list:
-    """For each turbine: the parcel it stands on (the first that holds it) and that parcel's rights, or None."""
-    out = []
-    for q in positions:
-        hit = next((p for p in parcels if _inside(q["lat"], q["lon"], p["ring"]) and not any(_inside(q["lat"], q["lon"], h) for h in p["holes"])), None)
-        out.append({"id": q["id"], "parcel": hit["name"] if hit else None, "rights": hit["rights"] if hit else None})
-    return out
-
-
-def land(positions: list, parcels: list) -> dict:
-    a = assign(positions, parcels)
-    return {"parcels_used": len({x["parcel"] for x in a if x["parcel"]}), "outside": sum(1 for x in a if not x["parcel"]),
-            **{s: sum(1 for x in a if x["rights"] == s) for s in STATES}, "turbines": a}
 
 
 def _example(folder: Path) -> dict:
@@ -92,19 +45,22 @@ def run(a: dict, out: Path, log) -> dict:
     if not names:
         raise ToolError("This project has no kept layouts yet. In Layout and energy, under 'Alternative layouts', keep the layout you have, "
                         "change it, run Layout and energy, then Noise and shadow flicker, and keep it again under another name.")
-    parcels = read_parcels(a["parcels"]) if a.get("parcels") else None
+    try:                                          # the parcels of the form, else those that the project's tools worked with last
+        ground = landstates.Ground(p, load(a), Path(str(a["parcels"])).name) if a.get("parcels") else landstates.ground(p)
+    except land.LandError as e:
+        raise ToolError(str(e)) from e
     cols, data = [], []
     for n in names:
         k = layouts.kept(p, n)
-        f, s, c = k["figures"], k.get("screening") or {}, k.get("cost") or {}
-        x, y = [q["x"] for q in k["positions"]], [q["y"] for q in k["positions"]]
+        f, s, lay = k["figures"], k.get("screening") or {}, layouts.layout_of(p, n)
+        q, how, _ = record.quantities(p, lay, f"layout '{n}'", own=False)
+        c = record.figure(p, lay, n) or {}
         p90, no_p90 = layouts.p90(p, k)                    # None and the reason over complex terrain or with no mast
         d = {"name": n, "turbines": f["n_placed"], "capacity_mw": f["capacity_mw"], "net_gwh": f["p50_gwh"], "p90_gwh": p90, "no_p90": no_p90,
              "wake_loss_pct": f["wake_loss_pct"], "noise_homes_over": s.get("noise_homes_over"), "flicker_homes_over": s.get("flicker_homes_over"),
-             "links_km": (c["link_m"] if c.get("link_m") else cost.tree_length(x, y)) / 1000.0,
-             "cost_per_mwh": c.get("cost_of_energy_per_mwh"), "currency": c.get("currency"), "screened": bool(s)}
-        if parcels:
-            d["land"] = land(k["positions"], parcels)
+             "road_km": q["road"].value, "cable_km": q["cable"].value, "lengths": how,
+             "cost_per_mwh": c.get("cost_of_energy"), "currency": c.get("currency"), "cost_lengths": c.get("lengths"), "cost_on": c.get("on"), "no_cost": c.get("why"), "screened": bool(s)}
+        d["land"] = landstates.outward(ground.under(lay))
         data.append(d)
     best = max(data, key=lambda d: d["net_gwh"])
 
@@ -116,25 +72,29 @@ def run(a: dict, out: Path, log) -> dict:
             ["Wake loss, %"] + [fmt(d["wake_loss_pct"], 2) for d in data],
             ["Homes over the noise level"] + [fmt(d["noise_homes_over"], 0) for d in data],
             ["Homes over a flicker limit"] + [fmt(d["flicker_homes_over"], 0) for d in data],
-            ["Cables and roads between turbines, km (straight tree)"] + [fmt(d["links_km"], 2) for d in data]]
-    if any(d["cost_per_mwh"] for d in data):
-        rows.append(["Cost of energy, per MWh (first figure)"] + ["no costs entered" if not d["cost_per_mwh"] else f"{d['cost_per_mwh']:.1f} {d['currency']}" for d in data])
-    if parcels:
-        rows += [["Parcels with a turbine"] + [d["land"]["parcels_used"] for d in data],
-                 ["Turbines on land with rights secured"] + [d["land"]["secured"] for d in data],
-                 ["Turbines on land in talks"] + [d["land"]["in talks"] for d in data],
-                 ["Turbines on land with no rights recorded"] + [d["land"]["no rights recorded"] for d in data],
-                 ["Turbines outside every parcel"] + [d["land"]["outside"] for d in data]]
+            ["Roads, km"] + [fmt(d["road_km"], 2) for d in data], ["Cables, km"] + [fmt(d["cable_km"], 2) for d in data], ["Roads and cables from"] + [d["lengths"] for d in data]]
+    if any(d["cost_per_mwh"] or d["no_cost"] for d in data):
+        rows.append(["Cost of energy, per MWh"] + [f"{d['cost_per_mwh']:.1f} {d['currency']}, {d['cost_lengths']}" if d["cost_per_mwh"] else "not known" for d in data])
+    grounds = [d["land"] for d in data]
+    rows += ([["Parcels with a turbine"] + [g["parcels_used"] for g in grounds]] if ground.parcels else []) + landstates.rows(grounds)
     common.write_csv(out / "scenarios.csv", ["figure"] + names, rows)
-    tables = [{"title": "The kept layouts side by side", "head": ["Figure"] + names, "rows": rows}]
+    tables = [{"title": "The kept layouts side by side", "head": ["Figure"] + names, "rows": rows,
+               "note": f"A turbine stands in one of the six states, so they add up to the layout. {landstates.TOWER} {landstates.OWN}"}]
+    listed = [[d["name"], r["id"], r["state"], r["parcel"] or "none", r["agreement"] or "none on record", r["why"]] for d in data for r in d["land"]["turbines"] if r["state"] != land.SIGNED]
+    if listed:
+        tables.append({"title": "The turbines that do not stand on signed land", "head": ["Layout", "Turbine", "Counted as", "Parcel", "Agreement", "Why"], "rows": listed})
+    if ground.parcels:
+        tables.append({"title": "The parcels", "head": ["Parcel", "As written", "Counted as"],
+                       "rows": [[q.id, q.status_said or "nothing written", land.CHECK if land.doubt(q.status, q.status_said) else q.status] for q in ground.parcels],
+                       "note": "The state is read from the words of the parcel file, or of your table of agreements."})
     cautions = []
-    if parcels:
-        tables.append({"title": "The parcels", "head": ["Parcel", "Rights as written", "Counted as"], "rows": [[q["name"], q["rights_said"] or "nothing written", q["rights"]] for q in parcels],
-                       "note": "The rights are read from the parcel file's own field (rights, status or tenure). It is the developer's record, not a title search."})
-        worst = max(data, key=lambda d: d["land"]["no rights recorded"] + d["land"]["outside"])
-        open_n = worst["land"]["no rights recorded"] + worst["land"]["outside"]
-        if open_n:
-            cautions.append(f"'{worst['name']}' has {open_n} turbine{'s' if open_n != 1 else ''} on land with no rights recorded or outside every parcel.")
+    for d in data:
+        no = {s: d["land"]["states"][s]["turbines"] for s in (land.REFUSED, land.RESTRICTED) if d["land"]["states"][s]["turbines"]}
+        if no:
+            cautions.append(f"'{d['name']}' has " + " and ".join(f"{n} turbine{'s' if n != 1 else ''} {landstates.ON[s]}" for s, n in no.items()) + ".")
+    for g in grounds:
+        cautions += [n for n in g["notes"] if n not in cautions]
+    cautions += [f"The cost of energy of '{d['name']}' is not known: {d['no_cost']}" for d in data if d["no_cost"]]
     if not all(d["screened"] for d in data):
         cautions.append("Not every layout was kept with its noise and flicker screening: run Noise and shadow flicker before keeping a layout, to compare the homes affected.")
     try:
@@ -144,19 +104,19 @@ def run(a: dict, out: Path, log) -> dict:
         pass
     return {
         "headline": f"{len(names)} kept layout{'s' if len(names) != 1 else ''}: '{best['name']}' gives the most energy ({best['net_gwh']:.1f} GWh a year)"
-                    + (f"; {best['land']['secured']} of its {best['turbines']} turbines stand on land with rights secured." if parcels else "."),
+                    + (f"; of its {best['turbines']} turbines {best['land']['states'][land.SIGNED]['turbines']} stand on signed land." if ground.parcels else "."),
         "tiles": [{"k": d["name"], "v": f"{d['net_gwh']:.1f} GWh", "s": f"{d['turbines']} turbines, wake loss {d['wake_loss_pct']:.1f} %"} for d in data[:6]],
         "tables": tables, "cautions": cautions,
         "notes": ["Energy alone does not choose a layout: read the homes affected, the lengths and the land beside it."],
         "files": [{"file": "scenarios.csv", "what": "The table, for a spreadsheet"}],
-        "data": {"scenarios": data, "parcels": [{k: q[k] for k in ("name", "rights_said", "rights")} for q in parcels] if parcels else None},
+        "data": {"scenarios": data, "parcels": [{"name": q.id, "said": q.status_said, "status": q.status} for q in ground.parcels] or None, "parcels_file": ground.source or None},
         "models_used": [],
     }
 
 
 register(Tool(
     "scenarios", "Layouts and land side by side", "Explore",
-    "Every kept layout of a project in one table: energy, wakes, homes affected, lengths, cost, and the parcels its turbines stand on with their land rights.",
-    [PROJECT, Param("parcels", "Land parcels", "file",
-                    help="Optional. Closed areas (KML, KMZ, GeoJSON, zipped shapefile), each with a name and a field 'rights' (for example: lease signed, negotiating, none).")],
-    run, gives="One table across the kept layouts, the parcels with their rights, and what is still open.", label="Experimental", example=_example))
+    "Every kept layout of a project in one table: energy, wakes, homes affected, lengths, cost, and the ground its turbines stand on, in six states.",
+    [PROJECT, replace(PARCELS, required=False, help="Optional: the parcels that this project worked with last are taken. " + PARCELS.help), TERMS, WORDS],
+    run, gives="One table across the kept layouts with the turbines and megawatts on signed, negotiating, unknown, refused and restricted land, and what is still open.",
+    label="Experimental", example=_example))

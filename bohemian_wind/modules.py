@@ -221,8 +221,10 @@ def fact(project, key) -> str:
         return f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW"
     if key == "environment" and env:
         return f"Homes over a limit: {env['noise']['over_limit']:,} noise, {env['flicker']['over_limit']:,} flicker"
-    if key == "economics" and lay and (lay.get("cost") or {}).get("cost_of_energy_per_mwh"):
-        return f"{lay['cost']['cost_of_energy_per_mwh']:.0f} {lay['cost']['currency']} per MWh"
+    if key == "economics" and lay:
+        from .economics import record  # noqa: PLC0415
+        c = record.figure(project) or {}
+        return f"{c['cost_of_energy']:.0f} {c['currency']} per MWh, {c['lengths']}" if "cost_of_energy" in c else ""
     return ""
 
 

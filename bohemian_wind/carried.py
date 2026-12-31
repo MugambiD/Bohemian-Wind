@@ -14,7 +14,7 @@ from pathlib import Path
 # one input under each name it has in the tools: {family: {tool: input}}
 _ECON = ("cash_flow", "economics_study", "compare_projects")
 _COSTS = ("design_chain", "cost_table", *_ECON)
-_LAND = ("parcels", "owner_change", "signed_land", "scenarios", "layout_search", "turbine_count", "layout_quiet_modes")
+LAND = ("parcels", "owner_change", "signed_land", "scenarios", "layout_search", "turbine_count", "layout_quiet_modes")          # the tools that are given parcels
 FAMILIES = {
     "costs": {t: "costs" for t in _COSTS},
     **{k: {t: k for t in _ECON} for k in ("tariff_years", "after_per_mwh", "tariff_table", "tariff_rise_pct", "inflation_pct", "running_rise_pct", "start_year", "years", "ageing_pct", "build_pct",
@@ -31,8 +31,8 @@ FAMILIES = {
     "demand": {"storage": "demand", "generation_vs_demand": "demand"}, "demand_utc_offset_h": {"storage": "demand_utc_offset_h", "generation_vs_demand": "demand_utc_offset_h"},
     **{k: {"storage": k, "hybrid_connection": k} for k in ("power_mw", "energy_mwh", "round_trip_pct")},
     "solar": {"hybrid_connection": "solar"}, "solar_utc_offset_h": {"hybrid_connection": "solar_utc_offset_h"},
-    "parcels": {t: "parcels" for t in _LAND},
-    "owners_table": {t: "terms" for t in _LAND if t != "scenarios"}, "status_words": {t: "status_words" for t in _LAND if t != "scenarios"},
+    "parcels": {t: "parcels" for t in LAND},
+    "owners_table": {t: "terms" for t in LAND}, "status_words": {t: "status_words" for t in LAND},
     "entrance_lat": {"access_roads": "entrance_lat", "design_chain": "entrance_lat", "layout_search": "access_lat"},
     "entrance_lon": {"access_roads": "entrance_lon", "design_chain": "entrance_lon", "layout_search": "access_lon"},
     "existing_roads": {"access_roads": "existing_roads", "design_chain": "existing_roads"},

@@ -184,22 +184,9 @@ def test_the_baseline_history_reads_date_and_revision_from_a_well_named_file(tmp
     assert history[0][:3] == [z.name, "20260610", "Baseline studies, desk, Rev 0"] and "not in the standard form" not in str(history)
 
 
-def test_land_rights_by_hand_and_the_scenario_table_matches_the_kept_layouts(tmp_path):
+def test_the_scenario_table_matches_the_kept_layouts(tmp_path):                  # the ground under them by hand: test_the_ground_under_the_turbines.py
     pytest.importorskip("py_wake")
     from bohemian_wind import layouts
-    from bohemian_wind.toolbox import scenarios as sc
-    assert [sc.rights_state(t) for t in ("Lease signed 2026", "option agreed", "negotiating", "", "none", "not agreed", "owner refused", "??")] == \
-        ["secured", "secured", "in talks", "no rights recorded", "no rights recorded", "no rights recorded", "no rights recorded", "no rights recorded"]
-    box = lambda s, w, n, e: [(s, w), (s, e), (n, e), (n, w)]                    # noqa: E731
-    parcels = [{"name": "P1", "ring": box(0, 0, 1, 1), "holes": [box(0.4, 0.4, 0.6, 0.6)], "rights": "secured"},
-               {"name": "P2", "ring": box(0, 1, 1, 2), "holes": [], "rights": "in talks"},
-               {"name": "P3", "ring": box(1, 0, 2, 2), "holes": [], "rights": "no rights recorded"}]
-    pos = [{"id": "T1", "lat": 0.2, "lon": 0.2}, {"id": "T2", "lat": 0.5, "lon": 0.5}, {"id": "T3", "lat": 0.5, "lon": 1.5},
-           {"id": "T4", "lat": 1.5, "lon": 0.5}, {"id": "T5", "lat": 1.5, "lon": 1.5}, {"id": "T6", "lat": 3.0, "lon": 3.0}]
-    got = sc.land(pos, parcels)
-    # by hand: T1 on P1; T2 in P1's hole, so on no parcel; T3 on P2; T4 and T5 on P3; T6 outside
-    assert (got["secured"], got["in talks"], got["no rights recorded"], got["outside"], got["parcels_used"]) == (1, 1, 2, 2, 3)
-    assert [t["parcel"] for t in got["turbines"]] == ["P1", None, "P2", "P3", "P3", None]
     rec = toolbox.run("scenarios", {}, out=tmp_path / "s", example=True)
     d = rec["result"]["data"]["scenarios"]
     p = __import__("bohemian_wind.project", fromlist=["Project"]).Project.open(rec["inputs"]["project"])
@@ -207,6 +194,6 @@ def test_land_rights_by_hand_and_the_scenario_table_matches_the_kept_layouts(tmp
     for x in d:
         k = layouts.kept(p, x["name"])
         assert x["net_gwh"] == k["figures"]["p50_gwh"] and x["wake_loss_pct"] == k["figures"]["wake_loss_pct"]
-        assert x["land"]["secured"] + x["land"]["in talks"] + x["land"]["no rights recorded"] + x["land"]["outside"] == x["turbines"]
-        assert x["land"]["secured"] > 0 and x["land"]["in talks"] > 0 and x["noise_homes_over"] == k["screening"]["noise_homes_over"]
+        on = {s: v["turbines"] for s, v in x["land"]["states"].items()}
+        assert sum(on.values()) == x["turbines"] and on["signed"] > 0 and on["in negotiation"] > 0 and x["noise_homes_over"] == k["screening"]["noise_homes_over"]
     assert (tmp_path / "s" / "scenarios.csv").read_text(encoding="utf-8").count("\n") >= 12

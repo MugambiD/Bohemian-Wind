@@ -29,6 +29,7 @@ from . import tables
 
 SIGNED, TALKS, REFUSED, UNKNOWN = "signed", "in negotiation", "refused", "unknown"
 STATUSES = (SIGNED, TALKS, REFUSED, UNKNOWN)
+RESTRICTED, CHECK = "restricted", "needs a check"           # two more for the ground under a turbine (landstates.py)
 TAKING_PART = ("all but refused", "signed", "signed and in negotiation", "all")
 RENT = {"fixed": "rent_fixed", "per_turbine": "rent_per_turbine", "per_mw": "rent_per_mw", "revenue_pct": "revenue_share_pct"}
 FIELDS = {"id": ("parcel_id", "parcel", "parcel_no", "plot", "plot_no", "lr_no", "title_no", "id", "name"),
@@ -47,6 +48,7 @@ RASTER_CELLS = 1_200_000
 _REFUSED = re.compile(r"\b(refus|declin|reject|withdr|not interested|opted out|will not)", re.I)
 _NONE = re.compile(r"\b(un(signed|secured|leased|agreed)|not (yet )?(signed|secured|leased|agreed)|no (lease|agreement|option|rights?|contract)|none|"
                    r"expired|lapsed|terminated|cancel|disput|contested|unknown)", re.I)
+_LAPSED = re.compile(r"\b(expired|lapsed|terminated|cancel|disput|contested)", re.I)
 SAYS_UNKNOWN = re.compile(r"^\W*$|\b(unknown|not known|not asked|n/?a)\b", re.I)       # the file itself says that nobody knows: no word to explain
 _TALKS = re.compile(r"\b(negoti|talk|pending|offer|draft|in progress|discuss|to be signed|awaiting|in principle|verbal|mou|loi|letter of intent)", re.I)
 _SIGNED = re.compile(r"\b(signed|lease|leased|owned|own|option|secured|agreed|agreement|title|executed|registered)\b", re.I)
@@ -82,6 +84,17 @@ def status_of(text, words: dict | None = None) -> str:
         if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", t):
             return s
     return REFUSED if _REFUSED.search(t) else UNKNOWN if _NONE.search(t) else TALKS if _TALKS.search(t) else SIGNED if _SIGNED.search(t) else UNKNOWN
+
+
+def doubt(status: str, said: str) -> str:
+    """Why the record of a parcel has to be looked at before anybody can count on it, "" when it is plain: an agreement that has ended or is
+    disputed, and words that the program does not know. A file that says nothing, or that there is no agreement, is plain."""
+    said = str(said or "").strip()
+    if status != UNKNOWN or SAYS_UNKNOWN.search(said):
+        return ""
+    if _LAPSED.search(said):
+        return f"the file says “{said}”"
+    return "" if _NONE.search(said) else f"the program does not know the words “{said}”"
 
 
 @dataclass
@@ -122,24 +135,53 @@ def _terms(low: dict, where: str) -> dict:
     return out
 
 
+def given(project) -> list:
+    """The parcel files that the tools of this project were given, the newest first: [{"path", "terms", "words", "name", "lost"}]. The first
+    one that can be read is the project's. Where the file itself is not on this computer, or its table of agreements is not, the copy that
+    the tool Land parcels and owners left in the project speaks for it. lost: the table that is gone, where nothing can speak for it."""
+    from . import carried, standing  # noqa: PLC0415
+    rows = [(f, r["inputs"]) for f, r in standing.runs(project) if r["tool"] in carried.LAND and (r.get("inputs") or {}).get("parcels")]
+    out = []
+    for _, a in rows:
+        if "terms" not in a:                            # a version of the tool that did not ask for the table: the one another run had with the same file
+            a = {**next((b for _, b in rows if "terms" in b and str(b["parcels"]) == str(a["parcels"])), {}), **a}
+        path, terms, said_ = Path(str(a["parcels"])), a.get("terms"), str(a["parcels"])
+        gone = bool(terms) and not Path(str(terms)).is_file()
+        one = {"path": path, "terms": None if gone else terms, "words": a.get("status_words"), "name": re.split(r"[\\/]", said_)[-1], "lost": re.split(r"[\\/]", str(terms))[-1] if gone else ""}
+        if gone or not path.is_file():
+            copy = next((c for f, b in rows if str(b["parcels"]) == said_ and str(b.get("terms") or "") == str(terms or "") and (c := f / "parcels_as_read.geojson").is_file()), None)
+            if copy is not None:
+                one |= {"path": copy, "terms": None, "lost": ""}
+        if one["path"].is_file() and one not in out:
+            out.append(one)
+    return out
+
+
+_READ: dict = {}
+
+
+def held(project) -> tuple:
+    """(the parcels that the project's tools worked with last, what given() says of their file); ([], None) where none was given."""
+    from .standing import file_mark  # noqa: PLC0415
+    for one in given(project):
+        key = (str(one["path"]), file_mark(one["path"]), str(one["terms"] or ""), file_mark(one["terms"]) if one["terms"] else "", str(one["words"] or ""))
+        if key not in _READ:
+            try:
+                got = read(one["path"], one["terms"], read_words(one["words"]))
+            except (LandError, OSError, ValueError):
+                got = None
+            if len(_READ) > 20:
+                _READ.clear()
+            _READ[key] = got
+        if _READ[key]:
+            return _READ[key], one
+    return [], None
+
+
 def in_project(project) -> tuple:
-    """(the parcels that the project's tools worked with last, the name of their file); ([], "") where none was given. Where the file itself
-    is not on this computer, the copy that the tool Land parcels and owners left in the project speaks for it."""
-    from . import workflows  # noqa: PLC0415
-    runs = [r for r in (workflows.latest_tool_run(project, k) for k in ("parcels", "owner_change", "signed_land", "scenarios", "layout_search")) if r and (r.get("inputs") or {}).get("parcels")]
-    for rec in sorted(runs, key=lambda r: str(r.get("at") or ""), reverse=True):
-        given = rec["inputs"]
-        said_ = str(given["parcels"])
-        path, name, terms = Path(said_), re.split(r"[\\/]", said_)[-1], given.get("terms") or given.get("owners_table")
-        if not path.is_file():
-            path, terms = project.folder / "tools" / re.split(r"[\\/]", str(rec.get("folder") or ""))[-1] / "parcels_as_read.geojson", None
-        if not path.is_file():
-            continue
-        try:
-            return read(path, terms if terms and Path(str(terms)).is_file() else None, read_words(given.get("status_words"))), name
-        except (LandError, OSError, ValueError):
-            continue
-    return [], ""
+    """(the parcels that the project's tools worked with last, the name of their file); ([], "") where none was given."""
+    got, one = held(project)
+    return got, one["name"] if one else ""
 
 
 def said(parcels: list) -> str:

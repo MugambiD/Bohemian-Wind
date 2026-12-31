@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bohemian_wind import gis, land, terrain, toolbox  # noqa: E402
 from bohemian_wind.environment import constraints  # noqa: E402
-from bohemian_wind.toolbox import scenarios  # noqa: E402
 
 G = terrain.from_function(lambda x, y: np.zeros_like(x), -5.0, 35.0, half_km=5.0, res=100.0)
 
@@ -47,9 +46,10 @@ def test_the_users_own_words_come_first():
         land.read_words("yes")
 
 
-def test_the_scenario_table_no_longer_takes_unsigned_land_for_secured():
-    assert scenarios.rights_state("unsigned") == scenarios.rights_state("unsecured") == "no rights recorded"
-    assert scenarios.rights_state("lease signed") == "secured" and scenarios.rights_state("negotiating") == "in talks"      # as before
+@pytest.mark.parametrize("said, open_", [("", False), ("unknown", False), ("not signed", False), ("no agreement", False), ("none", False), ("lease signed", False), ("refused", False), ("in talks", False),
+                                         ("lease expired", True), ("title disputed", True), ("option lapsed", True), ("imetiwa saini", True), ("blue", True)])
+def test_a_record_that_leaves_a_question_open_is_told_from_a_plain_one(said, open_):
+    assert bool(land.doubt(land.status_of(said), said)) is open_
 
 
 def test_a_file_is_read_with_its_fields_and_a_table_replaces_them(tmp_path):

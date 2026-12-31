@@ -210,6 +210,7 @@ body { overflow: hidden; }
 #main { min-width: 0; min-height: 0; overflow-y: auto; outline: none; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .page { max-width: 1320px; padding: 22px 26px 48px; }
 .page > header { margin-bottom: 14px; }
+.page > .card + .card { margin-top: 16px; }
 .page > header .step { color: var(--signal); font-weight: 700; font-size: 14px; }
 .page h1 { font-weight: 700; font-size: 26px; line-height: 1.12; letter-spacing: -0.022em; }
 .page > header p { color: var(--ink-2); max-width: 70ch; margin-top: 8px; }
