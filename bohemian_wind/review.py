@@ -195,7 +195,7 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
         if key == "explore":
             mine = [x for x in lines if x["key"] != "wind"]
             started = any(x["state"] != ev.UNKNOWN for x in mine)
-            opens += [f"{x['topic']}: {x['state']}." for x in ev.weakest(mine)] + restriction_points(project)
+            opens += [f"{x['topic']}: {x['state']}." + (f" {x['note'].split('. ')[0]}." if x["state"] == ev.PARTLY else "") for x in ev.weakest(mine)] + restriction_points(project)
             state = NOT_STARTED if not started else POINTS_OPEN if opens else UP_TO_DATE
         elif key == "decide":                      # a report is never a step: no permitting pack is asked for here
             rec = (project.folder / "decision" / "decision_record.html").is_file()
@@ -318,6 +318,8 @@ NEXT_RULES = (
      "rotor always facing it.",
      "A layout with fewer homes over the limit, the expected hours with the site's sunshine and wind, or the real limit "
      "for this site. Turbines can also be stopped at the minutes that cause it."),
+    ("partly", "Settle what is known in part: {topics}", "There is a record of {topics}, and it leaves a part open.",
+     "The open part entered: for land, the agreements for the parcels the turbines and the roads stand on."),
     ("unknown", "Answer what nobody has checked yet: {topics}",
      "Nobody has recorded a check on {topics}.", "A person's recorded check, with who and when."),
     ("decision", "Write the decision record", "Nothing open stops a decision: the record has not been written yet.",
@@ -326,14 +328,14 @@ NEXT_RULES = (
 
 
 # Where each question belongs, so that a task asks only what is its own: the modules (modules.py) it is settled in, or the
-# calculation it is about. "stale", "conflicting" and "unknown" speak of several calculations or topics at once: there each brings its own.
+# calculation it is about. "stale", "conflicting", "partly" and "unknown" speak of several calculations or topics at once: there each brings its own.
 RULE_MODULES = {"no_wind": ("prospecting", "campaign", "measurement"), "not_measured": ("campaign", "measurement"),
                 "short_record": ("campaign", "measurement"), "no_longterm": ("measurement",), "homes": ("land", "environment"), "decision": ("reviews",)}
 RULE_CALC = {"no_layout": "layout", "no_screening": "environment", "noise_over": "environment", "flicker_over": "environment"}
 TOPIC_MODULES = {"homes": ("land", "environment"), "exclusions": ("land",), "boundary": ("prospecting", "land"),
                  "protected": ("land", "environment"), "heritage": ("land", "environment"), "aviation": ("environment",),
                  "telecom": ("environment",), "land_rights": ("land",), "grid": ("grid",)}
-SEVERAL = {"stale": "steps", "conflicting": "topics", "unknown": "topics"}
+SEVERAL = {"stale": "steps", "conflicting": "topics", "partly": "topics", "unknown": "topics"}
 
 
 LABEL_ORDER = ("Experimental", "Calculation-verified", "Measurement-validated", "Recommended")
@@ -420,6 +422,9 @@ def overview(project) -> dict:
         applies.append(("noise_over", {"n": homes["noise_over"], "limit": float(homes["noise_limit_dba"] or 0)}))
     if homes and homes["flicker_over"] and not homes["stale"]:
         applies.append(("flicker_over", {"n": f"{homes['flicker_over']:,}"}))
+    partly = topics(ev.PARTLY)
+    if partly:
+        applies.append(("partly", partly))
     unknown = topics(ev.UNKNOWN)
     if unknown:
         applies.append(("unknown", unknown))

@@ -45,7 +45,7 @@ def run_record(a: dict, out: Path, log) -> dict:
     c, lines = rec["counts"], rec["lines"]
     return {
         "headline": f"{len(lines)} topics: {c[ev.PRESENT]} confirmed present, {c[ev.ABSENT]} confirmed absent, {c[ev.NONE_MAPPED]} none mapped, "
-                    f"{c[ev.CONFLICTING]} conflicting, {c[ev.UNKNOWN]} unknown. The record is one page.",
+                    f"{c[ev.PARTLY]} known in part, {c[ev.CONFLICTING]} conflicting, {c[ev.UNKNOWN]} unknown. The record is one page.",
         "tiles": [{"k": s.capitalize(), "v": str(c[s]), "s": ev.MEANING[s]} for s in ev.STATES],
         "tables": [{"title": "What is known", "head": ["Topic", "State", "Found", "Confidence", "Source"],
                     "rows": [[x["topic"], x["state"], "" if x["count"] is None else x["count"], x["confidence"], x["source"]] for x in lines],
@@ -61,7 +61,7 @@ def run_record(a: dict, out: Path, log) -> dict:
 
 register(Tool(
     "decision_record", "Evidence and decision record", "Decide",
-    "What a project knows, topic by topic (confirmed, none mapped, conflicting, unknown), and a one-page record for the decision.",
+    "What a project knows, topic by topic (confirmed, none mapped, known in part, conflicting, unknown), and a one-page record for the decision.",
     [PROJECT, Param("question", "The question being decided", "text"),
      Param("confirmed", "What a person has checked", "text",
            help="For example 'aviation: absent, protected: present'. Topics: " + ", ".join(decide.TOPIC_KEYS) + ". Kept in the project."),

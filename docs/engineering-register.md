@@ -278,7 +278,7 @@ What is known, what is open, and what comes next?
 
 | Tool | What it does | Label |
 |---|---|---|
-| Evidence and decision record | What a project knows, topic by topic (confirmed, none mapped, conflicting, unknown), and a one-page record for the decision. | Experimental |
+| Evidence and decision record | What a project knows, topic by topic (confirmed, none mapped, known in part, conflicting, unknown), and a one-page record for the decision. | Experimental |
 | Stage reviews and consolidated report | One report for a project: each stage with its state and open points, and every figure with the step, the run and the inputs it comes from. | Experimental |
 
 **Simplified:** A record of what is known. It scores nothing and decides nothing.

@@ -19,7 +19,7 @@ window.BWBaseline = (kit => {
   // a feature is called by its name, or else by what it is. Where it is and its ID stand under that in small print
   const called = f => f.name || f.label, place = f => [called(f), f.where].filter(Boolean).join(', ');
   const feature = f => `<b>${esc(called(f))}</b><small class="called">${[f.name ? f.label : '', f.where, f.id].filter(Boolean).map(esc).join(' · ')}</small>`;
-  const KNOWN = { 'confirmed present': 'ok', 'confirmed absent': 'ok', 'none mapped': 'near', 'conflicting': 'over', 'unknown': 'near' };
+  const KNOWN = { 'confirmed present': 'ok', 'confirmed absent': 'ok', 'none mapped': 'near', 'known in part': 'near', 'conflicting': 'over', 'unknown': 'near' };
   // a tick only for what somebody has seen or ruled out; what a map shows carries a ring
   const known = (s, sure) => s === 'confirmed present' && !sure ? `<span class="state info">${ICON.ring}Confirmed present</span>` : state(KNOWN[s] || 'near', s[0].toUpperCase() + s.slice(1));
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(t)}</option>`;

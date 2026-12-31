@@ -83,13 +83,14 @@ def _with_register(item: dict, rows: list) -> dict:
 
 
 def _land_rights(project) -> dict | None:
-    """What the parcels say of whose land it is. Settled only where every parcel is signed; None without parcels."""
+    """What the parcels say of whose land it is. Settled only where every parcel is signed, else known in part: the parcels are on record and
+    a part of the agreements is open. None without parcels."""
     from . import land  # noqa: PLC0415
     got, name = land.in_project(project)
     if not got:
         return None
     signed = all(p.status == land.SIGNED for p in got)
-    return ev.line(dict(PERSON_TOPICS)["land_rights"], ev.PRESENT if signed else ev.UNKNOWN, f"the parcel file {name}", "the parcels of that file", ev.LOW,
+    return ev.line(dict(PERSON_TOPICS)["land_rights"], ev.PRESENT if signed else ev.PARTLY, f"the parcel file {name}", "the parcels of that file", ev.LOW,
                    f"{land.said(got)}. " + ("" if signed else "It is not settled for all of them. ") + "This is your own record of the agreements, not a title search.", None, "land_rights")
 
 

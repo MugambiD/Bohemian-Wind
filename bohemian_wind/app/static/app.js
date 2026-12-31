@@ -1493,13 +1493,15 @@
       <span class="v">${value == null ? '–' : value}${value == null || !unit ? '' : `<small>${esc(unit)}</small>`}</span>
       <span class="src">${esc(src)}</span>${rs ? `<span class="kpi-ev">${label ? labelChip(label) : ''}${stateHtml(rs)}${extra}</span>` : ''}</button>`;
   }
+  // the recovery belongs to the time that was measured: how long that is stands beside it
+  const recordOf = r => { const n = r.calendar_months ?? r.months_usable; return `Mast data${r.period && r.period[1] ? ` over ${spanOf(r.period).replace(/<[^>]+>/g, '')}` : ''}${n == null ? '' : `: ${num(n, 0)} of the 12 calendar months`}`; };
   function headline() {
     const d = stepOf('data'), lay = stepOf('layout'), env = stepOf('environment');
     const dr = d.result, lr = lay.result, er = env.result, measured = !(dr && dr.measured === false);
     const lab = (fam, key) => (model(fam, key) || {}).label;
     const P = S.project;
     return `<div class="kpis">`
-      + kpiCard('Data recovery', dr && dr.recovery_pct != null ? num(dr.recovery_pct, 1) : null, '%', 'data', dr ? d : null, lab('resource', 'mast'), dr ? (measured ? 'Mast data' : 'No mast: not measured') : 'Mast analysis not run yet')
+      + kpiCard('Data recovery', dr && dr.recovery_pct != null ? num(dr.recovery_pct, 1) : null, '%', 'data', dr ? d : null, lab('resource', 'mast'), dr ? (measured ? recordOf(dr) : 'No mast: not measured') : 'Mast analysis not run yet')
       + kpiCard('Installed capacity', lr ? num(lr.capacity_mw, 1) : null, 'MW', 'layout', lr ? lay : null, '', lr ? `${lr.n_placed} turbines, Layout and energy` : 'Turbine layout not run yet')
       + kpiCard(measured ? 'Net energy · P50' : 'Energy indication', lr ? num(lr.p50_gwh, 0) : null, 'GWh/year', 'layout', lr ? lay : null, lab('flow', madeWith(lr, 'engine', P.map.engine)), lr ? `Energy calculation, wake model ${(model('wake', madeWith(lr, 'wake_model', P.layout.wake)) || {}).name || madeWith(lr, 'wake_model', P.layout.wake)}` : 'Energy calculation not run yet',
           lr && OV.data && OV.stamp === ovStamp() && OV.data.energy_caution ? `<span class="kpi-caution">${ICON.warn}${esc(OV.data.energy_caution)}</span>` : '')
@@ -1611,7 +1613,7 @@
         <p class="note">${c.months} of 12 calendar months · last data ${esc(day(c.last_data))}${c.last_checked ? ' · last checked ' + esc(c.last_checked) : ''}</p>
         <p class="ov-src">${c.sensors_flagged.length ? 'Flags on ' + esc(c.sensors_flagged.join(', ')) : 'No sensor flagged'} · <a href="#" data-go="data">Mast data</a></p>`
         : `<p class="note">No mast: the wind comes from ${esc(c.source || 'a model')}. ${state_('near', 'Not measured')}</p>`) : '<p class="note">No wind yet. <a href="#" data-go="data">Mast data</a></p>');
-    h += card('Land', o.land ? `<p>${state_(o.land.state === 'unknown' ? 'near' : 'ok', o.land.state)} ${esc(o.land.topic)}</p><p class="ov-src">${esc(o.land.note || '')}</p>` : '<p class="note">Not recorded.</p>');
+    h += card('Land', o.land ? `<p>${state_(/^confirmed/.test(o.land.state) ? 'ok' : 'near', o.land.state)} ${esc(o.land.topic)}</p><p class="ov-src">${esc(o.land.note || '')}</p>` : '<p class="note">Not recorded.</p>');
     h += card('Homes', hm ? `<div class="ov-fig">${num(hm.noise_over, 0)}<small> of ${num(hm.assessed, 0)} homes over ${num(hm.noise_limit_dba, 0)} dB(A)</small></div>
         <p class="note">${num(hm.flicker_over, 0)} over a shadow flicker limit (worst case) · ${hm.stale ? state_('near', 'Out of date') : state_('ok', 'Up to date')} run ${esc(hm.ran_at)}</p>` : '<p class="note">Not screened yet.</p>');
     h += card('Recent changes', `<ul>${o.changes.map(x => `<li><small>${esc(x.at)}</small> ${esc(x.what)}</li>`).join('')}</ul><p class="ov-src">From the run record (provenance.json) and the kept scenarios.</p>`);
@@ -1816,6 +1818,7 @@
       ? `<div class="links"><button class="btn small" type="button" data-act="fill-hours" data-fill="">Take the filled hours of ${esc(names)} out again</button></div>`
       : `<p class="note">The mast has no hour in ${esc(names)}, so there is no typical year yet. The long-term reference can stand in: its hours are marked as filled in the file, and the yearly energy stays as it is.</p>
         <div class="links"><button class="btn" type="button" data-act="fill-hours" data-fill="1">Fill ${esc(names)} from the reference</button></div>`;
+    if (h.no_offer) body += `<p class="note">${esc(h.no_offer)}</p>`;
     body += `<p class="hint">${(h.notes || []).map(esc).join(' ')} For hybrid design tools that size solar and batteries beside the wind farm. ${((st.result || {}).turbine || {}).library ? 'Your own turbine data' : 'Generic turbine'}; a screening estimate.</p>`;
     return card('Hour by hour', body + `<div class="links" style="margin-top:12px">${links}</div>`);
   }

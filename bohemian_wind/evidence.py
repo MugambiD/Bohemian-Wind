@@ -1,11 +1,12 @@
 """What is known about a site, said the same way everywhere.
 
-Five states, kept apart on purpose. "None mapped" is not "confirmed absent": a map that shows no homes may be a map
+Six states, kept apart on purpose. "None mapped" is not "confirmed absent": a map that shows no homes may be a map
 nobody drew. Only a person who looked (on the ground, or in a register) can confirm an absence.
 
     confirmed present   a source shows it, or a person confirmed it
     confirmed absent    a person checked and found none
     none mapped         the source was asked and holds none: not the same as none there
+    known in part       a source holds some of it and leaves the rest open: parcels on record, and not all of them signed
     conflicting         two sources, or a source and a person, disagree
     unknown             nothing was asked, or the question could not be answered
 
@@ -17,15 +18,15 @@ from __future__ import annotations
 from datetime import datetime
 from html import escape
 
-PRESENT, ABSENT, NONE_MAPPED, CONFLICTING, UNKNOWN = ("confirmed present", "confirmed absent", "none mapped", "conflicting",
-                                                      "unknown")
-STATES = (PRESENT, ABSENT, NONE_MAPPED, CONFLICTING, UNKNOWN)
+PRESENT, ABSENT, NONE_MAPPED, PARTLY, CONFLICTING, UNKNOWN = ("confirmed present", "confirmed absent", "none mapped", "known in part", "conflicting", "unknown")
+STATES = (PRESENT, ABSENT, NONE_MAPPED, PARTLY, CONFLICTING, UNKNOWN)
 HIGH, MODERATE, LOW, UNASSESSED = "High", "Moderate", "Low", "Unassessed"
 CONFIDENCE = (HIGH, MODERATE, LOW, UNASSESSED)
 MEANING = {
     PRESENT: "A source shows it, or a person confirmed it.",
     ABSENT: "A person checked and found none.",
     NONE_MAPPED: "The source was asked and holds none. That is not the same as none being there.",
+    PARTLY: "A source holds some of it, and a part is open: the note says which.",
     CONFLICTING: "Two sources, or a source and a person, disagree: settle it before relying on either.",
     UNKNOWN: "Nothing was asked, or the question could not be answered.",
 }
@@ -90,8 +91,8 @@ def counts(lines: list) -> dict:
 
 
 def weakest(lines: list) -> list:
-    """The lines a decision should not rest on yet: conflicting first, then unknown, then none mapped."""
-    order = {CONFLICTING: 0, UNKNOWN: 1, NONE_MAPPED: 2}
+    """The lines a decision should not rest on yet: conflicting first, then unknown, then known in part, then none mapped."""
+    order = {CONFLICTING: 0, UNKNOWN: 1, PARTLY: 2, NONE_MAPPED: 3}
     return sorted([x for x in lines if x["state"] in order], key=lambda x: order[x["state"]])
 
 
@@ -109,7 +110,7 @@ def record_html(title: str, question: str, facts: list, lines: list, open_points
     d = decision or {}
     from . import issuer  # noqa: PLC0415
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731
-    colour = {PRESENT: "#1d6f5c", ABSENT: "#1d6f5c", NONE_MAPPED: "#8a6d1a", CONFLICTING: "#a33a2a", UNKNOWN: "#666"}
+    colour = {PRESENT: "#1d6f5c", ABSENT: "#1d6f5c", NONE_MAPPED: "#8a6d1a", PARTLY: "#8a6d1a", CONFLICTING: "#a33a2a", UNKNOWN: "#666"}
     rows = "".join(
         f"<tr><td>{e(x['topic'])}</td><td style='color:{colour[x['state']]};font-weight:600'>{e(x['state'])}"
         f"{' (' + format(x['count'], ',') + ')' if x.get('count') else ''}</td><td>{e(x['confidence'])}</td>"

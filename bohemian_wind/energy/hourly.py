@@ -246,6 +246,21 @@ def calibrate(ws, wd, table: dict, other: float, target_mwh: float) -> tuple:
     return s, energy(s)
 
 
+def said_today(lay: dict) -> None:
+    """A layout of a version that did not keep what its hours are made from: a month that the mast missed cannot be filled in it, and its page
+    says so with the way to it. The versions before 0.8.1 wrote the month into a note and nothing else."""
+    h = lay.get("hourly")
+    if not isinstance(h, dict) or h.get("typical_csv") or h.get("missing_months"):
+        return
+    m = next((m for m in (re.search(r"holds no hour in ([^:]+): a typical year", str(n)) for n in h.get("notes") or []) if m), None)
+    if m:
+        gone = m.group(1)
+        many = "," in gone or " and " in gone
+        by = f"version {lay['made_with']}" if lay.get("made_with") else "an earlier version"
+        h["no_offer"] = (f"The mast has no hour in {gone}, so there is no typical year yet. This layout was made with {by}, which did not keep what the hours are made from, so {'the months cannot' if many else gone + ' cannot'} be filled "
+                         f"in it. Run Layout and energy once more: {'they' if many else 'it'} can then be filled here from the long-term reference.")
+
+
 def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float, alpha: float, scale: float,
           vane_offset_deg: float, other: float, capacity_mw: float, p50_gwh: float, site_name: str = "",
           log=lambda m: None, library: str = "", fill=None) -> dict:

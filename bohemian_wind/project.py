@@ -589,6 +589,9 @@ class Project:
             from .energy import exceedance  # noqa: PLC0415
             exceedance.hold_back(settings["results"]["layout"])     # no P75 or P90 over complex terrain, old results too
             settings["results"]["layout"]["estimate_note"] = notices.estimate_note(settings["results"]["layout"])     # today's notice, not the one of the day it ran
+            if (settings["results"]["layout"].get("hourly") or {}).get("notes") and not settings["results"]["layout"]["hourly"].get("missing_months"):
+                from .energy import hourly  # noqa: PLC0415
+                hourly.said_today(settings["results"]["layout"])
             if (settings["results"]["layout"].get("turbine") or {}).get("library"):
                 from .turbines import library  # noqa: PLC0415
                 library.said_today(settings["results"]["layout"])

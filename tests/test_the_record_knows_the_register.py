@@ -85,7 +85,17 @@ def test_the_parcels_answer_for_the_land_rights(mine, tmp_path):
     got, name = land.in_project(p)
     x = topic(p, "land_rights")
     assert name == "parcels.geojson" and f"{len(got)} parcels: " in x["note"] and "not a title search" in x["note"] and x["source"] == "the parcel file parcels.geojson"
-    assert x["state"] == ev.UNKNOWN and "not settled for all" in x["note"]                     # some of them are not signed
+    assert x["state"] == ev.PARTLY and "not settled for all" in x["note"]                      # some of them are not signed; "unknown" stood above the counted parcels before
+    said = land.said(got)
+    o = review.overview(p)
+    points = [q for s in review.stages(p) for q in s["open"] if q.startswith("Land rights")]
+    assert points == [f"{x['topic']}: known in part. {said}."] and o["land"]["state"] == "known in part"
+    ask = next(q for q in [o["next"], *o["also"]] if q and q["rule"] == "partly")
+    assert "Land rights" in ask["what"] and not any("Land rights" in q["what"] for q in [o["next"], *o["also"]] if q and q["rule"] == "unknown")
+    rec = decide.record(p, "Shall the campaign go on?")
+    page = (p.folder / rec["file"]).read_text(encoding="utf-8")
+    row = page[page.index("<td>Land rights and who holds them</td>"):].split("</tr>")[0]
+    assert "known in part" in row and said in row and "unknown</td>" not in row and rec["counts"][ev.PARTLY] == 1
     # the file is not on this computer any more: the copy in the project speaks for it, on the page of the land and on the map too
     Path(f).unlink()
     assert land.in_project(p)[1] == "parcels.geojson" and [q.status for q in land.in_project(p)[0]] == [q.status for q in got]
