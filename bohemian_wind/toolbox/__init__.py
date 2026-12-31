@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from .. import APP_NOTICE, __version__, jsonout, stopping
+from .. import APP_NOTICE, __version__, jsonout, paths, stopping
 from . import methods
 
 WORKSPACES = ("Explore", "Measure", "Design", "Decide")
@@ -259,6 +259,14 @@ def remark(text: str) -> None:
         kept.append(text)
 
 
+def _out_of_reach(e: OSError) -> ToolError | None:
+    """A file whose path is too long for Windows, said in words: Windows itself says that the file is not there."""
+    for name in (getattr(e, "filename2", None), e.filename):
+        if isinstance(name, (str, Path)) and paths.too_long(name):
+            return ToolError(f"Windows could not reach {paths.shown(name)}{paths.too_long(name)}.")
+    return None
+
+
 def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None) -> dict:
     """Run a tool. Returns the record that is also written to <out>/run.json. stop: a function that says whether the
     user asked for a stop; solver programs then end at once, any other tool at the next line it writes to the log, and
@@ -281,7 +289,13 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     if example:
         if not tool.example:
             raise ToolError(f"'{tool.key}' has no built-in example.")
-        ex = tool.example(out / "example inputs") if callable(tool.example) else tool.example
+        try:
+            ex = tool.example(out / "example inputs") if callable(tool.example) else tool.example
+        except OSError as e:
+            words = _out_of_reach(e)
+            if words is None:
+                raise
+            raise words from e
         values = {**ex, **(values or {})}
     inputs = coerce(tool, values or {})
     marks = {p.key: file_mark(inputs[p.key]) for p in tool.params if p.kind in ("file", "folder") and inputs.get(p.key)}
@@ -305,6 +319,11 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
         if isinstance(e, ToolError) or not home.startswith("bohemian_wind") or home == "bohemian_wind.project":
             raise
         raise ToolError(str(e)) from e
+    except OSError as e:
+        words = _out_of_reach(e)
+        if words is None:
+            raise
+        raise words from e
     finally:
         _REMARKS.reset(token)
     if said:

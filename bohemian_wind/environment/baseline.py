@@ -1682,9 +1682,12 @@ def export(b: Baseline, folder, stem: str, overrides=None, tip_m: float = 200.0,
     Receptor with one point a receptor, and the Exclusion and Buffer areas drawn from the features) and a KMZ for
     Google Earth, in folder, named stem. note: a sentence that both carry. Returns {"zip", "kmz", "layers"}."""
     folder = Path(folder)
-    work = folder / f"{stem}_layers"
-    work.mkdir(parents=True, exist_ok=True)
-    crs = crs or gis.crs_for(*b.origin)
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="bw_baseline_") as work:       # the parts of the zip: their long names have no room in a deep project folder
+        return _export(b, folder, Path(work), stem, overrides, tip_m, rotor_m, turbines_latlon, crs or gis.crs_for(*b.origin), with_areas, note)
+
+
+def _export(b: Baseline, folder: Path, work: Path, stem: str, overrides, tip_m: float, rotor_m: float, turbines_latlon, crs: gis.Crs, with_areas: bool, note: str) -> dict:
     written: list = []
     layers_out: dict = {}
 
@@ -1733,12 +1736,6 @@ def export(b: Baseline, folder, stem: str, overrides=None, tip_m: float = 200.0,
         z.writestr("categories.csv", categories_csv(tip_m, rotor_m))
         if note:
             z.writestr("READ_ME.txt", note + "\n")
-    for p in written:
-        p.unlink()
-    try:
-        work.rmdir()
-    except OSError:
-        pass
     kmz = folder / f"{stem}.kmz"
     write_kmz(kmz, stem, layers_out, note=note)
     return {"zip": zpath, "kmz": kmz, "layers": {k: len(v) for k, v in layers_out.items()}}

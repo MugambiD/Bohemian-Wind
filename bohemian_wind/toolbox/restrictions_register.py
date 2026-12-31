@@ -7,14 +7,14 @@ from .. import register as reg
 from .. import confidential, standards
 from ..environment import baseline as bl
 from ..environment import restrictions as R
-from . import Param, Tool, ToolError, register
+from . import Param, Tool, ToolError, common, register
 from .review import open_project
 
 
 def _example(folder: Path) -> dict:
     from .. import demo  # noqa: PLC0415
     from ..environment import invented_site  # noqa: PLC0415
-    p = demo.open_or_create(folder / "Demo Ridge")
+    p = common.example_project(folder)
     m_lat, m_lon = demo.LAT - invented_site.LAT, demo.LON - invented_site.LON
 
     def moved(s: dict) -> dict:

@@ -28,13 +28,9 @@ CABLE_LAYOUT = "strings"            # the layout most wind farms are built with;
 def _example(folder: Path) -> dict:
     from datetime import date  # noqa: PLC0415
 
-    from .. import demo  # noqa: PLC0415
     from ..terrain import metres_per_degree  # noqa: PLC0415
     from . import econkit  # noqa: PLC0415
-    p = demo.create(folder / "Demo Ridge", today=date(2026, 11, 18))
-    with p.reports_at_end(lambda m: None):
-        for s in ("data", "longterm", "map", "layout"):
-            p.run(s, log=lambda m: None)
+    p = common.example_project(folder, "data", "longterm", "map", "layout", today=date(2026, 11, 18))
     lay = p.result("layout")["positions"]
     mx, my = metres_per_degree(lay[0]["lat"])
     south, west = min(q["lat"] for q in lay), min(q["lon"] for q in lay)

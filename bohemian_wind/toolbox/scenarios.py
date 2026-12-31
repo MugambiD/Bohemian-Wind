@@ -61,11 +61,7 @@ def land(positions: list, parcels: list) -> dict:
 
 
 def _example(folder: Path) -> dict:
-    from .. import demo  # noqa: PLC0415
-    p = demo.open_or_create(folder / "Demo Ridge")
-    for step in ("data", "longterm", "map", "layout", "environment"):
-        if p.status(step) != "done":
-            p.run(step, log=lambda m: None)
+    p = common.example_project(folder, "data", "longterm", "map", "layout", "environment")
     if len(layouts.listing(p)) < 2:
         layouts.demo_alternatives(p)                      # keeps the designed layout and puts a changed copy beside it
         try:

@@ -368,7 +368,7 @@ def findings(spec: dict, clim: dict) -> list:
 
 def run(path, out_root, site_name: str | None = None, settings_path=None, log=print, work_height=None) -> Path:
     """Write a run folder (climate.json, findings.txt, summary.xlsx, inputs.csv) from a summary file. Returns it."""
-    from ..pipeline import safe_name  # noqa: PLC0415
+    from ..pipeline import run_folder_name  # noqa: PLC0415
     f = find(path)
     if f is None:
         raise SummaryError(f"No {NAME} here.")
@@ -384,7 +384,7 @@ def run(path, out_root, site_name: str | None = None, settings_path=None, log=pr
     if site_name:
         clim["site"]["name"] = site_name
     name = clim["site"]["name"] or f.parent.name
-    run_dir = Path(out_root) / "runs" / f"{safe_name(name)}_{datetime.now():%Y%m%d-%H%M%S}"
+    run_dir = Path(out_root) / "runs" / run_folder_name(Path(out_root) / "runs", name)
     run_dir.mkdir(parents=True, exist_ok=True)
     _climate.save(run_dir / "climate.json", clim)
     found = findings(spec, clim)

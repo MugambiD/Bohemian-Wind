@@ -12,6 +12,18 @@ from . import ToolError, remark
 POINT_FILES = "CSV or Excel with latitude and longitude, GeoJSON, KML, KMZ, a shapefile (.shp or zipped) or a GeoPackage"
 
 
+def example_project(folder: Path, *steps, today=None):
+    """The invented project as the input of a tool's own example, with these steps run. No reports are written beside it: nobody
+    has asked for them, and theirs are the longest paths of a project."""
+    from .. import demo  # noqa: PLC0415
+    p = demo.create(folder / "Demo Ridge", today=today) if today else demo.open_or_create(folder / "Demo Ridge")
+    p.reports_with_runs = False
+    for step in steps:
+        if p.status(step) != "done":
+            p.run(step, log=lambda m: None)
+    return p
+
+
 def tiles_home() -> Path:
     p = Path.home() / ".bohemian-wind" / "terrain tiles"
     p.mkdir(parents=True, exist_ok=True)

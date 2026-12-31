@@ -944,3 +944,36 @@ def test_a_line_across_half_a_country_costs_little_and_leaves_the_site_sharp(are
     assert (drawn == land.no_turbine.ravel()[k]).mean() > 0.99
     assert took < 30, took
     print(f"areas round 300 km of lines: {took:.1f} s")
+
+
+# ---------- a project kept deep in its folders ----------
+
+def test_the_tool_runs_in_a_folder_as_deep_as_people_keep_them(tmp_path):
+    """Found on 31 December 2026: in a project folder of 119 characters the tool ended in a raw FileNotFoundError. It wrote the parts of its
+    zip, whose names repeat the name of the baseline, inside the run folder, and Windows opens no path of 260 characters."""
+    import deep_folder  # noqa: PLC0415
+    seen = []
+    home = deep_folder.folder(tmp_path)
+    with deep_folder.windows_limit(seen):
+        r = toolbox.run("baseline_assessment", {}, out=home / "tools" / "baseline_assessment_20261231-120000", log=quiet, example=True)["result"]
+    made = [home / "tools" / "baseline_assessment_20261231-120000" / f["file"] for f in r["files"]]
+    assert all(f.is_file() for f in made)
+    parts = zipfile.ZipFile(next(f for f in made if f.name.endswith("_assessment.zip"))).namelist()
+    assert {"ProjectArea.shp", "Receptor.dbf", "Exclusion.prj"} <= {n.rpartition("_")[2] for n in parts} and "categories.csv" in parts
+    longest = max(len(p) for p in seen if p.startswith(str(home)))
+    assert longest <= deep_folder.LIMIT - 40, "little room is left for a folder that is deeper still"
+
+
+def test_a_path_that_windows_cannot_reach_is_said_in_words(tmp_path, monkeypatch):
+    from bohemian_wind import paths  # noqa: PLC0415
+    monkeypatch.setattr(paths, "WINDOWS", True)
+    far = str(tmp_path / ("x" * 250) / "file.csv")
+
+    def fails(a, out, log):
+        raise FileNotFoundError(2, "No such file or directory", far)
+    monkeypatch.setattr(toolbox.get("baseline_assessment"), "fn", fails)
+    with pytest.raises(toolbox.ToolError, match="Windows allows 259: move the folder nearer to the top of the drive"):
+        toolbox.run("baseline_assessment", {"boundary": str(__file__)}, out=tmp_path / "o", log=quiet)
+    monkeypatch.setattr(paths, "WINDOWS", False)
+    with pytest.raises(FileNotFoundError):                                       # a file that is only not there stays what it is
+        toolbox.run("baseline_assessment", {"boundary": str(__file__)}, out=tmp_path / "o", log=quiet)

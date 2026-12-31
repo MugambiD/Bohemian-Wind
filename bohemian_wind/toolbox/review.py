@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .. import decide
 from .. import evidence as ev
-from . import Param, Tool, ToolError, register
+from . import Param, Tool, ToolError, common, register
 
 PROJECT = Param("project", "Project folder", "folder", required=True, help="A Bohemian Wind project (the folder with project.json).")
 
@@ -19,11 +19,7 @@ def open_project(folder):
 
 
 def _example(folder: Path) -> dict:
-    from .. import demo  # noqa: PLC0415
-    p = demo.open_or_create(folder / "Demo Ridge")
-    if not p.result("data"):
-        p.run("data", log=lambda m: None)
-    return {"project": str(p.folder)}
+    return {"project": str(common.example_project(folder, "data").folder)}
 
 
 def run_record(a: dict, out: Path, log) -> dict:

@@ -375,11 +375,8 @@ def _quick(S, take, n: int) -> tuple:
 
 def example_project(folder: Path) -> tuple:
     """The invented demo project with a layout, and an invented parcel file over it."""
-    from .. import demo, terrain  # noqa: PLC0415
-    p = demo.open_or_create(folder / "Demo Ridge")
-    for step in ("data", "longterm", "map", "layout"):
-        if p.status(step) != "done":
-            p.run(step, log=lambda m: None)
+    from .. import terrain  # noqa: PLC0415
+    p = common.example_project(folder, "data", "longterm", "map", "layout")
     g = terrain.Grid.load(p.folder / "terrain" / "grid.npz")
     return p, land.invented(folder / "parcels_invented.geojson", g.to_latlon)
 

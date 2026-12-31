@@ -8,12 +8,7 @@ from . import Param, Tool, ToolError, common, register
 
 
 def _example(folder: Path) -> dict:
-    from datetime import date  # noqa: PLC0415
-
-    from .. import demo  # noqa: PLC0415
-    p = demo.open_or_create(folder / "Demo Ridge")
-    for step in ("data", "longterm"):
-        p.run(step, log=lambda m: None)
+    p = common.example_project(folder, "data", "longterm")
     return {"project": str(p.folder), "a": "linear", "b": "linear", "z0_b": 0.5}
 
 
@@ -116,12 +111,7 @@ register(Tool(
 # ---------- a second wake engine beside the first ----------
 
 def _wake_example(folder: Path) -> dict:
-    from datetime import date  # noqa: PLC0415
-
-    from .. import demo  # noqa: PLC0415
-    p = demo.open_or_create(folder / "Demo Ridge")
-    for step in ("data", "longterm", "map", "layout"):
-        p.run(step, log=lambda m: None)
+    p = common.example_project(folder, "data", "longterm", "map", "layout")
     return {"project": str(p.folder)}
 
 
@@ -220,10 +210,7 @@ register(Tool(
 # ---------- every model on one site, side by side (the model comparison view, U5) ----------
 
 def _lineup_example(folder: Path) -> dict:
-    from .. import demo  # noqa: PLC0415
-    p = demo.open_or_create(folder / "Demo Ridge")
-    for step in ("data", "longterm", "map", "layout"):
-        p.run(step, log=lambda m: None)
+    p = common.example_project(folder, "data", "longterm", "map", "layout")
     return {"project": str(p.folder)}
 
 

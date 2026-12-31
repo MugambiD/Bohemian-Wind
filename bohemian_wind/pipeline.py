@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import os
 import re
 import time
 from datetime import datetime
@@ -31,10 +32,22 @@ def safe_name(s: str) -> str:
     return re.sub(r"\s+", "_", s)[:60] or "site"
 
 
+BELOW_A_RUN = 40            # characters that the longest file name below the folder of a run takes, "figures" and its slashes with it
+
+
+def run_folder_name(runs, name: str) -> str:
+    """<name>_<date-time> for a run in the folder `runs`. Where that lies so deep that Windows would not open the figures of the
+    run, the name is cut: it only helps to find the run, and the run itself holds the full one."""
+    stamp = f"_{datetime.now():%Y%m%d-%H%M%S}"
+    room = paths.WINDOWS_PATH_LIMIT - len(os.path.abspath(runs)) - 1 - len(stamp) - BELOW_A_RUN
+    return safe_name(name)[:max(4, room)].rstrip("_. ") + stamp
+
+
 def new_run_folder(output_root, name: str) -> Path:
     """runs/<name>_<date-time>, made here. Two runs started within the same second get folders of their own."""
     from .folders import fresh_folder  # noqa: PLC0415
-    return fresh_folder(Path(output_root) / "runs", f"{safe_name(name)}_{datetime.now():%Y%m%d-%H%M%S}", sep="-")
+    runs = Path(output_root) / "runs"
+    return fresh_folder(runs, run_folder_name(runs, name), sep="-")
 
 
 def default_output(input_dir) -> Path:
