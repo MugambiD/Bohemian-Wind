@@ -177,6 +177,13 @@ def kept(project, name: str) -> dict:
     return json.loads(f.read_text(encoding="utf-8"))
 
 
+def layout_of(project, name: str) -> dict:
+    """A kept scenario in the shape of a layout that has run: its places, its size, its energy, its turbine."""
+    k = kept(project, name)
+    basis = k.get("basis") or {}
+    return {**k["figures"], "positions": k["positions"], "turbine": basis["turbine"] if isinstance(basis.get("turbine"), dict) else {}, "losses": basis.get("losses"), "at": basis.get("layout_ran_at")}
+
+
 def listing(project) -> list:
     out = []
     for f in sorted((project.folder / FOLDER).glob("*.json")) if (project.folder / FOLDER).is_dir() else []:
@@ -574,7 +581,8 @@ def p90(project, k: dict) -> tuple:
 
 def energy(k: dict) -> dict:
     """The record of a kept layout's energy (energy/record.py), also for one kept before the record was."""
-    return k.get("energy") or energy_record.of({**k["figures"], "losses": (k.get("basis") or {}).get("losses")})
+    rows = (k.get("basis") or {}).get("losses")
+    return k.get("energy") or energy_record.of({**k["figures"], "losses": rows if isinstance(rows, list) else []})
 
 
 def compare(project, a: str, b: str) -> dict:

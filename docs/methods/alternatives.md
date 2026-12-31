@@ -18,7 +18,7 @@
 **The alternatives.** One of two ways:
 
 - A CSV with `alternative`, `item`, `quantity` and `unit`: `energy` in GWh, `energy P90`, `capacity`, `turbines`, `rotor diameter`, `road`, `cable`, and anything else you price. A row can name another file under `file`, such as a layout's own bill of quantities or its lengths.
-- A project folder. The layouts kept in it are compared, with their capacity, P50 energy and the shortest straight tree between their turbines. The CSV can then add the routed lengths and the quantities of each.
+- A project folder. The layouts kept in it are compared, with their capacity and P50 energy. A layout that has been through [From the layout to its cost](design-chain.md) stands with the lengths and quantities of that design. One that has not stands on the shortest straight tree between its turbines, and the table says *rough lengths*. The CSV can add quantities to each.
 
 ## Method
 

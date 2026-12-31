@@ -97,8 +97,8 @@ def of(project, tool: str, own=()) -> tuple:
     from . import toolbox  # noqa: PLC0415
     params = {p["key"]: p for t in toolbox.listing() if t["key"] == tool for p in t["params"]}
     mine = {fam: names[tool] for fam, names in FAMILIES.items() if tool in names and names[tool] in params}
-    made = {k: v for k, v in MADE.get(tool, {}).items() if k in params}
-    if not mine and not made:
+    made_there = {k: v for k, v in MADE.get(tool, {}).items() if k in params}
+    if not mine and not made_there:
         return {}, {}
     runs, values, said, by = _runs(project), {}, {}, {}
     for fam, key in sorted(mine.items(), key=lambda q: q[0] in CLOCK_OF):            # a series first, then its clock
@@ -135,10 +135,20 @@ def of(project, tool: str, own=()) -> tuple:
         values.pop("line_km", None), said.pop("line_km", None)
     if values.get("alternatives"):
         values.pop("length_km", None), said.pop("length_km", None)
+    got, from_ = _made(project, {k: v for k, v in made_there.items() if k not in own}, runs)
+    return {**values, **got}, {**said, **from_}
+
+
+def _made(project, made: dict, runs: dict) -> tuple:
     from . import standing  # noqa: PLC0415
-    now = standing.now(project)
+    now, values, said = standing.now(project), {}, {}
     for key, (t, name) in made.items():
         rec = runs.get(t)
-        if key not in own and rec and now.file_stands(rec, name):               # worked out for the layout of now, and for no other
+        if rec and now.file_stands(rec, name):               # worked out for the layout of now, and for no other
             values[key], said[key] = str(Path(str(rec["folder"])) / name), f"Made by {_when(rec)}"
     return values, said
+
+
+def made(project, tool: str) -> tuple:
+    """({input: file}, {input: where it is from}): the lengths and the quantities that the design of this project's layout gave, for a cost tool."""
+    return _made(project, MADE.get(tool, {}), _runs(project))

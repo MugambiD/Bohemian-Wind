@@ -51,7 +51,7 @@ def test_the_line_the_costs_and_the_tariff_go_on_to_the_next_tool(mine, tmp_path
         got = workflows.prefill(p, tool)
         assert got[line] == 23.5                                                       # as the design worked it out along its route
     econ = workflows.prefill(p, "cash_flow")
-    assert econ["costs"] == str(table) and econ["tariff_per_mwh"] == 61.0 and econ["quantities"] == str(d / "quantities.csv") and "return_pct" not in econ      # as it stands anyway
+    assert econ["costs"] == str(table) and econ["tariff_per_mwh"] == 61.0 and econ["quantities"] == str(d / "quantities.csv") and econ["return_pct"] == 8.0      # a setting of the project
     assert "civil_bill" not in econ                                                     # that design made none
     (d / "4 Civil quantities").mkdir()
     (d / "4 Civil quantities" / "bill_of_quantities.csv").write_text("part,item,unit,quantity,rate,amount,currency\n", encoding="utf-8")
@@ -96,7 +96,7 @@ def test_a_record_that_cannot_be_read_leaves_the_form_as_it_was(mine):
     p = mine
     ran(p, "design_chain", "2099-01-02 10:00:00", {"line_km": "far", "costs": 7, "voltages_kv": None, "return_pct": 900})
     (p.folder / "tools" / "storage_20990101-000000").mkdir()
-    assert "line_km" not in workflows.prefill(p, "design_chain") and "costs" not in workflows.prefill(p, "cash_flow") and "return_pct" not in workflows.prefill(p, "cash_flow")
+    assert "line_km" not in workflows.prefill(p, "design_chain") and "costs" not in workflows.prefill(p, "cash_flow") and "tariff_per_mwh" not in workflows.prefill(p, "cash_flow")
 
 
 def test_what_is_filled_in_fits_its_field(mine):

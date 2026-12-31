@@ -47,11 +47,13 @@ No tax holiday, reserve, fee, value-added or withholding tax. You type every rat
 
 | Value | Default | Where it comes from |
 |---|---|---|
-| Return | 8 % a year | A provisional starting value, as in *Cost of energy and break-even tariff* |
+| Return | 8 % a year | A provisional starting value |
 | Life | 25 years | The same |
 | Ageing | 0 | None assumed; the tool warns. Published: 1.6 ± 0.2 % of output a year at 282 wind farms in the United Kingdom (Staffell and Green, 2014); 0.17 % for newer and 0.53 % for older plants over their first ten years in the United States (Hamilton and others, 2020) |
 | Construction | All in year 0 | The convention of the simple formula |
 | Inflation, tax, loan | None | Typed by you, or not used |
+
+In a project they are settings of the project, under *Project economics*, and the same for every tool.
 
 ## Limits
 

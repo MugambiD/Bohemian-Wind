@@ -103,8 +103,19 @@ def _feed_map(s: dict) -> dict:
             "shear_alpha": s["data"].get("shear_alpha")}
 
 
-# What stands among the layout's settings and changes no turbine and no yearly energy: the hours are written again by themselves (fill_hours)
-NOT_THE_LAYOUT = ("fill_months",)
+# What stands among the layout's settings and changes no turbine and no yearly energy: the hours are written again by themselves (fill_hours), and
+# so is the first cost of energy (_price_layout)
+NOT_THE_LAYOUT = ("fill_months", "costs")
+
+
+def _costs_that_place(s: dict) -> dict:
+    """The costs and the economic terms count for a layout when its fine-tuning aims at the cost of energy, and only then."""
+    if (s["layout"].get("objective") or "energy") != "cost":
+        return {}
+    from .economics import terms  # noqa: PLC0415
+    e = {**terms.START, **{k: v for k, v in (s.get(terms.SECTION) or {}).items() if k in terms.START and v not in (None, "")}}
+    return {"costs": {**(s["layout"].get("costs") or {}), "years": e["years"], "discount_pct": e["return_pct"],
+                      **{k: e[k] for k in ("ageing_pct", "build_pct") if str(e[k]) != str(terms.START[k])}}}
 
 # The settings each step works from. When one of them, or a file it names, changes after the step ran, the result no
 # longer belongs to the settings on the screen and the step is out of date. Settings that reach a step only through
@@ -120,7 +131,7 @@ FEEDS = {
                           if (s["data"].get("source") or "mast") != "mast" else {})},
     "longterm": _feed_longterm,
     "map": _feed_map,
-    "layout": lambda s: {**_without_unset({k: v for k, v in s["layout"].items() if k not in NOT_THE_LAYOUT}, {"objective": ("energy", None, ""), "costs": ({}, None), "electrical": ("assumed", None, "")}),
+    "layout": lambda s: {**_without_unset({k: v for k, v in s["layout"].items() if k not in NOT_THE_LAYOUT}, {"objective": ("energy", None, ""), "electrical": ("assumed", None, "")}), **_costs_that_place(s),
                          # the distances stated for a named place are rules of the layout as soon as there is one
                          **({"stated": [{k: x.get(k) for k in ("id", "kind", "coords", "distance_m", "feature")} for x in s["study"]["stated"]]} if (s.get("study") or {}).get("stated") else {}),
                          # and so are the other restrictions of the register that keep land clear
@@ -405,6 +416,7 @@ def after_a_sudden_end(folder, mine: bool = False) -> str | None:
 
 
 def defaults() -> dict:
+    from .economics import terms  # noqa: PLC0415
     from .energy import budget  # noqa: PLC0415
     return {
         "name": "", "created": f"{datetime.now():%Y-%m-%d %H:%M}", "demo": False, "version": __version__,
@@ -443,8 +455,8 @@ def defaults() -> dict:
                    "n_turbines": 10, "cross_d": 3.0, "along_d": 7.0, "link_m": 2500.0, "wake": "niayifar", "refine": True,
                    # what the fine-tuning aims at: "energy", or "cost" (cost of energy; needs the costs below)
                    "objective": "energy",
-                   # for a cost of energy: {"capex_per_mw": 1400000, "opex_per_mw_year": 40000, "link_per_m": 350, "years": 25,
-                   # "discount_pct": 8, "currency": "USD", "connection": {"lat": .., "lon": ..}} (bohemian_wind.energy.cost)
+                   # for a first cost of energy: {"capex_per_mw": 1400000, "opex_per_mw_year": 40000, "link_per_m": 350, "currency": "USD",
+                   # "connection": {"lat": .., "lon": ..}} (bohemian_wind.energy.cost), on the terms of "economics" below
                    "costs": {},
                    "exclusions_file": "", "receptors_file": "", "boundary_file": "",
                    # a site baseline in one file (environment.baseline): it takes the place of the three files above, and
@@ -476,8 +488,20 @@ def defaults() -> dict:
                         # quiet modes of the turbine, from its manufacturer: [{"name": "Mode 1", "sound_power_dba": 103,
                         # "energy_pct": 97}, ...]; with them, the modes that bring every home within the noise limit are found
                         "noise_modes": []},
+        # the return, the life, the ageing, the years of construction, the tariff and the cost table: every tool that works out a cost reads them here
+        "economics": terms.fresh(),
         "results": {},
     }
+
+
+WERE_COSTS = {"years": "years", "discount_pct": "return_pct"}       # beside the costs of the layout until 0.8.0-dev: terms of the project now (economics/terms.py)
+
+
+def _terms_of_their_own(layout: dict) -> dict:
+    """The settings of a layout without the life and the return that stood among its costs."""
+    if any(k in (layout.get("costs") or {}) for k in WERE_COSTS):
+        layout["costs"] = {k: v for k, v in layout["costs"].items() if k not in WERE_COSTS}
+    return layout
 
 
 def _merge(base: dict, extra: dict) -> dict:
@@ -570,6 +594,7 @@ class Project:
         self._reports_wait = None    # the steps whose reports are written at the end (reports_at_end); None: after each step
         self.reports_with_runs = True    # the command line leaves the Word reports beside the results; the application writes one when it is asked for
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
+        self.left_by = ""            # the version that left a project without the settings of today: its file is kept before this one is written over it
         self.mended = None           # what opening the project put in order after a calculation that the program's end cut off (after_a_sudden_end)
         self._sign = None            # the note of the calculation at work, and when it last got a sign of life
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
@@ -596,6 +621,7 @@ class Project:
 
     @classmethod
     def open(cls, folder) -> "Project":
+        from .economics import terms  # noqa: PLC0415
         folder = Path(folder)
         f = folder / FILE
         if not f.is_file():
@@ -604,6 +630,9 @@ class Project:
         mended = after_a_sudden_end(folder) if (folder / SET_ASIDE / RUN_NOTE).is_file() else None
         raw, seen, held, said = _read_file(folder)
         p = cls(folder, _merge(defaults(), raw))
+        if terms.SECTION not in raw:                   # from before the economic terms were settings of the project
+            p.s[terms.SECTION], p.left_by = terms.taken_over(p), str(raw.get("version") or "an earlier version")
+        _terms_of_their_own(p.s["layout"])
         p.seen, p.held = seen, held
         p.mended = " ".join(x for x in (mended, said) if x) or None
         if str(p.s["layout"].get("turbine") or "").endswith("]"):
@@ -623,6 +652,7 @@ class Project:
         it is asked again for some seconds, and then the new state waits beside it (WAITING) until the file is free (settle). A finished
         calculation is never lost to a program that only looked at the file in the wrong moment."""
         places.note(self)
+        self._keep_the_old_file()
         tmp = self.folder / (FILE + ".tmp")
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(jsonout.dumps(self.s, indent=1, default=str))
@@ -636,6 +666,14 @@ class Project:
             self.held = True
             return
         self._saved()
+
+    def _keep_the_old_file(self) -> None:
+        """Before the first writing of a project that an earlier version made: its file as that version left it stays beside the new one."""
+        if self.left_by and (self.folder / FILE).is_file():
+            kept = self.folder / f"project as {self.left_by} left it.json"
+            if not kept.exists():
+                shutil.copy2(self.folder / FILE, kept)
+        self.left_by = ""
 
     def _saved(self) -> None:
         self.held = False
@@ -706,7 +744,32 @@ class Project:
 
     # ---------- settings ----------
 
+    def _price_layout(self) -> None:
+        """The first cost of energy beside the layout, on the costs and the terms as they are now. No turbine moves and no energy changes for it."""
+        from .energy import cost  # noqa: PLC0415
+        lay = self.result("layout")
+        if not lay or not lay.get("positions"):
+            return
+        try:
+            c = self._costs()
+        except cost.CostError as e:
+            raise ProjectError(str(e)) from e
+        if c is None:
+            lay.pop("cost", None)
+        else:
+            lay["cost"] = cost.of_layout(c, float(lay["capacity_mw"]), [q["x"] for q in lay["positions"]], [q["y"] for q in lay["positions"]], float(lay["p50_gwh"]) * 1000.0)
+
+    def _costs(self, grid=None):
+        """The user's costs on the project's terms, with the place where cables and road leave the site; None without a capital cost."""
+        from .energy import cost  # noqa: PLC0415
+        costs, place = cost.of_project(self), (self.s["layout"].get("costs") or {}).get("connection")
+        if costs is not None and isinstance(place, dict):
+            grid = grid if grid is not None else self.grid()
+            costs.connection_xy = tuple(float(v) for v in grid.to_xy(_num(place.get("lat"), "Connection point latitude", -90, 90), _num(place.get("lon"), "Connection point longitude", -180, 180)))
+        return costs
+
     def update(self, section: str, values: dict) -> None:
+        from .economics import terms  # noqa: PLC0415
         if section == "name":
             self.s["name"] = str(values.get("name") or self.s["name"]).strip()
         elif section == "evidence":                # what a person has checked: {topic: {"state", "by", "date", "note"}} (decide.py)
@@ -736,7 +799,14 @@ class Project:
                 values = {**self._turbine_chosen(str(values["turbine"])), **{k: v for k, v in values.items() if k != "turbine"}}
             channels = values.pop("channels", None) if section == "data" else None
             clock = _clock(values.pop("clock_corrections")) if section == "data" and "clock_corrections" in values else None
+            costs = values.get("costs") if section == "layout" and isinstance(values.get("costs"), dict) else None
+            if costs:                                          # as the settings were written before: the life and the return stood beside the costs
+                values["costs"] = {k: v for k, v in costs.items() if k not in WERE_COSTS}
+                old = {new: costs[k] for k, new in WERE_COSTS.items() if k in costs}
+                self.s[terms.SECTION] = terms.put(self, old) if old else self.s[terms.SECTION]
             self.s[section] = _merge(self.s[section], values)
+            if costs is not None:
+                self._price_layout()
             if section == "layout" and "buildings_file" in values and not values["buildings_file"]:
                 self.s["results"].pop("buildings", None)       # the fetched buildings were removed: so is their summary
             if section == "layout" and "baseline_file" in values and not values["baseline_file"]:
@@ -745,6 +815,9 @@ class Project:
                 self.s["data"]["channels"] = _channels(channels)
             if clock is not None:               # replaced as a whole too
                 self.s["data"]["clock_corrections"] = clock
+        elif section == terms.SECTION:
+            self.s[section] = terms.put(self, dict(values or {}))
+            self._price_layout()
         else:
             raise ProjectError(f"Unknown settings section '{section}'.")
         self.save()
@@ -1081,7 +1154,25 @@ class Project:
 
     def inputs(self, step: str) -> str:
         """A mark of the settings a step works from and of the files they name (see FEEDS)."""
+        return self._mark_of(step, FEEDS[step](self.s))
+
+    def _but_for_the_costs(self, step: str, r: dict) -> bool:
+        """For a layout from before its mark left the costs out: whether nothing but the costs has changed, and they do not place its turbines
+        or say the same as they did."""
+        used = (r.get("settings_used") or {}).get("costs") if step == "layout" else None
+        if not used:
+            return False
+        from .energy import cost  # noqa: PLC0415
         feed = FEEDS[step](self.s)
+        now = feed.get("costs")
+        try:
+            if now is not None and (cost.read(used) != cost.read(now) or _canon(used.get("connection")) != _canon(now.get("connection"))):
+                return False
+        except (cost.CostError, ValueError):
+            return False
+        return r.get("inputs") == self._mark_of(step, {**feed, "costs": used})
+
+    def _mark_of(self, step: str, feed: dict) -> str:
         files = {k: _file_mark(self.resolve(v)) for k, v in feed.items() if k.endswith("_file") and v}
         if step == "map" and feed.get("engine") == "roughness":     # with no file named, the maps a tool put in this project are what it reads
             files.update({k: _file_mark(v) for k, v in self.roughness_settings().items() if k.endswith("_file") and v})
@@ -1104,7 +1195,7 @@ class Project:
         r = self.result(step)
         if not r:
             return None
-        if step in FEEDS and r.get("inputs") not in (None, self.inputs(step)):      # results from before this mark was kept carry none
+        if step in FEEDS and r.get("inputs") not in (None, self.inputs(step)) and not self._but_for_the_costs(step, r):      # results from before this mark was kept carry none
             return "A setting or a file it works from was changed after it ran."
         based = dict(r.get("based_on") or {})
         if step == "layout":
@@ -1177,6 +1268,8 @@ class Project:
         out["steps"] = [{"key": k, "name": STEP_NAMES[k], "status": self.status(k, memo), "result": self.result(k), **({"energy": self._energy()} if k == "layout" and self.result(k) else {}),
                          "needs": [STEP_NAMES[n] for n in NEEDS[k] if not self.result(n)],
                          "why": self.stale_reason(k, memo), "redo": self.redo(k, memo)} for k in STEPS]
+        from .economics import terms  # noqa: PLC0415
+        out["terms"] = terms.of(self)
         out["buildings"] = self.result("buildings")
         out["baseline"] = self.result("baseline") if self.s["layout"].get("baseline_file") else None
         out["baseline_refused"] = self.result("baseline_refused")
@@ -2366,13 +2459,9 @@ class Project:
             log(f"Electrical loss: {electrical['pct']:.2f} %, worked out for this project's own cables ({electrical['cables_pct']:.2f} %) and its transformers and line ({electrical['grid_pct']:.2f} %)." if design else
                 "Electrical loss: as the table assumes it. This project has no cables and line worked out yet: run From the layout to its cost, then this once more.")
         try:
-            costs = cost.read(L.get("costs"))
+            costs = self._costs(grid)
         except cost.CostError as e:
             raise ProjectError(str(e)) from e
-        if costs is not None and isinstance((L.get("costs") or {}).get("connection"), dict):
-            cp = L["costs"]["connection"]
-            costs.connection_xy = tuple(float(v) for v in grid.to_xy(_num(cp.get("lat"), "Connection point latitude", -90, 90),
-                                                                     _num(cp.get("lon"), "Connection point longitude", -180, 180)))
         try:
             res = assess.design(wf, clim, mask, turbine, n, lt_factor=scale["scale"], alpha=alpha, rho_hub=rho, fixed_xy=fixed,
                                 cross_d=_num(L.get("cross_d"), "Spacing across the wind", 1.5, 15),
@@ -2931,12 +3020,14 @@ def describe() -> dict:
     from .energy import wakes  # noqa: PLC0415
     from .energy.turbine import PRESETS  # noqa: PLC0415
     from . import trial  # noqa: PLC0415
+    from .economics import terms  # noqa: PLC0415
     from .turbines import library  # noqa: PLC0415
     return {"version": __version__, "trial": trial.commit(), "disclaimer": DISCLAIMER, "notice": APP_NOTICE, "estimate_note": ESTIMATE_NOTE,
             "steps": [{"key": k, "name": STEP_NAMES[k]} for k in STEPS],
             "turbines": [{"key": k, **v.as_dict()} for k, v in PRESETS.items()] + library.choices(),
             "wake_models": [{"key": k, "name": v} for k, v in wakes.WAKE_MODELS.items()],
             "engines": [{"key": k, "name": v} for k, v in ENGINE_NAMES.items()],
+            "terms": terms.describe(),
             "cfd": {"available": cfd_available(), "resolutions": [{"key": k, "cell_m": v} for k, v in _cfd_resolutions().items()]}}
 
 

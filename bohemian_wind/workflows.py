@@ -20,6 +20,7 @@ import re
 from pathlib import Path
 
 from . import checked, modules, standing
+from .economics import terms
 from .reporting import REPORTS
 
 CALCS = ("data", "longterm", "map", "layout", "environment")     # the project's calculations, in order
@@ -376,7 +377,8 @@ def prefill(project, tool_key: str) -> dict:
     """The inputs a tool can take from the project, and from the tools that ran in it before. Only what exists is given; the user can
     change any of it before running the tool."""
     out = _from_the_project(project, tool_key)
-    given = {**carried_over(project, tool_key, out)[0], **out}
+    start = {k: out[k] for k in terms.of_tool(tool_key) if k in out and not terms.is_set(project, k)}         # a starting value gives way to what a run was given
+    given = {**start, **carried_over(project, tool_key)[0], **{k: v for k, v in out.items() if k not in start}}
     seen = set()
     for k in ("reference_1", "reference_2", "reference_3"):      # the same file once, whether the project names it or an earlier run was given it
         if k in given and given[k] in seen:
@@ -410,6 +412,7 @@ def _from_the_project(project, tool_key: str) -> dict:
     if tool_key == "mast_position" and (project.folder / "terrain" / "grid.npz").is_file():
         out["terrain"] = "project"                 # the terrain its energy rests on: the uncertainty then is the one the energy step would give
     out.update({k: v for k, v in _of_the_layout(project, tool_key).items() if k in keys})
+    out.update({k: v for k, v in terms.of(project).items() if k in terms.of_tool(tool_key) and k in keys and not (k in terms.FILES and not Path(v).is_file())})
     return out
 
 
@@ -445,6 +448,7 @@ def again(project, tool_key: str) -> dict:
             v = str(v) if Path(str(v)).exists() else str(places.look(project, str(v)) or "")
         if v != "":
             out[k] = v
+    out.update({k: given[k] for k in terms.of_tool(tool_key) if k in given and k in kinds})             # its costs stand for the project on all of the project's terms
     if marks is None or "turbines" in (marks.get("given") or {}):
         if kinds.get("turbines") == "file" and "turbines" in out and "turbines" in given:
             out["turbines"] = given["turbines"]
@@ -455,9 +459,15 @@ def carried_over(project, tool_key: str, own: dict | None = None) -> tuple:
     """({input: value}, {input: from which run}) of what earlier runs in the project were given or found (carried.py)."""
     from . import carried  # noqa: PLC0415
     try:
-        return carried.of(project, tool_key, _from_the_project(project, tool_key) if own is None else own)
+        return carried.of(project, tool_key, [k for k in _from_the_project(project, tool_key) if terms.is_set(project, k) or k not in terms.of_tool(tool_key)] if own is None else own)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):       # a run record of another version, or cut off: the form opens without it
         return {}, {}
+
+
+def whence(project, tool_key: str) -> dict:
+    """{input: where a form's value is from}, for what the project's own settings and earlier runs gave."""
+    own = _from_the_project(project, tool_key)
+    return {**{k: "As set in Project economics" for k in terms.of_tool(tool_key) if k in own and terms.is_set(project, k)}, **carried_over(project, tool_key)[1]}
 
 
 def _of_the_layout(project, tool_key: str) -> dict:
@@ -526,7 +536,7 @@ def from_project(project) -> dict:
     found["atlas_dir"] = _file(project, (s.get("map") or {}).get("gwa_dir")) or _file(project, (s.get("data") or {}).get("atlas_dir"))
     C = L.get("costs") or {}
     found.update({"capex_per_mw": C.get("capex_per_mw"), "opex_per_mw_year": C.get("opex_per_mw_year"), "link_per_m": C.get("link_per_m"),
-                  "years": C.get("years"), "return_pct": C.get("discount_pct"), "currency": C.get("currency")})
+                  "currency": C.get("currency")})
     if s.get("data", {}).get("other_heights") is False:            # switched off in the project: off in its tools too
         found["other_heights"] = False
     if s.get("data", {}).get("folder"):

@@ -266,11 +266,12 @@ def _out_of_reach(e: OSError) -> ToolError | None:
     return None
 
 
-def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None, reuse: bool = False) -> dict:
+def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None, reuse: bool = False, fill: bool = True) -> dict:
     """Run a tool. Returns the record that is also written to <out>/run.json. stop: a function that says whether the
     user asked for a stop; solver programs then end at once, any other tool at the next line it writes to the log, and
     the folder of the run is taken away. reuse: a run of the project that was asked the very same serves again (standing.py):
-    its record then says from which folder it was taken.
+    its record then says from which folder it was taken. fill: a cost tool in a project takes the project's own terms for what was not typed
+    (economics/terms.py); a form on the screen has shown them already, and what stands empty there is empty.
 
     The tool's function gets (inputs, out_folder, log) and returns a dict that may hold: "headline" (one sentence),
     "tiles" [{"k", "v", "s"}], "tables" [{"title", "head", "rows", "note"}], "notes", "cautions", "files"
@@ -297,6 +298,9 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
                 raise
             raise words from e
         values = {**ex, **(values or {})}
+    elif fill:
+        from ..economics import terms  # noqa: PLC0415
+        values = terms.filled(tool.key, values or {})
     inputs = coerce(tool, values or {})
     from .. import standing  # noqa: PLC0415
     rests_on = None if example else standing.stamp(tool.key, inputs, out)             # before it starts: what it reads is what stands now

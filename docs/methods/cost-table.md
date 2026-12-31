@@ -51,7 +51,7 @@ The 22 items:
 
 A replacement counts in full in each of its years. A capital item with several years is spread evenly over them.
 
-**Quantities** come from a CSV with `item`, `quantity` and `unit`, from the `lengths.csv` of *Road, cable and grid line lengths*, from what you type, or from a project's layout. Give the totals of the whole wind farm. A layout alone gives the shortest straight tree between its turbines, and the tool warns that real routes are longer. The same quantity in two files is refused.
+**Quantities** come from a CSV with `item`, `quantity` and `unit`, from the `lengths.csv` of *Road, cable and grid line lengths*, from what you type, or from a project's layout. Give the totals of the whole wind farm. In a project the lengths and quantities of [From the layout to its cost](design-chain.md) are taken. A layout alone gives the shortest straight tree between its turbines, called rough lengths, and the tool warns that real routes are longer. The same quantity in two files is refused.
 
 **A priced bill.** A CSV with `part`, `item`, `unit`, `quantity`, `rate`, `amount` and `currency` gives its quantities, and the sum of the amounts of each part. An item counted by `bill` takes the sum of its part: `Roads` for roads, `Crane pads` for crane pads, `Foundations` for foundations, and `bill of crossings` for any other. The amount in your table multiplies it: 1 for the bill as it stands, with 0.8 and 1.5 as a range. The bill's own contingency is not taken, because the table has one. Lines without a rate are named.
 

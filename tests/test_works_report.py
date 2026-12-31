@@ -109,13 +109,19 @@ def test_two_costs_of_energy_in_one_report_are_told_with_their_reason(project, t
     without = {**study, "input_files": {k: m for k, m in rec["input_files"].items() if k != "civil_bill"}}
     assert "(given to one of them only)" in works.two_answers({**now, "economics_study": (folder, without)})
     assert works.two_answers({**now, "economics_study": (folder, {**study, "result": {"data": {"cost_of_energy": cost + 0.001}}})}) == ""
-    # and it stands in the report, before the parts it speaks of
+    # and it stands in the report, before the parts it speaks of: two runs on the project's terms that something else sets apart
     d = project.folder / "tools" / "economics_study_20990101-000000"
     d.mkdir(parents=True)
     try:
-        (d / "run.json").write_text(json.dumps({**study, "at": "2099-01-01 00:00:00", "folder": str(d)}), encoding="utf-8")
+        other = {**study, "at": "2099-01-01 00:00:00", "folder": str(d)}
+        (d / "run.json").write_text(json.dumps({**other, "inputs": {**rec["inputs"], "energy_gwh": 150.0}}), encoding="utf-8")
         text = " ".join(words(works.works_costs(project, tmp_path / "two.docx")).split())
         assert text.index("This report holds two costs of energy") < text.index("Roads and earthworks", text.index("One line for each part"))
+        # one with terms of its own is what somebody tried: it is named and left out, and one cost is left
+        (d / "run.json").write_text(json.dumps(other), encoding="utf-8")
+        assert "economics_study" not in works.runs(project)[0] and works.runs(project)[1] == [] and [n for n, _ in works.tried(project)] == ["What moves the result"]
+        text = " ".join(words(works.works_costs(project, tmp_path / "one.docx")).split())
+        assert "This report holds two costs of energy" not in text and "on other terms than the project's: What moves the result. Energy lost to ageing, a year: 0.4 % in this run, 0 % in the project." in text
     finally:
         (d / "run.json").unlink()
         d.rmdir()

@@ -1149,19 +1149,54 @@
     return [L.baseline_file ? 'Site baseline ' + fileName(L.baseline_file) : '', L.boundary_file ? 'boundary set' : 'no boundary set', L.exclusions_file ? 'zones set' : L.baseline_file ? '' : 'no zones set',
       B ? `${num(B.n, 0)} buildings from open data` : L.receptors_file ? 'homes set' : '', homesLine()].filter(Boolean).join('; ');
   }
-  // Project economics, for the open project: its own costs, and the cost of energy they give beside the layout
+  // Project economics, for the open project: its cost table, its terms and its own amounts, and the one cost of energy they give (economics/record.py)
+  let COST = { of: '', record: null };
+  async function loadCost() {
+    const p = S.project, of = [p.folder, p.map_mark, JSON.stringify(p.economics), (stepOf('layout').result || {}).at, stepOf('layout').status].join('|');
+    if (COST.of === of) return;
+    COST = { of, record: COST.record };
+    try { const r = await api('/api/cost'); if (COST.of === of) { COST.record = r.record; if (view === 'mod:economics') render(true); } } catch (e) { COST.of = ''; }
+  }
+  function termField(p) {
+    const label = esc(p.label) + (p.unit ? ', ' + esc(p.unit) : ''), help = esc(p.help || '');
+    return p.kind === 'choice' ? fSelect('economics', p.key, label, p.choices.map(c => [c, (p.words || {})[c] || c]), { help })
+      : p.kind === 'file' ? fText('economics', p.key, label, { pick: 'file', title: p.label, help, placeholder: 'none yet' })
+      : p.kind === 'text' ? fText('economics', p.key, label, { help })
+      : fNum('economics', p.key, label, { min: p.low, max: p.high, help, placeholder: p.default == null ? 'none' : String(p.default) });
+  }
   function costsPanel() {
-    const st = stepOf('layout'), r = st.result, c = r && r.cost, busy = !!(job && job.status === 'running');
-    const head = `${busy ? workingPanel() : ''}
-      ${c && c.cost_of_energy_per_mwh ? `<div class="tiles">${tile('Cost of energy', `${num(c.cost_of_energy_per_mwh, 1)} <small>${esc(c.currency)} per MWh</small>`, `a first figure; ${st.status === 'done' ? 'up to date' : 'out of date'}`, true)}
-          ${tile('Capital cost', `${num(c.capex / 1e6, 1)} <small>million ${esc(c.currency)}</small>`, `${num(r.capacity_mw, 1)} MW and ${num(c.link_m / 1000, 1)} km of cables and roads`)}
-          ${tile('Cost a year', `${num(c.yearly_cost / 1e6, 2)} <small>million ${esc(c.currency)}</small>`, 'capital recovered over the life, and running cost')}
-          ${tile('Energy', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, 'the P50 of the layout in use')}</div>` : `<p class="note">${ICON.ring}No costs are entered yet. The program holds no price list: give your own, then run Layout and energy.</p>`}`;
+    setTimeout(loadCost, 0);
+    const st = stepOf('layout'), r = st.result, c = r && r.cost, busy = !!(job && job.status === 'running'), R = COST.record && COST.record.cost_of_energy ? COST.record : null, T = S.app.terms, E = S.project.terms;
+    const stands = st.status === 'done' ? '' : '; the layout is out of date', per = x => `${esc(x)} per MWh`;
+    const tiles = R ? tile('Cost of energy', `${num(R.cost_of_energy, 1)} <small>${per(R.currency)}</small>`, `${esc(R.lengths)} of roads and cables; your cost table${stands}`, true)
+          + tile('Capital cost', `${num(R.capital / 1e6, 1)} <small>million ${esc(R.currency)}</small>`, `${num(r.capacity_mw, 1)} MW; ${Object.entries(R.km).map(([k, v]) => `${k} ${num(v, 1)} km`).join(', ')}`)
+          + (R.npv == null ? '' : tile('Return', R.irr_pct == null ? 'none' : `${num(R.irr_pct, 1)} <small>% a year</small>`, `at a tariff of ${num(E.tariff_per_mwh, 1)}; before tax and debt`))
+          + tile('Energy', `${num(R.energy_gwh, 1)} <small>GWh a year</small>`, 'at the grid connection, from the layout in use')
+      : c && c.cost_of_energy_per_mwh ? tile('Cost of energy', `${num(c.cost_of_energy_per_mwh, 1)} <small>${per(c.currency)}</small>`, `a first figure on amounts per MW; ${esc(c.lengths || 'rough lengths')}${stands}`, true)
+          + tile('Capital cost', `${num(c.capex / 1e6, 1)} <small>million ${esc(c.currency)}</small>`, `${num(r.capacity_mw, 1)} MW and ${num(c.link_m / 1000, 1)} km of cables and roads`)
+          + tile('Cost a year', `${num(c.yearly_cost / 1e6, 2)} <small>million ${esc(c.currency)}</small>`, 'capital recovered over the life, and running cost')
+          + tile('Energy', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, 'the P50 of the layout in use') : '';
+    const why = COST.record && COST.record.why ? `<p class="note warn">${ICON.warn}${esc(COST.record.why)}</p>` : '';
+    const missing = R && R.missing.length ? `<p class="note">${ICON.warn}${R.missing.length} item${R.missing.length > 1 ? 's' : ''} of the list ${R.missing.length > 1 ? 'have' : 'has'} no amount in your table: ${esc(R.missing.slice(0, 5).join(', '))}${R.missing.length > 5 ? ' and more' : ''}.</p>` : '';
+    const head = `${busy ? workingPanel() : ''}${tiles ? `<div class="tiles">${tiles}</div>` : `<p class="note">${ICON.ring}${r ? 'No costs are entered yet. The program holds no price list: give your own cost table, or amounts per MW for a first figure.' : 'The cost of energy stands here once there is a layout and costs of your own.'}</p>`}${why}${missing}`;
+    const fields = T.fields.filter(p => !T.more.includes(p.key)), more = T.fields.filter(p => T.more.includes(p.key)), set = more.some(p => ok((S.project.economics || {})[p.key]));
+    const terms = card('Terms of this project', `<p class="hint">Every tool that works out a cost reads them here. The starting values are provisional; there is none for a price.</p>
+        ${fields.map(termField).join('')}<details class="more"${set ? ' open' : ''}><summary>More terms</summary>${more.map(termField).join('')}</details>`);
     const body = `
       ${st.status === 'stale' ? `<div class="links" style="margin:10px 0"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div>` : ''}
-      <details class="settings" data-fold="costs"${(settingsOpen.costs ?? !(c && c.cost_of_energy_per_mwh)) ? ' open' : ''}><summary><span class="sf-t">Costs of this project</span><span class="sf-sum">${c ? `${num(c.inputs.capex_per_mw, 0)} ${esc(c.currency)} per MW; ${num(c.inputs.years, 0)} years at ${num(c.inputs.discount_pct, 1)} %` : 'None entered'}</span><span class="sf-act" aria-hidden="true"></span></summary>
-        <div class="settings-grid">${layoutParts().costs}</div></details>`;
+      <details class="settings" data-fold="costs"${(settingsOpen.costs ?? !tiles) ? ' open' : ''}><summary><span class="sf-t">Costs and terms of this project</span><span class="sf-sum">${E.costs ? esc(fileName(E.costs)) + '; ' : c ? `${num(c.inputs.capex_per_mw, 0)} ${esc(c.currency)} per MW; ` : 'No costs; '}${num(E.years, 0)} years at ${num(E.return_pct, 1)} %${E.ageing_pct ? `; ageing ${num(E.ageing_pct, 2)} % a year` : ''}${String(E.build_pct) !== '100' ? `; built over ${String(E.build_pct).split(/[,;]/).length} years` : ''}</span><span class="sf-act" aria-hidden="true"></span></summary>
+        <div class="settings-grid">${terms}${layoutParts().costs}</div></details>`;
     return { head, body };
+  }
+  // the terms that a run took of its own, beside those of the project: with one click they count everywhere
+  function ownTerms(rec) {
+    const p = S.project, T = S.app.terms;
+    if (!p || rec.example || !String(rec.folder || '').startsWith(p.folder)) return '';
+    const plain = v => String(v ?? '').replace(/\s/g, ''), said = v => typeof v === 'number' ? num(v, 2).replace(/\.?0+$/, '') : fileName(String(v));
+    const other = (T.of[rec.tool] || []).filter(k => ok(rec.inputs[k]) && plain(rec.inputs[k]) !== plain(p.terms[k]));
+    if (!other.length) return '';
+    const words = other.map(k => { const f = T.fields.find(x => x.key === k); const u = f.unit ? ' ' + esc(f.unit) : ''; return `${esc(f.label)}: ${esc(said(rec.inputs[k]))}${u} here, ${ok(p.terms[k]) ? esc(said(p.terms[k])) + u : 'nothing'} in the project`; });
+    return `<section class="card own-terms"><p class="note">This run took ${other.length > 1 ? 'values' : 'a value'} of its own. ${words.join('. ')}.</p><div class="links"><button class="btn small" type="button" data-act="terms-keep" data-values="${esc(JSON.stringify(Object.fromEntries(other.map(k => [k, rec.inputs[k]]))))}">Use ${other.length > 1 ? 'these' : 'it'} in the whole project</button></div></section>`;
   }
 
   // ---------- scenarios (U6): every kept layout with its parent, side by side, restorable without a rerun ----------
@@ -1688,10 +1723,9 @@
              <div class="row2">${fNum('layout', 'rules.receptor_setback_m', withBL ? 'Setback from fetched buildings, m' : 'Setback from homes, m', { min: 0 })}${withBL ? '' : fNum('layout', 'rules.exclusion_buffer_m', 'Buffer round zones, m', { min: 0 })}</div>
              <div class="row2">${withBL ? '' : fNum('layout', 'rules.line_buffer_m', 'Buffer along lines, m', { min: 0 })}${fNum('layout', 'rules.slope_max_pct', 'Steepest ground, %', { min: 1, max: 60 })}</div>
              <div class="row2">${fNum('layout', 'rules.radius_km', 'Search within, km of mast', { min: 1, max: 30 })}${fNum('layout', 'rules.min_mean_ws', 'Lowest wind speed, m/s', { placeholder: 'no limit', min: 0 })}</div></details>`),
-        costs: card('Your costs', `<p class="hint">Every cost is yours: the program holds no price list. A first figure for comparing layouts, not a financial model: no tax, debt, inflation or grid charges.</p>
+        costs: card('Amounts per MW, for a first figure', `<p class="hint">Every cost is yours: the program holds no price list. Without a cost table these give a first cost of energy beside every layout. It is no financial model: no tax, debt, inflation or grid charges.</p>
             <div class="row2">${fNum('layout', 'costs.capex_per_mw', 'Capital cost, per MW installed', { min: 0, placeholder: 'none yet' })}${fNum('layout', 'costs.opex_per_mw_year', 'Running cost, per MW and year', { min: 0, placeholder: '0' })}</div>
-            <div class="row2">${fNum('layout', 'costs.link_per_m', 'Cables and roads, per metre', { min: 0, placeholder: '0', help: 'Costed along the shortest route linking the turbines.' })}${fText('layout', 'costs.currency', 'Currency', { placeholder: 'USD' })}</div>
-            <div class="row2">${fNum('layout', 'costs.years', 'Life, years', { min: 1, max: 60, placeholder: '25' })}${fNum('layout', 'costs.discount_pct', 'Discount rate, %', { min: 0, max: 40, placeholder: '8' })}</div>`),
+            <div class="row2">${fNum('layout', 'costs.link_per_m', 'Cables and roads, per metre', { min: 0, placeholder: '0', help: 'On rough lengths: the shortest straight tree linking the turbines.' })}${fText('layout', 'costs.currency', 'Currency', { placeholder: 'USD' })}</div>`),
         spacing: card('Spacing, wakes and losses', `<div class="row2">${fNum('layout', 'cross_d', 'Across the wind, rotors', { min: 1.5, max: 15 })}${fNum('layout', 'along_d', 'Along the wind, rotors', { min: 1.5, max: 20 })}</div>
             ${fNum('layout', 'link_m', 'Keep every turbine within, m of another', { placeholder: 'no limit', min: 0, help: 'Keeps the wind farm in one piece for roads and cables.' })}
             ${fSelect('layout', 'wake', 'Wake model', S.app.wake_models.map(w => [w.key, w.name]))}
@@ -2695,6 +2729,7 @@
     const old = standingOf(rec);
     if (old.kind === 'stale') h = `<section class="card warnbox old-run"><h2>${ICON.warn}This result is out of date</h2><p class="note">${esc(old.why.join(' '))}</p><div class="links"><button class="btn" type="button" data-act="tool-again" data-tool="${esc(rec.tool)}"${job && job.status === 'running' ? ' disabled' : ''}>Run it again with the project as it stands</button></div></section>` + h;
     if ((r.tiles || []).length) h += `<div class="tiles">${r.tiles.map((t, i) => tile(esc(t.k), esc(t.v), esc(t.s || ''), i === 0)).join('')}</div>`;
+    h += ownTerms(rec);
     if ((r.cautions || []).length) h += card(`${ICON.warn}Check before relying on this`, list(r.cautions), 'warnbox');
     if (mapped) h += toolCanvas(rec, r);
     if ((r.findings || []).length) h += card('What the checks found', list(r.findings));
@@ -2878,7 +2913,7 @@
     if (REP) REP.stamp = '';                        // a run can make a report possible (a site check, a model comparison): read the list again
     if (j.tool) {
       if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast(j.kind === 'cancelled' ? 'Stopped. Earlier runs are as they were.' : 'The tool did not finish.', j.kind !== 'cancelled'); }
-      else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.`); loadMore(); }
+      else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.${j.kept ? ' ' + j.kept : ''}`); loadMore(); }
       job = null; SM.cancelAsked = false; quietBar(); render(true);
       if (view === 'tool:' + j.tool) main.scrollTop = 0;      // the result stands at the top now
       return;
@@ -3073,6 +3108,8 @@
     if (tr) { act(async () => { toolResult = await api('/api/toolrun', { folder: tr.dataset.toolrun }); toolError = null; view = 'tool:' + tr.dataset.tool; render(); }); return; }
     const ta = e.target.closest('[data-act="tool-run"], [data-act="tool-example"]');
     if (ta) { runTool(ta.dataset.tool, ta.dataset.act === 'tool-example'); return; }
+    const tk = e.target.closest('[data-act="terms-keep"]');
+    if (tk) { saveSettings('economics', JSON.parse(tk.dataset.values), true).then(() => toast('Every tool of this project now takes it. What rests on it is named as out of date.')); return; }
     const tg = e.target.closest('[data-act="tool-again"]');
     if (tg) { if (!tg.disabled) toolAgain(tg.dataset.tool); return; }
     const tc = e.target.closest('[data-act="tool-choose"]');

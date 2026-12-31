@@ -130,10 +130,7 @@ def from_project(project) -> Site:
     elev = place.get("elevation_m") if place.get("elevation_m") is not None else float(grid.sample(0.0, 0.0))
     d = clim.get("density") or {}
     rho, _ = air_density(elev, turbine.hub_m, d.get("mean"), d.get("sensor_height_m"), reference=(project.result("longterm") or {}).get("reference_air"))
-    costs = cost.read(L.get("costs"))
-    cp = (L.get("costs") or {}).get("connection")
-    if costs is not None and isinstance(cp, dict) and cp.get("lat") is not None and cp.get("lon") is not None:
-        costs.connection_xy = tuple(float(v) for v in grid.to_xy(float(cp["lat"]), float(cp["lon"])))
+    costs = project._costs(grid)      # noqa: SLF001
     ground = project.grid()
     homes, _ = project.receptors(ground, None, lay["positions"])
     x, y = grid.to_xy(np.array([q["lat"] for q in lay["positions"]]), np.array([q["lon"] for q in lay["positions"]]))
@@ -145,13 +142,15 @@ def from_project(project) -> Site:
                 {"hours": float(E["flicker_hours_limit"]), "minutes": float(E["flicker_minutes_limit"]), "year": int(E["year"]), "terrain": bool(E.get("terrain_flicker"))}, ground)
 
 
-def with_costs(site: Site, capex_per_mw=None, opex_per_mw_year=None, link_per_m=None, years=None, discount_pct=None, currency=None) -> Site:
-    """The same site with the costs typed in the tool in place of the project's, where any was."""
+def with_costs(site: Site, capex_per_mw=None, opex_per_mw_year=None, link_per_m=None, years=None, discount_pct=None, currency=None, project=None) -> Site:
+    """The same site with the costs typed in the tool in place of the project's, where any was. project: its other terms count as well."""
+    from ..economics import terms  # noqa: PLC0415
     c = copy.copy(site.costs)
     given = {"capex_per_mw": capex_per_mw, "opex_per_mw_year": opex_per_mw_year, "link_per_m": link_per_m, "years": years, "discount_pct": discount_pct, "currency": currency}
     given = {k: v for k, v in given.items() if v not in (None, "")}
     if c is None:
-        c = cost.read(given) if given.get("capex_per_mw") else None
+        of = {k: v for k, v in terms.of(project).items() if k in ("ageing_pct", "build_pct")} if project is not None else {}
+        c = cost.read({**of, **given}) if given.get("capex_per_mw") else None
     else:
         for k, v in given.items():
             setattr(c, k, v if k == "currency" else float(v))
@@ -165,13 +164,15 @@ def money(costs: cost.Costs | None, mw: float, net_mwh: float, length_m: float, 
     rent among the yearly costs and any capital cost that does not depend on the turbines (the grid line) beside the rest.
 
         cost of energy = (capital x recovery factor + running cost + rent) / energy
-        value          = (tariff x energy - running cost - rent) / recovery factor - capital"""
+        value          = (tariff x energy - running cost - rent) / recovery factor - capital
+
+    with the ageing and the years of construction of the project counted as there."""
     if costs is None or net_mwh <= 0:
         return {"cost_per_mwh": None, "value": None}
     capital = costs.capex_per_mw * mw + costs.link_per_m * length_m + other_capex
     running = costs.opex_per_mw_year * mw + rent
-    return {"cost_per_mwh": (capital * costs.recovery + running) / net_mwh, "capital": capital, "running": running,
-            "value": None if tariff is None else (float(tariff) * net_mwh - running) / costs.recovery - capital}
+    return {"cost_per_mwh": costs.per_mwh(capital, running, net_mwh), "capital": capital, "running": running,
+            "value": None if tariff is None else costs.worth(float(tariff), capital, running, net_mwh)}
 
 
 def spacing_free(xs, ys, x0, y0, site: Site) -> np.ndarray:

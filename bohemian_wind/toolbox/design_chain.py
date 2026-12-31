@@ -13,9 +13,12 @@ financing decisions.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
-from . import Param, Tool, ToolError, common, register
+from ..economics import terms
+from ..energy.cost import ROUGH
+from . import Param, Tool, ToolError, common, econkit, register
 from .review import open_project
 
 STAGES = (("roads", "Access roads", "access_roads"), ("soil", "Earthworks", "earthworks"), ("foundations", "Foundations", "foundations"), ("bill", "Civil quantities", "civil_quantities"),
@@ -29,7 +32,6 @@ def _example(folder: Path) -> dict:
     from datetime import date  # noqa: PLC0415
 
     from ..terrain import metres_per_degree  # noqa: PLC0415
-    from . import econkit  # noqa: PLC0415
     p = common.example_project(folder, "data", "longterm", "map", "layout", today=date(2026, 11, 18))
     lay = p.result("layout")["positions"]
     mx, my = metres_per_degree(lay[0]["lat"])
@@ -92,7 +94,7 @@ def run(a: dict, out: Path, log) -> dict:
             return None
         log(f"--- {title} ---")
         try:
-            rec = run_tool(tool, {k: v for k, v in values.items() if v not in (None, "")}, out=out / f"{i + 1} {title}", log=log, reuse=True)
+            rec = run_tool(tool, {k: v for k, v in values.items() if v not in (None, "")}, out=out / f"{i + 1} {title}", log=log, reuse=True, fill=False)
         except (ToolError, ValueError, RuntimeError, OSError) as e:
             why[key] = str(e)
             log(f"  {title}: {e}")
@@ -152,7 +154,8 @@ def run(a: dict, out: Path, log) -> dict:
     no_road = f"No road reaches {', '.join(str(u) for u in missed[:6])}{' and more' if len(missed) > 6 else ''}: a cost without {'it' if len(missed) == 1 else 'them'} would be too low." if missed else ""
     no_costs = no_road if a.get("costs") and no_road else "" if a.get("costs") else "Give your cost table: the tool Cost table writes an empty one to fill in. The program holds no prices."
     k = stage("costs", money, no_costs)
-    m = stage("cash", {**money, "tariff_per_mwh": a.get("tariff_per_mwh"), "return_pct": a["return_pct"]}, no_costs or ("The cost table could not be priced." if not k else ""))
+    of_project = {k_: v for k_, v in terms.of(p).items() if k_ in terms.MORE}          # what this form has no field for: every other term of the project
+    m = stage("cash", {**of_project, **money, **{k_: a.get(k_) for k_ in (*terms.START, "tariff_per_mwh")}}, no_costs or ("The cost table could not be priced." if not k else ""))
 
     straight = ((k or {}).get("data", {}).get("quantities", {}).get("road") or {}).get("value") if k and not r else None
     if straight:
@@ -184,8 +187,8 @@ def run(a: dict, out: Path, log) -> dict:
     figures = {"turbines": len(pos), "capacity_mw": lay["capacity_mw"], "energy_gwh": lay["p50_gwh"], "road_km": r["data"]["total_m"] / 1000 if r else None, "unreached": r["data"]["unreached"] if r else None,
                "cable_km": cab["cable_m"] / 1000 if cab else None, "cable_loss_pct": cab["loss_year_pct"] if cab else None, "line_km": km, "line": con[0] if con else None,
                "line_loss_pct": con[1]["loss_year_pct"] if con else None, "electrical_assumed_pct": assumed, "energy_own_losses_gwh": own_gwh, "energy_for_costs_gwh": counts, "into_the_cables_gwh": record.into_the_cables(lay), "concrete_m3": made["foundations"]["data"]["concrete_m3"] * len(pos) if "foundations" in made else None,
-               "capital": m["data"]["capital"] if m else None, "cost_of_energy": m["data"]["cost_of_energy"] if m else None, "irr_pct": m["data"]["irr_pct"] if m else None, "currency": cur or None}
-    end = f"{figures['cost_of_energy']:.1f} {cur} per MWh on your costs{', with the roads as straight lines' if straight else ''}" if m else "no cost of energy yet, the table below says why"
+               "terms": {k_: a.get(k_) for k_ in (*terms.START, "tariff_per_mwh")} | of_project if m else None, "lengths": (ROUGH if straight or not cab else "routed lengths") if m else None, "capital": m["data"]["capital"] if m else None, "cost_of_energy": m["data"]["cost_of_energy"] if m else None, "irr_pct": m["data"]["irr_pct"] if m else None, "currency": cur or None}
+    end = f"{figures['cost_of_energy']:.1f} {cur} per MWh on your costs{f', with {ROUGH}' if straight or not cab else ''}" if m else "no cost of energy yet, the table below says why"
     bits = [("no road to any turbine" if len(missed) == len(pos) else f"{figures['road_km']:.1f} km of road" + (f", and none to {len(missed)} of the turbines" if missed else "")) if r else "", f"{figures['cable_km']:.1f} km of cable" if cab else "", f"{km:.1f} km of line" if g else ""]
     return {"headline": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW: " + ", ".join(x for x in bits if x) + ("; " if any(bits) else "") + end + "." + typed,
             "tiles": [{"k": "Net energy, P50" if lay.get("uncertainty") else "Net energy, indication", "v": f"{counts:.0f} GWh a year", "s": f"{len(pos)} turbines, {lay['capacity_mw']:.1f} MW"},
@@ -214,8 +217,8 @@ register(Tool(
      Param("connection_lon", "Connection point, longitude", "number", low=-180, high=180),
      Param("line_km", "Or the length of the line", "number", unit="km", low=0.05, high=500),
      Param("costs", "Your cost table", "file", help="CSV or JSON. The tool Cost table writes an empty one to fill in. Without it the chain stops at the quantities."),
-     Param("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=100000, help="Optional: gives the return as well."),
-     Param("return_pct", "Return asked for", "number", default=8.0, unit="%", low=0, high=40),
+     replace(econkit.TERM["tariff_per_mwh"], help="Optional: gives the return as well."), econkit.TERM["return_pct"],
+     *(replace(econkit.TERM[k], advanced=True) for k in ("years", "ageing_pct", "build_pct")),
      Param("losses", "Electrical losses in the costs", "choice", default=KEEP, choices=(KEEP, DESIGN), help="The design needs its cables and its line to the grid for this. The layout itself is not changed."),
      Param("terrain", "Terrain heights", "choice", default="project", choices=("project", "srtm"), words=common.heights("project", "srtm"), advanced=True, help=f"The terrain of the project works offline. Take the public heights when the entrance lies outside it. {common.HEIGHTS_KEPT}"),
      Param("voltages_kv", "Voltages of the line", "text", default="66, 132", advanced=True),

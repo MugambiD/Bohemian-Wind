@@ -53,9 +53,17 @@ def runs(project) -> tuple:
         if left and (t not in found or str(left[1].get("at") or "") > str(rec.get("at") or "")):
             earlier.append({"tool": t, "title": NAMES[t], "at": str(left[1].get("at") or ""), "version": str((left[1].get("versions") or {}).get("bohemian_wind") or ""),
                             "why": now.earlier(left[1]), "again": CHAIN if left[0].parent.name.startswith(CHAIN) else t, "instead": t in found})
-        elif t not in found:
+        elif t not in found and now.why(rec):
             before.append(NAMES[t])
     return found, before, earlier
+
+
+def tried(project) -> list:
+    """[(title, what was different)] of the tools that ran for the present layout with other economic terms than the project's, and never with
+    its own: what somebody tried is no cost of the project."""
+    now = standing.now(project)
+    got = {t: now.run_of(t, True) for t in TOOLS}
+    return [(NAMES[t], g[2]) for t, g in got.items() if g and g[2] and not now.why(g[1]) and not now.earlier(g[1])]
 
 
 def _and(names: list) -> str:
@@ -173,9 +181,12 @@ def works_costs(project, path, date: datetime | None = None) -> Path:
         doc.flag(f"Left out, because out of date: {', '.join(older)}. Bring {'them' if len(older) > 1 else 'it'} up to date, and this report holds {'them' if len(older) > 1 else 'it'}.", label="Check:")
     if earlier:
         doc.flag(earlier_words(earlier), label="Check:")
+    own = tried(project)
+    if own:
+        doc.flag("Left out, because worked out on other terms than the project's: " + " ".join(f"{n}. {' '.join(why)}" for n, why in own) + " Bring it up to date, and this report holds it.", label="Check:")
     if two_answers(found):
         doc.flag(two_answers(found), label="Check:")
-    missing = [n for title, tools in PARTS for k, n, _ in tools if k not in found and n not in older and n not in [r["title"] for r in earlier] and k not in ("line_rating", "hybrid_connection", "economics_study")]
+    missing = [n for title, tools in PARTS for k, n, _ in tools if k not in found and n not in older and n not in [r["title"] for r in earlier] and n not in [q for q, _ in own] and k not in ("line_rating", "hybrid_connection", "economics_study")]
     if missing:
         doc.p(f"Not worked out for this layout: {', '.join(missing).lower()}.")
     doc.flag(NOTICE)

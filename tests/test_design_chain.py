@@ -86,7 +86,7 @@ def test_costs_without_roads_say_that_straight_lines_were_priced(chain, tmp_path
     _, rec = chain
     a = {k: v for k, v in rec["inputs"].items() if v is not None and not k.startswith("entrance")}
     r = toolbox.run("design_chain", a, out=tmp_path / "y", log=quiet)["result"]
-    assert "roads as straight lines" in r["headline"] and "real roads are longer" in r["data"]["not_run"]["roads"]
+    assert "with rough lengths" in r["headline"] and "real roads are longer" in r["data"]["not_run"]["roads"]
 
 
 def test_a_project_without_a_layout_is_refused(tmp_path):

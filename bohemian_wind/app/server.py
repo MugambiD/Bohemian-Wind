@@ -116,6 +116,7 @@ class Job:
         self.finished = None
         self.halt = threading.Event()                # set by "Stop": the run ends at the next place it looks
         self.tool, self.result = None, None          # a toolbox run: the tool's key and, when done, its record
+        self.kept = ""                               # what of a tool's inputs the project keeps from now on, in words
         self.update = False                          # whether it brings up to date what is out of date, one result after the other
         self.long = ("layout", "desk", "buildings", "compare")      # the calculations that can take minutes; the wind map too, by CFD
 
@@ -139,7 +140,7 @@ class Job:
         return {"id": self.id, "steps": self.steps, "titles": self.titles(), "stopping": self.halt.is_set() and self.status == "running",
                 "current": self.current, "status": self.status, "error": self.error,
                 "kind": self.kind,
-                "done": self.done, "update": self.update, "log": self.log[since:], "log_total": len(self.log),
+                "done": self.done, "update": self.update, "kept": self.kept, "log": self.log[since:], "log_total": len(self.log),
                 "seconds": round((self.finished or time.time()) - self.started, 1), "tool": self.tool,
                 "result": self.result if self.status == "done" else None}
 
@@ -334,7 +335,7 @@ class App:
             out["project"]["workflow"] = workflows.guide(self.project)
             out["project"]["modules"] = modules.states(self.project)
             out["project"]["behind"] = standing.behind(self.project)
-            out["project"]["inputs"] = sorted(workflows.from_project(self.project))
+            out["project"]["inputs"] = sorted({*workflows.from_project(self.project), *(out["project"]["terms"].keys() - {"terms", "years"})})
             out["project"]["earlier"] = earlier.listing(self.project)
             out["project"]["layouts"] = {"kept": layouts.listing(self.project), "sets": layouts.sets(self.project),
                                          "compare": getattr(self, "compare", None) if getattr(self, "compare_for", None) == str(self.project.folder) else None}
@@ -645,16 +646,21 @@ class App:
         except toolbox.ToolError as e:
             raise ProjectError(str(e)) from e
         out = None
+        kept = {} if example or alone else self._terms_given(tool.key, values)
         if self.project and not example:              # a run on invented data is kept with the tools' own runs, never in the project
             out = None if alone else self.project.folder / "tools" / f"{tool.key}_{time.strftime('%Y%m%d-%H%M%S')}"
         job = Job([f"tool:{tool.key}"])
         job.tool = tool.key
+        if kept:
+            from ..economics import terms  # noqa: PLC0415
+            job.kept = f"Kept for the whole project, under Project economics. {terms.in_words(kept)}."
+            job.say(job.kept)
         self.jobs = {job.id: job}
 
         def work():
             job.current = job.steps[0]
             try:
-                job.result = toolbox.run(tool.key, values, out=out, log=job.say, example=example, stop=job.halt.is_set)
+                job.result = toolbox.run(tool.key, values, out=out, log=job.say, example=example, stop=job.halt.is_set, fill=False)
                 job.done.append(job.steps[0])
                 job.status = "done"
             except toolbox.Stopped as e:
@@ -672,6 +678,23 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
         return job.view()
+
+    def _terms_given(self, key: str, values: dict) -> dict:
+        """The first value that somebody gives for an economic term becomes the project's own (economics/terms.py): no other tool has to be told."""
+        from ..economics import terms  # noqa: PLC0415
+        here = values.get("project")
+        if not self.project or not here or Path(str(here)).resolve() != self.project.folder.resolve():
+            return {}
+        new = terms.adopted(self.project, key, values)
+        if new:
+            with self.lock:
+                self.project.update(terms.SECTION, new)
+        return new
+
+    def cost(self) -> dict:
+        """The one record of the cost of the project's layout (economics/record.py)."""
+        from ..economics import record  # noqa: PLC0415
+        return {"record": record.of(self.need_project())}
 
     def again(self, key: str) -> dict:
         from .. import workflows  # noqa: PLC0415
@@ -1214,8 +1237,10 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             self._api(lambda: {"tool": (q.get("tool") or [""])[0],
                                "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0]),
-                               "from": workflows.carried_over(self.app.need_project(), (q.get("tool") or [""])[0])[1],
+                               "from": workflows.whence(self.app.need_project(), (q.get("tool") or [""])[0]),
                                "why_not": workflows.not_filled(self.app.need_project(), (q.get("tool") or [""])[0])})
+        elif path == "/api/cost":             # the cost of the layout on the project's own table, terms and lengths
+            self._api(lambda: self.app.cost())
         elif path == "/api/again":            # the inputs of a tool's newest run in this project, to run it once more
             from .. import workflows  # noqa: PLC0415
             key = (urllib.parse.parse_qs(url.query).get("tool") or [""])[0]

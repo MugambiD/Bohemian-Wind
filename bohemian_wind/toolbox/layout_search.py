@@ -39,7 +39,7 @@ WHO = Param("taking_part", "Who takes part today", "choice", default="all but re
 def study(a: dict, parcels: list | None, clear=None) -> owners.Study:
     p = open_project(a["project"])
     try:
-        s = _site.with_costs(_site.from_project(p), a.get("capex_per_mw"), a.get("opex_per_mw_year"), a.get("link_per_m"), a.get("years"), a.get("return_pct"), a.get("currency"))
+        s = _site.with_costs(_site.from_project(p), a.get("capex_per_mw"), a.get("opex_per_mw_year"), a.get("link_per_m"), a.get("years"), a.get("return_pct"), a.get("currency"), project=p)
         access = None
         if a.get("access_lat") is not None and a.get("access_lon") is not None:
             access = tuple(float(v) for v in s.grid.to_xy(a["access_lat"], a["access_lon"]))

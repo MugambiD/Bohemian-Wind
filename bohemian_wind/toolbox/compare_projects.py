@@ -11,9 +11,10 @@ from pathlib import Path
 
 from .. import layouts
 from ..economics import compare as cp
-from ..economics import costs
+from ..economics import costs, record
 from ..economics import study as st
 from ..energy import exceedance
+from ..energy.cost import ROUGH
 from . import Param, Tool, ToolError, common, econkit, register
 
 OWN_PCT, CURVE_PCT = 2.2, 6.0              # from energy/budget.py: the root of 1² + 2², and the power curve
@@ -76,15 +77,22 @@ def turbine_of(q: dict):
 
 
 def kept_layouts(project, names: list) -> list:
-    """[(name, quantities, energy in GWh, its 10-year P90 or None, the words in its place)] of layouts kept in a project."""
+    """[(name, quantities, energy in GWh, its 10-year P90 or None, the words in its place)] of layouts kept in a project. The quantities are those
+    of the design that was made for the layout, or its rough lengths where nobody has made one (economics/record.py)."""
     out = []
     for n in names:
-        k = layouts.kept(project, n)
-        f, turbine = k["figures"], (k.get("basis") or {}).get("turbine") or {}
-        rotor = turbine.get("rotor_m") if isinstance(turbine, dict) else None
+        k, lay = layouts.kept(project, n), layouts.layout_of(project, n)
         p90, words = layouts.p90(project, k)
-        out.append((k["name"], econkit.of_layout(k["positions"], f["capacity_mw"], f["n_placed"], rotor, f"layout '{k['name']}'"), float(f["p50_gwh"]), p90, words))
+        out.append((k["name"], record.quantities(project, lay, f"layout '{k['name']}'", own=False)[0], float(lay["p50_gwh"]), p90, words))
     return out
+
+
+def lengths_of(q: dict, used: set) -> str:
+    """What the roads and the cables of one alternative are priced on."""
+    asked = [n for n in ("road", "cable") if n in used]
+    if not asked:
+        return "not priced"
+    return ROUGH if any(n not in q or "straight tree" in q[n].source for n in asked) else record.ROUTED
 
 
 def gather(a: dict, table: costs.Table, notes: list) -> tuple:
@@ -96,7 +104,7 @@ def gather(a: dict, table: costs.Table, notes: list) -> tuple:
     if a.get("line_km"):
         if "line" in common_q or any("line" in q for q in by.values()):
             notes.append(f"The length of the line is in the file of the alternatives: that one counts, and not the {float(a['line_km']):g} km of the form.")
-        else:
+        elif not a.get("project"):
             common_q["line"] = costs.Quantity("line", float(a["line_km"]), "km", "the length given in the form, the same for every alternative")
     p, found, words = None, [], ""
     if a.get("project"):
@@ -109,6 +117,9 @@ def gather(a: dict, table: costs.Table, notes: list) -> tuple:
         if len(have) > len(names) and not a.get("names"):
             notes.append(f"The project keeps {len(have)} layouts; the first {len(names)} are compared. Name the ones you want.")
         found = kept_layouts(p, names)
+        if a.get("line_km") and "line" not in common_q:
+            given = costs.Quantity("line", float(a["line_km"]), "km", "the length given in the form, the same for every alternative")
+            found = [(n, {**q, **({} if "line" in q else {"line": given})}, e, low, w) for n, q, e, low, w in found]
         stray = [n for n in by if n not in [x[0] for x in found]]
         if stray:
             raise ToolError(f"The quantities name '{stray[0]}', which is not one of the layouts compared ({', '.join(x[0] for x in found)}).")
@@ -136,7 +147,8 @@ def gather(a: dict, table: costs.Table, notes: list) -> tuple:
             raise ToolError(f"'{name}' has no energy: give a row 'energy' in GWh.")
         if p90 is not None and not words and p90 >= gwh:
             raise ToolError(f"The P90 of '{name}' ({p90:g} GWh) must be below its energy ({gwh:g} GWh).")
-        out.append((name, econkit.rotor_area({**common_q, **q, **mine}), gwh, p90))
+        for_all = {k: v for k, v in common_q.items() if k not in q or k not in ("MW", "turbine", "rotor")}           # each layout has a size of its own
+        out.append((name, econkit.rotor_area({**q, **for_all, **mine}), gwh, p90))
     return out, set(common_q), p, words
 
 
@@ -173,7 +185,11 @@ def _run(a: dict, out: Path, log) -> dict:
         r = econkit.Inputs(table, q, gwh)
         c = econkit.case(a, r)
         k = st.Knob(("input", "energy_gwh"), "Energy, GWh a year", gwh, p90, 2 * gwh - p90, "normal") if drawn else None
-        alts.append(cp.make(name, table, q, c, {n for n in shared if q.get(n) is not None}, k, turbine=turbine_of(q), curve_pct=float(a["curve_error_pct"]), own_pct=float(a["own_error_pct"])))
+        try:
+            alts.append(cp.make(name, table, q, c, {n for n in shared if q.get(n) is not None}, k, turbine=turbine_of(q), curve_pct=float(a["curve_error_pct"]), own_pct=float(a["own_error_pct"])))
+            costs.price(alts[-1].table, q)                       # what cannot be priced is said here, with the name of the alternative
+        except costs.CostTableError as e:
+            raise ToolError(f"{name}: {e}" + (" “From the layout to its cost” works it out for a layout that is in use." if project is not None else "")) from None
     c = alts[0].case
     log("Drawing the alternatives together ...")
     link = float(a["link_costs"])
@@ -190,6 +206,10 @@ def _run(a: dict, out: Path, log) -> dict:
     if paid:
         rows += [[f"Present value, million {cur}, at {asked}"] + [mil(b["npv"]) for b in base], ["Return, % a year"] + [ret(b["irr"]) for b in base],
                  ["Payback, years of operation"] + ["not reached" if b["payback"] is None else f"{b['payback']:.1f}" for b in base]]
+    used = [costs.names_used(x.table) for x in alts]
+    how = [lengths_of(x.quantities, u) for x, u in zip(alts, used)]
+    if any(h != "not priced" for h in how):
+        rows.append(["Roads and cables priced on"] + how)
     rows.append(["Items not considered"] + [str(len(b["missing"])) for b in base])
     items = list(dict.fromkeys(n for b in base for n in b["items"]))
     capital = [[n] + ["not considered" if n not in b["items"] else mil(b["items"][n]) for b in base] for n in items]
@@ -220,8 +240,11 @@ def _run(a: dict, out: Path, log) -> dict:
                          "Not every alternative has a P90 of its energy, so the energy is held at its value and the spread holds the costs alone."))
     if project is not None and not project.measured():
         cautions.append("Nobody measured the wind here: the energy is an indication, and so is every figure that rests on it.")
-    if any("straight tree" in ln for x in alts for ln in [q.source for n, q in x.quantities.items() if n in costs.names_used(x.table)]):
-        cautions.append("Roads or cables are priced on the shortest straight tree between the turbines. Real routes are longer, and not by the same share for every layout: give each its routed lengths.")
+    rough = [n for n, h in zip(names, how) if h == ROUGH]
+    if rough:
+        cautions.append(f"{'All of them rest' if len(rough) == len(names) else ' and '.join(rough) + (' rests' if len(rough) == 1 else ' rest')} on {ROUGH}: the shortest straight tree between the turbines. Real routes are longer, and not by the same share for every layout. "
+                        + ("Run “From the layout to its cost” for each of them, and it stands here with the lengths of its roads and cables." if project is not None else "Give each its routed lengths.")
+                        + ("" if len(rough) == len(names) else " Part of the difference to the others comes from that."))
     bare = sorted({st.cost_name(x.table, n) for x in alts for n, i in enumerate(x.table.items) if i.counted and not i.ranged})
     if bare and d["draws"]:
         cautions.append(f"Taken as exact, because no range was given: {', '.join(bare[:8])}{' and more' if len(bare) > 8 else ''}. That makes the differences look surer than they are.")
@@ -237,14 +260,14 @@ def _run(a: dict, out: Path, log) -> dict:
                      + [[f"capital: {n}"] + [b["items"].get(n, "") for b in base] for n in items])
     _picture(out / "alternatives.png", d, cur)
     unit, more = econkit.case_words(c, cur)
-    return {"headline": " ".join(answers), "tiles": [{"k": b["name"], "v": f"{per(b['cost_of_energy'])} {cur} per MWh", "s": f"{per(b['energy_gwh'])} GWh a year, capital {mil(b['capital'])} million {cur}"} for b in base],
+    return {"headline": " ".join(answers), "tiles": [{"k": b["name"], "v": f"{per(b['cost_of_energy'])} {cur} per MWh", "s": f"{per(b['energy_gwh'])} GWh a year, capital {mil(b['capital'])} million {cur}" + (f"; {ROUGH}" if h == ROUGH else "")} for b, h in zip(base, how)],
             "tables": tables, "cautions": cautions,
             "notes": more + notes + [f"In each draw a cost row that several alternatives share has one value in all of them. The cost items go together by {link:g}: yours to set, and nobody has measured it.",
                                      *([error_words(alts)] if drawn else []),
                                      "Turbines differ in more than price and energy: noise, loads, service, warranty, delivery. None of that is here."],
             "images": [{"file": "alternatives.png", "alt": "The cost of energy of each alternative, and its difference to the first with the band of nine draws in ten"}],
             "files": [{"file": "alternatives.csv", "what": "The figures and the capital items, unrounded"}],
-            "data": {"alternatives": [{**{k: b[k] for k in ("name", "turbines", "capacity_mw", "energy_gwh", "capital", "yearly_first", "cost_of_energy", "npv", "payback", "missing", "items")}, "irr_pct": b["irr"]["irr_pct"] if b["irr"] else None} for b in base],
+            "data": {"lengths": dict(zip(names, how)), "alternatives": [{**{k: b[k] for k in ("name", "turbines", "capacity_mw", "energy_gwh", "capital", "yearly_first", "cost_of_energy", "npv", "payback", "missing", "items")}, "irr_pct": b["irr"]["irr_pct"] if b["irr"] else None} for b in base],
                      "against_first": [{k: v for k, v in r.items() if k not in ("cost_at", "npv_at")} | {"cost_words_at": {str(x): w for x, w in r.get("cost_at", {}).items()}} for r in d["against"]],
                      "draws": d["draws"], "settled": d["settled"], "energy_drawn": d["energy_drawn"], "currency": cur}, "models_used": ["economics:cash_flow"]}
 

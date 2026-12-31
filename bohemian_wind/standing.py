@@ -32,6 +32,8 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from .economics import terms
+
 KEPT_AS = "rests_on"             # where a run's record holds its marks
 CHAIN = "design_chain"           # the tool whose stages are runs of other tools, in folders of their own
 LONG_S = 180.0                   # a calculation that took longer the last time is named, and runs only when it is asked for by name
@@ -244,7 +246,23 @@ def _scenarios(p, lay) -> list:
 
 
 def _money(p, lay) -> dict:
-    return dict(p.s["layout"].get("costs") or {})
+    return {**(p.s["layout"].get("costs") or {}), **_terms(p, terms.KEYS)}
+
+
+def _terms(p, names) -> dict:
+    held = terms.of(p)
+    return {k: file_mark(held[k]) if k in terms.FILES else held[k] for k in names if k in held and not terms.same(held[k], terms.PLAIN.get(k))}
+
+
+def _lengths(p, lay) -> list:
+    """What each scenario that is kept is priced on: the files of its design, or nothing where its lengths are rough."""
+    from . import layouts  # noqa: PLC0415
+    from .economics import record  # noqa: PLC0415
+    out = []
+    for x in layouts.listing(p):
+        folder = record.design_of(p, layouts.layout_of(p, x["name"]))
+        out.append([x["name"], [file_mark(folder / n) for n in (record.LENGTHS, record.BILL)] if folder else None])
+    return out
 
 
 PARTS = {
@@ -270,18 +288,20 @@ PARTS = {
     "register": ("the restrictions register", (), _register),
     "scenarios": ("the scenarios that are kept", (), _scenarios),
     "money": ("the costs and terms of the project", (), _money),
+    "terms": ("the economic terms of the project", (), lambda p, lay: _terms(p, terms.MORE)),
+    "lengths": ("the lengths of roads, cables and line of the layouts that are kept", (), _lengths),
     "evidence": ("what a person has checked", (), lambda p, lay: p.s.get("evidence") or {}),
     "place": ("the place of the mast", (), lambda p, lay: [p.s["site"].get(k) for k in ("lat", "lon", "elevation_m")]),
 }
 SEARCH = ("wind", "wind_map", "ground", "land_left", "siting", "homes", "noise_rules")
 PRICED = ("positions", "turbine", "energy")
-ALL = tuple(k for k in PARTS if k not in ("mast", "land_left", "year", "output", "place", "map_settings"))
+ALL = tuple(k for k in PARTS if k not in ("mast", "land_left", "year", "output", "place", "map_settings", "terms", "lengths"))
 
 # What a tool takes from the project it is given, beside its other inputs. Every tool with an input "project" stands here (a test holds it). "ground"
 # counts only for a run on the project's own terrain.
 READS = {
     "access_roads": ("closed", "ground"), "earthworks": ("ground",), "civil_quantities": ("ground",), "foundations": ("ground",), "lengths": ("closed",), "mast_position": ("ground",),
-    "collector_network": ("year",), "grid_connection": ("year",), CHAIN: ("positions", "turbine", "output", "year", "closed", "ground"),
+    "collector_network": ("year",), "grid_connection": ("year",), CHAIN: ("positions", "turbine", "output", "year", "closed", "ground", "terms"),
     "mcp_compare": ("records", "place"), "cfd_cell_check": ("wind", "ground", "map_settings", "positions", "turbine"),
     "wake_compare": ("wind", "positions", "turbine", "energy"), "wake_study": ("wind", "records", "wind_map", "positions", "turbine", "energy"), "flow_compare": ("wind", "ground", "map_settings", "positions"),
     "model_lineup": ("wind", "wind_map", "ground", "positions", "turbine", "siting", "homes"), "map_confidence": ("wind", "wind_map", "positions"), "several_masts": ("wind", "ground", "map_settings", "positions"),
@@ -290,10 +310,13 @@ READS = {
     "loss_budget": ("energy", "hours", "records"), "uncertainty_budget": ("energy", "hours"), "production_tables": ("wind", "wind_map", "positions", "turbine", "energy", "hours"),
     "turbine_worth": ("wind", "wind_map", "positions", "turbine", "energy", "money"),
     "turbine_operation": ("wind", "records"), "turbine_density": ("wind",), "turbine_suitability": ("wind", "records", "positions", "turbine", "ground"), "turbine_compare": ("wind",), "turbine_import": (),
-    "cost_table": PRICED, "cash_flow": PRICED, "economics_study": PRICED, "project_economics": (*PRICED, "scenarios"), "compare_projects": ("scenarios", "money", "wind"),
+    "cost_table": PRICED, "cash_flow": PRICED, "economics_study": PRICED, "project_economics": (*PRICED, "scenarios"), "compare_projects": ("scenarios", "lengths", "wind"),
     "restrictions_register": ("register", "positions", "turbine", "homes", "noise", "flicker"), "baseline_assessment": (), "data_rights": (),
     "decision_record": ALL, "project_report": ALL,
 }
+# inputs that count for a tool only beside another one: without costs the life and the return change nothing
+ONLY_WITH = {**{t: (("years", "return_pct", "currency"), "loss_value") for t in ("collector_network", "grid_connection")}, "loss_budget": (("years",), "degradation_pct_year"),
+             **{t: (("years", "return_pct", "tariff_per_mwh", "currency"), "capex_per_mw") for t in ("owner_change", "signed_land", "turbine_count", "layout_search")}}
 # the runs of other tools that a tool reads in the project without being given them
 RUNS_READ = {"decision_record": ("parcels", "scenarios", CHAIN), "project_report": ("parcels", "scenarios", CHAIN), "grid_connection": ("collector_network",)}
 # and only where this input holds what that run gives
@@ -357,6 +380,11 @@ def runs(project, tool: str | None = None, stages: bool = False) -> list:
         if rec and (tool is None or rec["tool"] == tool) and not is_example(rec) and not _elsewhere(project, rec):
             out.append((f.parent, rec))
     return sorted(out, key=lambda q: (str(q[1].get("at") or ""), str(q[0])), reverse=True)
+
+
+def stages_of(folder: Path) -> list:
+    """The records of the stages of a chain, from its folder."""
+    return [r for f in sorted(Path(folder).glob("*/run.json")) if (r := _at_home(f))]
 
 
 def _elsewhere(project, rec: dict) -> bool:
@@ -464,9 +492,29 @@ class Now:
             self._current[key] = None                                    # a run that rests on its own tool is not asked twice
             with self._look():
                 rows = runs(self.p, tool, stages)
-            best = next(((f, r, []) for f, r in rows if not self.why(r)), None)
-            self._current[key] = best or ((*rows[0], self.why(rows[0][1])) if rows else None)
+            stand = [(f, r) for f, r in rows if not self.why(r)]
+            best = next(((f, r, []) for f, r in stand if not self.apart(r)), None)                                   # on the project's own terms
+            left = next(((f, r, self.apart(r)) for f, r in rows if not self.apart(r) or (f, r) in stand), None)      # else one that is behind, before one that somebody tried with others
+            self._current[key] = best or ((left[0], left[1], self.why(left[1]) or left[2]) if left else (*rows[0], self.why(rows[0][1])) if rows else None)
         return self._current[key]
+
+    @_alone
+    def apart(self, rec: dict) -> list:
+        """The economic terms that this run took of its own, beside those of the project: it stands for what somebody tried, and not for the
+        project's cost. A run of a version without a field for a term worked with its starting value."""
+        from . import toolbox  # noqa: PLC0415
+        inputs, names = rec.get("inputs") or {}, terms.of_tool(rec["tool"])
+        if not names or not inputs.get("project") or (rec["tool"] in ONLY_WITH and inputs.get(ONLY_WITH[rec["tool"]][1]) in (None, "")) or ("costs" in names and not inputs.get("costs")):
+            return []
+        here, words, out = terms.of(self.p), {p["key"]: p for t in toolbox.listing() if t["key"] == rec["tool"] for p in t["params"]}, []
+        for k in names:
+            then, now = inputs.get(k), here.get(k)
+            then = terms.START.get(k, terms.PLAIN.get(k)) if then in (None, "") else then
+            if k in terms.FILES or k not in words or now is None or terms.same(then, now) or (then is None and rec["tool"] not in (*terms.WHOLE, CHAIN)):
+                continue
+            unit = f" {words[k]['unit']}" if words[k].get("unit") else ""
+            out.append(f"{words[k]['label']}: {_said(then)}{unit if then not in (None, '') else ''} in this run, {_said(now)}{unit} in the project.")
+        return out
 
     # whether a run stands
     @_alone
@@ -639,7 +687,8 @@ class Now:
         given = self.given(tool)
         out: dict = {"parts": {}, "given": {}, "files": {}, "runs": {}, "read": {}, "own": {}}
         if inputs.get("project"):
-            out["parts"] = {k: self.part(k) for k in READS.get(tool, ALL) if not (k == "ground" and inputs.get("terrain") not in (None, "project"))}
+            out["parts"] = {k: self.part(k) for k in READS.get(tool, ALL) if not (k == "ground" and inputs.get("terrain") not in (None, "project")) and not (k == "terms" and not inputs.get("costs"))}
+            out["given"] = {k: None for k in terms.of_tool(tool) if k in words and k not in given and inputs.get(k) in (None, "")}          # what the project has not got yet
         for tool_read in RUNS_READ.get(tool, ()) if inputs.get("project") else ():
             now, only = self.run_of(tool_read, True), READ_FOR.get((tool, tool_read))
             if now and (only is None or (inputs.get(only) not in (None, "") and mark(inputs[only]) == mark(given.get(only)))):
@@ -647,6 +696,8 @@ class Now:
         for key, v in inputs.items():
             kind = (words.get(key) or {}).get("kind")
             if key in ("project", "name") or v in (None, "", False) or kind is None:            # a name changes no figure
+                continue
+            if key in ONLY_WITH.get(tool, ((), ""))[0] and inputs.get(ONLY_WITH[tool][1]) in (None, ""):
                 continue
             if key == "turbines" and kind == "file" and self.part("positions") and mark(places_of(v)) == self.part("positions"):
                 out["given"][key] = self.part("positions")               # the project's own, whichever file they were read from
@@ -670,8 +721,8 @@ def _name(rec: dict) -> str:
     return f"{rec.get('folder')}|{rec.get('at')}|{rec.get('tool')}"
 
 
-PLURAL = ("records", "positions", "homes", "noise_rules", "scenarios", "siting", "money", "map_settings")
-NOT_BY_THE_CLOCK = ("land_left", "money", "evidence", "homes", "closed", "siting", "noise_rules", "register", "scenarios", "ground", "place", "map_settings")
+PLURAL = ("records", "positions", "homes", "noise_rules", "scenarios", "siting", "money", "map_settings", "terms", "lengths")
+NOT_BY_THE_CLOCK = ("land_left", "money", "terms", "lengths", "evidence", "homes", "closed", "siting", "noise_rules", "register", "scenarios", "ground", "place", "map_settings")
 CHAIN_STEP = ("layout",)
 # the files that the chain writes itself, and the stages they come from
 OF_THE_CHAIN = {"quantities.csv": ("access_roads", "collector_network", "grid_connection"), "losses.csv": ("collector_network", "grid_connection"), "turbines.csv": ()}
@@ -944,7 +995,7 @@ def bring(project, key: str, log=print, stop=None) -> bool:
         time.sleep(0.2)
         out = project.folder / "tools" / f"{key}_{datetime.now():%Y%m%d-%H%M%S}"
     try:
-        toolbox.run(key, workflows.again(project, key), out=out, log=log, stop=stop or project.halt, reuse=True)
+        toolbox.run(key, workflows.again(project, key), out=out, log=log, stop=stop or project.halt, reuse=True, fill=False)
     except toolbox.Stopped as e:
         raise RunCancelled(CANCELLED) from e
     return True

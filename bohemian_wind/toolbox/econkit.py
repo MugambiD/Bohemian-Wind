@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import layouts
-from ..economics import cashflow, costs, study
+from ..economics import cashflow, costs, study, terms
 from ..energy import cost, exceedance
 from . import Param, ToolError
 from .review import open_project
@@ -31,20 +31,24 @@ def money_params(tariff_help: str = "Optional: gives the present value, the retu
     """The inputs of a cash flow beside the costs."""
     P = Param      # noqa: N806
     return [P("tariff_per_mwh", "Tariff per MWh", "number", low=0, high=1e6, help=tariff_help + " In money of the price year."),
-            P("return_pct", "Return you want, a year", "number", default=8.0, unit="%", low=0, high=40, help="Before tax and debt; above inflation in real terms. A provisional starting value."),
-            P("years", "Life", "integer", default=25, unit="years", low=1, high=60),
-            P("ageing_pct", "Energy lost to ageing, a year", "number", default=0.0, unit="%", low=0, high=5, help="0: none considered. Published: 1.6 % a year in the United Kingdom, 0.17 % for newer plants in the United States."),
-            P("build_pct", "Capital spent in each year of construction", "text", default="100", help="In per cent, for example 30, 70. The last figure is the year before operation starts."),
+            P("return_pct", "Return you want, a year", "number", default=terms.START["return_pct"], unit="%", low=0, high=40, help="Before tax and debt; above inflation in real terms. A provisional starting value."),
+            P("years", "Life", "integer", default=terms.START["years"], unit="years", low=1, high=60),
+            P("ageing_pct", "Energy lost to ageing, a year", "number", default=terms.START["ageing_pct"], unit="%", low=0, high=5, help="0: none considered. Published: 1.6 % a year in the United Kingdom, 0.17 % for newer plants in the United States."),
+            P("build_pct", "Capital spent in each year of construction", "text", default=terms.START["build_pct"], help="In per cent, for example 30, 70. The last figure is the year before operation starts."),
             P("first_years_pct", "Energy of the first years", "text", advanced=True, help="In per cent of a normal year, for example 85, 95. Leave empty when every year is normal."),
-            P("curtailment_pct", "Energy curtailed and not paid", "number", default=0.0, unit="%", low=0, high=90, advanced=True, help="Only what is not already in the energy."),
+            P("curtailment_pct", "Energy curtailed and not paid", "number", default=terms.PLAIN["curtailment_pct"], unit="%", low=0, high=90, advanced=True, help="Only what is not already in the energy."),
             P("tariff_years", "Years the tariff is paid", "integer", unit="years", low=1, high=60, advanced=True, help="Leave empty for the whole life."),
             P("after_per_mwh", "Price of the energy after that, per MWh", "number", low=0, high=1e6, advanced=True, help="Yours to assume, in money of the price year. The program has no price forecast."),
             P("tariff_table", "Tariff year by year", "file", advanced=True, help="Optional, in place of one tariff: a CSV with year (1, 2, ...) and tariff."),
             P("tariff_rise_pct", "Rise of the tariff, a year", "number", unit="%", low=-20, high=30, advanced=True, help="Its own rise from the price year on, 0 for none. Leave empty when it follows inflation."),
             P("inflation_pct", "Inflation, a year", "number", unit="%", low=-5, high=50, advanced=True, help="Needed for nominal terms, and for a tariff that does not follow inflation."),
-            P("terms", "Terms", "choice", default="real", choices=("real", "nominal"), words={"real": "Real: money of the price year", "nominal": "Nominal: money of each year"}, advanced=True, help="A return in nominal terms has inflation in it."),
-            P("running_rise_pct", "Rise of the yearly costs above inflation", "number", default=0.0, unit="%", low=-10, high=20, advanced=True),
+            P("terms", "Terms", "choice", default=terms.PLAIN["terms"], choices=("real", "nominal"), words={"real": "Real: money of the price year", "nominal": "Nominal: money of each year"}, advanced=True, help="A return in nominal terms has inflation in it."),
+            P("running_rise_pct", "Rise of the yearly costs above inflation", "number", default=terms.PLAIN["running_rise_pct"], unit="%", low=-10, high=20, advanced=True),
             P("start_year", "First year of operation", "integer", low=1990, high=2150, advanced=True, help="For example 2030. With an inflation it dates the prices.")]
+
+
+STARTS = {p.key: p.default for p in money_params()}
+TERM = {p.key: p for p in money_params()}                   # one term of the project, for a tool that takes only some of them
 
 
 @dataclass

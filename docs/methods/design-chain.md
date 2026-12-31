@@ -40,6 +40,10 @@ place. The yearly energy, the costs and the reports then hold that one. Never bo
 - Of the voltages given, the figures at the top are those of the one that loses the least energy.
 - The heights are those of the project. Nothing is downloaded.
 
+## The cost of energy
+
+The last stage is the [yearly cash flow](cash-flow.md) on the terms of the project: its return, life, ageing, years of construction and tariff, as they stand under *Project economics*. So the cost of energy here is the one that every other tool gives for this layout. Without an entrance the roads stand on rough lengths, and the first line says so.
+
 ## In a report
 
 *Preliminary works, grid and costs*, under Reports, sets these runs out in one Word document: roads, earthworks, foundations, quantities, cables, the line, your costs, the cash flow and, if you ran it, what moves the result. It takes the newest run of each tool that is up to date, alone or from the chain. A run that is out of date is named and left out. Nothing is worked out anew. Every assumption stands in one table at the end, beside the runs and the files they were given.

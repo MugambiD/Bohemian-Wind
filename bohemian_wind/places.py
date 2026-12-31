@@ -19,7 +19,8 @@ SETTINGS = (("data", "folder", "the wind data", "folder"), ("data", "atlas_dir",
             ("data", "rose_file", "the wind rose", "file"), ("data", "exclusions_file", "the list of periods left out", "file"), ("longterm", "monthly_file", "the monthly reference", "file"),
             ("longterm", "daily_file", "the daily reference", "file"), ("longterm", "measured_file", "the measured months", "file"), ("longterm", "second_file", "the second reference", "file"),
             ("map", "gwa_dir", "the Global Wind Atlas files", "folder"), ("map", "masts_file", "the list of masts", "file"), ("map", "landcover_file", "the land-cover map", "file"),
-            ("map", "roughness_table", "the table of roughness lengths", "file"), ("map", "trees_file", "the map of tree heights", "file"))
+            ("map", "roughness_table", "the table of roughness lengths", "file"), ("map", "trees_file", "the map of tree heights", "file"),
+            ("economics", "costs", "your cost table", "file"), ("economics", "tariff_table", "the table of tariffs", "file"))
 ENDS = 1 << 18                   # of a file, so much from its beginning and its end goes into its mark
 MOST = 20_000                    # files of a folder that are looked at
 SAME = "The files are the same, so nothing has to run again."
