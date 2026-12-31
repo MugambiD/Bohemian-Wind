@@ -117,7 +117,7 @@ def test_the_start_menu_stop_ends_a_run_the_application_started(busy_solvers, mo
         app.set_project(p)
         job = app.start(["map"])
         t0 = time.time()
-        while len(busy_solvers) < 10 and time.time() - t0 < 60:
+        while (len(busy_solvers) < 10 or len((solvers.going() or {}).get("solvers", [])) < 10) and time.time() - t0 < 60:       # started, and then written down
             time.sleep(0.2)
         assert len(busy_solvers) == 10 and len(solvers.going()["solvers"]) == 10         # each known by its own process number
         said = []
