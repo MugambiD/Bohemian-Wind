@@ -210,7 +210,7 @@ def run(a: dict, out: Path, log) -> dict:
                  if ind.get("newest_edit") else " The answer carries no edit dates.")
         cautions.append(("How complete the map is here has not been assessed. " if not second else
                          f"The map holds {second['n'] - second['added']:,} of the {second['n']:,} buildings in {second['name']} here. How complete it is otherwise has not been assessed. ")
-                        + f"It holds {ind['things_mapped']:,} things over {ind['area_asked_km2']:g} km²."
+                        + f"It holds {ind['things_mapped']:,} thing{'' if ind['things_mapped'] == 1 else 's'} over {ind['area_asked_km2']:g} km²."
                         + dated + " A map that shows nothing is never evidence that nothing is there: compare with recent imagery before trusting any 'none mapped'.")
     if c[ev.CONFLICTING]:
         cautions.append("A source and a person disagree on " + ", ".join(x["topic"].lower() for x in lines if x["state"] == ev.CONFLICTING)

@@ -2453,6 +2453,7 @@
   async function previewNow() {
     const rev = SM.rev, t0 = performance.now();
     let r;
+    if (!SM.preview) drawPreview();                       // the first estimate of a run takes a few seconds: the line says so
     try { r = await api('/api/preview', { turbines: smPositions(), rev }); } catch (e) { if (rev === SM.rev) { SM.preview = { error: e.message }; drawPreview(); } return; }
     if (r.rev !== SM.rev || !SM.draft) return;          // an answer to an earlier edit never replaces a newer one
     r.shown_ms = Math.round(performance.now() - t0);
@@ -2497,6 +2498,7 @@
     const line = document.getElementById('sm-line');       // one line above the map, so the map does not jump while it is being worked on
     if (line) line.innerHTML = lastError && lastError.kind === 'cancelled' && !busy ? '<b class="warn">The run was cancelled: nothing was replaced.</b> Retry or return to the original, below the map.'
       : P && !P.error && SM.moved ? `<span class="chip prelim">Preliminary</span> ${P.total_gwh === null ? 'No estimate: a turbine is off the wind map.' : `about <b>${num(P.total_gwh, 1)} GWh a year</b>, ${P.change_gwh > 0 ? '+' : P.change_gwh < 0 ? '−' : '±'}${num(Math.abs(P.change_gwh), 2)} against the completed run.`} ${SM.late ? 'The run that just finished was for your earlier positions. ' : ''}Details below the map.`
+      : P && P.error && SM.moved ? 'No estimate: the reason stands below the map.' : SM.moved && !P ? 'Working out the estimate ...'
       : busy ? 'A run is going on.' : 'Drag a turbine: a preliminary estimate shows here at once.';
   }
   function smButtons() {

@@ -134,7 +134,7 @@ def run(input_dir, output_root=None, sympro_path=None, password: str = "", conve
     n_rld = sum(len(v) for v in rld_groups.values())
     shut = list(unopened)                      # files that could not be opened, each with the reason (unopened.py)
     txt_in = [single] if single else find_exports(input_dir, blocked=shut)
-    say(f"Found {n_rld} RLD files in {len(rld_groups)} folders and {len(txt_in)} TXT files.")
+    say(f"Found {n_rld} RLD file{'' if n_rld == 1 else 's'} in {len(rld_groups)} folder{'' if len(rld_groups) == 1 else 's'} and {len(txt_in)} TXT file{'' if len(txt_in) == 1 else 's'}.")
     conversion = None
     if n_rld and convert and not pending_rld(input_dir, converted_dir):
         say(f"All {n_rld} RLD files were converted in an earlier run; SymPRO Desktop is not needed this time.")

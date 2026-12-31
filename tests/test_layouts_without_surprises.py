@@ -223,3 +223,34 @@ def test_the_map_asks_about_a_turbine_that_would_be_left_out(mine, tmp_path):
         page.wait_for_selector("#left-out", timeout=90_000)
         assert "1 of the 6 turbines is not in these figures" in page.inner_text("#left-out") and page.query_selector("[data-act='widen']")
         assert [q.get("far") for q in page.evaluate("() => window.__sent")] == [None, None, "leave"] and not page.faults
+
+
+@pytest.mark.screen
+def test_the_line_above_the_map_says_that_an_estimate_is_on_its_way(mine, tmp_path):
+    """The first estimate reads the finished layout and takes some seconds on a laptop. The line went on asking for a turbine to be dragged."""
+    import on_screen
+    with on_screen.Program(tmp_path / "user", mine.folder) as run, on_screen.browser() as b:
+        page = on_screen.page_of(b, run.url)
+        on_screen.go(page, "sitemap")
+        page.wait_for_selector(".sm-turbine", timeout=60_000)
+        page.wait_for_function("() => !document.querySelector('.map-wait')")
+        assert "Drag a turbine" in page.inner_text("#sm-line")
+        held = []
+        page.route("**/api/preview", lambda r: held.append(r))
+        box = page.query_selector(".sm-turbine").bounding_box()
+
+        def pull(x, y):
+            page.mouse.move(box["x"] + 13 + x, box["y"] + 13 + y)
+            page.mouse.down()
+            page.mouse.move(box["x"] + 33 + x, box["y"] + 23 + y, steps=6)
+            page.mouse.up()
+        pull(0, 0)
+        page.wait_for_function("() => document.querySelector('#sm-line').textContent.includes('Working out the estimate')")
+        on_screen.until(lambda: held, 10, "the question for an estimate")
+        held.pop().fulfill(status=400, json={"error": "An invented reason."})
+        page.wait_for_function("() => document.querySelector('#sm-line').textContent.includes('No estimate')")
+        assert "An invented reason." in page.inner_text("#sm-preview")
+        page.unroute_all(behavior="ignoreErrors")
+        pull(20, 10)
+        page.wait_for_function("() => document.querySelector('#sm-line').textContent.includes('GWh a year')", timeout=30_000)
+        assert not page.faults
