@@ -1,20 +1,19 @@
 """Word report of the preliminary works, the grid and the costs: what the tools of modules 8 to 10 found for a project's
 present layout, set out in one document.
 
-It calculates nothing. Each part comes from the newest run of its tool in the project, alone or as a stage of "From the
-layout to its cost in one go". A run made before the present layout is named and left out, and so is one that an earlier
-version of the program worked out in another way: the report says what was different, and which tool to run again.
+It calculates nothing. Each part comes from the run of its tool that stands in the project, alone or as a stage of "From the
+layout to its cost in one go". A run that is out of date is named and left out, and so is one that an earlier version of the
+program worked out in another way: the report says what was different, and which tool to run again.
 
 [COMPLIANCE] Preliminary quantities from public terrain and rough rules, and costs that are the user's own. Not a design, not
 a price, not a feasibility study, and not for financing decisions. The notice stands on the cover and at the end.
 """
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 
-from .. import issuer, places
+from .. import issuer, standing
 from .kit import NOTICE, TEXT_W_CM, Report
 
 # part of the report: (tool, what it is called there, how many of its tables are printed; the others are named)
@@ -34,40 +33,29 @@ ASSUMED = "Assumptions used"               # the tools' table of that name: gath
 CHAR_CM, PAD_CM = 0.176, 0.44              # a letter of the table's print, and the margins of a cell
 
 
-def _records(project):
-    """(folder, record) of every tool run kept in the project, those inside a chain among them."""
-    root = project.folder / "tools"
-    for f in [*root.glob("*/run.json"), *root.glob("design_chain_*/*/run.json")] if root.is_dir() else ():
-        try:
-            rec = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(rec, dict) and rec.get("tool") in TOOLS and isinstance(rec.get("result"), dict):
-            yield f.parent, places.at_home(rec, f.parent)
-
-
 def runs(project) -> tuple:
-    """({tool: (folder, record)} for the present layout, [titles of tools that only ran before it], [runs for this layout that an earlier
-    version worked out in another way: {"tool", "title", "at", "version", "why", "again", "instead"}]). again: the tool that makes it anew;
-    instead: an older run that this change does not touch stands in its place."""
-    from .. import methods  # noqa: PLC0415
-    from ..toolbox import is_example  # noqa: PLC0415
-    since = str((project.result("layout") or {}).get("at") or "")
-    kept = [(f, r) for f, r in _records(project) if not is_example(r) and not _elsewhere(project, r)]
-    # a cost inside a chain that was given the energy after the chain's own losses rests on those losses
-    chains = {f.parent for f, r in kept if f.parent.name.startswith(CHAIN) and methods.earlier(r)}
-    now, before, other = {}, {}, {}
-    for folder, rec in kept:
-        at, why = str(rec.get("at") or ""), methods.earlier(rec)
-        if not why and folder.parent in chains and (rec.get("inputs") or {}).get("energy_gwh") is not None:
-            why = ["took the energy after the losses that this version worked out"]
-        box = before if at < since else other if why else now
-        if rec["tool"] not in box or at > str(box[rec["tool"]][1].get("at") or ""):
-            box[rec["tool"]] = (folder, rec, why) if box is other else (folder, rec)
-    earlier = [{"tool": t, "title": NAMES[t], "at": str(other[t][1].get("at") or ""), "version": str((other[t][1].get("versions") or {}).get("bohemian_wind") or ""),
-                "why": other[t][2], "again": CHAIN if other[t][0].parent.name.startswith(CHAIN) else t, "instead": t in now}
-               for t in TOOLS if t in other and (t not in now or str(other[t][1].get("at") or "") > str(now[t][1].get("at") or ""))]
-    return now, [NAMES[t] for t in TOOLS if t in before and t not in now and t not in other], earlier
+    """({tool: (folder, record)} for the present layout, [titles of tools whose runs are all out of date], [runs that an earlier version
+    worked out in another way: {"tool", "title", "at", "version", "why", "again", "instead"}]). again: the tool that makes it anew; instead: an
+    older run that this change does not touch stands in its place. What stands and what does not is decided in one place (standing.py)."""
+    now = standing.now(project)
+    found, before, earlier = {}, [], []
+    for t in TOOLS:
+        got, kept = now.run_of(t, True), standing.runs(project, t, True)
+        if not got:
+            continue
+        folder, rec, why = got
+        if not why:
+            full = standing.whole(rec)
+            if full and isinstance(full.get("result"), dict):
+                found[t] = (folder, full)
+        # the newest run that nothing but the change of a method speaks against
+        left = next(((f, r) for f, r in kept if now.earlier(r) and len(now.why(r)) == len(now.earlier(r))), None)
+        if left and (t not in found or str(left[1].get("at") or "") > str(rec.get("at") or "")):
+            earlier.append({"tool": t, "title": NAMES[t], "at": str(left[1].get("at") or ""), "version": str((left[1].get("versions") or {}).get("bohemian_wind") or ""),
+                            "why": now.earlier(left[1]), "again": CHAIN if left[0].parent.name.startswith(CHAIN) else t, "instead": t in found})
+        elif t not in found:
+            before.append(NAMES[t])
+    return found, before, earlier
 
 
 def _and(names: list) -> str:
@@ -92,15 +80,6 @@ def earlier_words(rows: list) -> str:
     again = list(dict.fromkeys(r["again"] for r in rows))
     return ("Left out, because an earlier version of the program worked these out in another way. " + " ".join(said)
             + f" Run {_and([f'“{toolbox.title(k)}”' for k in again])} again, and this report holds {'it' if len(rows) == 1 else 'them'}.")
-
-
-def _elsewhere(project, rec: dict) -> bool:
-    """A run that names another project."""
-    named = (rec.get("inputs") or {}).get("project")
-    try:
-        return bool(named) and Path(str(named)).resolve() != project.folder.resolve()
-    except OSError:
-        return False
 
 
 def two_answers(found: dict) -> str:
@@ -191,7 +170,7 @@ def works_costs(project, path, date: datetime | None = None) -> Path:
         rows += [(n, str(found[k][1]["result"].get("headline") or "")) for k, n, _ in tools]
     doc.kv(rows, caption="One line for each part")
     if older:
-        doc.flag(f"Left out, because made before the present layout: {', '.join(older)}. Run {'them' if len(older) > 1 else 'it'} again to have {'them' if len(older) > 1 else 'it'} here.", label="Check:")
+        doc.flag(f"Left out, because out of date: {', '.join(older)}. Bring {'them' if len(older) > 1 else 'it'} up to date, and this report holds {'them' if len(older) > 1 else 'it'}.", label="Check:")
     if earlier:
         doc.flag(earlier_words(earlier), label="Check:")
     if two_answers(found):

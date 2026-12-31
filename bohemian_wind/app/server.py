@@ -26,7 +26,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, stopping
+from .. import APP_NOTICE, __version__, background, earlier, jsonout, modules, standing, stopping
 from ..project import CANCELLED, STEPS, Project, ProjectError, RunCancelled, describe
 from ..questions import KINDS
 from . import loading
@@ -116,6 +116,7 @@ class Job:
         self.finished = None
         self.halt = threading.Event()                # set by "Stop": the run ends at the next place it looks
         self.tool, self.result = None, None          # a toolbox run: the tool's key and, when done, its record
+        self.update = False                          # whether it brings up to date what is out of date, one result after the other
         self.long = ("layout", "desk", "buildings", "compare")      # the calculations that can take minutes; the wind map too, by CFD
 
     def say(self, msg: str) -> None:
@@ -138,7 +139,7 @@ class Job:
         return {"id": self.id, "steps": self.steps, "titles": self.titles(), "stopping": self.halt.is_set() and self.status == "running",
                 "current": self.current, "status": self.status, "error": self.error,
                 "kind": self.kind,
-                "done": self.done, "log": self.log[since:], "log_total": len(self.log),
+                "done": self.done, "update": self.update, "log": self.log[since:], "log_total": len(self.log),
                 "seconds": round((self.finished or time.time()) - self.started, 1), "tool": self.tool,
                 "result": self.result if self.status == "done" else None}
 
@@ -327,6 +328,7 @@ class App:
             out["project"]["lineup"] = self.latest_tool_run("model_lineup")
             out["project"]["workflow"] = workflows.guide(self.project)
             out["project"]["modules"] = modules.states(self.project)
+            out["project"]["behind"] = standing.behind(self.project)
             out["project"]["inputs"] = sorted(workflows.from_project(self.project))
             out["project"]["earlier"] = earlier.listing(self.project)
             out["project"]["layouts"] = {"kept": layouts.listing(self.project), "sets": layouts.sets(self.project),
@@ -522,14 +524,24 @@ class App:
             raise ProjectError(str(e)) from e
         return self.state()
 
-    def start(self, steps: list) -> dict:
+    def update(self, body: dict) -> dict:
+        """Brings what is out of date up to date, in the order in which one result rests on the other. A long calculation runs when it is named."""
+        rows = standing.plan(self.need_project())
+        steps = [r["key"] if r["kind"] == "calc" else f"tool:{r['key']}" for r in standing.chosen(rows, [str(k) for k in body.get("also") or []])]
+        if not steps:
+            raise ProjectError("Nothing is out of date." if not rows else "What is out of date takes long: tick what is to run.")
+        return self.start(steps, update=True)
+
+    def start(self, steps: list, update: bool = False) -> dict:
         project = self.need_project()
-        steps = [s for s in steps if s in Project.RUNNERS or s == "compare"]   # the six steps, the buildings, the model comparison
+        steps = [s for s in steps if s in Project.RUNNERS or s == "compare" or s.startswith("tool:")]   # the six steps, the buildings, the model comparison, a tool that is brought up to date
         if not steps:
             raise ProjectError("Nothing to run.")
         if self.busy():
             raise ProjectError("A run is already in progress. Wait for it to finish.")
+        from .. import toolbox, workflows  # noqa: PLC0415
         job = Job(steps)
+        job.update = update
         if project.s["map"].get("engine") == "cfd":
             job.long += ("map",)
         self.jobs = {job.id: job}                    # keep only the latest
@@ -537,7 +549,7 @@ class App:
         def work():
             with self.lock, stopping.heed(job.halt.is_set):
                 project.halt, project.reports_with_runs = job.halt.is_set, False       # a run calculates; a report is made on the Reports page
-                end = {"status": "done"}
+                end, failed = {"status": "done"}, []
                 with project.reports_at_end(job.say):
                     for step in steps:
                         if job.halt.is_set():        # asked for in the moment an earlier calculation of this run finished
@@ -547,11 +559,17 @@ class App:
                         job.current = step
                         try:
                             if step == "compare":          # the model comparison, run as one of a workflow's calculations
-                                from .. import workflows  # noqa: PLC0415
                                 workflows.run_one(project, "compare", log=job.say)
+                            elif step.startswith("tool:"):
+                                standing.bring(project, step[5:], log=job.say, stop=job.halt.is_set)
+                            elif update:
+                                standing.bring(project, step, log=job.say)
                             else:
                                 project.run(step, log=job.say)
                             job.done.append(step)
+                        except (toolbox.ToolError, workflows.WorkflowError) as e:       # the others do not wait for it: what rests on it says so
+                            job.say(f"  {modules.title(step)}: {e}")
+                            failed.append(f"{modules.title(step)}: {e}")
                         except ProjectError as e:
                             end = {"status": "error", "error": str(e), "kind": "cancelled" if isinstance(e, RunCancelled) else error_kind(e)}
                             if isinstance(e, RunCancelled):
@@ -564,6 +582,8 @@ class App:
                             job.say(traceback.format_exc())
                             end = {"status": "error", "error": f"Something went wrong in this step ({type(e).__name__}: {e}). The details are in the working log."}
                             break
+                if failed and end["status"] == "done":
+                    end = {"status": "error", "error": f"{len(job.done)} of {len(steps)} were brought up to date. What could not run: " + " ".join(failed)}
                 project.halt = None
                 for k in sorted(end, key=lambda k: k == "status"):          # the status last: whoever sees it finds the rest in place
                     setattr(job, k, end[k])
@@ -661,7 +681,10 @@ class App:
         if not any(folder.resolve().is_relative_to(r.resolve()) for r in self.tool_roots() if r.is_dir()) or not (folder / "run.json").is_file():
             raise ProjectError("That run was not found.")
         from .. import places  # noqa: PLC0415
-        return places.at_home(json.loads((folder / "run.json").read_text(encoding="utf-8")), folder)
+        rec = places.at_home(json.loads((folder / "run.json").read_text(encoding="utf-8")), folder)
+        if self.project and folder.resolve().is_relative_to(self.project.folder.resolve()) and not rec.get("example"):
+            rec["out_of_date"] = standing.now(self.project).why(rec)
+        return rec
 
     def set_background(self, body: dict) -> dict:
         """The user's choice of what stands behind the maps, kept for this computer."""
@@ -1259,7 +1282,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/hours": lambda: app.change(lambda p: p.fill_hours(bool(body.get("fill")), log=lambda m: None)),
             "/api/study": lambda: app.study_action(body),
             "/api/study/look": lambda: app.study_look(body),
-            "/api/run": lambda: app.run_workflow(body) if body.get("workflow") is not None else app.start(body.get("steps") or [body.get("step")]),
+            "/api/run": lambda: app.run_workflow(body) if body.get("workflow") is not None else app.start([s for s in body.get("steps") or [body.get("step")] if not str(s).startswith("tool:")]),
+            "/api/update": lambda: app.update(body),
             "/api/workflow": lambda: app.set_workflow(body),
             "/api/report": lambda: app.create_report(body),
             "/api/report-details": lambda: app.save_report_details(body),

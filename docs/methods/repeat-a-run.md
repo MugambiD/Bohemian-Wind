@@ -14,7 +14,7 @@
 
 Every tool run leaves `run.json`: its inputs, the SHA-256 of every input file, the versions of the program and its packages, and the result.
 
-1. The input files are marked again. One that is gone stops the repeat; one with another content is named.
+1. The input files are marked again. One that is gone stops the repeat; one with another content is named. What the run took from its project is looked at too: a layout, a wind map or a turbine that is not what it was is named.
 2. The tool runs with the same inputs into a new folder, `again`. The first run is not touched.
 3. Every value of the result is set against the first. Figures apart by less than a billionth are counted as rounding. The files are compared byte for byte; a text file that differs only in the time of its run counts as the same.
 4. If something differs, the inputs and versions that changed are named as the reason. If nothing changed, it is called a fault.

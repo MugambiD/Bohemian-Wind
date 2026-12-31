@@ -551,7 +551,7 @@
   // the four workspaces side by side with their modules: the home screen and the overview
   function modBoard() {
     return `<div class="modboard">${WSS.map(w => `<div><h3>${w}</h3>${MODS().filter(m => m.workspace === w).map(m => { const st = modState(m);
-      return `<button type="button" class="mb" data-go="${modGo(m)}"><b>${esc(m.title)}</b><span>${S.project ? `<i class="dot ${st.state === 'part' ? 'ready' : st.state === 'none' ? '' : st.state}" aria-hidden="true"></i>${esc(st.fact ? (st.state === 'stale' ? 'Out of date: ' : '') + st.fact : st.text)}` : esc(m.question)}</span></button>`; }).join('')}</div>`).join('')}</div>`;
+      return `<button type="button" class="mb" data-go="${modGo(m)}"><b>${esc(m.title)}</b><span>${S.project ? `<i class="dot ${st.state === 'part' ? 'ready' : st.state === 'none' ? '' : st.state}" aria-hidden="true"></i>${esc(st.line || st.text)}` : esc(m.question)}</span></button>`; }).join('')}</div>`).join('')}</div>`;
   }
 
   // ---------- evidence: the label says how far the model was tested, the run state says whether the run finished ----------
@@ -570,7 +570,7 @@
     if (v.startsWith('tool:')) {
       const t = TB && TB.tools.find(x => x.key === v.slice(5));
       const shown = toolResult && t && toolResult.tool === t.key;
-      return t ? { models: [{ name: t.title, label: t.label }], state: shown ? { kind: 'complete', text: 'Up to date', icon: ICON.check } : { kind: 'none', text: 'Not run', icon: ICON.ring },
+      return t ? { models: [{ name: t.title, label: t.label }], state: shown ? standingOf(toolResult) : { kind: 'none', text: 'Not run', icon: ICON.ring },
         source: shown ? `Run of ${when(toolResult.at)}, saved with its inputs` : '' } : null;
     }
     if (!S.project || !STEP[v] || v === 'buildings' || v === 'desk') return null;
@@ -588,6 +588,57 @@
     return { models: ms.filter(Boolean).map(m => ({ name: m.name, label: m.label })), state: runState(st), source };
   }
   const evidenceLine = e => e ? e.models.map(m => `${labelChip(m.label)} <b>${esc(m.name)}</b>`).concat([stateHtml(e.state)]).concat(e.source ? [`<span>${esc(e.source)}</span>`] : []).join(' ') : '';
+
+  // ---------- what is out of date: one list for the calculations and the tools, each with its reason, and one button (standing.py) ----------
+  let behindOpen = false, behindSaid = '';
+  const behindAlso = new Set();                      // the long ones that the user ticked
+  const outdated = () => (S && S.project && S.project.behind) || { rows: [] };
+  const behindCount = n => `${n} result${n === 1 ? ' is' : 's are'} out of date`;
+  // what runs at the button: all but the long ones that are not ticked, and what rests on those (standing.chosen)
+  function behindRuns() {
+    const out = [];
+    outdated().rows.forEach(r => { if ((!r.long || behindAlso.has(r.key)) && r.after.every(k => out.some(q => q.key === k))) out.push(r); });
+    return out;
+  }
+  function behindTime(rows) {
+    const s = rows.reduce((t, r) => t + (r.seconds || 0), 0);
+    return !s ? '' : s < 50 ? 'Under a minute, as they went the last time.' : `About ${Math.round(s / 60)} min, as they went the last time.`;
+  }
+  function renderBehind() {
+    const box = $('#behind'), rows = outdated().rows, runs = behindRuns(), busy = !!(job && job.status === 'running');
+    if (!box) return;
+    if (!rows.length) behindOpen = false;
+    box.hidden = !behindOpen;
+    if (!behindOpen) { box.innerHTML = ''; return; }
+    const kept = box.querySelector('.bh') ? box.querySelector('.bh').scrollTop : 0;
+    box.innerHTML = `<h2 id="behind-h">${behindCount(rows.length)}</h2><p class="note">Something that each was worked out from has changed since. A new run brings it up to date; its earlier run is kept.</p>
+      ${behindSaid ? `<p class="note warn">${esc(behindSaid)}</p>` : ''}
+      <ul class="bh">${rows.map(r => `<li>${r.long ? `<label class="check"><input type="checkbox" data-behind-also="${esc(r.key)}"${behindAlso.has(r.key) ? ' checked' : ''}${busy ? ' disabled' : ''}> ${esc(r.title)}</label>` : `<button type="button" data-go="${r.kind === 'calc' ? r.key : 'tool:' + esc(r.key)}">${esc(r.title)}</button>`}
+        <small>${esc(r.why.join(' '))}${r.long ? ` <b>${esc(r.seconds ? `It took ${Math.round(r.seconds / 60)} minutes the last time.` : 'It solves the wind by CFD: minutes to hours.')} Tick it to run it too.</b>` : runs.includes(r) || busy ? '' : ' <b>It waits for one that is not ticked.</b>'}</small></li>`).join('')}</ul>
+      <div class="links"><button class="btn primary" type="button" data-act="update-all"${busy || !runs.length ? ' disabled' : ''}>${runs.length === rows.length ? 'Bring them up to date' : `Bring ${runs.length} up to date`}</button><button class="btn" type="button" data-behind>Close</button></div>
+      <p class="hint">${esc(behindTime(runs))}</p>`;
+    box.querySelector('.bh').scrollTop = kept;
+  }
+  // the overview says it on top, with the same button
+  function behindCard() {
+    const rows = outdated().rows;
+    if (!rows.length || (job && job.status === 'running')) return '';
+    return `<section class="card warnbox behind-card"><h2>${ICON.warn}${behindCount(rows.length)}</h2><p class="note">${esc(outdated().says.replace(/^.*?: /, ''))}</p>${behindSaid ? `<p class="note warn">${esc(behindSaid)}</p>` : ''}
+      <div class="links"><button class="btn primary" type="button" data-act="update-all"${behindRuns().length ? '' : ' disabled'}>${behindRuns().length === rows.length ? 'Bring them up to date' : `Bring ${behindRuns().length} up to date`}</button><button class="btn" type="button" data-behind aria-controls="behind">See each with its reason</button></div></section>`;
+  }
+  async function updateAll() {
+    const also = [...behindAlso], steps = behindRuns().map(r => r.kind === 'calc' ? r.key : 'tool:' + r.key);
+    if (!steps.length) return;
+    behindOpen = false; behindSaid = ''; lastError = null;
+    try { await begin(() => api('/api/update', { also }), steps); } catch (e) { toast(e.message, true); }
+  }
+  // how the run of a tool that is on the screen stands in the project: the run that counts there, an earlier one, or one that is out of date
+  function standingOf(rec) {
+    const ran = !rec || rec.example || !S || !S.project ? null : Object.values(S.project.modules || {}).map(m => (m.ran || {})[rec.tool]).find(Boolean);
+    const same = ran && fileName(String(ran.folder)) === fileName(String(rec.folder || ''));
+    const why = same ? ran.why : (rec && rec.out_of_date) || [];
+    return why.length ? { kind: 'stale', text: 'Out of date', icon: ICON.warn, why } : ran && !same ? { kind: 'complete', text: 'An earlier run', icon: ICON.check, why } : { kind: 'complete', text: 'Up to date', icon: ICON.check, why };
+  }
 
   // The status line: one line, on every screen. Where the work is kept, whether anything goes out to the internet,
   // what the screen's results rest on, what is running, and the notice that never leaves the screen: its short form
@@ -623,6 +674,7 @@
     if (e && e.models.length) bits.push(bit(`<span class="st">${esc([...new Set(e.models.map(m => m.label || 'No label'))].join(' and '))} · ${esc(e.state.text)}</span>`, true));
     else if (e) bits.push(bit(`<span class="st">${esc(e.state.text)}</span>`, true));
     if (warns) bits.push(bit(`<span class="st warn">${ICON.warn}${warns} to check</span>`));
+    if (p && outdated().rows.length && !working) bits.push(bit(`<button type="button" class="foot-btn old" data-behind aria-expanded="${behindOpen}" aria-controls="behind" title="Each with its reason, and one button for all">${ICON.warn}${outdated().rows.length} out of date</button>`));
     $('#foot').innerHTML = `<span class="bits">${bits.join('')}<span class="bit opt"><i class="sep"></i><span class="st" id="coords"></span></span></span>`
       + `<span class="notice-s">Screening estimates · Not for financing decisions</span><button type="button" class="foot-btn" data-notice aria-expanded="${noticeOpen}" aria-controls="notice">Read the notice</button>`;
     fitFoot();
@@ -632,6 +684,7 @@
       box.innerHTML = noticeOpen ? `<h2>Screening notice</h2><p>${esc(S.app.notice)}</p>
         <p>Every report the program writes carries the same notice.</p><button class="btn" type="button" data-notice>Close</button>` : '';
     }
+    renderBehind();
   }
 
   // the top bar gives up its words one by one until everything in it fits, whatever the window and the typeface
@@ -763,7 +816,7 @@
   const runningNow = k => !!(job && job.status === 'running' && (job.current || job.steps[0]) === k);
   function guideItem(it) {
     const st = runningNow(it.key) ? 'running' : it.status;
-    const word = st === 'running' ? 'Calculating' : it.kind === 'tool' && it.ran_at ? `Run ${when(it.ran_at)}` : it.word;
+    const word = st === 'running' ? 'Calculating' : it.kind === 'tool' && it.ran_at ? `Run ${when(it.ran_at)}${st === 'stale' ? ', out of date' : ''}` : it.word;
     const go = it.key === 'still_open' ? 'data-go="home" data-then="still-open"' : `data-go="${esc(it.opens)}"`;
     return `<li><button type="button" ${go}${view === it.opens && it.key !== 'still_open' ? ' aria-current="true"' : ''}><span class="dot ${it.waits_for || st === 'skipped' ? 'none' : st}" aria-hidden="true"></span><span class="gt"><b>${esc(it.title)}</b><small>${esc(word)}</small></span></button></li>`;
   }
@@ -795,7 +848,7 @@
       const dot = run ? 'running' : st.state === 'part' ? 'ready' : st.state, more = itemsOf(full).length;
       // a module nobody has touched asks its question; one with work in it says what came out
       const points = m.key === 'reviews' && OV.data && OV.stamp === ovStamp() ? OV.data.open_count : 0;
-      const says = run ? 'Calculating' : points ? `${points} point${points === 1 ? '' : 's'} still open` : st.fact ? (st.state === 'stale' ? 'Out of date: ' : '') + st.fact : st.state === 'none' ? m.question : st.text;
+      const says = run ? 'Calculating' : points ? `${points} point${points === 1 ? '' : 's'} still open` : st.fact ? st.line : st.state === 'none' ? m.question : st.text;
       return `<details class="gm" data-gm="${m.key}"${open ? ' open' : ''}><summary><span class="dot ${dot}" aria-hidden="true"></span><span class="gt"><b>${esc(m.title)}</b><small>${esc(says)}</small>${says === m.question ? `<span class="sr">${esc(st.text)}</span>` : ''}</span></summary>
         ${says === m.question ? '' : `<p class="gm-q">${esc(m.question)}</p>`}<ul>${mine.map(guideItem).join('')}</ul>
         <button type="button" class="linkish" data-go="${modGo(full)}">${more > mine.length ? `Everything in this module (${more})` : 'Open this module'}</button></details>`; }).join(''); }).join('');
@@ -1287,9 +1340,9 @@
 
   // ---------- model comparison (U5): every model on this site, never ranked without a withheld measurement ----------
   function viewCompare() {
-    const p = S.project, rec = p.lineup, map = stepOf('map'), lay = stepOf('layout');
+    const p = S.project, rec = p.lineup, map = stepOf('map');
     const running = job && job.tool === 'model_lineup' && job.status === 'running';
-    const stale = rec && ((map.result || {}).at > rec.at || (lay.result || {}).at > rec.at);
+    const stale = rec && (rec.out_of_date || []).length;
     const go = `<div class="links"><button class="btn${rec ? '' : ' primary'}" type="button" data-act="lineup"${running || !map.result ? ' disabled' : ''}>${rec ? 'Run the comparison again' : 'Run the comparison'}</button></div>`;
     let h = `<div class="page"><header>${crumb('compare')}<h1>Model comparison</h1>
       <p>Every wind flow model that can run on this site, and every wake model on its layout, side by side. Agreement between models is not accuracy: only a measurement neither was tied to can say which is closer.</p></header>`;
@@ -1298,7 +1351,7 @@
     if (!rec) return h + card('Not run yet', `<p class="note">It takes from seconds to a minute: each method is run on this project's terrain and wind, and each wake model on its layout. CFD is shown only if it has been run in Wind map.</p>${go}`) + '</div>';
     const r = rec.result, d = r.data || {}, F = d.flow || [], W = d.wake || [];
     h += card('Wind flow', `<div class="evhead"><b>Run ${esc(rec.at)}</b><span>Wind at ${num(d.height_m, 0)} m · energy preliminary (the layout's turbines scaled by each method's wind) · screening estimates</span></div>
-      ${stale ? '<p class="note warn">The wind map or the layout has run again since: run the comparison again to bring it up to date.</p>' : ''}
+      ${stale ? `<p class="note warn">Out of date: ${esc(rec.out_of_date.join(' '))}</p>` : ''}
       <div class="tablewrap"><table class="fitcols"><thead><tr><th>Method</th><th class="num">Mean wind, m/s</th><th class="num">At turbines, m/s</th><th class="num">Energy, GWh a year<br><span class="chip prelim">Preliminary</span></th><th>Evidence</th></tr></thead>
       <tbody>${F.map(x => `<tr><td>${esc(x.model)}${x.reference ? ' <span class="chip cur">In use</span>' : ''}<br><small>${x.stored_run_s != null ? `stored run, computed in ${num(x.stored_run_s / 60, 0)} min` : num(x.seconds, 1) + ' s'} · ${x.against_reference ? `against the map in use: ${num(x.against_reference.agree_share_pct, 0)} % close, ${num(x.against_reference.review_share_pct, 0)} % review, ${num(x.against_reference.look_share_pct, 0)} % investigate` : 'the reference: zero difference with itself'}</small></td>
         <td class="num">${num(x.mean_ms, 2)}</td><td class="num">${num(x.mean_at_turbines_ms, 2)}</td><td class="num">${x.energy_gwh == null ? '–' : num(x.energy_gwh, 1)}</td><td>${labelChip(x.label)}</td></tr>`).join('')}</tbody></table></div>
@@ -1412,14 +1465,15 @@
     const running = job && job.status === 'running';
     const kind = p.demo_site ? 'Demonstration on public World Bank data' : p.demo ? 'Invented demonstration' : 'Project';
     const g = p.workflow, prog = g ? g.progress : null;
-    const mainBtn = g && !g.todo.length ? '<button class="btn primary" type="button" data-act="create-report">Create a report</button>'
+    // what has to run again is said in the card below, with its button; "Run workflow" is for what has not run yet
+    const mainBtn = outdated().rows.length && g && g.todo.every(k => stepState(k) === 'stale') && !running ? '' : g && !g.todo.length ? '<button class="btn primary" type="button" data-act="create-report">Create a report</button>'
       : `<button class="btn primary" type="button" data-act="run-workflow"${running ? ' disabled' : ''}>Run workflow</button>`;
     let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)}${g ? ' · ' + esc(g.title) : ''}${prog && prog.total ? ` · ${prog.up_to_date === prog.total ? (prog.total === 1 ? 'its calculation up to date' : `all ${prog.total} calculations up to date`) : `${prog.up_to_date} of ${prog.total} calculation${prog.total === 1 ? '' : 's'} up to date`}` : ''}${OV.data && OV.stamp === ovStamp() ? ` · <a href="#still-open" data-act="open-points">${OV.data.open_count} point${OV.data.open_count === 1 ? '' : 's'} open</a>` : ''}</p></div>
       <div class="acts">${mainBtn}
       <button class="btn" type="button" data-act="reveal" data-path="">Open the project folder</button></div></header><div class="page" style="padding-top:0">`;
     if (running) h += workingPanel() + '<div style="height:18px"></div>';
     else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
-    h += headline();
+    h += behindCard() + headline();
     h += `<div class="ov-wrap"><div class="ov-site"><div id="sitemap" class="sitemap" role="img" aria-label="Map of the site. Press to open the site map."></div>
       <section class="card mods-ov"><h2>The project, module by module</h2>${modBoard()}</section></div></div>`;
     if (p.demo || p.demo_site) h += demoGuide() + '<div style="height:18px"></div>';
@@ -2622,6 +2676,8 @@
     const r = rec.result || {}, mapped = mayHaveMap(rec);
     let h = r.headline ? `<p class="headline" role="status">${esc(r.headline)}</p>` : '';
     if (rec.example) h = '<p class="note"><span class="chip">Invented data</span> An example run, to show what the tool gives. It is not part of any project.</p>' + h;
+    const old = standingOf(rec);
+    if (old.kind === 'stale') h = `<section class="card warnbox old-run"><h2>${ICON.warn}This result is out of date</h2><p class="note">${esc(old.why.join(' '))}</p><div class="links"><button class="btn" type="button" data-act="tool-again" data-tool="${esc(rec.tool)}"${job && job.status === 'running' ? ' disabled' : ''}>Run it again with the project as it stands</button></div></section>` + h;
     if ((r.tiles || []).length) h += `<div class="tiles">${r.tiles.map((t, i) => tile(esc(t.k), esc(t.v), esc(t.s || ''), i === 0)).join('')}</div>`;
     if ((r.cautions || []).length) h += card(`${ICON.warn}Check before relying on this`, list(r.cautions), 'warnbox');
     if (mapped) h += toolCanvas(rec, r);
@@ -2811,6 +2867,13 @@
       if (view === 'tool:' + j.tool) main.scrollTop = 0;      // the result stands at the top now
       return;
     }
+    if (j.update) {
+      behindSaid = j.status === 'error' ? j.error : ''; behindAlso.clear();
+      toast(j.kind === 'cancelled' ? 'Stopped. What had finished is kept.' : j.status === 'error' ? 'Not everything could be brought up to date.' : `${j.steps.length} result${j.steps.length === 1 ? '' : 's'} brought up to date in ${num(j.seconds, 0)} s.`, j.status === 'error' && j.kind !== 'cancelled');
+      if (toolResult) { try { toolResult = await api('/api/toolrun', { folder: toolResult.folder }); } catch (e) { /* the page keeps the run it shows */ } }
+      job = null; SM.cancelAsked = false; quietBar(); render(true);
+      return;
+    }
     if (j.status === 'error') {
       const failed = j.steps[j.done.length] || j.steps[0];
       lastError = { step: failed, steps: j.steps.slice(j.done.length), message: j.error, kind: j.kind || '', log: logLines.slice(-14) };
@@ -2925,6 +2988,11 @@
     const nb = e.target.closest('[data-notice]');
     if (nb) { noticeOpen = !noticeOpen; renderFoot(); const f = noticeOpen ? $('#notice .btn') : $('#foot [data-notice]'); if (f) f.focus(); return; }
     if (noticeOpen && !e.target.closest('#notice')) { noticeOpen = false; renderFoot(); }
+    const bb = e.target.closest('[data-behind]');
+    if (bb) { behindOpen = !behindOpen; renderFoot(); const f = behindOpen ? $('#behind .btn') : $('#foot [data-behind]'); if (f) f.focus(); return; }
+    const ba = e.target.closest('[data-behind-also]');
+    if (ba) { if (ba.checked) behindAlso.add(ba.dataset.behindAlso); else behindAlso.delete(ba.dataset.behindAlso); renderBehind(); const f = $(`#behind [data-behind-also="${ba.dataset.behindAlso}"]`); if (f) f.focus(); return; }
+    if (behindOpen && (!e.target.closest('#behind') || e.target.closest('[data-go]'))) { behindOpen = false; renderFoot(); }
     const tab = e.target.closest('[data-tab]');
     if (tab) { UI.tab = tab.dataset.tab === 'guide' ? 'guide' : 'inspect'; keepUI(); renderInspector(); renderTop(); const t = side.querySelector(`[data-tab="${UI.tab}"]`); if (t) t.focus(); return; }
     if (tb) {
@@ -3141,6 +3209,7 @@
     }
     else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; SEL = null; render(); });
     else if (what === 'runall') runSteps(ORDER);
+    else if (what === 'update-all') updateAll();
     else if (what === 'run-workflow' || what === 'run-workflow-again') {
       const go = buildings => act(() => {
         const W = S.project.workflow, again = what === 'run-workflow-again', todo = again || !W.todo.length ? W.items.filter(i => i.kind === 'calc').map(i => i.key) : W.todo;
@@ -3188,6 +3257,7 @@
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && menuOpen) { const was = menuOpen; menuOpen = null; renderMenu(); renderTop(); const b = topbar.querySelector(`[data-top="${was}"]`); if (b) b.focus(); return; }
+    if (e.key === 'Escape' && behindOpen) { behindOpen = false; renderFoot(); const b = $('#foot [data-behind]'); if (b) b.focus(); return; }
     if (e.key === 'Escape' && noticeOpen) { noticeOpen = false; renderFoot(); const b = $('#foot [data-notice]'); if (b) b.focus(); return; }
     const selEl = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-sel]');
     if (selEl && e.target === selEl) { e.preventDefault(); const [k, ...id] = selEl.dataset.sel.split(':'); select(k, id.join(':'), selEl.tagName === 'TR' ? 'table' : 'chart'); }

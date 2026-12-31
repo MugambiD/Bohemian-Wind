@@ -135,16 +135,13 @@ def missing(project, q: str, ids=None) -> dict:
     return _answer("missing", text + " (From the overview's fixed rules, not a guess.)", figs)
 
 
-def _tool(project, key: str, after: str = "") -> tuple:
-    """(the newest run of a tool in this project, its data, its run name, why it is out of date or ''). after: a step
-    whose newer run makes the tool's run old."""
+def _tool(project, key: str) -> tuple:
+    """(the run of a tool that counts in this project, its data, its run name, why it is out of date or '')."""
     from . import workflows  # noqa: PLC0415
     rec = workflows.latest_tool_run(project, key)
     if not rec:
         return None, {}, "", ""
-    at, step = str(rec.get("at") or ""), project.result(after) if after else None
-    old = f"{after} ran again on {step['at']}" if step and str(step.get("at") or "") > at else ""
-    return rec, (rec.get("result") or {}).get("data") or {}, f"{key} run {at}", old
+    return rec, (rec.get("result") or {}).get("data") or {}, f"{key} run {rec.get('at') or ''}", " ".join(rec.get("out_of_date") or [])
 
 
 def _short(name: str) -> str:
@@ -199,7 +196,7 @@ def uncertainty(project, q: str, ids=None) -> dict:
         text = f"No P75 or P90 is given: {u['why']}"
     else:
         text = f"1 sigma is {u['sigma_pct']['10_year']:.0f} % of the energy over ten years. The largest part: {_short(terms[0][0]).lower()}."
-    rec, d, brun, bold = _tool(project, "uncertainty_budget", "layout")
+    rec, d, brun, bold = _tool(project, "uncertainty_budget")
     if rec:
         figs.append(_fig(rec["result"].get("headline") or "Uncertainty budget run", brun, bold))
     return _answer("uncertainty", text + " Most of these terms are assumptions of the program, not findings of the site.", figs,
@@ -212,7 +209,7 @@ def losses(project, q: str, ids=None) -> dict:
         return _answer("losses", f"{INSUFFICIENT}: there is no layout yet.", insufficient=True, would_settle="A run of Layout and energy.")
     rows = sorted(lay.get("losses") or [], key=lambda r: -float(r["pct"]))
     figs = [_fig(f"Wakes: {lay['wake_loss_pct']:.1f} % (calculated)", run, stale)] + [_fig(f"{r['item']}: {float(r['pct']):g} % (assumed: {r['basis']})", run, stale) for r in rows if float(r["pct"])]
-    rec, d, brun, bold = _tool(project, "loss_budget", "layout")
+    rec, d, brun, bold = _tool(project, "loss_budget")
     if rec:
         figs.append(_fig(rec["result"].get("headline") or "Loss table run", brun, bold))
     return _answer("losses", f"Wakes take {lay['wake_loss_pct']:.1f} % and the other losses {lay['other_loss_pct']:.1f} %. The other losses come from the "
@@ -226,7 +223,7 @@ def wakes(project, q: str, ids=None) -> dict:
     worst = sorted((p for p in lay["positions"] if p.get("wake_loss_pct") is not None), key=lambda p: -p["wake_loss_pct"])[:3]
     figs = [_fig(f"Wake loss of the farm: {lay['wake_loss_pct']:.1f} % ({lay.get('wake_model_name') or lay['wake_model']})", run, stale)]
     figs += [_fig(f"{p['id']}: {p['wake_loss_pct']:.1f} %", run, stale) for p in worst]
-    rec, d, wrun, wold = _tool(project, "wake_study", "layout")
+    rec, d, wrun, wold = _tool(project, "wake_study")
     if rec:
         figs.append(_fig(rec["result"].get("headline") or "Wake study run", wrun, wold))
     settle = "" if rec and not wold else "'What the wake loss rests on' (Design) adds other wind farms, calm and turbulent air, and blockage."
@@ -313,8 +310,8 @@ def noise(project, q: str, ids=None) -> dict:
 
 def parcels(project, q: str, ids=None) -> dict:
     """Which land matters most: from the project's own runs of the landowner tools, never a rank of its own."""
-    rec, d, run, old = _tool(project, "owner_change", "layout")
-    rec2, d2, run2, old2 = _tool(project, "signed_land", "layout")
+    rec, d, run, old = _tool(project, "owner_change")
+    rec2, d2, run2, old2 = _tool(project, "signed_land")
     figs, said = [], []
     owners = [o for o in d.get("owners") or [] if o.get("turbines_lost")]
     if owners:

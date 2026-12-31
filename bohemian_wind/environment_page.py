@@ -50,13 +50,11 @@ def tools(project) -> dict:
 
 
 def clock(project) -> dict | None:
-    """The stops on one clock, from the latest run of their tool, and whether a tool it rests on has run since."""
+    """The stops on one clock, from the run of their tool that counts, and whether it still stands."""
     rec = workflows.latest_tool_run(project, "stops_one_clock")
     if not rec:
         return None
-    newer = [t for t in ("wildlife_stops", "flicker_schedule", "noise_receptors") if (r := workflows.latest_tool_run(project, t)) and str(r.get("at") or "") > str(rec.get("at") or "")]
-    late = str((project.result("layout") or {}).get("at") or "") > str(rec.get("at") or "")
-    return {"at": rec.get("at") or "", "headline": rec["result"].get("headline") or "", "stale": bool(newer) or late, **rec["result"].get("data", {})}
+    return {"at": rec.get("at") or "", "headline": rec["result"].get("headline") or "", "stale": bool(rec.get("out_of_date")), **rec["result"].get("data", {})}
 
 
 def build(project, a: dict | None, b: bl.Baseline | None) -> dict:

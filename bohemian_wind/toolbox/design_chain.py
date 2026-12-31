@@ -90,7 +90,7 @@ def run(a: dict, out: Path, log) -> dict:
             return None
         log(f"--- {title} ---")
         try:
-            rec = run_tool(tool, {k: v for k, v in values.items() if v not in (None, "")}, out=out / f"{i + 1} {title}", log=log)
+            rec = run_tool(tool, {k: v for k, v in values.items() if v not in (None, "")}, out=out / f"{i + 1} {title}", log=log, reuse=True)
         except (ToolError, ValueError, RuntimeError, OSError) as e:
             why[key] = str(e)
             log(f"  {title}: {e}")

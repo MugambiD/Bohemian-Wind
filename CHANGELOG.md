@@ -7,6 +7,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- **One list of what is out of date, and one button for all of it.** Move a turbine, change a setting or a cost, sign a parcel: the program names every result that rests on it, with the reason, on every screen. The roads, the grid, the costs and the cash flow used to look up to date. *Bring them up to date* runs them in the right order, and every earlier run is kept. The test is what a result was worked out from, and not when it ran: a calculation that gave the same again leaves the rest standing, and a turbine moved back finds its earlier results. `bohemian-wind update FOLDER` does it on the command line.
 - **ERA5 from open-meteo.com is read as it comes,** with its lines about the place, its units and its clock, wherever the program takes a long-term reference. It is the easiest way to ERA5, because it needs no account. `docs/methods/reference-data.md` says which model to choose there.
 - **A scenario or a draft can be deleted,** with a question first; `bohemian-wind layout delete` does the same on the command line. The one in use stays.
 - **A typical year for a mast that missed a calendar month.** *Layout and energy*, *Hour by hour*, now offers to fill the month from the long-term reference: hour by hour from ERA5 or another hourly series, else by the ratio of the monthly means. It is done only when you ask, every filled hour is marked as filled, and it can be taken out again. The yearly energy stays as it is.
@@ -15,6 +16,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The sizes of *Layout and energy* in *Turbines side by side*:** name one, such as `4.5 MW, 163 m rotor`, among your own turbines. It stands there with the curve that a layout uses for it.
 
 ### Changed
+- **After a small change, *From the layout to its cost* is quick.** It takes from its last run every stage that is asked the very same: a new cost or tariff needs no new search for the roads. The record of a stage says from which run it was taken.
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed

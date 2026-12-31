@@ -64,14 +64,14 @@ def test_every_stage_of_the_chain_stands_in_it_with_the_figures_of_its_run(proje
     assert {f: f.stat().st_mtime_ns for f in marks} == marks                      # nothing was run again
 
 
-def test_a_run_for_another_project_or_on_invented_data_or_before_the_layout_stays_out(project, tmp_path):
+def test_a_run_for_another_project_or_on_invented_data_or_for_other_places_stays_out(project, tmp_path):
     folder = project.folder / "tools" / "design_chain_20260101-000000"
     kept = {}
     for f in folder.glob("*/run.json"):
         kept[f] = f.read_text(encoding="utf-8")
     try:
         roads, soil, base = (next(f for f in kept if json.loads(kept[f])["tool"] == k) for k in ("access_roads", "earthworks", "foundations"))
-        for f, change in ((roads, {"at": "2000-01-01 00:00:00"}), (soil, {"example": True}), (base, None)):
+        for f, change in ((roads, {"rests_on": {"given": {"turbines": "another place"}}}), (soil, {"example": True}), (base, None)):
             r = json.loads(kept[f])
             if change is None:
                 r["inputs"]["project"] = str(tmp_path)
@@ -79,9 +79,10 @@ def test_a_run_for_another_project_or_on_invented_data_or_before_the_layout_stay
                 r.update(change)
             f.write_text(json.dumps(r), encoding="utf-8")
         now, older, _ = works.runs(project)
-        assert older == ["Roads to the turbines"] and not {"access_roads", "earthworks", "foundations"} & set(now)
+        rest_on_them = ["Quantities of the civil works", "Capital and yearly costs", "Cash flow"]
+        assert older == ["Roads to the turbines", *rest_on_them] and not {"access_roads", "earthworks", "foundations", "cost_table", "cash_flow"} & set(now) and "grid_connection" in now
         text = words(works.works_costs(project, tmp_path / "w.docx"))
-        assert "Left out, because made before the present layout: Roads to the turbines" in text and "Not worked out for this layout" in text
+        assert f"Left out, because out of date: Roads to the turbines, {', '.join(rest_on_them)}." in text and "Not worked out for this layout" in text
     finally:
         for f, t in kept.items():
             f.write_text(t, encoding="utf-8")

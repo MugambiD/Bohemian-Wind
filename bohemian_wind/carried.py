@@ -45,17 +45,18 @@ FAMILIES = {
 MADE = {t: {"quantities": ("design_chain", "quantities.csv"), "civil_bill": ("design_chain", "4 Civil quantities/bill_of_quantities.csv")} for t in ("cost_table", "cash_flow", "economics_study")}
 # the clock of a series goes with the series, and with no other
 CLOCK_OF = {"generation_utc_offset_h": "generation", "demand_utc_offset_h": "demand", "solar_utc_offset_h": "solar"}
+MADE_HERE = ("tools", "layout", "layouts", "environment", "maps", "runs", "reports", "longterm", "converted", "permitting", "decision", "terrain", ".set-aside")      # folders the program fills
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def _runs(project) -> dict:
     """{tool: the folder of its newest run in the project}; runs on invented data are passed over."""
-    from . import workflows  # noqa: PLC0415
-    out = {}
+    from . import standing  # noqa: PLC0415
+    now, out = standing.now(project), {}
     for t in sorted({t for f in FAMILIES.values() for t in f}):
-        rec = workflows.latest_tool_run(project, t)
-        if rec:
-            out[t] = rec
+        got = now.run_of(t)
+        if got:
+            out[t] = got[1]
     return out
 
 
@@ -66,14 +67,17 @@ def _when(rec: dict) -> str:
 
 
 def _file(project, path: str) -> str | None:
-    """A file of the user's own that still is where it was, or was found after a move. Not one of the project: that one comes from the
-    project itself, as it stands now."""
+    """A file of the user's own that still is where it was, or was found after a move. Not one that the program made in the project: that one
+    comes from the project itself, as it stands now. A cost table that somebody keeps in the project's folder is his own."""
     from . import places  # noqa: PLC0415
     p = Path(path)
     if not p.exists():
         p = places.look(project, path) or p
     try:
-        return None if not p.exists() or p.resolve().is_relative_to(project.folder.resolve()) else str(p)
+        if not p.exists():
+            return None
+        inside = p.resolve().relative_to(project.folder.resolve()).parts if p.resolve().is_relative_to(project.folder.resolve()) else ()
+        return None if len(inside) > 1 and inside[0] in MADE_HERE else str(p)
     except OSError:
         return None
 
@@ -131,11 +135,10 @@ def of(project, tool: str, own=()) -> tuple:
         values.pop("line_km", None), said.pop("line_km", None)
     if values.get("alternatives"):
         values.pop("length_km", None), said.pop("length_km", None)
-    at = str((project.result("layout") or {}).get("at") or "")
+    from . import standing  # noqa: PLC0415
+    now = standing.now(project)
     for key, (t, name) in made.items():
         rec = runs.get(t)
-        if key not in own and rec and str(rec.get("at") or "") > at and not project.stale_reason("layout"):      # worked out for the layout of now, and for no other
-            f = Path(str(rec.get("folder") or "-")) / name
-            if f.is_file():
-                values[key], said[key] = str(f), f"Made by {_when(rec)}"
+        if key not in own and rec and now.file_stands(rec, name):               # worked out for the layout of now, and for no other
+            values[key], said[key] = str(Path(str(rec["folder"])) / name), f"Made by {_when(rec)}"
     return values, said

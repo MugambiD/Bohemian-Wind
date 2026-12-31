@@ -140,7 +140,7 @@ def flow_points(project) -> list:
     if not mp or project.stale_reason("map"):
         return []
     out = []
-    fresh = lambda rec: bool(rec) and (rec.get("at") or "") >= (mp.get("at") or "")  # noqa: E731
+    fresh = lambda rec: bool(rec) and not rec.get("out_of_date")  # noqa: E731
     rec = workflows.latest_tool_run(project, "flow_compare")
     d = ((rec or {}).get("result") or {}).get("data") or {}
     if fresh(rec) and float(d.get("look_share_pct") or 0) >= LOOK_SHARE_PCT:

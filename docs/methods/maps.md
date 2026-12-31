@@ -18,7 +18,7 @@ One map stands on every page that has a place on it: the site map, the module pa
 | Land parcels | the parcel file a tool of the project used last | by the state of the agreement, as your file says it |
 | Homes, noise and shadow flicker at homes | the homes in use; the last screening | the figures of the screening; within, over with the allowance, and over the level differ in colour and in form |
 | Lines of equal noise | the settings of the last screening | the same method, worked out on the terrain grid |
-| Roads, cables, the line to the grid, candidate masts, blade tips in view | the newest run of the tool that makes each | as the tool wrote them |
+| Roads, cables, the line to the grid, candidate masts, blade tips in view | the run of the tool that makes each: the newest that is up to date, else the newest | as the tool wrote them |
 
 Where a project has no terrain yet, the layers stand on a plain ground with a scale. A tool on files of your own takes the terrain that is on the computer already, and asks for none.
 

@@ -1051,6 +1051,10 @@ class Project:
             summary["based_on"]["buildings"] = (self.result("buildings") or {}).get("at")
         if step == "pack":              # the screening is in the pack only when it was up to date
             summary["based_on"]["environment"] = (self.result("environment") or {}).get("at") if self.status("environment") == "done" else None
+        from . import standing  # noqa: PLC0415
+        if step in standing.STEP_READS:
+            now = standing.Now(self)
+            summary[standing.KEPT_AS] = {k: now.part(k) for k in standing.STEP_READS[step]}
         if step in FEEDS:
             summary["inputs"] = self.inputs(step)
             summary["settings_used"] = copy.deepcopy(FEEDS[step](self.s))       # kept with the result: the settings may change after it
@@ -1107,11 +1111,29 @@ class Project:
                 return "The noise and shadow flicker screening changed after the pack was built."
         for n, at in based.items():
             if (self.result(n) or {}).get("at") != at:
+                if n in STEPS and self.stale_reason(n, memo):
+                    return f"It rests on '{STEP_NAMES[n]}', which is out of date."
+                changed = self._changed_for(step, r)
+                if changed == []:                              # it ran again, and what this step takes from it is what it was
+                    continue
+                if changed:
+                    return changed[0]
                 return ("The buildings from open data were fetched or removed after it ran." if n == "buildings"
                         else f"'{STEP_NAMES[n]}' was run again after it.")
             if n in STEPS and self.stale_reason(n, memo):
                 return f"It rests on '{STEP_NAMES[n]}', which is out of date."
         return None
+
+    def _changed_for(self, step: str, r: dict) -> list | None:
+        """What a step takes from the calculations before it and is not what it was when the step ran, each in a sentence (standing.py). None
+        for a result from before the marks were kept."""
+        from . import standing  # noqa: PLC0415
+        marks = r.get(standing.KEPT_AS)
+        if not marks or step not in standing.STEP_READS:
+            return None
+        now = standing.Now(self)
+        changed = [standing.has_changed(k) for k, v in marks.items() if now.part(k) != v]
+        return changed if changed or all(v is not None for v in marks.values()) else None      # a part that could not be read then says nothing
 
     def status(self, step: str, memo: dict | None = None) -> str:
         """'done', 'stale' (out of date: see stale_reason), 'ready' or 'blocked'."""

@@ -16,11 +16,10 @@ not for financing decisions.
 """
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
-from . import checked, modules
+from . import checked, modules, standing
 from .reporting import REPORTS
 
 CALCS = ("data", "longterm", "map", "layout", "environment")     # the project's calculations, in order
@@ -165,33 +164,20 @@ def choose(project, key: str, steps: list | None = None) -> dict:
 # ---------- what has been run ----------
 
 def latest_tool_run(project, tool_key: str) -> dict | None:
-    """The newest record of a tool run inside the project folder (tools/<tool>_<time>/run.json). A run on a tool's
-    invented data says nothing about the project and is passed over."""
-    from . import places  # noqa: PLC0415
-    from .toolbox import is_example  # noqa: PLC0415
-    folder = project.folder / "tools"
-    if not folder.is_dir():
-        return None
-    for d in sorted(folder.glob(f"{tool_key}_*"), reverse=True):
-        try:
-            rec = json.loads((d / "run.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not is_example(rec):
-            return places.at_home(rec, d)
-    return None
+    """The record of the run of a tool that counts in this project (tools/<tool>_<time>/run.json): the newest one that still stands, else the
+    newest. "out_of_date": why it no longer stands, an empty list when it does (standing.py). A run on a tool's invented data says nothing
+    about the project and is passed over."""
+    got = standing.now(project).run_of(tool_key)
+    rec = standing.whole(got[1]) if got else None
+    return {**rec, "out_of_date": got[2]} if rec else None
 
 
 def lineup_state(project) -> str:
-    """The model comparison as a calculation: done, stale (the wind map or the layout ran since), ready or blocked."""
-    mp, lay = project.result("map"), project.result("layout")
-    if not mp:
+    """The model comparison as a calculation: done, stale, ready or blocked."""
+    if not project.result("map"):
         return "blocked"
-    rec = latest_tool_run(project, "model_lineup")
-    if not rec:
-        return "ready"
-    at = rec.get("at") or ""
-    return "stale" if (mp.get("at") or "") > at or (lay and (lay.get("at") or "") > at) or project.stale_reason("map") else "done"
+    got = standing.now(project).run_of("model_lineup")
+    return "ready" if not got else "stale" if got[2] else "done"
 
 
 def _skipped(project, calc: str) -> bool:
@@ -272,8 +258,8 @@ def progress(project, key: str | None = None) -> dict:
 
 
 def _tool_state(project, tool_key: str) -> dict:
-    rec = latest_tool_run(project, tool_key)
-    return {"status": "done" if rec else "ready", "ran_at": (rec or {}).get("at")}
+    got = standing.now(project).run_of(tool_key)
+    return {"status": "ready", "ran_at": None} if not got else {"status": "stale" if got[2] else "done", "ran_at": got[1].get("at"), "why": got[2]}
 
 
 def _screen_state(project, k: str) -> dict:
@@ -351,7 +337,7 @@ def said(it: dict) -> str:
     if it["waits_for"]:
         return f"Needs: {it['waits_for']}"
     if it["kind"] == "tool":
-        return f"Run {it['ran_at'][:16]}" if it.get("ran_at") else "Not run"
+        return (f"Run {it['ran_at'][:16]}" + (", out of date" if it["status"] == "stale" else "")) if it.get("ran_at") else "Not run"
     if it["key"] == "scenarios":
         return f"{it['kept']} kept" if it.get("kept") else "None kept yet"
     return SAID[it["status"]]
@@ -419,21 +405,41 @@ def _from_the_project(project, tool_key: str) -> dict:
     return out
 
 
+# numbers of the layout: a run of before the marks were kept took them from the project
+OF_THE_LAYOUT = ("hub_m", "rotor_m", "farm_mw", "rated_mw", "capacity_mw", "turbine")
+
+
 def again(project, tool_key: str) -> dict:
-    """The inputs of a tool's newest run in this project, to run it once more: the project's own as they stand now, the files where they
-    are now. An input that this version does not know, or a file that is gone, is left out."""
+    """The inputs of a tool's run in this project, to run it once more: what the project gave it as it stands now, a file that another run made
+    from the run that counts now, the files of the user's own where they are now. What was typed for this run stays. An input that this version
+    does not know, or a file that is gone, is left out."""
     from . import places, toolbox  # noqa: PLC0415
-    rec = latest_tool_run(project, tool_key)
-    if not rec:
+    now = standing.now(project)
+    got = now.run_of(tool_key)
+    if not got:
         raise WorkflowError(f"“{toolbox.title(tool_key)}” has not run in this project.")
+    rec, given = got[1], _from_the_project(project, tool_key)
     kinds, out = {p["key"]: p["kind"] for t in toolbox.listing() if t["key"] == tool_key for p in t["params"]}, {}
+    marks = rec.get(standing.KEPT_AS)
     for k, v in (rec.get("inputs") or {}).items():
         if k not in kinds or v in (None, ""):
             continue
-        if kinds[k] in ("file", "folder"):
-            v = str(project.folder) if k == "project" else str(v) if Path(str(v)).exists() else str(places.look(project, str(v)) or "")
+        made = ((marks or {}).get("runs") or {}).get(k) or (standing._in_tools(project, v) if kinds[k] == "file" else None)      # noqa: SLF001
+        if k == "project":
+            v = str(project.folder)
+        elif k in given and (k in (marks.get("given") or {}) if marks else kinds[k] in ("file", "folder") and standing.home_file(project, v) or k in OF_THE_LAYOUT):
+            v = given[k]
+        elif made and k != "turbines":
+            tool, rest = (made["tool"], made["file"]) if isinstance(made, dict) else (made[0], made[2])
+            by = now.run_of(tool, True)
+            v = str(by[0] / rest) if by and (by[0] / rest).is_file() else str(v) if Path(str(v)).is_file() else ""
+        elif kinds[k] in ("file", "folder"):
+            v = str(v) if Path(str(v)).exists() else str(places.look(project, str(v)) or "")
         if v != "":
             out[k] = v
+    if marks is None or "turbines" in (marks.get("given") or {}):
+        if kinds.get("turbines") == "file" and "turbines" in out and "turbines" in given:
+            out["turbines"] = given["turbines"]
     return out
 
 

@@ -827,6 +827,22 @@ th.num .th-sort { justify-content: flex-end; width: 100%; }
 .notice-pop h2 { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
 .notice-pop p + p { margin-top: 8px; }
 .notice-pop .btn { margin-top: 12px; }
+/* what is out of date: the list scrolls, its button never leaves the screen */
+.behind-pop { width: min(620px, calc(100vw - 20px)); max-height: calc(100vh - var(--foot) - 90px); display: flex; flex-direction: column; }
+.behind-pop[hidden] { display: none; }
+.bh { list-style: none; margin: 10px 0 0; padding: 0; overflow: auto; min-height: 60px; border-top: 1px solid var(--line); }
+.bh li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.bh li > button { all: unset; cursor: pointer; font-weight: 650; color: var(--teal-light); }
+.bh li > button:hover { text-decoration: underline; }
+.bh li > button:focus-visible { outline: 2px solid var(--signal); border-radius: 4px; }
+.bh small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.bh .check { font-weight: 650; }
+.behind-pop .links { flex: none; }
+.behind-pop > .hint { flex: none; margin-top: 6px; }
+#foot .foot-btn.old { display: inline-flex; align-items: center; gap: 6px; color: var(--warning); }
+#foot .foot-btn.old svg { width: 13px; height: 13px; }
+.behind-card { margin-bottom: 18px; }
+.behind-card .links { margin-top: 12px; }
 .menu button.mi { flex-direction: column; gap: 1px; }
 #inspector .gw-next h3 { font-size: 12px; font-weight: 650; color: var(--muted); margin: 0 0 4px; }
 /* the notice is never cut: the other parts of the status line give way first (doc 60, A8) */

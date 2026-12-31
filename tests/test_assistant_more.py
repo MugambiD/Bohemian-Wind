@@ -88,7 +88,7 @@ def project(tmp_path_factory):
 def _file(p, key, at, data, headline="", example=False):
     d = p.folder / "tools" / f"{key}_{at.replace(' ', '-').replace(':', '')}"
     d.mkdir(parents=True, exist_ok=True)
-    (d / "run.json").write_text(json.dumps({"tool": key, "at": at, "example": example, "inputs": {}, "result": {"headline": headline, "data": data}}))
+    (d / "run.json").write_text(json.dumps({"tool": key, "at": at, "example": example, "inputs": {"project": str(p.folder)}, "result": {"headline": headline, "data": data}}))
     return d
 
 
@@ -127,7 +127,7 @@ def test_a_tools_own_run_is_quoted_and_an_old_one_says_so(project):
     assert f["text"] == "Neighbours take another 3.0 %." and not f["out_of_date"] and "Other wind farms" not in r["answer"]
     _file(project, "loss_budget", "2001-01-01 00:00:00", {}, "The losses take 17 %.")
     r = assistant.ask(project, "Where do the losses come from?")
-    assert next(f for f in r["figures"] if f["run"].startswith("loss_budget"))["out_of_date"].startswith("layout ran again")
+    assert next(f for f in r["figures"] if f["run"].startswith("loss_budget"))["out_of_date"].startswith("It was made before “Layout and energy” ran last")
 
 
 def test_the_record_and_its_weak_sensors(project):

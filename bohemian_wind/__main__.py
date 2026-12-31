@@ -5,6 +5,7 @@
     python -m bohemian_wind desktop              as an installed program: no console, one copy, its own window (--quit stops it)
     python -m bohemian_wind demo FOLDER          a demonstration on public data in FOLDER, every step run (--site, --invented)
     python -m bohemian_wind run FOLDER [STEP..]  run steps of a project (default: all six)
+    python -m bohemian_wind update FOLDER        what is out of date and why, and all of it brought up to date in order (--list, --only KEY)
     python -m bohemian_wind workflows [FOLDER]   the workflows by goal, or where a project's workflow stands (run --workflow NAME)
     python -m bohemian_wind modules [FOLDER]     the twelve modules and what is in each, or where a project stands in them
     python -m bohemian_wind earlier FOLDER       the results a calculation had before it was run again
@@ -33,7 +34,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports", "cfd", "restrictions")
+            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "modules", "earlier", "reports", "cfd", "restrictions", "update")
 
 
 def main(argv=None) -> int:
@@ -63,6 +64,9 @@ def main(argv=None) -> int:
     if argv[0] == "bench":
         from .bench import main as bench_main
         return bench_main(argv[1:])
+    if argv[0] == "update":
+        from .standing import main as update_main
+        return update_main(argv[1:])
     if argv[0] == "workflows":
         from .workflows import main as workflows_main
         return workflows_main(argv[1:])

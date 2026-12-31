@@ -13,8 +13,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 pytest.importorskip("docx")
-from bohemian_wind import demo, methods, reporting, toolbox, workflows  # noqa: E402
+from bohemian_wind import demo, reporting, toolbox, workflows  # noqa: E402
 from bohemian_wind.reports import works  # noqa: E402
+from bohemian_wind import methods  # noqa: E402
 from test_works_report import chain_run, words  # noqa: E402
 
 quiet = lambda *a, **k: None  # noqa: E731
@@ -32,10 +33,11 @@ def made(tmp_path_factory):
 
 
 def as_0_8_0_left_it(p, losses=None) -> None:
-    """The records as that version wrote them: no number of a method, no project among the inputs of the cables and the line."""
+    """The records as that version wrote them: no number of a method, no marks, no project among the inputs of the cables and the line."""
     for f in sorted((p.folder / "tools").glob("design_chain_*/*/run.json")):
         r = json.loads(f.read_text(encoding="utf-8"))
-        r.pop("method", None)
+        for k in ("method", "rests_on", "result_mark"):
+            r.pop(k, None)
         if r["tool"] in (CABLES, LINE):
             r["inputs"].pop("project", None)
             r["versions"]["bohemian_wind"] = "0.8.0-dev"

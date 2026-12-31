@@ -55,7 +55,7 @@ def test_a_changed_input_and_a_missing_one_are_said(tmp_path):
     rec, derating = _first(tmp_path)
     derating.write_text("temperature_c,max_power_pct\n30,100\n40,50\n", encoding="utf-8")
     r = again(tmp_path / "first", tmp_path / "second")
-    assert not r["data"]["same"] and r["data"]["inputs_changed"][0][0] == "High-temperature derating" and "an input file changed" in r["headline"]
+    assert not r["data"]["same"] and r["data"]["inputs_changed"][0][0] == "High-temperature derating" and "what it was worked out from has changed" in r["headline"]
     derating.unlink()
     with pytest.raises(toolbox.ToolError, match="no longer there"):
         again(tmp_path / "first", tmp_path / "third")

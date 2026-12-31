@@ -31,7 +31,7 @@ _FOLDER = {"type": "string", "description": "The project folder (the one that ho
 TOOLS = [
     {"name": "project_status",
      "description": "The state of a Bohemian Wind project: its name, each of its calculations with its status (done, out of "
-                    "date, ready, waiting), when it ran and why it is out of date. Start here.",
+                    "date, ready, waiting), when it ran and why it is out of date, and the same for every tool that has run in it. Start here.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}, "required": ["folder"]}},
     {"name": "run_steps",
      "description": "Run steps of a project, in order: data, longterm, map, layout, environment, pack (default: all six). "
@@ -220,8 +220,10 @@ def call(name: str, args: dict) -> str:
         memo: dict = {}
         steps = [{"step": s, "status": project.status(s, memo), "ran_at": (project.result(s) or {}).get("at"),
                   "out_of_date_because": project.stale_reason(s, memo)} for s in STEPS]
+        from . import standing  # noqa: PLC0415
+        tools = [{"tool": r["key"], "title": r["title"], "status": r["state"], "ran_at": r["at"], "out_of_date_because": " ".join(r["why"]) or None} for r in standing.listing(project) if r["kind"] == "tool"]
         return jsonout.dumps({"name": project.s.get("name"), "folder": str(project.folder), "program_version": __version__,
-                           "steps": steps, "notice": APP_NOTICE}, indent=1, default=str)
+                           "steps": steps, "tools": tools, "notice": APP_NOTICE}, indent=1, default=str)
     if name == "run_steps":
         steps = [str(s) for s in (args.get("steps") or STEPS)]
         unknown = [s for s in steps if s not in STEPS]

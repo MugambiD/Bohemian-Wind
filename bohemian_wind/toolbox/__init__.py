@@ -266,10 +266,11 @@ def _out_of_reach(e: OSError) -> ToolError | None:
     return None
 
 
-def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None) -> dict:
+def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None, reuse: bool = False) -> dict:
     """Run a tool. Returns the record that is also written to <out>/run.json. stop: a function that says whether the
     user asked for a stop; solver programs then end at once, any other tool at the next line it writes to the log, and
-    the folder of the run is taken away.
+    the folder of the run is taken away. reuse: a run of the project that was asked the very same serves again (standing.py):
+    its record then says from which folder it was taken.
 
     The tool's function gets (inputs, out_folder, log) and returns a dict that may hold: "headline" (one sentence),
     "tiles" [{"k", "v", "s"}], "tables" [{"title", "head", "rows", "note"}], "notes", "cautions", "files"
@@ -297,8 +298,17 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
             raise words from e
         values = {**ex, **(values or {})}
     inputs = coerce(tool, values or {})
-    marks = {p.key: file_mark(inputs[p.key]) for p in tool.params if p.kind in ("file", "folder") and inputs.get(p.key)}
+    from .. import standing  # noqa: PLC0415
+    rests_on = None if example else standing.stamp(tool.key, inputs, out)             # before it starts: what it reads is what stands now
+    marks = {p.key: file_mark(inputs[p.key]) for p in tool.params if p.kind in ("file", "folder") and inputs.get(p.key) and not (rests_on and p.key == "project")}
     t0 = time.time()
+    asked = standing.question(tool.key, inputs, rests_on, tool.params)
+    before = standing.answered(tool.key, asked, out) if reuse else None
+    if before is not None:
+        log(f"  {tool.title}: worked out before with the very same inputs, taken from there.")
+        record = {**before, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "inputs": inputs, "input_files": marks, standing.KEPT_AS: rests_on}
+        (out / "run.json").write_text(jsonout.dumps(record, indent=1, default=str), encoding="utf-8")
+        return record
     said: list = []
     token = _REMARKS.set(said)
     try:
@@ -332,7 +342,8 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     record = {"tool": tool.key, "title": tool.title, "method": methods.number(tool.key), "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
               "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "example": bool(example), "inputs": inputs, "input_files": marks,
               "versions": _versions(), "models": {m: models.versions().get(m, "") for m in used} if used else {},
-              "label": tool.label, "notice": APP_NOTICE, "result": _jsonable(result)}
+              "label": tool.label, "notice": APP_NOTICE, **({standing.KEPT_AS: rests_on, "question": asked} if rests_on else {}), "result": _jsonable(result)}
+    record["result_mark"] = standing.result_mark(record["result"])
     (out / "run.json").write_text(jsonout.dumps(record, indent=1, default=str), encoding="utf-8")
     return record
 

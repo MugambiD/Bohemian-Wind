@@ -45,6 +45,10 @@ def _record(path, tool: str, title: str) -> dict:
 
 def _same_place(rec: dict, turbines: str, names: list) -> str:
     """Why a run cannot be used with these turbines, or ""."""
+    from .. import standing  # noqa: PLC0415
+    kept = ((rec.get(standing.KEPT_AS) or {}).get("given") or {}).get("turbines")
+    if kept and kept == standing.mark(standing.places_of(turbines)):      # the same places, whatever else stands in the file of the turbines
+        return ""
     was = (rec.get("input_files") or {}).get("turbines") or {}
     if was.get("sha256") and was["sha256"] == file_mark(Path(turbines))["sha256"]:
         return ""

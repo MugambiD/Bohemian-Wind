@@ -252,18 +252,18 @@ def topic(project, q: str, ids=None) -> dict:
 
 
 def standing(project, q: str, ids=None) -> dict:
-    """What has run, when, and what is out of date."""
-    from .project import STEP_NAMES  # noqa: PLC0415
+    """What has run, when, and what is out of date: the calculations and the tools, by the one list of the project (standing.py)."""
+    from . import standing as rests  # noqa: PLC0415
     figs, old, never = [], [], []
-    for k in ("data", "longterm", "map", "layout", "environment"):
-        r, run, stale = _run(project, k)
-        if not r:
-            never.append(STEP_NAMES[k])
+    for r in rests.listing(project):
+        if r["state"] == "none":
+            never.append(r["title"])
             continue
-        figs.append(_fig(f"{STEP_NAMES[k]}: run {str(r.get('at'))[:16]}", run, stale))
-        if stale:
-            old.append(f"{STEP_NAMES[k]} ({stale.rstrip('.')})")
-    text = "Nothing has been run yet." if not figs else "Every calculation that ran is up to date." if not old else f"Out of date: {'; '.join(old)}."
+        why = " ".join(r["why"])
+        figs.append(_fig(f"{r['title']}: run {str(r['at'])[:16]}", f"{r['key']} run {r['at']}", why))
+        if why:
+            old.append(f"{r['title']} ({why.rstrip('.')})")
+    text = "Nothing has been run yet." if not figs else "Everything that ran is up to date." if not old else f"Out of date: {'; '.join(old)}."
     if never and figs:
         text += f" Not run yet: {', '.join(never)}."
     return _answer("standing", text + (" Up to date says that a run matches its inputs, not that it is right." if figs else ""), figs)

@@ -168,15 +168,14 @@ def status(project, key: str | None = None):
                    "what the tables say.")
         works = _works(project) if k == "works_costs" and project.result("layout") else ({}, [], [])
         if k == "works_costs" and not why and not works[0]:
-            why = (("Every run of roads, foundations, cables, grid or costs in this project is older than the layout. " if works[1] else "")
+            why = (("Every run of roads, foundations, cables, grid or costs in this project is out of date. " if works[1] else "")
                    + "Needs a run of roads, foundations, cables, grid or costs for this layout: \"From the layout to its cost in one go\" makes them all.")
         if nomast and k in NOT_WITHOUT_MAST:
             why = NOT_WITHOUT_MAST[k]
         pts = baseline_points(project) if k in ("site_baseline", "restrictions_record") else open_points(project, stg, all_stages)
         based, made = "", _files(project, k)
-        newest = max((str((project.result(c["key"]) or {}).get("at") or "") for c in calcs), default="")
         written = [x for x in made if not x.startswith("runs/")]      # what a run itself left is of that run
-        older = bool(written and newest and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in written).strftime("%Y-%m-%d %H:%M:%S") < newest)
+        older = bool(written) and _older(project, k, calcs, written, tuple(works[0]) if k == "works_costs" else ())
         if k in ("site_baseline", "restrictions_record") and project.s["layout"].get("baseline_file"):
             based = f"Baseline {project.s['layout']['baseline_file'].rsplit('/', 1)[-1]}"
         elif k == "site_check" and _site_check(project):
@@ -191,6 +190,17 @@ def status(project, key: str | None = None):
                      "up_to_date": all(c["state"] == "done" for c in calcs), "open": len(pts), "open_points": [p for _, p in pts],
                      "files": made, "older": older, "can_create": not why, "why_not": why, "again": _again(works[2])})
     return rows[0] if key else rows
+
+
+def _older(project, key: str, calcs: list, written: list, tools: tuple) -> bool:
+    """Whether a report was written from other results than those of today. One that an earlier version wrote says only when: it is older when
+    a calculation it holds ran after it."""
+    from . import standing  # noqa: PLC0415
+    kept = (project.s.get("reports_made") or {}).get(key)
+    if kept:
+        return kept.get(standing.KEPT_AS) != standing.report_marks(project, key, [c["key"] for c in calcs], tools)
+    newest = max((str((project.result(c["key"]) or {}).get("at") or "") for c in calcs), default="")
+    return bool(newest and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in written).strftime("%Y-%m-%d %H:%M:%S") < newest)
 
 
 def _at(run_json) -> str:
@@ -385,7 +395,11 @@ def create(project, key: str, log=print) -> dict:
                 files.append(f"reports/Site_check_{s}_{extra}")
         files.insert(0, project.rel(target))
     log(f"{title}: " + ", ".join(files))
-    return {"key": k, "title": title, "files": files, "at": f"{datetime.now():%Y-%m-%d %H:%M:%S}"}
+    from . import standing  # noqa: PLC0415
+    at = f"{datetime.now():%Y-%m-%d %H:%M:%S}"
+    project.s.setdefault("reports_made", {})[k] = {"at": at, standing.KEPT_AS: standing.report_marks(project, k, [c["key"] for c in st["calculations"]], tuple(_works(project)[0]) if k == "works_costs" else ())}
+    project.save()
+    return {"key": k, "title": title, "files": files, "at": at}
 
 
 def main(argv, say=print) -> int:

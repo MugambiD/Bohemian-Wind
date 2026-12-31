@@ -73,8 +73,11 @@ def test_a_long_term_correction_older_than_the_data_is_not_used(tmp_path):
     assert p.warnings(p.climate()) == []
     p.s["results"]["longterm"]["cautions"] = ["Only 5 of the 12 calendar months were measured."]
     assert p.warnings(p.climate()) == ["Only 5 of the 12 calendar months were measured."]      # carried to the map and the energy
-    p.s["results"]["data"]["at"] = "2099-01-01 00:00:00"            # the mast data were checked again afterwards
-    assert p.status("longterm") == "stale"
+    p.s["results"]["data"]["at"] = "2099-01-01 00:00:00"            # the mast data were checked again afterwards, and gave the same
+    assert p.status("longterm") == "done"
+    climate = p.path(p.result("data")["climate"])
+    climate.write_text(json.dumps({**json.loads(climate.read_text(encoding="utf-8")), "mean_ws": 6.0}), encoding="utf-8")
+    assert p.status("longterm") == "stale" and p.stale_reason("longterm") == "The wind climate of the mast has changed since."
     with pytest.raises(ProjectError, match="Run Long-term correction again"):
         p.speed_scale()
 
@@ -132,9 +135,13 @@ def test_a_new_data_run_marks_later_steps_out_of_date(project, tmp_path):
     shutil.copytree(project.folder, copy)
     p = Project.open(copy)
     p.run("data", log=quiet)
+    assert {s: p.status(s) for s in ("data", "longterm", "map", "layout", "environment")} == dict.fromkeys(("data", "longterm", "map", "layout", "environment"), "done")      # the same records again
+    last = sorted(p.path("data").rglob("*.dat"))[-1]
+    last.unlink()                                                                   # and now fewer of them
+    p.run("data", log=quiet)
     assert p.status("data") == "done" and p.status("longterm") == "stale" and p.status("map") == "stale"
     assert p.status("layout") == "stale" and p.status("environment") == "stale"     # they rest on a map that is out of date
-    with pytest.raises(ProjectError, match=r"'Wind map' is out of date. 'Mast data' was run again"):   # nothing new is built on it
+    with pytest.raises(ProjectError, match=r"'Wind map' is out of date. The wind at the mast has changed since."):   # nothing new is built on it
         p.run("layout", log=quiet)
     with pytest.raises(ProjectError, match="Run Long-term correction again"):          # the old long-term mean belongs to the old data
         p.run("map", log=quiet)
@@ -430,7 +437,7 @@ def test_application_interface_and_its_locks(project, tmp_path, monkeypatch):
         lay = next(s for s in st["project"]["steps"] if s["key"] == "layout")
         assert lay["result"]["n_placed"] == 6 and lay["status"] == "done"
         env = next(s for s in st["project"]["steps"] if s["key"] == "environment")
-        assert env["status"] == "stale" and env["why"] == "'Layout and energy' was run again after it."      # the layout changed under it
+        assert env["status"] == "stale" and env["why"] == "The places of the turbines have changed since."      # the layout changed under it
         pack = next(s for s in st["project"]["steps"] if s["key"] == "pack")       # built without the screening, and knows it
         assert pack["status"] == "done" and pack["redo"] == ["environment"] and pack["result"]["environment_out_of_date"]
         assert json.loads(_call(url + "api/project", token=app.token, body={"action": "close"})[1])["project"] is None

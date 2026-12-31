@@ -103,6 +103,19 @@ def _example(folder: Path) -> dict:
     return {"run": rec["folder"]}
 
 
+def _of_the_project(first: dict, src: Path) -> list:
+    """What the run took from its project and is not what it was: [input, project, what]."""
+    from .. import standing  # noqa: PLC0415
+    from ..project import Project, ProjectError  # noqa: PLC0415
+    folder = (first.get("inputs") or {}).get("project") or standing.home_of(src)
+    if not first.get(standing.KEPT_AS) or not folder or not (Path(str(folder)) / "project.json").is_file():
+        return []
+    try:
+        return [["The project", Path(str(folder)).name, w] for w in standing.Now(Project.open(folder)).why(first)]
+    except ProjectError:
+        return []
+
+
 def run(a: dict, out: Path, log) -> dict:
     src = Path(a["run"])
     try:
@@ -125,6 +138,7 @@ def run(a: dict, out: Path, log) -> dict:
         same = now.get("sha256") == was.get("sha256") if "sha256" in was else now.get("fingerprint") == was.get("fingerprint")
         if not same:
             changed.append([label, p.name, "another content" if "sha256" in was else "files changed or saved again since"])
+    changed += _of_the_project(first, src)
     log(f"{tool.title}: once more, with the inputs of {first.get('at')} ...")
     second = run_tool(key, {k: v for k, v in inputs.items() if k in known}, out=out / "again", log=log)
     second = json.loads((out / "again" / "run.json").read_text(encoding="utf-8"))
@@ -138,10 +152,10 @@ def run(a: dict, out: Path, log) -> dict:
     rows = [[x["where"], fmt(x["first"]), fmt(x["again"]), "" if x["relative"] is None else f"{100 * x['relative']:.3g} %"] for x in d["different"]]
     common.write_csv(out / "differences.csv", ["where", "first", "again", "relative_difference"], [[x["where"], x["first"], x["again"], "" if x["relative"] is None else x["relative"]] for x in d["different"] + d["rounding"]])
     tables = ([{"title": "Figures and texts that differ", "head": ["Where in the result", "First", "Again", "Apart by"], "rows": rows[:200]}] if rows else []) + (
-        [{"title": "Input files that changed since", "head": ["Input", "File", "What"], "rows": changed}] if changed else []) + (
+        [{"title": "What changed since the first run", "head": ["Input", "File", "What"], "rows": changed}] if changed else []) + (
         [{"title": "Versions", "head": ["Program or package", "First", "Now"], "rows": moved}] if moved else []) + [{"title": "The files it made", "head": ["File", "Against the first run"], "rows": files}]
-    why = "an input file changed since" if changed else "the program or a package has another version" if moved else ""
-    cautions = ([f"{len(changed)} input file{'s' if len(changed) != 1 else ''} changed since the first run: it is not the same question any more."] if changed else []) + (
+    why = "what it was worked out from has changed since" if changed else "the program or a package has another version" if moved else ""
+    cautions = (["What the run was worked out from has changed since: it is not the same question any more."] if changed else []) + (
         [f"The first run had an input this version does not know, left out here: {', '.join(gone)}."] if gone else [])
     if not same and not why:
         cautions.append("Nothing in the inputs or the versions explains the difference. A calculation that is not repeatable is a fault: please report it.")

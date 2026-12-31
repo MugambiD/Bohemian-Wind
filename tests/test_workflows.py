@@ -5,7 +5,9 @@ the keys and names of the six home cards; a calculation an item needs is listed 
 workflow" runs only what is missing or out of date, in order, and never a report; choosing a workflow puts nothing out
 of date; a tool opened from a project starts with the project's files, which exist.
 Run: python -m pytest tests/test_workflows.py -q"""
+import json
 import re
+import shutil
 import socket
 import sys
 from pathlib import Path
@@ -294,16 +296,20 @@ def test_reports_from_the_command_line_the_assistant_and_a_project_left_on_the_p
     assert app.recent()[0]["last_view"] == "reports"
 
 
-def test_the_flow_report_is_written_before_any_layout(run_demo, monkeypatch):
+def test_the_flow_report_is_written_before_any_layout(run_demo):
     """Compare wind flow needs no layout: its report is written with no figure at the turbines (found by the browser
     walk of 22 Dec, where it stopped on a missing figure)."""
     from bohemian_wind import reporting
-    p = run_demo
-    rec = {"at": "2999-01-01 00:00:00", "folder": str(p.folder / "tools" / "model_lineup_none"),
+    p, folder = run_demo, run_demo.folder / "tools" / "model_lineup_29990101-000000"
+    rec = {"tool": "model_lineup", "at": "2999-01-01 00:00:00", "folder": str(folder), "inputs": {"project": str(p.folder)},
            "result": {"data": {"height_m": 120.0, "flow": [{"model": "Own linear flow model", "mean_ms": 7.1, "mean_at_turbines_ms": None,
                                                               "energy_gwh": None, "label": "Experimental"}], "wake": []},
                       "images": [], "cautions": []}}
-    monkeypatch.setattr(workflows, "latest_tool_run", lambda project, key: rec if key == "model_lineup" else None)
-    made = reporting.create(p, "flow", log=quiet)
+    folder.mkdir(parents=True)
+    (folder / "run.json").write_text(json.dumps(rec), encoding="utf-8")
+    try:
+        made = reporting.create(p, "flow", log=quiet)
+    finally:
+        shutil.rmtree(folder)
     html = (p.folder / made["files"][0]).read_text(encoding="utf-8")
     assert "Own linear flow model" in html and "7.10" in html and "None" not in html
