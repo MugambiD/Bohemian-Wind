@@ -35,10 +35,13 @@ def test_the_settings_are_open_until_the_step_has_run_and_the_users_choice_is_ke
         assert f"key === {key}" in summary                       # each step says in one line what it was run with
 
 
-def test_alternative_layouts_follow_the_results_of_step_4():
-    inputs = JS[JS.index("const INPUTS = {"):JS.index("function channelsEditor")]
-    results = JS[JS.index("function resultsFor"):JS.index("function viewStep")]
-    assert "layoutsCard()" not in inputs and "layoutsCard()" in results
+def test_everything_about_kept_layouts_stands_on_one_page():
+    """The layout's own page keeps it under a name and says how its homes stand; all that compares, copies and moves kept layouts is under Scenarios."""
+    page = JS[JS.index("function viewScenarios()"):JS.index("async function scenarioPreview")]
+    for part in ("sideTable(R)", "twoLayouts(c)", "byMetres()", 'data-scn="new"', 'id="scn-keep"'):
+        assert part in page, part
+    layout = JS[JS.index("function afterLayout(st)"):JS.index("function stepStage(key, st)")]
+    assert 'data-scn="keep"' in layout and 'data-run="environment"' in layout and "layoutsCard" not in JS
 
 
 def test_the_rail_fits_a_laptop_at_125_percent():

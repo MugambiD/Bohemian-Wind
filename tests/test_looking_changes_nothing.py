@@ -67,7 +67,8 @@ def test_every_answer_the_pages_ask_for_leaves_the_project_as_it_was(looked_at, 
     def pick_up(d) -> None:
         for x in d.get("layers") or []:
             if x.get("file"):
-                pictures.append(f"/mapfiles/{app.token}/{x['file']}" if x.get("where") == "scratch" else f"/files/{app.token}/{p['id']}/{x['file']}")
+                pictures.append(f"/mapfiles/{app.token}/{x['file']}" if x.get("where") == "scratch" else f"/mapmade/{app.token}/{p['id']}/{x['file']}" if x.get("where") == "made"
+                                else f"/files/{app.token}/{p['id']}/{x['file']}")              # a layer that is worked out when it is switched on is one of them
     for _ in range(2):                                                # twice: what was made the first time is found the second
         for path in ("state", "overview", "assumptions", "reports", "study", "background", "tools", "tools/more"):
             app.ask(path)
@@ -87,7 +88,7 @@ def test_every_answer_the_pages_ask_for_leaves_the_project_as_it_was(looked_at, 
         for look in ({"what": "features"}, {"what": "take-out", "key": a["categories"][0]["key"]}):
             app.ask("study/look", look)
         assert call(app.port, f"/preview/{app.token}/0")[0] in (200, 404)
-        assert len(pictures) > 10 and any("study_left" in x or "land_left" in x for x in pictures)
+        assert len(pictures) > 10 and any("study_left" in x or "land_left" in x for x in pictures) and any("/mapmade/" in x for x in pictures)
     for x in set(pictures):
         assert app.fetch(x), f"{x} could not be had"
     after = as_it_is(folder)

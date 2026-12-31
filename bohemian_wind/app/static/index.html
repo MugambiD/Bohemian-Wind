@@ -15,8 +15,9 @@
 <a class="skip" href="#main">Skip to the content</a>
 <div id="app">
   <header id="topbar" aria-label="Workspaces and actions"></header>
+  <div id="taskbar"></div>
   <div id="shell">
-    <nav id="rail" aria-label="Project explorer"></nav>
+    <nav id="rail" aria-label="Tasks and scenarios"></nav>
     <div class="split l" data-split="left" aria-hidden="true"></div>
     <main id="main" tabindex="-1"><p class="loading">Starting Bohemian Wind<br><small>The first start takes about a quarter of a minute.</small></p></main>
     <div class="split r" data-split="right" aria-hidden="true"></div>
@@ -25,6 +26,7 @@
   <footer id="foot" aria-label="Status"></footer>
 </div>
 <div id="menu" class="menu" hidden></div>
+<div id="taskmore" class="menu taskmore" hidden></div>
 <div id="notice" class="notice-pop" role="dialog" aria-label="Screening notice" hidden></div>
 <div id="behind" class="notice-pop behind-pop" role="dialog" aria-labelledby="behind-h" hidden></div>
 <div id="other" class="other" hidden></div>
@@ -36,6 +38,7 @@
 <script src="/static/map.js"></script>
 <script src="/static/baseline.js"></script>
 <script src="/static/parts.js"></script>
+<script src="/static/tasks.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

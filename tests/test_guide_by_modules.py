@@ -99,7 +99,7 @@ def test_the_guide_on_its_page(tmp_path, offline):
         p.run(calc, log=quiet)
     with on_screen.browser() as b, on_screen.Program(tmp_path / "user", p.folder) as app:
         page = on_screen.page_of(b, app.url)
-        page.click('[data-top="guide"]')
+        on_screen.panel(page, "guide")
         page.click(".gw-list > summary")                                              # on the overview the modules are one line until the user opens it
         page.wait_for_selector(".gw .gm")
         assert page.eval_on_selector_all(".gw-ws", "e => e.map(x => x.textContent)") == list(modules.WORKSPACES)
@@ -139,7 +139,7 @@ def test_with_nothing_missing_the_guide_points_to_the_first_open_question(tmp_pa
     first = review.overview(p)["next"]
     with on_screen.browser() as b, on_screen.Program(tmp_path / "user", p.folder) as app:
         page = on_screen.page_of(b, app.url)
-        page.click('[data-top="guide"]')
+        on_screen.panel(page, "guide")
         page.wait_for_selector(".gw-next")
         card = page.inner_text(".gw-next")
         assert first["what"] in card and first["why"] in card and not page.query_selector('#inspector [data-act="run-workflow"]')

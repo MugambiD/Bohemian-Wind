@@ -62,11 +62,11 @@ def test_every_item_of_every_workflow_opens_something_real():
     assert workflows.KEYS == ("explore", "measure", "flow", "farm", "impact", "compare", "own")
 
 
-def test_the_workflows_are_the_home_cards():
-    tasks = JS[JS.index("const TASKS = ["):JS.index("function needPanel")]
-    cards = re.findall(r"\{ key: '([a-z]+)', icon: '[a-z]+', ws: '[A-Za-z]+', title: '([^']+)', text: '([^']+)'", tasks)
-    assert [(k, t) for k, t, _ in cards] == [(w["key"], w["title"]) for w in workflows.WORKFLOWS[:6]]
-    assert [x for _, _, x in cards] == [w["text"] for w in workflows.WORKFLOWS[:6]]      # the same words on the card and in the guide
+def test_the_goals_of_the_guide_come_from_the_program():
+    guide = JS[JS.index("function guidePanel"):JS.index("function selected()") if JS.index("function selected()") > JS.index("function guidePanel") else JS.index("function placePanel")]
+    assert "W.map(w =>" in guide and "esc(w.title)" in guide
+    for w in workflows.WORKFLOWS:                                                        # and are typed nowhere a second time
+        assert w["text"] not in JS, w["key"]
 
 
 def test_a_calculation_an_item_needs_comes_first_and_run_workflow_runs_only_what_is_missing(tmp_path, monkeypatch):

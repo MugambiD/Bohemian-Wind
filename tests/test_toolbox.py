@@ -137,6 +137,7 @@ def test_every_tool_is_a_command_and_an_assistant_tool(tmp_path, capsys):
 
 
 def test_the_screen_has_the_guided_path_first_and_the_toolbox_as_a_door():
-    js = (Path(toolbox.__file__).parents[1] / "app" / "static" / "app.js").read_text("utf-8")
-    assert "let view = 'home'" in js and 'data-go="toolbox"' in js and "function viewTool(" in js
+    static = Path(toolbox.__file__).parents[1] / "app" / "static"
+    js, way = (static / "app.js").read_text("utf-8"), (static / "tasks.js").read_text("utf-8")
+    assert "let view = 'home'" in js and "['guided', 'Guided']" in way and "kit.open('toolbox')" in way and "function viewTool(" in js
     assert "/api/tool'" in js and "Try it with invented data" in js and "never limit who may use it" in js

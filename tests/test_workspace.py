@@ -1,6 +1,6 @@
 """The adaptive workspace, first part: the design system (doc 60: the Studio look, teal on a soft grey plane, the
-computer's own typeface, line icons, light and dark), the frame (top bar, panels, status line), the home screen with
-its six tasks, the canvas with one selection across map, chart
+computer's own typeface, line icons, light and dark), the frame (top bar, the bar of the task, panels, status line), the
+first page with its four jobs and the sixteen tasks, the canvas with one selection across map, chart
 and table, and the ways on when something is missing or a run does not finish.
 The interface is plain JavaScript and CSS: these tests read them, and run the application's own code behind them.
 Run: python -m pytest tests/test_workspace.py -q"""
@@ -22,6 +22,7 @@ from bohemian_wind.project import STEPS, ProjectError  # noqa: E402
 STATIC = Path(server.STATIC)
 JS = (STATIC / "app.js").read_text("utf-8")
 MAP = (STATIC / "map.js").read_text("utf-8")
+WAY = (STATIC / "tasks.js").read_text("utf-8")
 CSS = (STATIC / "app.css").read_text("utf-8")
 PAGE = (STATIC / "index.html").read_text("utf-8")
 quiet = lambda m: None  # noqa: E731
@@ -92,15 +93,18 @@ def test_line_icons_take_the_place_of_emoji_and_stray_glyphs():
 # ---------- the frame and the home screen ----------
 
 def test_the_frame_has_a_top_bar_two_panels_that_fold_a_canvas_and_one_status_line():
-    for part in ('id="topbar"', 'id="rail"', 'id="main"', 'id="inspector"', 'id="foot"', 'data-split="left"', 'data-split="right"'):
+    for part in ('id="topbar"', 'id="taskbar"', 'id="rail"', 'id="main"', 'id="inspector"', 'id="foot"', 'data-split="left"', 'data-split="right"'):
         assert part in PAGE
     top = JS[JS.index("function renderTop"):JS.index("function applyUI")]
-    # doc 60, A3: the four workspaces are menus; all tools, the guided workflow, undo, saved, export, the panels, the look
-    for part in ('data-top="ws:${w}"', 'data-go="toolbox"', "All modules", 'data-top="guide"', 'data-top="undo"', 'data-top="export"', 'data-top="left"',
-                 'data-top="right"', 'data-top="theme"', 'data-top="settings"', "Saved"):
+    # the four workspaces are menus; undo, saved, export, the inspector with the workflow, the look, the settings
+    for part in ('data-top="ws:${w}"', 'data-top="undo"', 'data-top="export"', 'data-top="right"', 'data-top="theme"', 'data-top="settings"', "Saved"):
         assert part in top
-    menus = JS[JS.index("function wsMenu("):JS.index("function placeMenu")]
-    assert "MODS().filter(m => m.workspace === w)" in menus and 'data-ws="${w}"' in menus      # built from the one list of modules
+    bar = WAY[WAY.index("function bar()"):WAY.index("const back = ")]
+    # the bar over every page: the list of tasks, where one is, the pages of the task, how much is shown, the map of everything
+    for part in ('data-top="left"', "tk-where", "tk-tabs", 'data-level="${k}"', "Site map"):
+        assert part in bar, part
+    menus = WAY[WAY.index("const pagesOf = "):WAY.index("const rail = ")]
+    assert "list().filter(t => t.workspace === w)" in menus and 'data-ws="${esc(w)}"' in menus and "${pagesOf(t)}" in menus      # built from the one list of tasks, with every page of each
     guide = JS[JS.index("function guidePanel"):JS.index("function renderInspector")]
     assert 'class="itabs"' in JS and 'data-act="run-workflow"' in guide and 'id="gw-pick"' in guide      # the workflow and its switch (doc 61)
     assert "const WSS = ['Explore', 'Measure', 'Design', 'Decide'];" in JS and tuple(toolbox.WORKSPACES) == ("Explore", "Measure", "Design", "Decide")
@@ -108,23 +112,25 @@ def test_the_frame_has_a_top_bar_two_panels_that_fold_a_canvas_and_one_status_li
     foot = JS[JS.index("function renderFoot"):JS.index("function renderTop")]
     for part in ("Saved locally", "Map background: terrain only", "Demo data", "Screening estimates", "Not for financing decisions", 'id="coords"', "Working:"):
         assert part in foot
-    assert re.search(r"#app \{[^}]*grid-template-rows: var\(--top\) minmax\(0, 1fr\) var\(--foot\)", CSS)
+    assert re.search(r"#app \{[^}]*grid-template-rows: var\(--top\) var\(--bar\) minmax\(0, 1fr\) var\(--foot\)", CSS)
     assert "localStorage.getItem('bw-ui')" in JS and "try {" in JS[JS.index("const UI = "):JS.index("const keepUI")]     # a failed store never stops the screen
 
 
-def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that_exists():
-    home = JS[JS.index("const TASKS = ["):JS.index("function viewWorkspace")]
-    assert "What would you like to do today?" in home
-    titles = re.findall(r"title: '([^']+)'", home)
-    assert titles == ["Explore a site", "Analyse wind data", "Compare wind flow", "Design a wind farm", "Noise and flicker", "Compare scenarios"]      # doc 60, Part B
-    tools = {t["key"] for t in toolbox.listing()}
-    for go in re.findall(r"'tool:([a-z_]+)'", home):
-        assert go in tools, go                                                  # a task never points at a tool that is not there
-    from bohemian_wind.app.server import App
-    for step in re.findall(r"step: '([a-z]+)'", home):
-        assert step in STEPS or step in App.VIEWS, step                        # a step of the guided path, or a project screen (scenarios)
-    for part in ('data-act="demo"', "modBoard()", "Or open any of the twelve modules", "Try a demonstration", 'data-panel="new"', 'data-panel="open"', 'data-act="resume"', "Recent projects"):
-        assert part in home
+def test_home_asks_one_question_and_each_of_the_four_jobs_reaches_something_that_exists():
+    from bohemian_wind import tasks
+    home = JS[JS.index("const viewName"):JS.index("function viewWorkspace")]
+    assert "What would you like to do today?" in home and "WAY.first()" in home and "WAY.board()" in home
+    tools = {f"tool:{t['key']}" for t in toolbox.listing()}
+    jobs = {j["key"]: j for j in tasks.jobs()}
+    assert list(jobs) == ["mast", "noise", "windmap", "existing"]
+    for j in jobs.values():
+        assert j["title"] not in JS + WAY and j["text"] not in JS + WAY, j["key"]          # their words come from the program
+        if j.get("opens"):
+            assert j["opens"] in tools, j["key"]                                          # a job never points at a tool that is not there
+        else:
+            assert j["shows"] in server.App.VIEWS and set(j["runs"]) <= set(STEPS), j["key"]
+    for part in ('data-act="demo"', "Or open any of the sixteen tasks", "Try a demonstration", 'data-panel="new"', 'data-panel="open"', 'data-act="resume"', "Recent projects"):
+        assert part in home, part
     assert "No account" in home
 
 
@@ -145,17 +151,17 @@ def test_every_tool_stays_reachable_from_the_screen_the_command_line_and_the_ass
 
 def test_the_canvas_shows_one_result_as_map_chart_or_table_with_one_selection():
     assert "const CANVAS = { map: ['map'], layout: ['map', 'chart', 'table'], environment: ['map', 'chart', 'table'] };" in JS
-    body = JS[JS.index("function canvasBody"):JS.index("function canvasBlock")]
+    body = JS[JS.index("function canvasBody"):JS.index("function select(")]
     assert "'turbine:' + p.id" in body and "'home:' + x.name" in body and "Wind at ${num(hub, 0)} m, m/s" in body      # a wind speed says its height
-    block = JS[JS.index("function canvasBlock"):JS.index("function select(")]
-    assert 'id="canvas-ev"' in block and "evidenceLine(evidenceFor(key))" in block          # label, run state and source once, above what they cover
+    block = JS[JS.index("function stepStage(key, st)"):JS.index("function earlierCard(key)")]
+    assert 'id="canvas-ev"' in block and "evidenceLine(evidenceFor(key))" in block          # label, run state and source once, under the figures they cover
     assert re.search(r"\.canvas-bar \{[^}]*position: sticky", CSS)
     sel = JS[JS.index("function applySelection"):JS.index("function renderMain")]
     assert "[data-sel]" in sel and "SM.m.choose(" in sel and "renderInspector()" in sel
     assert "pick: (kind, id, about) => select(kind, id, 'map', about)" in JS and "o.pick('turbine', one.id" in MAP and "'home' : 'place'" in MAP and "setView" in MAP[MAP.index("M.choose = "):][:1200]
     render = JS[JS.index("function renderMain"):JS.index("function render(")]
     assert "restoreDrafts()" in render and "applySelection('render')" in render            # drawn again, the screen keeps what was typed and chosen
-    assert "SEL = null" not in JS[JS.index("const wsb = "):JS.index("const task = ")]       # a change of workspace does not clear the selection
+    assert "SEL = null" not in JS[JS.index("const wsb = "):][:500]                          # a change of workspace does not clear the selection
     # the first press on the map does not move the page, or the click would miss the turbine
     assert "focus.call(el, { ...p, preventScroll: true })" in MAP[:MAP.index("L.map(el")]
 

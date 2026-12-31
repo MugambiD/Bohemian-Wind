@@ -73,9 +73,11 @@ def test_from_nothing_to_a_layout_that_keeps_every_distance(ridge, chrome, tmp_p
         # a desk baseline: the first line says that nobody has checked it, and the map shows it
         begin(page)
         text = page.inner_text(".basepage")
-        assert text.index("nobody has checked it on the ground") < text.index("First to look at") < text.index("What takes the land")
+        assert text.index("nobody has checked it on the ground") < text.index("First to look at") < text.index("What costs the most")
         seen = drawn(page, "baseline")
         assert seen["ink"] > 100 and seen["turbines"] == 10 and "study_left" in seen["on"]
+        on_screen.show(page, "table")                                          # the lists stand on the canvas, in place of the map
+        assert "What takes the land" in page.inner_text(".canvas")
         page.click('details[data-fold="base-absent"] > summary')
         rows = page.locator("tr[data-empty]")
         said = {rows.nth(k).get_attribute("data-empty"): rows.nth(k).inner_text() for k in range(rows.count())}
@@ -220,9 +222,9 @@ def test_a_place_can_be_chosen_while_the_map_is_brought_up_to_date(ridge, chrome
 
 
 def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_back(ridge, chrome, tmp_path):
-    """The form for a stated distance stands far below the map. "Choose a point on the map" used to leave the user between the
-    two, with another card opened above."""
-    inside = """q => { const m = document.querySelector('#main').getBoundingClientRect(), r = document.querySelector(q).getBoundingClientRect(); return r.top >= m.top - 1 && r.bottom <= m.bottom + 1; }"""
+    """The restrictions are a list, and it stands where the map would. "Choose a point on the map" brings the map, and the form comes back
+    with the point in it, with no other form opened."""
+    inside = """q => { const m = document.querySelector('#main').getBoundingClientRect(), x = document.querySelector(q), r = x && x.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= m.top - 1 && r.bottom <= m.bottom + 1; }"""
     with on_screen.Program(tmp_path, shutil.copytree(ridge, tmp_path / "projects" / "ridge"), **CUT) as app:
         page = on_screen.page_of(chrome, app.url, width=1366, height=768)
         page.evaluate(HOOK)
@@ -230,8 +232,7 @@ def test_the_map_comes_into_view_when_a_point_is_asked_for_and_the_form_comes_ba
         drawn(page, "baseline")
         part(page, "rules")
         page.click('details[data-fold="base-stated"] > summary')
-        page.evaluate("() => { const m = document.querySelector('#main'); m.scrollTop = m.scrollHeight; }")
-        assert not page.evaluate(inside, "#sitemap")                        # as far down as this the map is out of sight
+        assert page.locator(".canvas-body.in-table").count() == 1 and not page.evaluate(inside, "#sitemap")
         page.evaluate("() => document.querySelector('details[data-fold=\"base-stated\"] [data-base=\"draw\"]').click()")
         on_screen.until(lambda: page.evaluate(inside, "#sitemap"), 10, "the map in view")
         assert page.locator('details[data-fold="base-add"]').count() == 0       # no other form opened above
@@ -284,6 +285,7 @@ def test_the_page_says_what_a_feature_is_and_where_and_which_turbine_stands_outs
         page.evaluate(HOOK)
         on_screen.go(page, "baseline")
         new_figures(page, "revision 1")
+        on_screen.show(page, "table")
         page.wait_for_selector("tr[data-feature]", timeout=30_000)
         # the turbine outside is the first thing said, and the list says how far
         first = page.locator(".basefind li").first
@@ -310,6 +312,7 @@ def test_the_page_says_what_a_feature_is_and_where_and_which_turbine_stands_outs
             words = row.locator("td").first.inner_text()
             assert row.get_attribute("data-feature") in words and "of the middle of the site" in words
         # and on the map: what it is, with the ID under it
+        on_screen.show(page, "map")
         on_screen.appears(page, app, "() => !!window.__map && window.__map.el.isConnected && window.__map.data.layers.some(x => x.key === 'baseline:building_unknown')", 60, ".basepage")      # it comes after the list
         told = page.evaluate("""() => { const x = window.__map.data.layers.find(q => q.key === 'baseline:building_unknown'); return x.features.map(f => [f.properties.name, f.properties.category, f.properties.id]); }""")
         assert told and all(n == "" and c == "Building, use not known" and i in ids for n, c, i in told)
@@ -395,6 +398,7 @@ def test_a_click_is_not_lost_when_the_page_is_drawn_again_under_it(ridge, chrome
         on_screen.go(page, "baseline")
         page.click('[data-base="desk"]')
         new_figures(page, "revision 1")
+        on_screen.show(page, "table")
         on_screen.until(lambda: held or page.wait_for_timeout(50), 30, "the page did not ask for its features")
         button = page.locator('[data-base="out"]').first
         button.scroll_into_view_if_needed()
@@ -418,6 +422,7 @@ def test_what_somebody_saw_becomes_the_field_baseline_and_its_record(ridge, chro
     with on_screen.Program(tmp_path / "u", shutil.copytree(ridge, tmp_path / "u" / "projects" / "ridge"), **CUT) as app:
         page = on_screen.page_of(chrome, app.url)
         begin(page)
+        on_screen.show(page, "table")
         page.wait_for_selector('tr[data-feature="n201"]', timeout=30_000)
         page.select_option('tr[data-feature="n201"] [data-basec="is"]', "home")
         page.fill('tr[data-feature="n201"] [data-basec="note"]', "a family")
@@ -463,12 +468,17 @@ def test_the_page_uses_its_space_at_every_width(ridge, chrome, tmp_path):
                 page = on_screen.page_of(chrome, app.url, width, HEIGHT[width], theme)
                 on_screen.go(page, "baseline")
                 new_figures(page)
-                page.wait_for_selector("tr[data-feature]", timeout=30_000)
                 for key in PARTS:
                     part(page, key)
                     at = f"{key}, {width} px, {theme}"
                     if page.evaluate(FILLED) < 0.5:
                         wrong.append(f"{at}: the page is more than half empty")
+                    if key in ("there", "layout"):                      # these two open with the map, and their lists stand behind it
+                        page.wait_for_selector("#sitemap .leaflet-container, #sitemap.leaflet-container", timeout=30_000)
+                        wrong += [f"{at}, map: {f}" for f in page.evaluate(FAULTS, keys())]
+                        on_screen.show(page, "table")
+                    if key == "there":
+                        page.wait_for_selector("tr[data-feature]", timeout=30_000)
                     if key == "there":
                         page.click('tr[data-cat="stream"] [data-base="edit"]')
                         page.evaluate("() => document.querySelector('details[data-fold=\"base-absent\"] > summary').click()")

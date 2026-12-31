@@ -1,11 +1,9 @@
 /* Bohemian Wind: the interface. Plain JavaScript; the only library is the map (Leaflet, drawn by map.js), carried with the program.
-   The frame (doc 60): a light top bar (the name, the Explore, Measure, Design and Decide menus, All modules, the guided
-   workflow, undo, saved, export, the panels, light or dark, settings), a left panel (the project explorer with its
-   scenarios), the canvas in the middle (a map, a chart or a table of the same result), a right panel (the inspector:
-   what is selected, with its evidence; the guided workflow as its second tab) and one status line. Panels fold away;
-   what is selected stays selected everywhere.
-   One step per screen: where the step stands and its run button stay in view at the top, the settings are folded
-   into one line once the step has run, and what it found fills the page. */
+   The frame (doc 60): a light top bar (the name, the Explore, Measure, Design and Decide menus, undo, saved, export, the
+   panels, light or dark, settings), the task bar under it (the task, its pages, the level: tasks.js), a panel at the left
+   (the sixteen tasks and the scenarios) and one at the right (the inspector and the workflow), both folded away until they
+   are asked for, and one status line. A page with a map has one column for what is asked and what came out, and the map
+   takes all the rest. The map is one map for every page: its place, its layers and what is chosen on it stay. */
 (() => {
   'use strict';
 
@@ -22,8 +20,6 @@
   let lastError = null;    // {step, steps, message, kind, log}
   let ws = 'Explore';      // the workspace in view: it follows the screen that is open
   let SEL = null;          // what is selected, on the map, in the chart, in the table and in the right panel: {kind, id}
-  let need = null;         // the task chosen on the home screen that asks for something first
-  let pendingView = null;  // where a project opened from a task lands
   let menuOpen = null;     // 'export' or 'settings'
   const canvasMode = {};   // map, chart or table, per screen, as the user left it
   const DRAFT = {};        // what was typed into a field and not yet saved, per screen: kept while moving about
@@ -34,10 +30,9 @@
     Design: 'Map the wind over the terrain, place turbines, estimate energy and screen the homes for noise and shadow flicker.',
     Decide: 'Set the options side by side, review each stage and write the record and the reports.' };
   const UI = (() => { let u = {}; try { u = JSON.parse(localStorage.getItem('bw-ui') || '{}') || {}; } catch (e) { u = {}; }
-    return { left: u.left !== false, right: u.right !== false, lw: Number(u.lw) || 0, rw: Number(u.rw) || 0, ask: u.ask !== false,
+    const mine = u.v === 2;             // both panels start folded: what an earlier version kept of them does not count
+    return { v: 2, left: mine && !!u.left, right: mine && !!u.right, work: u.work !== false, level: u.level === 'advanced' ? 'advanced' : 'guided', lw: Number(u.lw) || 0, rw: Number(u.rw) || 0, ask: u.ask !== false,
       tab: u.tab === 'guide' ? 'guide' : 'inspect', theme: ['light', 'dark'].includes(u.theme) ? u.theme : 'auto' }; })();
-  if (window.innerWidth <= 1100) UI.right = false;                          // a laptop window opens with the explorer and the canvas
-  if (window.innerWidth <= 900) UI.left = false;                            // a narrow one with the canvas alone
   const keepUI = () => { try { localStorage.setItem('bw-ui', JSON.stringify(UI)); } catch (e) { /* the choice lasts for this window only */ } };
   // light or dark: the computer's own setting unless the switch in the top bar chose one
   const DARK_Q = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -220,7 +215,7 @@
   }
 
   // What the program found of a copy that ended in the middle of a CFD run or of a calculation, and has put in order: said once, until it is read.
-  const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card" role="status"><h2>${ICON.check}Put in order while opening</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}
+  const leftCard = () => S.left && S.left.length ? `<div class="page said"><section class="card notice" role="status"><div><h2>${ICON.check}Put in order while opening</h2>${S.left.map(t => `<p class="note">${esc(t)}</p>`).join('')}</div>
       <div class="links"><button class="btn small" type="button" data-act="left-seen">OK</button></div></section></div>` : '';
 
   // The project file is held open by another program: the result is kept beside it, and this says so until it could be put in (project.settle).
@@ -231,11 +226,11 @@
   const goneCard = () => {
     const G = ((S.project || {}).missing || []).filter(m => !AWAY.has(m.path));
     if (!G.length || !['home', 'data', 'longterm', 'map'].includes(view) || (job && job.status === 'running')) return '';
-    const one = G.length === 1;
-    return `<div class="page said" id="gone-files"><section class="card warnbox" role="status"><h2>${ICON.warn}${one ? `${esc(G[0].what.replace(/^./, c => c.toUpperCase()))} ${/files$/.test(G[0].what) ? 'are' : 'is'} not where ${/files$/.test(G[0].what) ? 'they were' : 'it was'}` : `${G.length} files are not where they were`}</h2>
-      <p class="note">The results you have stand. The next run of the step that reads ${one ? 'it' : 'them'} needs ${one ? 'it' : 'them'} again.${one ? '' : ' Show one of them, and those that lay beside it are found by the same move.'}</p>
-      <ul class="plain">${G.map((m, i) => `<li><b>${esc(m.what.replace(/^./, c => c.toUpperCase()))}</b><br><small>${esc(m.path)}</small><div class="links" style="margin:6px 0 8px"><button class="btn small${i ? '' : ' primary'}" type="button" data-act="show-file" data-path="${esc(m.path)}" data-kind="${m.kind}">Show where it is now</button></div></li>`).join('')}</ul>
-      <div class="links"><button class="btn quiet small" type="button" data-act="gone-later">Not now</button></div></section></div>`;
+    const one = G.length === 1, show = (m, i) => `<button class="btn small${i ? '' : ' primary'}" type="button" data-act="show-file" data-path="${esc(m.path)}" data-kind="${m.kind}">Show where it is now</button>`;
+    return `<div class="page said" id="gone-files"><section class="card warnbox notice" role="status"><div><h2>${ICON.warn}${one ? `${esc(G[0].what.replace(/^./, c => c.toUpperCase()))} ${/files$/.test(G[0].what) ? 'are' : 'is'} not where ${/files$/.test(G[0].what) ? 'they were' : 'it was'}` : `${G.length} files are not where they were`}</h2>
+      <p class="note">The results you have stand. The next run of the step that reads ${one ? 'it' : 'them'} needs ${one ? 'it' : 'them'} again.${one ? ` <small>${esc(G[0].path)}</small>` : ' Show one of them, and those that lay beside it are found by the same move.'}</p>
+      ${one ? '' : `<ul class="plain">${G.map((m, i) => `<li><span><b>${esc(m.what.replace(/^./, c => c.toUpperCase()))}</b><br><small>${esc(m.path)}</small></span>${show(m, i)}</li>`).join('')}</ul>`}</div>
+      <div class="links">${one ? show(G[0], 0) : ''}<button class="btn quiet small" type="button" data-act="gone-later">Not now</button></div></section></div>`;
   };
   async function showFile(path, kind) {
     const picked = await api('/api/pick', { kind, title: kind === 'folder' ? 'The folder, where it is now' : 'The file, where it is now' });
@@ -373,25 +368,18 @@
     return `<div class="field"><label for="${id}">${label}</label><select id="${id}" data-s="${section}" data-k="${key}"${o.rerender ? ' data-rerender="1"' : ''}>${options.map(([val, text]) => `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${o.help ? `<small>${o.help}</small>` : ''}</div>`;
   }
 
-  function layoutsCard() {
-    const LY = S.project.layouts || { kept: [], sets: [], compare: null }, L = S.project.layout;
-    const lay = stepOf('layout'), done = lay && lay.status === 'done';
-    const used = LY.sets.find(x => x.in_use);
-    const opt = (list, sel) => list.map(x => `<option value="${esc(x.key || x.name)}"${(x.key || x.name) === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
-    const drafts = LY.sets;
-    const rows = LY.kept.map(k => [`${esc(k.name)}${k.screened ? '' : ' <small>(kept without the screening)</small>'}<br><button class="btn" type="button" data-lay="use" data-name="${esc(k.name)}">Use its positions</button>`, num(k.turbines, 0), num(k.p50_gwh, 1)]);
-    const c = LY.compare;
-    const cmp = c ? `<div class="compare"><p class="note"><strong>${esc(c.headline)}</strong></p>
-        ${(c.warnings || []).map(w => `<p class="note">${ICON.warn}${esc(w)}</p>`).join('')}
+  // two kept layouts, turbine by turbine, with the files of the comparison
+  function twoLayouts(c) {
+    return !c ? '' : `<div class="compare"><p class="note"><strong>${esc(c.headline)}</strong></p>
+        ${(c.warnings || []).map(w => `<p class="note warn">${ICON.warn}${esc(w)}</p>`).join('')}
         ${table(['', esc(c.a), esc(c.b), 'Change', 'Change, %'], Object.entries(c.rows).map(([k, r]) => [esc(k), r.a == null && r.instead && r.instead[0] ? esc(r.instead[0]) : num(r.a, countOr2(k)), r.b == null && r.instead && r.instead[1] ? esc(r.instead[1]) : num(r.b, countOr2(k)), r.change == null ? '–' : (r.change > 0 ? '+' : '') + num(r.change, 2), r.change_pct == null ? '–' : (r.change_pct > 0 ? '+' : '') + num(r.change_pct, 2)]), [1, 2, 3, 4])}
         ${table(['Turbine', 'Moved, m', `Wake loss, %: ${esc(c.a)}`, esc(c.b), `Net, MWh: ${esc(c.a)}`, esc(c.b), 'Change, MWh'], c.turbines.map(t => [esc(t.id), t.in !== 'both' ? esc(t.in) : (t.moved ? num(t.moved_m, 0) : '–'), num(t.wake_loss_pct.a, 2), num(t.wake_loss_pct.b, 2), num(t.p50_mwh.a, 0), num(t.p50_mwh.b, 0), t.p50_mwh.change == null ? '–' : (t.p50_mwh.change > 0 ? '+' : '') + num(t.p50_mwh.change, 0)]), [1, 2, 3, 4, 5, 6])}
-        <div class="links" style="margin-top:12px">${(c.files || []).map(f => `<a class="btn" href="${fileUrl(f)}">${f.endsWith('.csv') ? 'Download the table' : 'Download the one-page comparison'}</a>`).join('')}</div></div>` : '';
-    return card('Alternative layouts', `<p class="hint">Keep the layout you have, copy it, move turbines, run Layout and energy, then Noise and shadow flicker again, and set the two side by side. The earlier layout stays as it was.</p>
-      ${used ? `<p class="note">The layout now takes the positions of <strong>${esc(used.name)}</strong> as given. <button class="btn" type="button" data-lay="design">Let the program place the turbines again</button></p>` : ''}
-      <div class="field"><label for="ly-name">Name</label><div class="with-btn"><input id="ly-name" type="text" placeholder="Layout A" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-lay="save"${done ? '' : ' disabled'}>Keep this layout</button></div>
-        <small>${done ? 'Keeps the positions, the energy and the screening as they stand now.' : 'Run Layout and energy first: there is no up-to-date layout to keep.'}</small></div>
-      ${LY.kept.length ? table(['Kept layout', 'Turbines', 'Net P50, GWh'], rows, [1, 2]) : ''}
-      ${drafts.length ? `<details class="more"${drafts.some(x => !x.kept) ? ' open' : ''}><summary>Copy a layout and move turbines</summary>
+        <div class="links" style="margin-top:12px">${(c.files || []).map(f => `<a class="btn" href="${fileUrl(f)}">${f.endsWith('.csv') ? 'Download the table' : 'Download the one-page comparison'}</a>`).join('')}</div></div>`;
+  }
+  // turbines moved by figures, for those who have them. By hand they are moved on the map of the layout
+  function byMetres() {
+    const drafts = (S.project.layouts || { sets: [] }).sets, opt = (list, sel) => list.map(x => `<option value="${esc(x.key || x.name)}"${(x.key || x.name) === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+    return !drafts.length ? '' : `<details class="card more" data-fold="by-metres"${settingsOpen['by-metres'] ? ' open' : ''}><summary><b>Copy a layout and move turbines by metres</b></summary><div style="margin-top:10px">
         <div class="row2"><div class="field"><label for="ly-from">Copy</label><select id="ly-from">${opt(drafts)}</select></div>
           <div class="field"><label for="ly-new">as</label><div class="with-btn"><input id="ly-new" type="text" placeholder="Layout B" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-lay="duplicate">Copy</button></div></div></div>
         <div class="row2"><div class="field"><label for="ly-set">Move a turbine of</label><select id="ly-set" data-lay-set="1">${opt(drafts, laySet)}</select></div>
@@ -399,11 +387,7 @@
         <div class="row2"><div class="field"><label for="ly-east">To the east, m</label><input id="ly-east" type="number" step="any" placeholder="0"><small>Negative is to the west.</small></div>
           <div class="field"><label for="ly-north">To the north, m</label><input id="ly-north" type="number" step="any" placeholder="0"><small>Negative is to the south.</small></div></div>
         <div class="links"><button class="btn" type="button" data-lay="move">Move it</button><button class="btn" type="button" data-lay="use-set">Use these positions for the layout</button></div>
-        <small>The positions are a GeoJSON file of points in the project's layouts folder: a GIS program can move them too.</small></details>` : ''}
-      ${LY.kept.length >= 2 ? `<div class="row2"><div class="field"><label for="ly-a">Compare</label><select id="ly-a">${opt(LY.kept, LY.kept[0].name)}</select></div>
-          <div class="field"><label for="ly-b">with</label><select id="ly-b">${opt(LY.kept, LY.kept[LY.kept.length - 1].name)}</select></div></div>
-        <div class="links"><button class="btn" type="button" data-lay="compare">Compare the two</button></div>` : ''}
-      ${cmp}`);
+        <small>The positions are a GeoJSON file of points in the project's layouts folder: a GIS program can move them too.</small></div></details>`;
   }
   function expectedCard() {
     const E = S.project.environment, sun = E.sunshine_share;
@@ -499,63 +483,35 @@
     'tool:parcels': 'Parcels and owners', 'tool:owner_change': 'If an owner leaves', 'tool:signed_land': 'Signed land only', 'tool:layout_search': 'Search for a layout', 'tool:turbine_count': 'How many turbines', 'tool:turbine_worth': 'What each turbine brings',
     'tool:layout_quiet_modes': 'Layout and quiet modes' })[i.key] || i.title;
 
-  // ---------- the left panel: the project, by module ----------
-  // Four workspaces, twelve modules, each with where the project stands in it; the module you are in shows what it
-  // holds. Then the kept scenarios, the one in use marked. With no project open the panel is not shown: the home
-  // screen has the tasks and the same twelve modules.
+  // ---------- the left panel: the sixteen tasks, each with where the project stands in it, and the kept scenarios ----------
   const STATUS_WORD = { done: 'Up to date', stale: 'Out of date', ready: 'Ready to run', blocked: 'Waiting for inputs', running: 'Calculating' };
   const stepState = key => (job && job.status === 'running' && (job.current || job.steps[0]) === key) ? 'running' : stepOf(key).status;
   function renderRail() {
     const p = S.project;
     if (!p) { rail.innerHTML = ''; return; }
-    const here = go => view === go ? ' aria-current="page"' : '';
-    const row = (go, icon, label, more = '') => `<button type="button" data-go="${go}"${here(go)}>${icon}<span class="lbl">${label}</span>${more}</button>`;
+    const row = (go, icon, label) => `<button type="button" data-go="${go}"${view === go ? ' aria-current="page"' : ''}>${icon}<span class="lbl">${label}</span></button>`;
     const kind = p.demo_site ? 'Demonstration on public data' : p.demo ? 'Invented demonstration' : shortPath(p.folder, 34);
-    const cur = inModule(view), curKey = cur ? cur.key : '';
     let h = `<div class="ex-head"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(kind)}</small><button type="button" class="linkish" data-act="close">Switch project</button></div>
-      <div class="ex">${row('home', ICON.home, 'Overview')}${row('sitemap', ICON.map, 'Site map')}</div>`;
-    const sub = i => {
-      const st = i.kind === 'calc' ? stepState(i.key) : modState(cur).ran && modState(cur).ran[i.key.slice(5)] ? 'done' : i.key === 'compare' && p.lineup ? 'done' : 'none';
-      return `<button type="button" class="sub" ${itemGo(i)}${here(ITEM_GO[i.key] || i.key)} title="${esc(i.title)}${i.kind === 'calc' ? ': ' + esc(STATUS_WORD[st] || '') : ''}"><span class="dot ${st}" aria-hidden="true"></span><span class="lbl">${esc(shortName(i))}</span>${i.kind === 'calc' ? `<span class="sr">, ${esc(STATUS_WORD[st] || '')}</span>` : ''}</button>`;
-    };
-    WSS.forEach(w => {
-      h += `<h2 class="ex-sec">${w}</h2><div class="ex">` + MODS().filter(m => m.workspace === w).map(m => {
-        const st = modState(m), open = m.key === curKey && view !== 'sitemap', go = modGo(m);
-        const run = job && job.status === 'running' && m.items.some(i => i.key === (job.current || job.steps[0]));
-        return `<button type="button" class="mod${open ? ' open' : ''}" data-go="${go}"${here(go)} aria-expanded="${open}" title="${esc(m.title)}: ${esc(st.text)}"><span class="dot ${run ? 'running' : st.state === 'part' ? 'ready' : st.state}" aria-hidden="true"></span><span class="lbl">${esc(m.short)}</span><span class="sr">, ${esc(st.text)}</span></button>`
-          + (open ? itemsOf(m).filter(i => i.key !== 'reports' && i.key !== 'sitemap').map(sub).join('') : '');
-      }).join('') + '</div>';
-    });
+      <div class="ex">${row('home', ICON.home, 'Overview')}${row('sitemap', ICON.map, 'Site map')}</div>${WAY.rail()}`;
     const T = p.scenarios || {}, R = T.scenarios || [], D = T.drafts || [];
     if (R.length || D.length) h += `<h2 class="ex-sec">Scenarios</h2><div class="ex">`
       + R.map(r => `<button type="button" data-go="scenarios" class="${r.current ? 'cur' : ''}" title="${r.current ? 'In use' : 'Kept: restore it in Scenarios, without running it again'}"><span class="dot ${r.current ? 'done' : 'none'}" aria-hidden="true"></span><span class="lbl">${esc(r.name)}</span>${r.current ? '<span class="tag">In use</span>' : ''}</button>`).join('')
       + D.map(d => `<button type="button" data-go="scenarios"><span class="dot draft" aria-hidden="true"></span><span class="lbl">${esc(d.name)}</span><span class="tag">Draft</span></button>`).join('') + '</div>';
-    h += `<div class="ex ex-foot">${row('toolbox', ICON.tools, 'All modules')}</div>`;
+    h += `<div class="ex ex-foot">${row('toolbox', ICON.tools, 'Expert toolbox')}</div>`;
     rail.innerHTML = h;
   }
 
-  // the way back up from a screen: its workspace and its module
-  const crumb = v => { const m = inModule(v); return m ? `<div class="step"><a href="#" data-ws="${m.workspace}">${m.workspace}</a> <span aria-hidden="true">›</span> <a href="#" data-go="${modGo(m)}">${esc(m.title)}</a></div>` : ''; };
-  // a module as a card: its question, where the project stands in it, and what it holds, each one click away. The card is as
-  // tall as that; a long list is folded and opens on request.
-  const FOLD_AT = 7, unfolded = new Set();
+  // a module as a card: its question, where the project stands in it, and what it holds, each one click away
   function modCard(m, hit) {
-    const st = modState(m), items = hit ? m.items.filter(hit) : itemsOf(m).length ? itemsOf(m) : m.items;
-    const open = unfolded.has(m.key) || items.length <= FOLD_AT + 1, shown = open ? items : items.slice(0, FOLD_AT);
+    const st = modState(m), shown = m.items.filter(hit);
     return `<article class="modcard"><div class="mc-h"><h3><button type="button" data-go="${modGo(m)}">${esc(m.title)}</button></h3>${S.project ? `<span class="mc-s ${st.state}">${esc(st.text)}</span>` : ''}</div>
       <p>${esc(m.question)}</p><ul>${shown.map(i => `<li><button type="button" ${itemGo(i)} title="${esc(i.text)}">${esc(i.title)}</button></li>`).join('')
-        || `<li><button type="button" data-go="${modGo(m)}">Open</button></li>`}</ul>${items.length > FOLD_AT + 1 ? `<button type="button" class="mc-more" data-unfold="${m.key}" aria-expanded="${open}">${open ? 'Show fewer' : `Show all ${items.length}`}</button>` : ''}</article>`;
+        || `<li><button type="button" data-go="${modGo(m)}">Open</button></li>`}</ul></article>`;
   }
-  // The modules by workspace. Explore and Measure hold two each and share a row where there is room for four.
+  // The modules by workspace: a column for each, so that a short card leaves no hole beside a long one
   function modSets(cards) {
-    return `<div class="modsets">${WSS.map(w => { const ms = cards(w); return ms.length ? `<section class="modset${['Explore', 'Measure'].includes(w) ? ' half' : ''}"><h2 class="start-h">${esc(w)} <small>${esc(WS_WHY[w])}</small></h2><div class="modgrid">${ms.join('')}</div></section>` : ''; }).join('')}</div>`;
+    return `<div class="modsets">${WSS.map(w => { const ms = cards(w); return ms.length ? `<section class="modset"><h2 class="start-h">${esc(w)}</h2>${ms.join('')}</section>` : ''; }).join('')}</div>`;
   }
-  // the four workspaces side by side with their modules: the home screen and the overview
-  function modBoard() {
-    return `<div class="modboard">${WSS.map(w => `<div><h3>${w}</h3>${MODS().filter(m => m.workspace === w).map(m => { const st = modState(m);
-      return `<button type="button" class="mb" data-go="${modGo(m)}"><b>${esc(m.title)}</b><span>${S.project ? `<i class="dot ${st.state === 'part' ? 'ready' : st.state === 'none' ? '' : st.state}" aria-hidden="true"></i>${esc(st.line || st.text)}` : esc(m.question)}</span></button>`; }).join('')}</div>`).join('')}</div>`;
-  }
-
   // ---------- evidence: the label says how far the model was tested, the run state says whether the run finished ----------
   const model = (family, key) => TM ? TM.models.find(m => m.family === family && (key ? m.key === key : m.default)) : null;
   function runState(st) {
@@ -654,7 +610,7 @@
   function behindCard() {
     const rows = outdated().rows;
     if (!rows.length || (job && job.status === 'running')) return '';
-    return `<section class="card warnbox behind-card"><h2>${ICON.warn}${behindCount(rows.length)}</h2><p class="note">${esc(outdated().says.replace(/^.*?: /, ''))}</p>${behindSaid ? `<p class="note warn">${esc(behindSaid)}</p>` : ''}
+    return `<section class="card warnbox behind-card notice"><div><h2>${ICON.warn}${behindCount(rows.length)}</h2><p class="note">${esc(outdated().says.replace(/^.*?: /, ''))}</p>${behindSaid ? `<p class="note warn">${esc(behindSaid)}</p>` : ''}</div>
       <div class="links"><button class="btn primary" type="button" data-act="update-all"${behindRuns().length ? '' : ' disabled'}>${behindRuns().length === rows.length ? 'Bring them up to date' : `Bring ${behindRuns().length} up to date`}</button><button class="btn" type="button" data-behind aria-controls="behind">See each with its reason</button></div></section>`;
   }
   async function updateAll() {
@@ -726,24 +682,20 @@
       if (topbar.scrollWidth <= topbar.clientWidth && box('.brand').right <= box('.wsm').left && box('.wsm').right <= box('.tb-acts').left) return;
     }
   }
-  // ---------- the top bar: the name, the four workspace menus, all tools, the guided workflow and the actions ----------
+  // ---------- the top bar: the name, the four workspace menus and the actions ----------
   function renderTop() {
     const p = S.project, busy = !!(job && job.status === 'running');
     const canUndo = !!(p && UNDO.length && UNDO[UNDO.length - 1].folder === p.folder) && !busy;
     const onWs = view !== 'home' && view !== 'toolbox';
-    const guideOn = !!(p && UI.right && UI.tab === 'guide');
     const look = UI.theme === 'auto' ? 'Light or dark as this computer is set' : UI.theme === 'dark' ? 'Dark' : 'Light';
     topbar.innerHTML = `<a class="brand" href="#" data-go="home" title="${p ? 'Project overview' : 'Home'}">${ICON.mark}<span>Bohemian Wind</span></a>
-      <nav class="wsm" aria-label="Workspaces">${WSS.map(w => `<button type="button" data-top="ws:${w}" aria-haspopup="true" aria-expanded="${menuOpen === 'ws:' + w}" class="${onWs && ws === w ? 'active' : ''}" title="${esc(WS_WHY[w])}">${w}</button>`).join('')}
-        <button type="button" class="alltools${view === 'toolbox' ? ' active' : ''}" data-go="toolbox">All modules</button></nav>
+      <nav class="wsm" aria-label="Workspaces">${WSS.map(w => `<button type="button" data-top="ws:${w}" aria-haspopup="true" aria-expanded="${menuOpen === 'ws:' + w}" class="${onWs && ws === w ? 'active' : ''}" title="${esc(WS_WHY[w])}">${w}</button>`).join('')}</nav>
       <div class="tb-acts">
-        ${p ? `<button class="tb guide" type="button" data-top="guide" aria-pressed="${guideOn}" title="The workflow you chose, with where each calculation stands and what to do next">${ICON.guide}<span>Guided workflow</span></button>` : ''}
         <button class="tb" type="button" data-top="undo"${canUndo ? '' : ' disabled'} title="Undo the last change to a setting" aria-label="Undo the last change to a setting">${ICON.undo}<span class="tl">Undo</span></button>
         <span class="tb saved" title="Every change is written to the project folder on this computer as it is made">${ICON.check}<span>Saved</span></span>
         <button class="tb" type="button" data-top="export" aria-haspopup="true" aria-expanded="${menuOpen === 'export'}" title="Files of the finished, up-to-date steps">${ICON.out}<span>Export</span></button>
         <i class="tb-sep" aria-hidden="true"></i>
-        <button class="tb" type="button" data-top="left" aria-pressed="${UI.left}" title="Show or hide the project explorer" aria-label="Project explorer">${ICON.panelL}</button>
-        <button class="tb" type="button" data-top="right" aria-pressed="${UI.right}" title="Show or hide the inspector" aria-label="Inspector">${ICON.panelR}</button>
+        <button class="tb" type="button" data-top="right" aria-pressed="${UI.right}" title="Show or hide the inspector: evidence, questions and the workflow" aria-label="Inspector and workflow">${ICON.panelR}</button>
         <button class="tb" type="button" data-top="theme" title="Look: ${esc(look)}. Click to change." aria-label="Look: ${esc(look)}">${isDark() ? ICON.moon : ICON.sun}</button>
         <button class="tb" type="button" data-top="settings" aria-haspopup="true" aria-expanded="${menuOpen === 'settings'}" title="Settings" aria-label="Settings">${ICON.gear}</button>
       </div>`;
@@ -779,15 +731,6 @@
       return f.length ? { key: k, stale: st.status !== 'done', at: r.at, files: f } : null;
     }).filter(Boolean);
   }
-  // a workspace's menu: its modules, each with what it holds and where each calculation stands
-  function wsMenu(w) {
-    const p = S.project;
-    return MODS().filter(m => m.workspace === w).map(m => {
-      const st = modState(m), items = itemsOf(m).filter(i => i.key !== 'reports');
-      return `<div class="mm"><button class="mi mh" type="button" data-go="${modGo(m)}"><b>${esc(m.title)}</b>${p ? `<small>${esc(st.text)}</small>` : ''}</button>`
-        + items.map(i => `<button class="mi mo" type="button" ${itemGo(i)}><span>${esc(i.title)}</span><small>${i.kind === 'calc' && p ? esc(STATUS_WORD[stepState(i.key)] || '') : esc(i.label || '')}</small></button>`).join('') + '</div>';
-    }).join('') + `<button class="mi mall" type="button" data-ws="${w}">All of ${esc(w)}<small>${esc(WS_WHY[w])}</small></button>`;
-  }
   function placeMenu() {
     const b = menuOpen && menuOpen.startsWith('ws:') ? topbar.querySelector(`[data-top="${menuOpen}"]`) : null;
     if (!b) { menu.style.left = ''; menu.style.right = ''; menu.style.width = ''; return; }
@@ -798,7 +741,7 @@
     menu.hidden = !menuOpen;
     placeMenu();
     if (!menuOpen) return;
-    if (menuOpen.startsWith('ws:')) { menu.innerHTML = wsMenu(menuOpen.slice(3)); return; }
+    if (menuOpen.startsWith('ws:')) { menu.innerHTML = WAY.menu(menuOpen.slice(3)); return; }
     if (menuOpen === 'export') {
       const items = S.project ? exportItems() : [];
       menu.innerHTML = !S.project ? '<p>Open a project to export its results. A tool run on its own lists its files under its result.</p>'
@@ -811,9 +754,9 @@
           + `<p>${esc(S.app.estimate_note || S.app.notice)}</p>`;
     } else {
       menu.innerHTML = `<h3>Panels</h3>
-        <button class="mi" type="button" data-top="left">${UI.left ? 'Hide' : 'Show'} the project explorer<small>The project's screens, steps and scenarios</small></button>
-        <button class="mi" type="button" data-top="right">${UI.right ? 'Hide' : 'Show'} the inspector<small>Selected object, results, evidence and the guided workflow</small></button>
-        <button class="mi" type="button" data-top="reset-ui">Put the panels back as they were</button>
+        <button class="mi" type="button" data-top="left">${UI.left ? 'Hide' : 'Show'} the tasks<small>The sixteen tasks and the kept scenarios</small></button>
+        <button class="mi" type="button" data-top="right">${UI.right ? 'Hide' : 'Show'} the inspector<small>Selected object, evidence, questions and the workflow</small></button>
+        <button class="mi" type="button" data-top="reset-ui">Put the panels back as at the start</button>
         <h3>Ask Bohemian</h3><button class="mi" type="button" data-top="ask">${UI.ask ? 'Switch off' : 'Switch on'} Ask Bohemian<small>The assistant in the right panel. It reads the project's completed runs and changes nothing.</small></button>
         <div class="mi-form"><label for="ask-url">Local model (optional)</label><input id="ask-url" type="text" placeholder="http://localhost:11434/v1" value="${esc(((S.app.assistant_model || {}).url) || '')}" spellcheck="false" autocomplete="off">
           <label for="ask-model">Model name</label><input id="ask-model" type="text" placeholder="llama3.2" value="${esc(((S.app.assistant_model || {}).name) || '')}" spellcheck="false" autocomplete="off">
@@ -898,31 +841,80 @@
     return `<h2>Selected</h2><h3>${esc(a.name || SEL.id)}</h3><p>${esc(a.layer || '')}</p><dl class="kv" style="margin-top:10px">${row('What it is', a.info === a.name ? '' : esc(a.info || ''))}${a.name && a.name !== SEL.id ? row('Its ID', esc(SEL.id)) : ''}${row('On site', esc(a.status || ''))}${row('Position', `${esc(w[0])}<br><small>${esc(w[1])}</small>`)}
       ${near ? row('Nearest turbine', `${esc(near[1].id)} <small>${num(near[0], 0)} m</small>`) : ''}</dl><div class="links"><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
   }
-  function renderInspector() {
-    shell.classList.toggle('no-right', !UI.right || ((!S || !S.project) && !(S && evidenceFor(view)))); placeToasts();
-    const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const tabs = S.project ? `<div class="itabs" role="tablist" aria-label="Right panel"><button type="button" role="tab" data-tab="inspect" aria-selected="${UI.tab !== 'guide'}">Inspector</button><button type="button" role="tab" data-tab="guide" aria-selected="${UI.tab === 'guide'}">Guided workflow</button></div>` : '';
-    if (S.project && UI.tab === 'guide') { side.innerHTML = tabs + guidePanel(); return; }
-    let h = tabs;
-    const x = selected();
+  const row_ = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  // What the project knows of the place of the chosen turbine beside its energy: the nearest home, the land, the rules, the road and the cable
+  // (chosen.py). Asked for once for each state of the project
+  const NEAR = { of: '', asked: '', data: null };
+  async function askNear(id) {
+    const of = smStamp() + '|' + id;
+    if (NEAR.of === of || NEAR.asked === of) return;
+    NEAR.asked = of;
+    let d;
+    try { d = await api('/api/chosen?turbine=' + encodeURIComponent(id)); } catch (e) { d = { trouble: e.message }; }
+    if (NEAR.asked !== of) return;
+    NEAR.data = d; NEAR.of = of; NEAR.asked = '';
+    if (SEL && SEL.kind === 'turbine' && SEL.id === id) renderInspector();
+  }
+  function nearRows(id) {
+    if (NEAR.of !== smStamp() + '|' + id) { askNear(id); return '<p class="hint" role="status">Looking up the place ...</p>'; }
+    const d = NEAR.data, row = row_, old = x => x && x.out_of_date ? ` <span class="old" title="${esc(x.because || '')}">out of date</span>` : '';
+    if (!d || d.unknown || d.trouble) return d && d.trouble ? `<p class="hint">${esc(d.trouble)}</p>` : '';
+    const h = d.home, n = h.noise, f = h.flicker, L = d.land, R = d.road, C = d.cable, none = t => `<small>${esc(t)}</small>`;
+    const homes = h.why ? row('Nearest home', none(h.why)) : row('Nearest home', `${num(h.distance_m, 0)} <small>m${h.called ? ', ' + esc(h.called) : ''}</small>`)
+      + (h.screened === 'not run' ? row('Noise and flicker there', none('Not screened yet.')) : row('Noise there', n ? `${num(n.level_dba, 1)} <small>dB(A), level used ${num(n.limit_dba, 0)}</small> ${n.over ? state_('over', 'Over') : n.over_with_allowance ? state_('near', 'Over with allowance') : state_('ok', 'Within')}` : none('not assessed'))
+        + row('Shadow flicker there', f ? `${num(f.hours_per_year, 1)} <small>h a year, worst case</small>` : none('not assessed')) + (h.screened === 'out of date' ? row('', '<span class="old">the screening is out of date</span>') : ''));
+    const lands = L.why === undefined && !L.state ? '' : (L.parcel ? row('Parcel', `${esc(L.parcel)} <small>${esc(L.agreement)}</small>`) : row('Parcel', none(L.parcels ? 'none holds this place' : 'no parcels given')))
+      + row('Rules here', (L.rules || []).length ? state_('over', `${L.rules.length} not kept`) : state_('ok', 'None broken'));
+    const broken = [...(L.rules || []), ...(L.checks || [])];
+    return `<dl class="kv">${homes}${lands}</dl>${broken.length ? `<ul class="plain broken">${broken.map(t => `<li>${esc(cap(t))}</li>`).join('')}</ul>` : ''}
+      <dl class="kv">${row('Road', R.length_m == null ? none(R.why || 'not known') : `${num(R.length_m, 0)} <small>m from ${esc(R.from)}${R.steepest_pct != null ? `, up to ${num(R.steepest_pct, 1)} %` : ''}</small>${old(R)}`)}
+        ${row('Cable', C.length_m == null ? none(C.why || 'not known') : `${num(C.length_m, 0)} <small>m to ${esc(C.to)}, ${esc(C.cable)}${C.side_by_side > 1 ? `, ${C.side_by_side} side by side` : ''}</small>${old(C)}`)}</dl>`;
+  }
+  // A turbine that was moved on the map and not run yet: its panel says so first, because what stands under it is of the place where it stood
+  function movedHtml(id) {
+    const m = view === 'layout' && SM.moved && SM.markers.find(x => x.id === id), at = m && m.marker.getLatLng();
+    if (!m || m.added || (Math.abs(at.lat - m.lat) < 1e-7 && Math.abs(at.lng - m.lon) < 1e-7)) return '';
+    const q = SM.preview && !SM.preview.error && SM.previewOf === SM.stamp + SM.rev ? SM.preview.turbines.find(x => x.id === id) : null, off = q && (SM.preview.ruled_out || []).includes(id);
+    return `<div class="moved-note" role="status"><p><span class="chip prelim">Preliminary</span> ${!q ? 'Moved. Working out the estimate ...' : `Moved ${num(q.moved_m, 0)} m: ${q.preliminary_mwh === null ? 'off the wind map, no estimate' : `about <b>${num(q.preliminary_mwh, 0)} MWh a year</b>, ${q.change_mwh > 0 ? '+' : q.change_mwh < 0 ? '−' : '±'}${num(Math.abs(q.change_mwh), 0)}`}.`}</p>
+      ${off ? '<p class="warn">On land that the siting rules of the last run leave out.</p>' : ''}<p class="hint">What follows is of the last run, at the place where it stood.</p></div>`;
+  }
+  // what is chosen, wherever it was chosen: a turbine, a home, or a place that only the map knows
+  function chosenHtml() {
+    const x = selected(), row = row_;
     if (x && SEL.kind === 'turbine') {
       const t = x.t, hub = (x.r.turbine || {}).hub_m, state = runState(x.st);
-      h += `<h2>Selected</h2><h3>Turbine ${esc(t.id)}</h3><p>${esc((x.r.turbine || {}).name || '')} · ${stateHtml(state)}</p>
-        <dl class="kv" style="margin-top:10px">${row('Net energy', `${num(t.p50_mwh, 0)} <small>MWh a year</small>`)}${row('Wind', `${num(t.free_ws, 2)} <small>m/s at ${num(hub, 0)} m</small>`)}
+      return `<h2>Selected</h2><h3>Turbine ${esc(t.id)}</h3><p>${esc((x.r.turbine || {}).name || '')}, hub ${num(hub, 0)} m · ${stateHtml(state)}</p>${movedHtml(t.id)}
+        <dl class="kv" style="margin-top:8px">${row('Net energy', `${num(t.p50_mwh, 0)} <small>MWh a year</small>`)}${row('Wind', `${num(t.free_ws, 2)} <small>m/s at ${num(hub, 0)} m</small>`)}
         ${row('Wake loss', `${num(t.wake_loss_pct, 1)} <small>%</small>`)}${row('Capacity factor', `${num(100 * t.capacity_factor, 1)} <small>%</small>`)}
         ${t.sigma_energy_pct != null ? row('Uncertainty', `${num(t.sigma_energy_pct, 1)} <small>% of energy</small>`) : t.horizontal_unc_pct != null && (x.r.uncertainty || {}).withheld ? row('Wind uncertainty', `${num(t.horizontal_unc_pct, 1)} <small>% of the wind speed; no P90: ${esc(x.r.uncertainty.instead)}</small>`) : ''}
-        ${row('Ground', `${num(t.ground_elev_m, 0)} <small>m</small>`)}${row('From the mast', `${num(t.dist_mast_km, 1)} <small>km</small>`)}${row('Position', `${num(t.lat, 5)}, ${num(t.lon, 5)}`)}</dl>
+        ${row('Ground', `${num(t.ground_elev_m, 0)} <small>m</small>`)}${row('From the mast', `${num(t.dist_mast_km, 1)} <small>km</small>`)}${row('Position', `${num(t.lat, 5)}, ${num(t.lon, 5)}`)}</dl>${nearRows(t.id)}
         <div class="links"><button class="btn" type="button" data-show="layout:map">Show on the map</button><button class="btn" type="button" data-show="layout:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>
         ${x.st.status === 'done' && x.r.positions.length > 1 ? `<div class="links"><button class="btn" type="button" data-scn="remove-selected" data-id="${esc(t.id)}" title="The layout you have now is kept as a scenario first and stays as it is">Remove in a new scenario</button></div>` : ''}`;
     } else if (x) {
       const n = x.n, f = x.f, state = runState(x.st), lim = x.r.noise.limit_dba;
-      h += `<h2>Selected</h2><h3>${esc(homeCalled(n || f))}</h3><p>${(n || f).where ? esc(homeUnder(n || f)) + '<br>' : ''}Home or other receptor · ${stateHtml(state)}</p><dl class="kv" style="margin-top:10px">
+      return `<h2>Selected</h2><h3>${esc(homeCalled(n || f))}</h3><p>${(n || f).where ? esc(homeUnder(n || f)) + '<br>' : ''}Home or other receptor · ${stateHtml(state)}</p><dl class="kv" style="margin-top:10px">
         ${n ? row('Noise level', `${num(n.level_dba, 1)} <small>dB(A), level used ${num(lim, 0)}</small>`) + row('Against the level', n.over_limit ? state_('over', 'Over') : n.over_limit_with_uncertainty ? state_('near', 'Over with allowance') : state_('ok', 'Within'))
           + row('Nearest turbine', `<button class="btn quiet" type="button" data-pick-sel="turbine:${esc(n.nearest_turbine)}">${esc(n.nearest_turbine)}</button> <small>${num(n.distance_m, 0)} m</small>`) : row('Noise level', 'not assessed')}
         ${f ? row('Shadow flicker, worst case', `${num(f.hours_per_year, 1)} <small>h a year</small>`) + row('Longest day', `${num(f.max_minutes_per_day, 0)} <small>min</small>`) : ''}</dl>
         <div class="links"><button class="btn" type="button" data-show="environment:map">Show on the map</button><button class="btn" type="button" data-show="environment:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
-    } else if (SEL && SEL.about) h += placePanel();
-    else if (S.project && (CANVAS[view] || document.getElementById('sitemap'))) h += '<h2>Selected</h2><p>Nothing selected. Choose a turbine or a home on the map, in the chart or in the table: it stays selected in all of them, and when you move to another workspace.</p>';
+    }
+    return S.project && SEL && SEL.about ? placePanel() : '';
+  }
+  // it stands over the map, beside the thing itself; with the panel at the right open it stands there
+  function renderChosen() {
+    const box = $('#chosen');
+    if (!box) return;
+    const h = UI.right ? '' : chosenHtml();
+    box.hidden = !h;
+    box.innerHTML = h ? `<button type="button" class="chosen-x" data-show="clear" aria-label="Close" title="Close">×</button>${h}` : '';
+  }
+  function renderInspector() {
+    shell.classList.toggle('no-right', !UI.right || ((!S || !S.project) && !(S && evidenceFor(view)))); placeToasts();
+    renderChosen();
+    const tabs = S.project ? `<div class="itabs" role="tablist" aria-label="Right panel"><button type="button" role="tab" data-tab="inspect" aria-selected="${UI.tab !== 'guide'}">Inspector</button><button type="button" role="tab" data-tab="guide" aria-selected="${UI.tab === 'guide'}">Workflow</button></div>` : '';
+    if (S.project && UI.tab === 'guide') { side.innerHTML = tabs + guidePanel(); return; }
+    let h = tabs;
+    h += chosenHtml() || (S.project && $('#sitemap') ? '<h2>Selected</h2><p>Nothing selected. Choose a turbine or a home on the map, in the chart or in the table: it stays selected in all of them, and when you move to another workspace.</p>' : '');
     const mod = inModule(view);
     if (S.project && view.startsWith('mod:') && mod) { const st = modState(mod); h += `<h2>Where it stands</h2><h3>${esc(st.fact || st.text)}</h3>${st.fact ? `<p>${esc(st.text)}</p>` : ''}`; }
     const e = evidenceFor(view);
@@ -1011,28 +1003,8 @@
       if (npAsked === q && $('#np-goes')) $('#np-goes').textContent = said;
     }, 250);
   }
-  // Home (doc 60, A9): one question, six task cards, and one row of actions: continue, the demonstrations, create,
-  // open and all tools. A task that runs on its own opens its tool at once; one that works on a site says so and
-  // offers the demonstrations, a new project or an existing one. No account, and no project to set up first.
-  const TASKS = [
-    { key: 'explore', icon: 'explore', ws: 'Explore', title: 'Explore a site', text: 'Screen land, slopes and access', go: 'tool:site_check' },
-    { key: 'measure', icon: 'measure', ws: 'Measure', title: 'Analyse wind data', text: 'Import logger data and assess measurement quality', go: 'tool:mast' },
-    { key: 'flow', icon: 'flow', ws: 'Design', title: 'Compare wind flow', text: 'Compare wind maps and modelling methods', step: 'compare',
-      needs: 'Wind maps are compared over a site, so this works in a project with a wind map. Open a demonstration to see every model side by side on a real site.' },
-    { key: 'farm', icon: 'farm', ws: 'Design', title: 'Design a wind farm', text: 'Start or open a complete wind project', step: 'layout',
-      needs: 'A wind farm is designed in a project: the wind, the terrain, the turbines and the homes round them. Create one, open one, or open a demonstration on public data.' },
-    { key: 'impact', icon: 'impact', ws: 'Design', title: 'Noise and flicker', text: 'Check noise and shadow flicker at every home',
-      choose: [['tool:noise', 'Noise at homes'], ['tool:flicker', 'Shadow flicker at homes']], needs: 'Each runs on its own from a file of turbines and a file of homes. No mast and no project needed.' },
-    { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Compare layouts by energy, homes, land and cost', step: 'scenarios',
-      needs: 'Scenarios are layouts kept in a project, so the comparison works in a project that has run its layout.' },
-  ];
-  function needPanel() {
-    const t = TASKS.find(x => x.key === need);
-    if (!t) return '';
-    const acts = t.choose ? t.choose.map(([go, label]) => `<button class="btn primary" type="button" data-go="${go}">${esc(label)}</button>`).join('')
-      : `<button class="btn primary" type="button" data-act="demos-open">Open a demonstration</button><button class="btn" type="button" data-act="start-panel" data-panel="new">Create project</button><button class="btn" type="button" data-act="start-panel" data-panel="open">Open project</button>`;
-    return `<div class="need">${card(esc(t.title), `<p class="note">${esc(t.needs)}</p><div class="links" style="margin-top:12px">${acts}<button class="btn quiet" type="button" data-task="">Cancel</button></div>`)}</div>`;
-  }
+  // Home (doc 60, A9): one question, the four jobs that need no project, one row of actions, and the sixteen tasks. No account, and no
+  // project to set up first.
   // The demonstrations: five public met masts, each on a different kind of ground, with all a project needs to run offline
   let demoPicker = false;
   // month names: MONTHS, defined with the charts
@@ -1051,8 +1023,7 @@
   function viewStart() {
     const R = S.recent || [], last = R[0];
     return `<div class="home"><h1>What would you like to do today?</h1>
-      <div class="taskgrid">${TASKS.map(t => `<button type="button" class="task" data-task="${t.key}" aria-expanded="${need === t.key}"><span class="tic">${ICON[t.icon]}</span><b>${esc(t.title)}</b><span>${esc(t.text)}</span></button>`).join('')}</div>
-      ${needPanel()}
+      ${WAY.first()}
       <div class="home-acts">${last ? `<button class="btn primary" type="button" data-act="resume" data-folder="${esc(last.folder)}" data-view="${esc(last.last_view)}" title="${esc(last.folder)}">Continue ${esc(last.name.length > 22 ? last.name.slice(0, 21) + '…' : last.name)}</button>` : ''}
         <button class="btn${last ? '' : ' primary'}" type="button" data-act="demos-open" aria-expanded="${demoPicker}" aria-controls="demos">Try a demonstration</button>
         <button class="btn" type="button" data-act="start-panel" data-panel="new" aria-expanded="${startPanel === 'new'}">Create project</button>
@@ -1061,18 +1032,16 @@
       ${startPanelHtml()}
       ${demoPicker ? demoPickerHtml() : ''}
       ${R.length ? `<h2 class="start-h" style="margin-top:26px">Recent projects</h2><div class="recent-list">${R.map(r => `<button type="button" data-act="open-recent" data-folder="${esc(r.folder)}" data-view="${esc(r.last_view)}"><b>${esc(r.name)}</b><small class="rt">${r.opened ? esc(opened(r.opened)) : ''}</small><small title="${esc(r.folder)}">${r.calcs_run ? `${r.calcs_run} calculation${r.calcs_run === 1 ? '' : 's'} run` : 'Nothing run yet'} · ${esc(shortPath(r.folder, 70))}</small></button>`).join('')}</div>` : ''}
-      <section class="mods-home"><h2 class="start-h">Or open any of the twelve modules</h2>${modBoard()}</section>
+      <section class="mods-home"><div class="start-row"><h2 class="start-h">Or open any of the sixteen tasks</h2><button type="button" class="linkish" data-go="toolbox">Expert toolbox: every tool and every model</button></div>${WAY.board()}</section>
       <p class="hint" style="margin-top:22px">Free wind-project software that runs on your own computer, offline. No account.</p></div>`;
   }
 
-  // A workspace on its own screen: its modules, and beside them the site, or the way to a project.
+  // A workspace on its own screen: its tasks, each with what it holds, and without a project the way to one.
+  const noProject = () => `<section class="card noproj"><h3>No project is open</h3><p class="note">The tools here run on your own files. A project's calculations open with a project.</p>
+      <div class="links"><button class="btn small" type="button" data-act="to-start" data-panel="new">Create a project</button><button class="btn small" type="button" data-act="to-start" data-panel="open">Open a project</button><button class="btn small" type="button" data-act="to-start" data-panel="demos">Open a demonstration</button></div></section>`;
   function viewWorkspace(w) {
-    const p = S.project, ms = MODS().filter(m => m.workspace === w);
-    const start = `<section class="card noproj"><h3>No project is open</h3><p class="note">The tools here run on your own files. A project's calculations open with a project.</p>
-      <div class="links"><button class="btn small" type="button" data-act="to-start" data-panel="new">Create a project</button><button class="btn small" type="button" data-act="to-start" data-panel="open">Open a project</button><button class="btn small" type="button" data-act="to-start" data-panel="demos">Try a demonstration</button></div></section>`;
-    return `<div class="page modpage${p || ms.length > 2 ? '' : ' two'}"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
-      <div class="${p ? 'wsplit' : 'wsalone'} n${ms.length}">${p ? '' : start}<div class="modgrid">${ms.map(m => modCard(m)).join('')}</div>${p ? mapSide(ms[0].key) : ''}</div>
-      <p class="hint" style="margin-top:14px">Each module opens on its own: none has to come before another. Every tool is free to every user.</p></div>`;
+    return `<div class="page modpage"><header><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>${S.project ? '' : noProject()}${WAY.space(w)}
+      <p class="hint" style="margin-top:14px">Each task opens on its own: none has to come before another. Every tool is free to every user.</p></div>`;
   }
 
   // One line of a module's page: what a calculation, a screen or a tool does, what it needs and what it gives; for what has
@@ -1087,27 +1056,31 @@
       ${i.needs && !has ? `<span class="mr-n"><i>Needs</i><span>${esc(i.needs)}${add.length ? `<em>You add: ${esc(add.join(', '))}</em>` : ''}</span></span>` : ''}${i.gives && !has ? `<span class="mr-n"><i>Gives</i><span>${esc(i.gives)}</span></span>` : ''}</button></li>`;
   }
   const itemList = (title, m, items) => items.length ? `${title ? `<h2>${title}</h2>` : ''}<ul class="mlist">${items.map(i => itemRow(m, i)).join('')}</ul>` : '';
-  // the site beside a list, for the open project
-  const mapSide = k => `<aside class="mapside" data-map-of="${k}"><div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div></aside>`;
-
   // A module on its own screen: the question it answers, what the open project has in it, its tools, its reports, and what stays outside.
   function viewModule(k) {
     const m = modOf(k), p = S.project;
+    if (k === 'land' && p) {
+      const L = landPanel();
+      return stage({ key: 'mod:land', cls: 'landpage', over: outlineBar(), column: `<header><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>${L.head}<div class="smbar"><div class="links">${outlineButton()}</div></div>${L.body}<p class="hint outside"><b>Not here:</b> ${esc(m.outside)}</p>` });
+    }
     if (!m) return '<div class="page"><p class="note">There is no module of that name.</p></div>';
+    if (k === 'economics' && p) {
+      const C = costsPanel(), ran = m.items.filter(i => i.kind === 'tool' && (modState(m).ran || {})[i.key.slice(5)]);
+      return `<div class="page modpage costspage"><header><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>${C.head}<div class="mwide">${C.body}${ran.length ? itemList('What its tools said last', m, ran) : ''}</div><p class="hint outside"><b>Not here:</b> ${esc(m.outside)}</p></div>`;
+    }
     const own = p ? m.items.filter(i => i.kind !== 'tool' && !['land', 'costs'].includes(i.key)) : [];
     const tools = m.items.filter(i => i.kind === 'tool'), main_ = tools.filter(i => !i.alone), alone = tools.filter(i => i.alone);
     const reports = p && m.key !== 'reporting' && m.reports.length ? `<h2>Reports</h2><div class="links">${m.reports.map(r => `<button class="btn" type="button" data-go="reports">${esc(r.title)}</button>`).join('')}</div>` : '';
-    const panel = !p ? null : k === 'land' ? landPanel() : k === 'economics' ? costsPanel() : null;
     // Environmental and social screening: its seven parts, each with the tools reached from it. With a project, a part's name opens it
     const byPart = m.parts ? m.parts.map(q => { const it = q.items.map(x => m.items.find(i => i.key === x)).filter(i => i && (p ? !i.alone && i.key !== 'baseline' : i.kind === 'tool'));
       return !p && !it.length ? '' : `<section class="mpart"><h2>${p ? `<button type="button" data-go="baseline" data-part="${q.key}">${esc(q.title)}</button>` : esc(q.title)}</h2><p class="note">${esc(q.text)}</p>${it.length ? `<ul class="mlist">${it.map(i => itemRow(m, i)).join('')}</ul>` : ''}</section>`; }).join('') : '';
-    const lists = m.parts ? `${byPart}${p ? itemList('On its own, with files of your own', m, alone) : ''}` : `${itemList(p ? 'In this project' : '', m, own)}${itemList(p && (own.length || panel) ? 'Tools' : '', m, p ? main_ : tools)}${p ? itemList('On its own, with files of your own', m, alone) : ''}`;
+    const lists = m.parts ? `${byPart}${p ? itemList('On its own, with files of your own', m, alone) : ''}` : `${itemList(p ? 'In this project' : '', m, own)}${itemList(p && own.length ? 'Tools' : '', m, p ? main_ : tools)}${p ? itemList('On its own, with files of your own', m, alone) : ''}`;
     const C = m.card, more = C ? card(esc(C.title), `<ul class="plain said-list">${C.lines.map(t => { const [a, ...r] = t.split(': '); return `<li><b>${esc(a)}.</b> ${esc(r.join(': ').replace(/^./, x => x.toUpperCase()))}</li>`; }).join('')}</ul><p class="hint">${esc(C.note)}</p>`) : '';
-    return `<div class="page modpage"><header><div class="step"><a href="#" data-ws="${m.workspace}">${esc(m.workspace)}</a></div><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>
-      ${p ? '' : `<p class="note">No project is open. ${tools.length ? 'These tools run on their own files.' : 'This module opens with a project.'} <a href="#" data-go="home">Open or create a project</a></p>`}
-      ${panel ? panel.head : ''}
-      ${p ? `<div class="msplit"><div class="mside">${panel ? panel.body : ''}${lists}${more}${reports}</div>${mapSide(k)}</div>` : `<div class="mwide">${lists}${more}</div>`}
-      <p class="hint outside"><b>Not in this module:</b> ${esc(m.outside)}</p></div>`;
+    const head = `<header><h1>${esc(m.title)}</h1><p>${esc(m.question)}</p></header>`, outside = `<p class="hint outside"><b>Not in this module:</b> ${esc(m.outside)}</p>`;
+    if (p) return stage({ key: 'mod:' + k, cls: 'module-page', column: `${head}<div class="mside">${lists}${more}${reports}</div>${outside}` });
+    return `<div class="page modpage">${head}
+      <p class="note">No project is open. ${tools.length ? 'These tools run on their own files.' : 'This module opens with a project.'} <a href="#" data-go="home">Open or create a project</a></p>
+      <div class="mwide">${lists}${more}</div>${outside}</div>`;
   }
 
   // Land and constraints, for the open project: what is kept clear, how much each rule takes, and what nobody has checked
@@ -1195,10 +1168,10 @@
           + tile('Energy', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, 'the P50 of the layout in use') : '';
     const why = COST.record && COST.record.why ? `<p class="note warn">${ICON.warn}${esc(COST.record.why)}</p>` : '';
     const missing = R && R.missing.length ? `<p class="note">${ICON.warn}${R.missing.length} item${R.missing.length > 1 ? 's' : ''} of the list ${R.missing.length > 1 ? 'have' : 'has'} no amount in your table: ${esc(R.missing.slice(0, 5).join(', '))}${R.missing.length > 5 ? ' and more' : ''}.</p>` : '';
-    const head = `${busy ? workingPanel() : ''}${tiles ? `<div class="tiles">${tiles}</div>` : `<p class="note">${ICON.ring}${r ? 'No costs are entered yet. The program holds no price list: give your own cost table, or amounts per MW for a first figure.' : 'The cost of energy stands here once there is a layout and costs of your own.'}</p>`}${why}${missing}`;
+    const head = `${busy ? workingPanel() : ''}${why}${missing}${tiles ? `<div class="tiles">${tiles}</div>` : `<p class="note">${ICON.ring}${r ? 'No costs are entered yet. The program holds no price list: give your own cost table, or amounts per MW for a first figure.' : 'The cost of energy stands here once there is a layout and costs of your own.'}</p>`}`;
     const fields = T.fields.filter(p => !T.more.includes(p.key)), more = T.fields.filter(p => T.more.includes(p.key)), set = more.some(p => ok((S.project.economics || {})[p.key]));
     const terms = card('Terms of this project', `<p class="hint">Every tool that works out a cost reads them here. The starting values are provisional; there is none for a price.</p>
-        ${fields.map(termField).join('')}<details class="more"${set ? ' open' : ''}><summary>More terms</summary>${more.map(termField).join('')}</details>`);
+        <div class="beside">${fields.map(termField).join('')}</div><details class="more"${set ? ' open' : ''}><summary>More terms</summary>${more.map(termField).join('')}</details>`);
     const body = `
       ${st.status === 'stale' ? `<div class="links" style="margin:10px 0"><button class="btn primary" type="button" data-run="layout"${busy ? ' disabled' : ''}>Run Layout and energy again</button></div>` : ''}
       <details class="settings" data-fold="costs"${(settingsOpen.costs ?? !tiles) ? ' open' : ''}><summary><span class="sf-t">Costs and terms of this project</span><span class="sf-sum">${E.costs ? esc(fileName(E.costs)) + '; ' : c ? `${num(c.inputs.capex_per_mw, 0)} ${esc(c.currency)} per MW; ` : 'No costs; '}${num(E.years, 0)} years at ${num(E.return_pct, 1)} %${E.ageing_pct ? `; ageing ${num(E.ageing_pct, 2)} % a year` : ''}${String(E.build_pct) !== '100' ? `; built over ${String(E.build_pct).split(/[,;]/).length} years` : ''}</span><span class="sf-act" aria-hidden="true"></span></summary>
@@ -1310,28 +1283,48 @@
     return `<button class="btn${r.key === mine ? ' primary' : ''}" type="button" data-rep="${esc(r.key)}"${!r.can_create ? ` disabled title="${esc(r.why_not)}"` : busy ? ' disabled title="A calculation is running: reports can be written once it has finished"' : ''}>Create</button>`;
   };
 
+  // one table for all layouts (comparison.py): energy, losses, lengths, homes, ground, costs. Asked for once for each state of the project
+  const SIDE = { of: '', asked: '', data: null, base: '' };
+  async function askSide() {
+    const of = smStamp() + '|' + SIDE.base;
+    if (SIDE.of === of || SIDE.asked === of) return;
+    SIDE.asked = of;
+    let d;
+    try { d = await api('/api/layouts/table?base=' + encodeURIComponent(SIDE.base)); } catch (e) { d = { trouble: e.message, layouts: [], rows: [] }; }
+    if (SIDE.asked !== of) return;
+    SIDE.data = d; SIDE.of = of; SIDE.asked = ''; SIDE.folder = S.project ? S.project.folder : '';
+    if (view === 'scenarios') renderMain(true);
+  }
+  function sideTable(R) {
+    const of = smStamp() + '|' + SIDE.base, d = SIDE.data && SIDE.folder === S.project.folder ? SIDE.data : null;
+    if (SIDE.of !== of) askSide();
+    if (!d) return card('All layouts side by side', '<p class="note" role="status">Putting the layouts side by side ...</p>');
+    if (d.trouble) return card('All layouts side by side', `<p class="note warn">${esc(d.trouble)}</p>`, 'warnbox');
+    const L = d.layouts, kept = Object.fromEntries(R.map(r => [r.name, r])), base = L.find(x => x.name === d.base) || L[0];
+    if (!base) return '';
+    const far = q => { if (!q) return ''; const bad = q.filter(x => x.too_near.length); return bad.length ? state('over', `Stated distance not kept: ${esc(bad.map(x => `${x.place} (${x.too_near.slice(0, 6).join(', ')}${x.too_near.length > 6 ? ' ...' : ''})`).join('; '))}`) : state('ok', 'Stated distances kept'); };
+    const head = L.map(x => { const r = kept[x.name];
+      return `<th scope="col"${x.in_use ? ' class="cur"' : ''}><b>${esc(x.name)}</b><span class="tags">${x.in_use ? '<span class="chip cur">In use</span>' : ''}${x.chosen ? `<span class="chip chosen-c" title="Marked ${esc(x.chosen_at)}">Chosen by you</span>` : ''}</span>
+        ${r ? `<div class="links scn-acts">${r.current ? '' : `<button class="btn small" type="button" data-scn="restore" data-name="${esc(r.name)}"${r.restorable ? '' : ' disabled title="Kept by an earlier version without its run: use its positions and run Layout and energy, then Noise and shadow flicker"'}>Restore</button>`}
+          <button class="btn quiet small" type="button" data-scn="choose" data-name="${esc(r.name)}" aria-pressed="${x.chosen}" title="A mark of your own: no figure changes, and the reports name it as chosen by you">${x.chosen ? 'Take the mark off' : 'Mark as chosen'}</button>
+          <button class="btn quiet small" type="button" data-scn="rename-open" data-name="${esc(r.name)}">Rename</button>${r.current ? '' : `<button class="btn quiet small" type="button" data-scn="delete" data-name="${esc(r.name)}">Delete</button>`}</div>
+          ${SC.rename === r.name ? `<div class="with-btn"><input id="scn-rename" type="text" value="${esc(r.name)}" aria-label="New name for ${esc(r.name)}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="rename" data-name="${esc(r.name)}">Save name</button></div>` : ''}`
+          : '<small>Not kept yet: keep it below to have it here for good.</small>'}</th>`; }).join('');
+    const cell = (x, r) => { const v = x.values[r.key], w = x.says[r.key], b = base.values[r.key], land = r.key.startsWith('land:');
+      if (v == null) return `<td class="num"><small>${esc(w || '–')}</small></td>`;
+      const diff = x === base || b == null || Math.abs(v - b) < 0.5 * 10 ** -r.digits ? '' : `<small class="diff">${signed(v - b, r.digits)}</small>`;
+      return `<td class="num">${r.key === 'capital' ? num(v / 1e6, 1) + ' M' : num(v, r.digits)}${land && w ? ` <small>${esc(w)}</small>` : ''}${r.key === 'capital' && x !== base && b != null && Math.abs(v - b) >= 5e4 ? `<small class="diff">${signed((v - b) / 1e6, 1)} M</small>` : r.key === 'capital' ? '' : diff}</td>`; };
+    const body = d.groups.map(([g, n]) => `<tr class="grp"><th colspan="${L.length + 1}" scope="colgroup">${esc(n)}</th></tr>` + d.rows.filter(r => r.group === g).map(r => `<tr><th scope="row">${esc(r.label)}${r.unit ? ` <small>${esc(r.unit)}</small>` : ''}</th>${L.map(x => cell(x, r)).join('')}</tr>`).join('')
+      + (g === 'lengths' ? `<tr><th scope="row">What they rest on</th>${L.map(x => `<td class="num"><small>${esc(x.lengths || '–')}</small></td>`).join('')}</tr>` : '')).join('')
+      + (R.some(r => r.stated) ? `<tr><th scope="row">Stated distances</th>${L.map(x => `<td>${far((kept[x.name] || {}).stated)}</td>`).join('')}</tr>` : '');
+    const why = L.filter(x => x !== base).map(x => `<li><b>${esc(x.name)}</b>${x.parent ? ` <small>from ${esc(x.parent)}</small>` : ''}<span>${esc(cap(x.changed.join('; ')))}.</span>${x.why.map(t => `<span>${esc(t)}</span>`).join('')}${x.mind.map(t => `<span class="mind">${ICON.warn}${esc(t)}</span>`).join('')}</li>`).join('');
+    return card('All layouts side by side', `<div class="tablewrap sidewrap"><table class="side"><thead><tr><td><div class="field"><label for="side-base">Changes against</label><select id="side-base">${L.map(x => `<option${x === base ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></td>${head}</tr></thead><tbody>${body}</tbody></table></div>
+        ${why ? `<h3>What changed, and why</h3><ul class="whys">${why}</ul>` : ''}
+        <p class="hint">Every figure comes from the layout's own completed run. The ground is counted by the parcels, the register and the zones as they stand now: your own record, and no title search. The costs stand on your costs and terms of today. There is no score: which one to build is your decision.</p>`);
+  }
   function viewScenarios() {
     const p = S.project, T = p.scenarios || { scenarios: [], drafts: [] }, lay = stepOf('layout'), env = stepOf('environment');
-    const R = T.scenarios, base = R[0];
-    const wakes = [...new Set(R.map(r => r.wake_model).filter(Boolean))], wm = wakes.length === 1 ? model('wake', wakes[0]) : null;
-    const head = R.length ? `<div class="evhead">${wm ? labelChip(wm.label) + `<b>${esc(wm.name)}</b>` : wakes.length > 1 ? '<b>Different wake models: each is named in its row</b>' : ''}
-        <span>Kept completed runs · net P50 in GWh a year · homes above the noise level each was screened at · screening estimates</span></div>` : '';
-    // the distances somebody has stated for a place: every scenario says whether it keeps them all
-    const far = q => { if (!q) return ''; const bad = q.filter(x => x.too_near.length); return `<br>${state(bad.length ? 'over' : 'ok', bad.length ? `Stated distance not kept: ${esc(bad.map(x => `${x.place} (${x.too_near.slice(0, 6).join(', ')}${x.too_near.length > 6 ? ' ...' : ''})`).join('; '))}` : 'Stated distances kept')}`; };
-    const ground = q => !q ? '' : `<br><small>${q.said ? `Ground: ${esc(q.said)}` : esc(q.why || '')}</small>`;
-    const rows = R.map(r => {
-      const wx = wakes.length > 1 ? `<br><small>${esc((model('wake', r.wake_model) || {}).name || r.wake_model || '')} ${labelChip((model('wake', r.wake_model) || {}).label)}</small>` : '';
-      return `<tr${r.current ? ' class="cur"' : ''}><td><b>${esc(r.name)}</b>${r.current ? ' <span class="chip cur">In use</span>' : ''}
-          ${r.parent ? `<br><small>From ${esc(r.parent)}${r.changes.length ? ': ' + esc(r.changes.join('; ')) : ''}</small>` : '<br><small>First layout</small>'}${wx}${ground(r.land)}${far(r.stated)}</td>
-        <td class="num">${num(r.turbines, 0)}${r === base ? '' : `<br><small>${signed(r.turbines_change, 0)}</small>`}</td>
-        <td class="num">${num(r.capacity_mw, 1)}${r === base ? '' : `<br><small>${signed(r.capacity_mw_change, 1)}</small>`}</td>
-        <td class="num">${num(r.p50_gwh, 1)}${r === base ? '' : `<br><small>${signed(r.p50_gwh_change, 1)}</small>`}</td>
-        <td class="num">${r.screened ? num(r.noise_homes_over, 0) + `<br><small>${r === base ? 'over ' + num(r.noise_limit_dba, 0) + ' dB(A)' : signed(r.noise_homes_over_change, 0)}</small>` : '<small>Not screened</small>'}</td>
-        <td><div class="links scn-acts">${r.current ? '' : `<button class="btn small" type="button" data-scn="restore" data-name="${esc(r.name)}"${r.restorable ? '' : ' disabled title="Kept by an earlier version without its run: use its positions and run Layout and energy, then Noise and shadow flicker"'}>Restore</button>`}
-          <button class="btn quiet small" type="button" data-scn="rename-open" data-name="${esc(r.name)}">Rename</button>
-          ${r.current ? '' : `<button class="btn quiet small" type="button" data-scn="delete" data-name="${esc(r.name)}">Delete</button>`}</div>
-          ${SC.rename === r.name ? `<div class="with-btn"><input id="scn-rename" type="text" value="${esc(r.name)}" aria-label="New name for ${esc(r.name)}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="rename" data-name="${esc(r.name)}">Save name</button></div>` : ''}</td></tr>`;
-    }).join('');
+    const R = T.scenarios;
     const drafts = (T.drafts || []).map(d => {
       const pv = d.in_use && SC.preview && SC.for === d.key ? SC.preview : null;
       return `<div class="draft"><p><b>${esc(d.name)}</b> <span class="chip prelim">Draft</span> ${d.parent ? `from ${esc(d.parent)}` : ''}${d.changes.length ? ': ' + esc(d.changes.join('; ')) : ''} · ${d.turbines.length} turbines</p>
@@ -1344,24 +1337,23 @@
     const ids = lay && lay.result ? lay.result.positions.map(q => q.id) : [];
     const fromOpts = R.map(r => `<option${r.current ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
     const c = (p.layouts || {}).compare;
-    return `<div class="page"><header>${crumb('scenarios')}<h1>Scenarios</h1>
-        <p>Each scenario is a layout kept with its completed run. A new one is made from a kept one, which stays as it was; restoring brings a scenario's results back without running anything again.</p></header>
+    return `<div class="page"><header><h1>Scenarios</h1>
+        <p>Each scenario is a layout kept with its completed run. Restoring one brings its results back without running anything again.</p></header>
       ${!lay || !lay.result ? card('No layout yet', '<p class="note">Run Layout and energy to have a first layout. Keep it here as a scenario, then try changes from it.</p><div class="links"><button class="btn" type="button" data-go="layout">Go to Layout and energy</button></div>') : ''}
       ${notKept ? card('Keep the layout you have now', `<p class="note">The completed layout (${num(lay.result.n_placed, 0)} turbines, ${num(lay.result.p50_gwh, 1)} GWh a year) is not kept yet.${env && env.status === 'done' ? '' : ' Run Noise and shadow flicker first if you want its screening kept with it.'}</p>
           <div class="field"><label for="scn-keep">Name</label><div class="with-btn"><input id="scn-keep" type="text" placeholder="${R.length ? 'Layout B' : 'Original layout'}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="keep">Keep as a scenario</button></div></div>`) : ''}
-      ${R.length ? card('Kept scenarios', head + `<div class="tablewrap"><table class="scn"><thead><tr><th>Scenario</th><th class="num">Turbines</th><th class="num">MW</th><th class="num">GWh a year</th><th class="num">Homes over noise level</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-          <p class="hint">Changes are against ${esc(base.name)}. The ground under the turbines is counted by the parcels, the register and the zones as they stand now: your own record, and no title search. A completed run says the calculation finished: the label says how far the model has been tested.</p>`) : ''}
+      ${R.length ? sideTable(R) : ''}
       ${drafts ? card('Drafts', drafts) : ''}
       ${R.length ? card('New scenario from a kept one', `<div class="row2"><div class="field"><label for="scn-base">From</label><select id="scn-base">${fromOpts}</select></div>
           <div class="field"><label for="scn-new">Name</label><input id="scn-new" type="text" placeholder="Reduced impact" spellcheck="false" autocomplete="off"></div></div>
           <fieldset class="field"><legend>Remove turbines</legend><div class="checks">${ids.map(id => `<label><input type="checkbox" data-scn-rm="${esc(id)}"> ${esc(id)}</label>`).join('')}</div>
-          <small>The turbines of the layout in use. To move turbines, make the scenario, then drag them on the site map.</small></fieldset>
+          <small>The turbines of the layout in use. To move turbines, make the scenario, then drag them on the map of the layout.</small></fieldset>
           <div class="links"><button class="btn" type="button" data-scn="new">Make the scenario</button></div>`) : ''}
-      ${R.length >= 2 ? card('Compare two', `<div class="row2"><div class="field"><label for="ly-a">Compare</label><select id="ly-a">${R.map((r, i) => `<option${i === 0 ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
+      ${R.length >= 2 ? `<details class="card more"${c || WAY.advanced() ? ' open' : ''}><summary><b>Compare two, turbine by turbine</b></summary><div style="margin-top:10px"><div class="row2"><div class="field"><label for="ly-a">Compare</label><select id="ly-a">${R.map((r, i) => `<option${i === 0 ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
           <div class="field"><label for="ly-b">with</label><select id="ly-b">${R.map((r, i) => `<option${i === R.length - 1 ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
           <div class="links"><button class="btn" type="button" data-lay="compare">Compare the two</button></div>
-          ${c ? `<p class="note"><strong>${esc(c.headline)}</strong></p>${c.warnings.map(w => `<p class="note warn">${esc(w)}</p>`).join('')}
-            ${table(['', c.a, c.b, 'Change'], Object.entries(c.rows).map(([k, v]) => [esc(k), num(v.a, countOr2(k)), num(v.b, countOr2(k)), signed(v.change, countOr2(k))]), [1, 2, 3])}` : ''}`) : ''}
+          ${twoLayouts(c)}</div></details>` : ''}
+      ${byMetres()}
       <p class="hint">Scenarios live in the project's layouts folder: the positions as GeoJSON any GIS opens, the figures as JSON, and a copy of each completed run so that it can be restored.</p></div>`;
   }
   async function scenarioPreview() {
@@ -1412,7 +1404,7 @@
     const running = job && job.tool === 'model_lineup' && job.status === 'running';
     const stale = rec && (rec.out_of_date || []).length;
     const go = `<div class="links"><button class="btn${rec ? '' : ' primary'}" type="button" data-act="lineup"${running || !map.result ? ' disabled' : ''}>${rec ? 'Run the comparison again' : 'Run the comparison'}</button></div>`;
-    let h = `<div class="page"><header>${crumb('compare')}<h1>Model comparison</h1>
+    let h = `<div class="page"><header><h1>Model comparison</h1>
       <p>Every wind flow model that can run on this site, and every wake model on its layout, side by side. Agreement between models is not accuracy: only a measurement neither was tied to can say which is closer.</p></header>`;
     if (!map.result) return h + card('Nothing to compare yet', '<p class="note">The comparison runs on a project with a wind map; with a layout it adds energy and wakes.</p><div class="links"><button class="btn" type="button" data-go="map">Go to Wind map</button></div>') + '</div>';
     if (running) h += workingPanel();
@@ -1512,7 +1504,7 @@
   function demoGuide() {
     const p = S.project, doneAll = ['data', 'longterm', 'map', 'layout', 'environment'].every(k => (stepOf(k) || {}).status === 'done');
     const kept = ((p.layouts || {}).kept || []).length;
-    const change = `<li><strong>Change the layout and see what it costs.</strong> Under <a href="#" data-go="scenarios">Scenarios</a> the designed layout is kept as “Baseline” and a draft, “Try a change”, has three turbines moved. Use its positions, run the updated layout, keep it and compare the two${kept >= 2 ? ' (you have kept ' + kept + ' layouts)' : ''}. Restore Baseline at any time: nothing is run again. Or choose a turbine on the <a href="#" data-go="sitemap">site map</a> and remove it in a new scenario.</li>`;
+    const change = `<li><strong>Change the layout and see what it costs.</strong> Under <a href="#" data-go="scenarios">Scenarios</a> the designed layout is kept as “Baseline” and a draft, “Try a change”, has three turbines moved. Use its positions, run the updated layout, keep it and compare the two${kept >= 2 ? ' (you have kept ' + kept + ' layouts)' : ''}. Restore Baseline at any time: nothing is run again. Or drag a turbine on the map of <a href="#" data-go="layout">Layout and energy</a>: an estimate shows at once, and nothing is replaced until you run it.</li>`;
     if (p.demo_site) {
       const d = (S.app.demos || []).find(x => x.key === p.demo_site) || {};
       return `<details class="card more demo-guide"${doneAll ? '' : ' open'}><summary><b>Start here: this demonstration</b></summary>
@@ -1545,7 +1537,7 @@
     else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
     h += behindCard() + headline();
     h += `<div class="ov-wrap"><div class="ov-site"><div id="sitemap" class="sitemap" role="img" aria-label="Map of the site. Press to open the site map."></div>
-      <section class="card mods-ov"><h2>The project, module by module</h2>${modBoard()}</section></div></div>`;
+      <section class="card mods-ov"><h2>The project, task by task</h2>${WAY.board()}</section></div></div>`;
     if (p.demo || p.demo_site) h += demoGuide() + '<div style="height:18px"></div>';
     h += overviewCards();
     return h + '</div>';
@@ -1626,6 +1618,8 @@
     return h + `<p class="hint">${esc(o.notice)}</p>`;
   }
 
+  // What belongs to the advanced level stands under the inputs that matter, folded at the guided level and open at the other: a level hides nothing
+  const further = (key, html, name = 'Methods and further settings', open = false) => !html ? '' : `<details class="more further" data-fold="further:${key}"${(settingsOpen['further:' + key] ?? (WAY.advanced() || open)) ? ' open' : ''}><summary>${name}</summary>${html}</details>`;
   // ---------- inputs per step ----------
   const INPUTS = {
     data() {
@@ -1669,13 +1663,13 @@
           <label><input type="radio" name="lt-src" value="power" data-s="longterm" data-k="source" data-rerender="1"${src !== 'file' ? ' checked' : ''}><span><b>Download from NASA POWER</b><br><small style="color:var(--muted)">MERRA-2 wind speed at 50 m for the mast's position. Needs the internet.</small></span></label>
           <label><input type="radio" name="lt-src" value="file" data-s="longterm" data-k="source" data-rerender="1"${src === 'file' ? ' checked' : ''}><span><b>Use files I already have</b><br><small style="color:var(--muted)">NASA POWER point files in JSON.</small></span></label></div>
           ${src === 'file' ? fText('longterm', 'monthly_file', 'Monthly file', { pick: 'file' }) + fText('longterm', 'daily_file', 'Daily file for the current year', { pick: 'file', help: 'Optional.' }) : ''}
-          ${fText('longterm', 'second_file', 'Second reference, to set beside the first', { pick: 'file', help: 'Optional. A point time series of another reanalysis as CSV, for example the ERA5 hourly time series of the Copernicus Climate Data Store with the 100 m wind components (its zip is read as it comes). The step then shows both long-term means, and the uncertainty uses how far apart they are.', rerender: true })}
+          ${further('longterm', `${fText('longterm', 'second_file', 'Second reference, to set beside the first', { pick: 'file', help: 'Optional. A point time series of another reanalysis as CSV, for example the ERA5 hourly time series of the Copernicus Climate Data Store with the 100 m wind components (its zip is read as it comes). The step then shows both long-term means, and the uncertainty uses how far apart they are.', rerender: true })}
           ${S.project.longterm.second_file ? fSelect('longterm', 'carry', 'Reference carried forward', [['best', 'The one that follows the mast more closely'], ['first', 'Always the first'], ['second', 'Always the second (the file)']]) : ''}
-          ${fNum('longterm', 'min_r2', 'Least monthly r² for a reference to correct the mast', { min: 0, max: 1, step: 0.05, placeholder: '0.8', help: 'Below this, the reference\'s long-term factor is shown but not applied, and the measured mean of monthly means stands for the long term.' })}`);
+          ${fNum('longterm', 'min_r2', 'Least monthly r² for a reference to correct the mast', { min: 0, max: 1, step: 0.05, placeholder: '0.8', help: 'Below this, the reference\'s long-term factor is shown but not applied, and the measured mean of monthly means stands for the long term.' })}`, 'A second reference and the least correlation', !!S.project.longterm.second_file)}`);
     },
     map() {
       const m = S.project.map;
-      return card('How to map the wind', fSelect('map', 'engine', 'Method', S.app.engines.map(e => [e.key, e.name]), { rerender: true })
+      const start = (S.app.engines.find(e => e.key === 'linear') || S.app.engines[0]).key, method = fSelect('map', 'engine', 'Method', S.app.engines.map(e => [e.key, e.name]), { rerender: true })
         + (m.engine === 'atlas' ? fText('map', 'gwa_dir', 'Folder with the Global Wind Atlas files', { pick: 'folder', help: 'GeoTIFF wind speed layers for the area, from globalwindatlas.info.' }) : '')
         + (m.engine === 'roughness' ? fText('map', 'landcover_file', 'Land-cover map (GeoTIFF)', { pick: 'file', help: 'Leave empty to use the land cover the tool "Land cover and roughness" fetched for this project. It must reach 20 km beyond the map.' })
             + fText('map', 'roughness_table', 'Own table of roughness lengths (CSV)', { pick: 'file', help: 'Optional. Columns: class, z0_m. Without it, the table of the program is used.' })
@@ -1683,18 +1677,18 @@
         + (m.engine === 'several' ? fText('map', 'masts_file', 'List of masts (CSV)', { pick: 'file', help: 'Columns name, lat, lon, file; this project\'s own mast among them. The file is a mast analysis\'s timeseries_by_height.csv, its folder, or a table with ws_80m and wd_78m. The tool "Several masts" shows first what they say of each other.' })
             + fNum('map', 'masts_height_m', 'Height every mast measured, m', { min: 5, max: 300, help: 'Leave empty for the height this project works from.' }) : '')
         + (m.engine === 'cfd' ? fSelect('map', 'cfd_resolution', 'CFD cells over the map', (S.app.cfd.resolutions || []).map(r => [r.key, `${r.key[0].toUpperCase() + r.key.slice(1)}: ${num(r.cell_m, 0)} m`]),
-            { help: S.app.cfd.available ? 'A quick run over 8 km each way takes hours for 12 wind directions; standard about four times as long, fine about sixteen. The log gives an estimate when the run starts, this computer\'s own pace after two minutes, and where the run is every five minutes. Few wind directions run at a time, so that the computer can still be worked on: the tool "CFD: solvers on this computer" measures how many suit it. Keep a laptop on its own charger. If this page ever does not answer, "Bohemian Wind - stop the CFD run" in the Start menu ends the run. The run is kept: changing the height or the turbines does not repeat it. Steady RANS with OpenFOAM, a screening model: a lender will still want an independent flow study.' : 'OpenFOAM was not found on this computer. The Windows setup program installs it with Bohemian Wind; on Linux install the openfoam package.' }) : '')
-        + `<div class="row2">${fNum('map', 'height_m', 'Height above ground, m', { min: 10, max: 300 })}${fNum('map', 'half_km', 'Distance from the mast, km', { min: 2, max: 30, help: 'Each way.' })}</div>
-           <details class="more"><summary>Grid and roughness</summary><div class="row2">${fNum('map', 'res_m', 'Cell size, m', { min: 30, max: 500, help: '50 for narrow ridges, 100 for open ground.' })}${fNum('map', 'z0_m', 'Roughness length, m', { min: 0.0002, max: 2, help: '0.03 grass, 0.05 farmland, 0.3 bush.' })}</div></details>`);
+            { help: S.app.cfd.available ? 'A quick run over 8 km each way takes hours for 12 wind directions; standard about four times as long, fine about sixteen. The log gives an estimate when the run starts, this computer\'s own pace after two minutes, and where the run is every five minutes. Few wind directions run at a time, so that the computer can still be worked on: the tool "CFD: solvers on this computer" measures how many suit it. Keep a laptop on its own charger. If this page ever does not answer, "Bohemian Wind - stop the CFD run" in the Start menu ends the run. The run is kept: changing the height or the turbines does not repeat it. Steady RANS with OpenFOAM, a screening model: a lender will still want an independent flow study.' : 'OpenFOAM was not found on this computer. The Windows setup program installs it with Bohemian Wind; on Linux install the openfoam package.' }) : '');
+      return card('What to map', `<div class="row2">${fNum('map', 'height_m', 'Height above ground, m', { min: 10, max: 300 })}${fNum('map', 'half_km', 'Distance from the mast, km', { min: 2, max: 30, help: 'Each way.' })}</div>
+           ${further('map', `${method}<div class="row2">${fNum('map', 'res_m', 'Cell size, m', { min: 30, max: 500, help: '50 for narrow ridges, 100 for open ground.' })}${fNum('map', 'z0_m', 'Roughness length, m', { min: 0.0002, max: 2, help: '0.03 grass, 0.05 farmland, 0.3 bush.' })}</div>`, 'Method, grid and roughness', m.engine !== start)}`);
     },
     layout() {
       const q = layoutParts();
-      return q.turbines + card('Land and constraints', `<p class="note">${esc(landLine())}.</p><div class="links" style="margin-top:10px"><button class="btn" type="button" data-go="mod:land">Open Land and constraints</button></div>`) + q.spacing;
+      return q.turbines + card('Land and constraints', `<p class="note">${esc(landLine())}. <a href="#" data-go="mod:land">Open Land and constraints</a></p>`) + further('layout', q.spacing, 'Spacing, wakes and losses');
     },
     layout_parts() {      // the settings of the layout, in four parts: the land and the costs have modules of their own
       const W = S.project.turbine_where, L = S.project.layout, listed = S.app.turbines.some(t => t.key === L.turbine), custom = !W && !listed;
       // a turbine that came with the project stands in the list although this computer's library does not hold it
-      const opts = S.app.turbines.map(t => [t.key, t.key]).concat(W && !listed ? [[L.turbine, L.turbine + (W.in_project ? ' (came with this project)' : ' (not on this computer)')]] : []).concat([['custom', 'Another size']]);
+      const opts = S.app.turbines.map(t => [t.key, t.key]).concat(W && !listed ? [[L.turbine, L.turbine + (W.in_project ? ' (came with this project)' : ' (not on this computer)')]] : []).concat((S.app.reference_turbines || []).map(t => [t.key, `${t.name} · public reference turbine`]), [['custom', 'Another size']]);
       const own = !W || W.in_library ? '' : W.in_project ? `<p class="note">This turbine came with the project and is not in the turbine library on this computer. The project runs with its own copy.</p><div class="links"><button class="btn small" type="button" data-act="adopt-turbine">Add it to my library</button></div>`
         : W.reference ? `<p class="note warn">This turbine is not in the turbine library on this computer, and the project carries no copy of it. The program brings a reference turbine of the same name and size.</p><div class="links"><button class="btn small" type="button" data-act="adopt-turbine">Take the reference turbine</button></div>`
         : `<p class="note warn">This turbine is not in the turbine library on this computer, and the project carries no copy of it. The layout cannot run until you import its file here, or choose another turbine.</p><div class="links"><button class="btn small" type="button" data-go="tool:turbine_import">Import a turbine</button></div>`;
@@ -1729,9 +1723,9 @@
         <small>Downloads the buildings mapped in OpenStreetMap and those Microsoft detected in satellite and aerial imagery, ${reach}, and merges them. It needs the internet, and a first download can take several minutes. Every building counts as a home.</small></div>`;
       const losses = L.losses || [];
       const lossSum = 100 * (1 - losses.reduce((a, x) => a * (1 - x.pct / 100), 1));
-      return { turbines: card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size, without any manufacturer data, and the turbines of your own library below them.' }) + own
+      return { turbines: card('Turbines', fSelect('layout', 'turbine', 'Turbine size', opts, { rerender: true, help: 'Generic turbines of each size, the turbines of your own library, and public reference turbines. None is a choice of make.' }) + own
           + (custom ? `<div class="row2">${fNum('layout', 'rated_kw', 'Rated power, kW', { min: 500 })}${fNum('layout', 'rotor_m', 'Rotor diameter, m', { min: 40 })}</div>` : '')
-          + `<div class="row2">${fNum('layout', 'hub_m', 'Hub height, m', { min: 40, max: 250 })}${fNum('layout', 'n_turbines', 'Number of turbines', { min: 1, max: 150, step: 1 })}</div>`
+          + `<div class="row2">${fNum('layout', 'hub_m', 'Hub height, m', { min: 40, max: 250 })}${fNum('layout', 'n_turbines', 'Number of turbines', { min: 1, max: 150, step: 1 })}</div>${fNum('environment', 'sound_power_dba', 'Sound power per turbine, dB(A)', { min: 85, max: 120, help: 'For the noise at the homes.' })}`
           + fileRow('positions', 'Turbine positions of your own', L.positions_file ? 'The layout is taken as given: the number of turbines, the spacing and the fine-tuning are not used. Remove the file to have a layout designed.' : 'Optional. One point per turbine, to work out the energy of a layout you already have.')),
         land: baselineCard
         + card(withBL ? 'Other constraints' : 'Your constraints', (withBL
@@ -1758,11 +1752,11 @@
     environment() {
       return card('Limits to screen against', `<div class="row2">${fNum('environment', 'sound_power_dba', 'Sound power per turbine, dB(A)', { min: 85, max: 120 })}${fNum('environment', 'noise_limit_dba', 'Noise level at homes, dB(A)', { min: 20, max: 80 })}</div>
         <div class="row2">${fNum('environment', 'flicker_hours_limit', 'Flicker, hours a year', { min: 0 })}${fNum('environment', 'flicker_minutes_limit', 'Flicker, minutes a day', { min: 0 })}</div>
-        ${fNum('environment', 'year', 'Year for the sun positions', { min: 1950, max: 2099, step: 1 })}
-        <label class="check"><input type="checkbox" data-s="environment" data-k="terrain_corrections"${S.project.environment.terrain_corrections ? ' checked' : ''}><span>Terrain corrections for noise, after the IOA Good Practice Guide: +3 dB across valleys, −2 dB where the ground hides the blade tips</span></label>
-        <label class="check"><input type="checkbox" data-s="environment" data-k="terrain_flicker"${S.project.environment.terrain_flicker ? ' checked' : ''}><span>Terrain in shadow flicker: a minute counts only when the hills leave the sun in view from the home</span></label>
         <p class="hint">Set the limits to what applies at the site. The defaults are common screening values, not a statement of any country's rules.</p>`)
-        + expectedCard() + modesCard();
+        + further('environment', card('Terrain and the year', `${fNum('environment', 'year', 'Year for the sun positions', { min: 1950, max: 2099, step: 1 })}
+        <label class="check"><input type="checkbox" data-s="environment" data-k="terrain_corrections"${S.project.environment.terrain_corrections ? ' checked' : ''}><span>Terrain corrections for noise, after the IOA Good Practice Guide: +3 dB across valleys, −2 dB where the ground hides the blade tips</span></label>
+        <label class="check"><input type="checkbox" data-s="environment" data-k="terrain_flicker"${S.project.environment.terrain_flicker ? ' checked' : ''}><span>Terrain in shadow flicker: a minute counts only when the hills leave the sun in view from the home</span></label>`)
+        + expectedCard() + modesCard(), 'Terrain, sunshine and quiet modes', !!(S.project.environment.noise_modes || []).length);
     },
     pack() {
       const env = stepOf('environment');
@@ -1774,8 +1768,13 @@
 
   const layoutParts = () => INPUTS.layout_parts();
 
+  // the way in (tasks.js), with what it needs of this file
+  const WAY = BWTasks({ esc, ICON, UI, WSS, WS_WHY, STATUS_WORD, api, keepUI, S: () => S, view: () => view, goOf: k => k === 'still_open' ? 'home' : ITEM_GO[k] || k, shortName, stepState, leveled: () => Object.keys(settingsOpen).forEach(k => { if (k.startsWith('further:')) delete settingsOpen[k]; }),
+    running: keys => !!(job && job.status === 'running' && keys.includes(job.current || job.steps[0])), nameOf: v => viewName(v), render: keep => render(keep),
+    open: v => { view = v; menuOpen = null; render(); if (isToolView() && !TB) loadToolbox(); main.focus({ preventScroll: true }); },
+    begun: r => { S = r; lastError = null; SEL = null; homesAsked.add(S.project.id); view = r.begin.shows; render(); runSteps(r.begin.runs); } });
   // the page of the baseline assessment (baseline.js), with what it needs of this one
-  const BASE = BWBaseline({ esc, num, km2, ok, card, tile, state, ICON, day, api, toast, table, fileUrl, crumb: v => crumb(v), labelChip: l => labelChip(l), mapSide: k => mapSide(k), S: () => S, setState: x => { S = x; }, job: () => job,
+  const BASE = BWBaseline({ esc, num, km2, ok, card, tile, state, ICON, day, api, toast, table, fileUrl, labelChip: l => labelChip(l), stage: o => stage(o), mode: k => canvasMode[k], S: () => S, setState: x => { S = x; }, job: () => job,
     view: () => view, lastError: () => lastError, workingPanel: () => workingPanel(), errorPanel: () => errorPanel(), render: keep => render(keep), run: steps => runSteps(steps), map: () => SM.m, open: k => !!settingsOpen[k],
     items: list => { const m = modOf('environment'); return `<ul class="mlist">${m.items.filter(i => list.includes(i.key)).map(i => itemRow(m, i)).join('')}</ul>`; },
     forget: start => { const d = DRAFT.baseline; if (d) Object.keys(d).forEach(k => { if (!start || k.startsWith('#' + start)) delete d[k]; }); } });
@@ -1867,12 +1866,12 @@
       detail = `${esc(st.why || 'Something this works from changed after it ran.')}${st.result ? ` The results below are from ${esc(when(st.result.at))}.` : ''} ${before}`;
     } else if (st.status === 'done') {
       kind = 'done'; icon = ICON.check; head = 'Up to date';
-      detail = `Last run ${esc(when(st.result.at))}, ${st.result.made_with ? `with version ${esc(st.result.made_with)}` : 'with version 0.6.0 or earlier'}.`;
+      detail = `Run ${esc(when(st.result.at))}, ${st.result.made_with ? `version ${esc(st.result.made_with)}` : 'version 0.6.0 or earlier'}`;
     } else {
       kind = 'new'; icon = ICON.ring; head = 'Not run yet';
       detail = before || (key === 'data' && !S.project.data.folder && (S.project.data.source || 'mast') === 'mast' ? 'Choose the folder with the logger files in the settings below, then check the mast data.' : 'Check the settings, then run it.');
     }
-    const button = `<button class="btn${kind === 'done' ? '' : ' primary'}" type="button" data-run="${key}"${first.length ? ` data-first="${first.join(',')}"` : ''}${blocked || running ? ' disabled' : ''}>${m.verb}</button>`;
+    const button = `<button class="btn${kind === 'done' ? '' : ' primary'}" type="button" data-run="${key}"${first.length ? ` data-first="${first.join(',')}"` : ''}${blocked || running ? ' disabled' : ''} title="${esc(m.verb)}">${kind === 'done' ? 'Run again' : m.verb}</button>`;
     return { kind, text: `${icon}<p><b>${head}</b><span>${detail}</span></p>`, button };
   }
   function runBar(key, st) {
@@ -2199,15 +2198,37 @@
       const m = STEP[key];
       h += `<div class="empty"><img src="/static/img/${m.photo}" alt=""><div><h2>${m.empty[0]}</h2><p>${m.empty[1]}</p></div></div>`;
     }
-    if (key === 'layout') h += layoutsCard();
     return h;
   }
 
   function viewStep(key) {
     const st = stepOf(key), m = STEP[key];
-    return `<div class="page step-page"><header>${crumb(key)}<h1>${m.title}</h1><p>${m.why}</p></header>
-      <div id="alerts" class="results">${alertsFor(key, st)}</div>${key === 'layout' || (key === 'environment' && !lastError) ? homesNote() : ''}${runBar(key, st)}${settingsFold(key, st)}
-      <div class="results" id="results">${canvasBlock(key, st)}${resultsFor(key, st)}${earlierCard(key)}</div></div>`;
+    if (CANVAS[key]) return stepStage(key, st);
+    return `<div class="page step-page"><header><h1 title="${esc(m.why)}">${m.title}</h1>${st.result ? '' : `<p>${m.why}</p>`}</header>
+      <div id="alerts" class="results">${alertsFor(key, st)}</div>${runBar(key, st)}${settingsFold(key, st)}
+      <div class="results" id="results">${resultsFor(key, st)}${earlierCard(key)}</div></div>`;
+  }
+  // What follows a layout is done without leaving its map: its homes are screened, and it is kept under a name
+  function afterLayout(st) {
+    if (!st.result) return '';
+    const e = stepOf('environment'), er = e.result, off = st.status !== 'done' || (job && job.status === 'running') ? ' disabled' : '', now = (S.project.scenarios || {}).current;
+    const homes = er && e.status === 'done' ? `<p><b>${num(er.noise.over_limit, 0)}</b> of ${num(er.noise.n_receptors, 0)} homes over ${num(er.noise.limit_dba, 0)} dB(A), <b>${num(er.flicker.over_limit, 0)}</b> over a flicker limit. <a href="#" data-go="environment">Noise and shadow flicker</a></p>`
+      : `<p>${er ? 'Noise and shadow flicker are out of date: they were worked out for other turbines or settings.' : 'The homes have not been screened for noise and shadow flicker.'}</p><div class="links"><button class="btn small" type="button" data-run="environment"${off}>Screen the homes</button></div>`;
+    const kept = now ? `<p>Kept as <b>${esc(now)}</b>. <a href="#" data-go="scenarios">All layouts side by side</a></p>`
+      : `<div class="field"><label for="scn-keep">Keep this layout as</label><div class="with-btn"><input id="scn-keep" type="text" placeholder="${((S.project.scenarios || {}).scenarios || []).length ? 'Layout B' : 'Original layout'}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="keep"${off}>Keep</button></div></div>`;
+    return `<section class="card after-layout">${homes}${kept}</section>`;
+  }
+  function stepStage(key, st) {
+    const m = STEP[key], running = job && job.status === 'running', now = running ? (job.current || job.steps[0]) : null, r = st.result;
+    const at = running && pageOf(now) === key && (job.current || job.steps.length === 1);            // the work itself stands at the top of the column
+    const P = r && !at ? partsOf(RESULTS[key](r, st)) : null, modes = P ? [...CANVAS[key], 'all'] : ['map'];
+    const none = r || at || (lastError && pageOf(lastError.step) === key) ? '' : `<p class="note none-yet"><b>${m.empty[0]}.</b> ${m.empty[1]}</p>`;
+    return stage({ key, cls: 'step-page', modes, mode: canvasMode[key], over: key === 'layout' ? draftBar() : '',
+      column: `<header><h1 title="${esc(m.why)}">${m.title}</h1>${r ? '' : `<p>${m.why}</p>`}</header>
+        <div id="alerts" class="results">${alertsFor(key, st)}</div>${key === 'layout' || (key === 'environment' && !lastError) ? homesNote() : ''}${runBar(key, st)}${none}
+        ${key === 'layout' ? '<div id="sm-preview" aria-live="polite"></div>' : ''}${P ? `${brief(key, P.warns)}${P.tiles}${key === 'layout' ? afterLayout(st) : ''}<div class="shared-ev" id="canvas-ev">${evidenceLine(evidenceFor(key))}</div>` : ''}
+        ${key === 'layout' ? moveTools(r) : ''}${settingsFold(key, st)}`,
+      inside: mode => mode === 'all' ? `<div class="canvas-cards results" id="results">${P.rest}${earlierCard(key)}</div>` : canvasBody(key, r, mode) });
   }
   // what the calculation gave before it was run again: kept in the project, read by nothing
   function earlierCard(key) {
@@ -2218,9 +2239,30 @@
       ${table(['Made', 'Result', ''], rows.map(x => [esc(when(x.ran_at)), esc(x.said), `${x.picture ? `<a class="btn quiet" href="${fileUrl(x.picture, x.ran_at)}" target="_blank" rel="noopener">Open the map</a> ` : ''}<button class="btn quiet" type="button" data-act="reveal" data-path="${esc(x.folder)}">Open the folder</button>`]), [])}</details>`;
   }
 
-  // ---------- the canvas: the same result as a map, a chart or a table; what is selected in one is selected in all ----------
+  // ---------- a page with a map: one column for what is asked and what came out, and the canvas over all the rest of the window ----------
+  // The canvas shows the same result as a map, a chart or a table, and all that stands behind it; what is selected in one is selected in all.
   const CANVAS = { map: ['map'], layout: ['map', 'chart', 'table'], environment: ['map', 'chart', 'table'] };
-  const MODE_NAME = { map: 'Map', chart: 'Chart', table: 'Table' };
+  const MODE_NAME = { map: 'Map', chart: 'Chart', table: 'Table', all: 'All results' };
+  const column = () => $('#work') || main;         // what scrolls on the page
+  const HOLE = '<div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div>';
+  // o: { key, cls, column, modes, mode, inside(mode), over, wide }; over: what lies on the canvas while a turbine is moved or an outline drawn
+  function stage(o) {
+    const modes = o.modes || ['map'], mode = modes.includes(o.mode) ? o.mode : modes[0];
+    const seg = modes.length > 1 ? `<div class="canvas-bar"><div class="seg" role="tablist" aria-label="Show as">${modes.map(m => `<button type="button" role="tab" aria-selected="${m === mode}" data-canvas="${m}" title="${MODE_NAME[m]}">${ICON[m] || ICON.doc}<span>${MODE_NAME[m]}</span></button>`).join('')}</div></div>` : '';
+    return `<div class="page stage ${o.cls || ''}${o.wide ? ' wide' : ''}${modes.length > 1 ? '' : ' no-modes'}${UI.work ? '' : ' no-work'}" data-stage="${esc(o.key)}"><section class="work" id="work" aria-label="Settings and figures">${o.column}</section>
+      <button type="button" class="work-fold" data-act="fold-work" aria-expanded="${UI.work}" aria-controls="work" aria-label="${UI.work ? 'Fold the column away' : 'Show the column'}" title="${UI.work ? 'Fold the column away: the map takes the whole window' : 'Show the settings and figures'}"></button>
+      <section class="canvas" id="canvas" data-canvas-of="${esc(o.key)}">${seg}<div class="canvas-body in-${mode}">${mode === 'map' ? HOLE : o.inside(mode)}</div>${o.over || ''}<aside id="chosen" class="chosen" aria-label="What is chosen" hidden></aside></section></div>`;
+  }
+  // What to check before relying on the figures stands above them, once on the page: the first four points in two lines each, all of them whole at one press
+  const READ = {};
+  const brief = (key, html) => { const n = (String(html).match(/<li[ >]/g) || []).length; return !html ? '' : `<div class="brief${READ[key] ? ' whole' : ''}" data-brief="${esc(key)}">${html}<button type="button" class="linkish" data-act="read-whole" aria-expanded="${!!READ[key]}">${READ[key] ? 'Shorten' : n > 4 ? `Read all ${n} in full` : 'Read them in full'}</button></div>`; };
+  // what a calculation found, in three: the figures, what to check before relying on them, and all the rest
+  function partsOf(html) {
+    const t = document.createElement('template'); t.innerHTML = html;
+    const own = [...t.content.children], tiles = own.find(x => x.classList.contains('tiles')), warns = own.filter(x => x.classList.contains('warnbox'));
+    [tiles, ...warns].forEach(x => x && x.remove());
+    return { tiles: tiles ? tiles.outerHTML : '', warns: warns.map(x => x.outerHTML).join(''), rest: t.innerHTML.trim() };
+  }
   const selRow = (sel, cells, numeric) => `<tr data-sel="${esc(sel)}" tabindex="0" aria-selected="false">${cells.map((c, i) => `<td${numeric.includes(i) ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`;
   function selTable(head, rows, numeric) {      // rows: [selection, cells]
     return `${filterBox(rows.length)}<div class="tw"><table><thead><tr>${sortHead(head, numeric, rows.length)}</tr></thead><tbody>${rows.map(([sel, cells]) => selRow(sel, cells, numeric)).join('')}</tbody></table></div>`;
@@ -2247,7 +2289,6 @@
   }
   const homesShown = r => r.noise.receptors.slice(0, 60);       // the highest noise levels first, as the step sorts them
   function canvasBody(key, r, mode) {
-    if (mode === 'map') return `<div id="sitemap" class="sitemap" role="application" aria-label="Map of the site: choose a turbine${key === 'environment' ? ' or a home' : ''}"></div>`;
     if (key === 'layout') {
       const hub = (r.turbine || {}).hub_m;
       if (mode === 'chart') return barChart(r.positions.map(p => ({ sel: 'turbine:' + p.id, label: p.id, value: p.p50_mwh, tip: `<b>${esc(p.id)}</b><span>${num(p.p50_mwh, 0)} MWh a year net, wake loss ${num(p.wake_loss_pct, 1)} %</span>` })), 'Net energy, MWh a year');
@@ -2261,16 +2302,6 @@
     return selTable(['Home', 'Noise, dB(A)', 'With allowance', 'Nearest turbine', 'Distance, m', `Against ${num(nz.limit_dba, 0)} dB(A)`],
       hs.map(x => ['home:' + x.name, [homeCell(x), num(x.level_dba, 1), num(x.level_plus_uncertainty_dba, 1), esc(x.nearest_turbine), num(x.distance_m, 0),
         x.over_limit ? state('over', 'Over') : x.over_limit_with_uncertainty ? state('near', 'Within, over with allowance') : state('ok', 'Within')]]), [1, 2, 4]);
-  }
-  function canvasBlock(key, st) {
-    if (!CANVAS[key] || !st.result || (job && job.status === 'running' && pageOf(job.current || job.steps[0]) === key)) return '';
-    const modes = CANVAS[key], mode = modes.includes(canvasMode[key]) ? canvasMode[key] : modes[0], r = st.result;
-    const foot = key === 'layout' ? `Choose a turbine: it stays chosen on the map, in the chart, in the table and in the panel on the right. <button class="btn quiet" type="button" data-go="sitemap">Move turbines on the site map</button>`
-      : key === 'environment' ? `The ${homesShown(r).length} homes with the highest noise level of ${num(r.noise.n_receptors, 0)}. Choose one in the table and the map goes to it.` : 'The wind map over the terrain. Use the layer list on the map to switch a layer off.';
-    return `<section class="canvas" id="canvas" data-canvas-of="${key}"><div class="canvas-bar">
-        ${modes.length > 1 ? `<div class="seg" role="tablist" aria-label="Show as">${modes.map(m => `<button type="button" role="tab" aria-selected="${m === mode}" data-canvas="${m}">${ICON[m]}${MODE_NAME[m]}</button>`).join('')}</div>` : ''}
-        <div class="shared-ev" id="canvas-ev">${evidenceLine(evidenceFor(key))}</div></div>
-      <div class="canvas-body">${canvasBody(key, r, mode)}</div><div class="canvas-foot">${foot}</div></section>`;
   }
   // one selection for the whole window: marked wherever the thing is drawn, and kept when the screen changes
   function select(kind, id, from, about) {       // about: what the map knows of a place that no result lists
@@ -2316,33 +2347,41 @@
   main.addEventListener('focusout', e => { if (!drawing && e.target === typedOver) { const el = typedOver; typedOver = null; el.dispatchEvent(new Event('change', { bubbles: true })); } });
 
   function renderMain(keepScroll) {
-    const y = main.scrollTop, cursor = keepScroll ? cursorIn() : null;
+    const y = column().scrollTop, cursor = keepScroll ? cursorIn() : null;
     drawing = true;
     try { drawMain(); cursorBack(cursor); } finally { drawing = false; }
-    main.scrollTop = keepScroll ? y : 0;
+    column().scrollTop = keepScroll ? y : 0;
   }
   function drawMain() {
     uid = 0;
     if (SEL && SEL.about && SEL.about.of && SEL.about.of !== view) SEL = null;      // a place of one tool's own files means nothing elsewhere
-    if (view === 'sitemap' && S.project) { renderSiteMap(); return; }
-    // a page drawn again around the same map keeps the map as it stands: where it looks, its ruler, a form that is open on it
-    const held = SM.m && SM.sig && SM.sig === mapSig() ? SM.m.el : null, at = held && held.contains(document.activeElement) ? document.activeElement : null;
-    if (held) held.remove(); else dropMap();
-    if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
-    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
-    main.insertAdjacentHTML('afterbegin', leftCard() + heldCard() + goneCard());
+    // The map of the project is one map: it leaves the page that goes and is put into the one that comes. The map of a tool's own files, and the small
+    // one of the overview, belong to their page: they stay only while that page is drawn again round them
+    if (LIVE.m && (!S.project || LIVE.folder !== S.project.folder)) dropLive();
+    const own = SM.m && SM.m !== LIVE.m && SM.sig && SM.sig === mapSig() ? SM.m : null, at = SM.m && SM.m.el.contains(document.activeElement) ? document.activeElement : null;
+    const three = D3.on && view === 'sitemap' ? $('#sm3d') : null;
+    if (LIVE.m) LIVE.m.el.remove();
+    if (own) own.el.remove(); else if (SM.m && SM.m !== LIVE.m) dropMap();
+    if (three) three.remove(); else { if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false; }
+    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'sitemap' ? viewSiteMap() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
+    main.classList.toggle('staged', !!main.querySelector(':scope > .stage'));
+    const said = leftCard() + heldCard() + goneCard(), top = main.querySelector('.ov-head');      // on the overview under the name of the project, elsewhere first
+    if (top) top.insertAdjacentHTML('afterend', said); else column().insertAdjacentHTML('afterbegin', said);
     if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
-    const hole = document.getElementById('sitemap');
-    if (held && hole) { hole.replaceWith(held); if (at) at.focus({ preventScroll: true }); applySelection('render'); }
-    else { if (held) dropMap(); if (isToolView()) loadToolMap(); else if (hole) loadSiteMap(); else applySelection('render'); }
+    const hole = $('#sitemap');
+    if (three && $('#sm3d')) $('#sm3d').replaceWith(three);
+    if (own && hole) { hole.replaceWith(own.el); applySelection('render'); }
+    else { if (own) dropMap(); if (isToolView()) loadToolMap(); else if (hole) loadSiteMap(); else applySelection('render'); }
+    if (at && document.body.contains(at)) at.focus({ preventScroll: true });
+    smButtons(); drawPreview();
   }
   // what was typed and not yet saved comes back when the screen is drawn again
   const draftKey = el => el.dataset.s ? `[data-s="${el.dataset.s}"][data-k="${el.dataset.k}"]` : el.id && !/^f\d+$/.test(el.id) && !/^(tool-q|sm-|tp-|watch-)/.test(el.id) ? '#' + el.id : null;
   function restoreDrafts() {
     Object.entries(DRAFT[view] || {}).forEach(([sel, v]) => { const el = main.querySelector(sel); if (el && el.value !== v) el.value = v; });
   }
-  const wsOf = v => v.startsWith('ws:') ? v.slice(3) : (inModule(v) || {}).workspace || ws;
+  const wsOf = v => v.startsWith('ws:') ? v.slice(3) : (WAY.taskOf(v) || {}).workspace || (['sitemap', 'toolbox'].includes(v) ? ws : (inModule(v) || {}).workspace || ws);
   let sentView = '';
   // An answer that arrives between the press and the release of a button would draw the page again and take the button away under
   // the finger: the browser then gives no click. So a page waits with that until the button is up again, a second and a half at most.
@@ -2371,7 +2410,7 @@
     }
     if (!S.project && !isToolView() && !view.startsWith('ws:') && !view.startsWith('mod:')) view = 'home';
     ws = wsOf(view);
-    applyUI(); renderTop(); renderRail(); renderFoot(); renderMain(keepScroll); renderInspector(); renderMenu();
+    applyUI(); renderTop(); WAY.bar(); renderRail(); renderFoot(); renderMain(keepScroll); renderInspector(); renderMenu();
     document.title = (S.project ? S.project.name + ' – ' : '') + 'Bohemian Wind';
     const here = S.project && !isToolView() && !view.startsWith('ws:') ? S.project.folder + '|' + view : '';     // remembered, so that the next opening lands here
     if (here && here !== sentView) { sentView = here; api('/api/view', { view }).catch(() => {}); }
@@ -2385,20 +2424,56 @@
   const BG = { choice: 'terrain', credit_shown: '', read: false };
   async function readBackground() { const v = await api('/api/background'); Object.assign(BG, v, { read: true }); return v; }
   async function setBackground(body) { const v = await api('/api/background', body); Object.assign(BG, v, { read: true }); renderFoot(); return v; }
-  const KEPT = {};           // how each map was left: the layers that are on and where it looks, by project and page
+  // The one map of the open project. It is made once and goes from page to page: where it looks, how close, the layers that the user switched and what
+  // is chosen stay. Each page adds the layers it is about, and says what a click and a drag mean on it
+  const LIVE = { m: null, folder: '', data: null, page: '' };
+  const KEPT = {};           // how each map was left: the layers that were switched and where it looks. One for the project, one for each page with a map of its own
   const keptMap = page => { const k = (S.project ? S.project.folder : '') + '|' + page; return KEPT[k] || (KEPT[k] = {}); };
-  function dropMap() { if (SM.m) SM.m.remove(); SM.m = null; SM.map = null; SM.sig = ''; SM.adding = false; SM.drawing = null; }
+  const letGo = () => { SM.m = null; SM.map = null; SM.sig = ''; SM.adding = false; if (SM.drawing) SM.drawing.line.remove(); SM.drawing = null; };
+  function dropMap() { if (SM.m && SM.m !== LIVE.m) SM.m.remove(); letGo(); }
+  function dropLive() { const m = LIVE.m; if (m) { if (SM.m === m) letGo(); m.remove(); } LIVE.m = null; LIVE.data = null; LIVE.page = ''; LIVE.folder = ''; }
   // which map belongs on this page: the page, and the state of the project or the run it shows
   const mapSig = () => view.startsWith('tool:') ? view + '|' + toolMark(view.slice(5)) : view + '|' + smStamp();
   const turbineTip = t => `${esc(t.id)}${ok(t.p50_mwh) ? `: ${num(t.p50_mwh, 0)} MWh a year, wake ${num(t.wake_loss_pct, 1)} %` : ''}`;
-  const mapFile = x => x.where === 'scratch' ? `/mapfiles/${TOKEN}/${x.file}${x.v ? '?v=' + x.v : ''}` : fileUrl(x.file, SM.stamp);
-  function drawMap(el, d, page, more) {
+  const mapFile = x => x.where === 'made' ? `/mapmade/${TOKEN}/${shownId()}/${x.file}?v=${x.v}` : x.where === 'scratch' ? `/mapfiles/${TOKEN}/${x.file}${x.v ? '?v=' + x.v : ''}` : fileUrl(x.file, SM.stamp);
+  const mapSays = () => ({ title: S.project ? S.project.name : 'Map', notice: `${S.app.notice} Bohemian Wind ${S.app.version}, ${new Date().toLocaleDateString('en-GB')}.`, tip: turbineTip, pick: (kind, id, about) => select(kind, id, 'map', about) });
+  const mapHow = page => ({ keep: keptMap(page), outward: () => api('/api/sitemap/outward'), url: mapFile, tiles: `/tiles/${TOKEN}/`, bg: BG, setBackground, readBackground, coords: t => { const c = document.getElementById('coords'); if (c) c.textContent = t; } });
+  const shows = (m, d) => { SM.m = m; SM.map = m.map; SM.data = d; SM.sig = mapSig(); };
+  function drawMap(el, d, page, more) {          // a map that belongs to one page
+    if (LIVE.m && el === LIVE.m.el) {            // the project's map stood here until the places of this page were known: it steps aside whole
+      LIVE.m.el.querySelectorAll('.map-wait').forEach(w => w.remove());
+      const box = document.createElement('div'); box.innerHTML = HOLE;
+      el.replaceWith(box.firstElementChild); el = $('#sitemap');
+    }
     dropMap();
-    const p = S.project;
-    SM.m = BWMap.create(el, d, { keep: keptMap(page), outward: () => api('/api/sitemap/outward'), url: mapFile, tiles: `/tiles/${TOKEN}/`, bg: BG, setBackground, readBackground, tip: turbineTip, pick: (kind, id, about) => select(kind, id, 'map', about),
-      coords: t => { const c = document.getElementById('coords'); if (c) c.textContent = t; }, title: p ? p.name : 'Map', notice: `${S.app.notice} Bohemian Wind ${S.app.version}, ${new Date().toLocaleDateString('en-GB')}.`, ...more });
-    SM.map = SM.m.map; SM.data = d; SM.sig = mapSig();
-    return SM.m;
+    const m = BWMap.create(el, d, { ...mapHow(page), ...mapSays(), ...more });
+    shows(m, d);
+    return m;
+  }
+  const left = page => { if (LIVE.page.startsWith('baseline|') && page.split('|')[0] !== 'baseline') BASE.mapLeft(); };      // what a page drew on the map itself goes with it
+  // the project's map in this page; page: which page and state of it the map was turned to last
+  function putLive(d, page, more) {
+    const hole = $('#sitemap');
+    if (LIVE.m && hole !== LIVE.m.el) hole.replaceWith(LIVE.m.el);
+    const was = SM.m === LIVE.m && LIVE.page === page && LIVE.data === d;
+    if (!was) {
+      const n = SM.m; if (n && n !== LIVE.m) dropMap(); else letGo();
+      left(page);
+      if (LIVE.m) LIVE.m.turn(d, { ...mapSays(), ...more }); else { LIVE.m = BWMap.create(hole, d, { ...mapHow(''), ...mapSays(), ...more }); LIVE.folder = S.project.folder; }
+    }
+    LIVE.m.el.querySelectorAll('.map-wait').forEach(w => w.remove());
+    LIVE.data = d; LIVE.page = page; LIVE.on = more.on; LIVE.m.list($('#sm-layers')); shows(LIVE.m, d);
+    return !was;
+  }
+  // the map as it was a moment ago stands there until the one of now is ready: no turbine is moved or added on it
+  function holdLive(more) {
+    const hole = $('#sitemap');
+    if (!LIVE.m || !hole) return;
+    if (hole !== LIVE.m.el) hole.replaceWith(LIVE.m.el);
+    if (SM.m !== LIVE.m) { if (SM.m) dropMap(); SM.m = LIVE.m; SM.map = LIVE.m.map; SM.data = LIVE.data; }
+    if (more && LIVE.page !== view + '|earlier') { left(view); LIVE.m.turn(LIVE.data, { ...mapSays(), ...more }); LIVE.page = view + '|earlier'; }
+    SM.sig = 'earlier'; LIVE.m.list($('#sm-layers'));
+    if (!LIVE.m.el.querySelector('.map-wait')) LIVE.m.el.insertAdjacentHTML('beforeend', '<p class="map-wait" role="status">Bringing the map up to date ...</p>');
   }
   const smStamp = () => S.project ? S.project.folder + '|' + S.project.map_mark : '';
   // the project may have changed without its mark saying so: its map is asked for again, and the one of a moment ago stays until then
@@ -2419,35 +2494,24 @@
     SM.stamp = stamp;
     return SM.cache;
   }
-  function renderSiteMap() {
-    const busy = !!(job && job.status === 'running');
-    // the canvas of the layout and of the noise screening draws its map in an element of the same name: only the site map's own page is kept
-    if (!document.querySelector('.sitemap-page #sitemap')) {
-      dropMap();
-      main.innerHTML = `<div class="page step-page sitemap-page"><header>${crumb('sitemap')}<h1>Site map</h1>
-        <p>Everything the project holds that has a place, on one map, with no connection needed. Drag a turbine and a preliminary estimate shows at once; the full calculation runs when you ask, and only its result is kept.</p></header>
-        <div class="card smbar"><div class="links">
-          <button class="btn primary small" type="button" data-sm="save" disabled>Run updated layout</button>
-          <button class="btn small" type="button" data-sm="undo" disabled>Return to original</button>
-          <button class="btn small" type="button" data-sm="add">Add a turbine</button>
-          <button class="btn small stop" type="button" data-act="halt" hidden>Stop</button>
-          <button class="btn small" type="button" data-sm="draw">Draw a site boundary</button>
-          <button class="btn small" type="button" data-sm="finish" hidden>Finish the boundary</button>
-          <button class="btn quiet small" type="button" data-sm="cancel" hidden>Cancel</button>
-          <button class="btn quiet small" type="button" data-sm="3d" aria-pressed="false" title="Optional: the terrain in 3D, with the wind map and the turbines draped over it. Off by default; the 2D map stays as it is.">3D terrain</button></div>
-          <p class="smline" id="sm-line" role="status"></p>
-          <p class="hint" id="sm-note"></p></div>
-        <div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div>
-        <div id="sm3d" class="sitemap" hidden role="img" aria-label="The site in 3D: terrain, wind map, boundary, zones, homes and turbines"></div>
-        <p class="hint" id="sm3d-note" hidden>3D view: drag to pan, right-drag or Ctrl-drag to turn and tilt. Heights from the project's own terrain (raised 1.5 times to read the shape). For looking only: turbines are moved on the 2D map.</p>
-        <div id="sm-preview" aria-live="polite"></div>
-        <p class="hint">Positions on this map are for screening. For full GIS work, open the project's files in QGIS.</p></div>`;
-      SM.stamp = '';
-    }
-    smButtons(); drawPreview();
-    if (busy) return;
-    if (SM.stamp !== smStamp()) loadSiteMap();
+  // the site map: everything that has a place, on the same map
+  function viewSiteMap() {
+    return stage({ key: 'sitemap', cls: 'sitemap-page', over: outlineBar() + `<div id="sm3d" class="sitemap" ${D3.on ? '' : 'hidden '}role="img" aria-label="The site in 3D: terrain, wind map, boundary, zones, homes and turbines"></div>`,
+      column: `<header><h1>Site map</h1><p>Everything the project holds that has a place. It is the same map as on every page: where you look, what is chosen and the layers you switch stay.</p></header>
+        <div class="smbar"><div class="links"><button class="btn small" type="button" data-go="layout">Move turbines</button>${outlineButton()}
+          <button class="btn quiet small" type="button" data-sm="3d" aria-pressed="${D3.on}" title="Optional: the terrain in 3D, with the wind map and the turbines draped over it. Off by default; the 2D map stays as it is.">${D3.on ? 'Back to 2D' : '3D terrain'}</button></div></div>
+        <p class="hint" id="sm3d-note"${D3.on ? '' : ' hidden'}>3D view: drag to pan, right-drag or Ctrl-drag to turn and tilt. Heights from the project's own terrain (raised 1.5 times to read the shape). For looking only.</p>
+        <p class="note" id="sm-note"></p>
+        <div id="sm-layers" class="sm-layers"></div>
+        <p class="hint">Positions on this map are for screening. For full GIS work, open the project's files in QGIS.</p>` });
   }
+  // a boundary drawn on the map: on the site map and with the land
+  const outlineButton = () => '<button class="btn small" type="button" data-sm="draw">Draw a site boundary</button>';
+  const outlineBar = () => `<div class="overline" id="sm-outline" hidden><p>Click the corners of the boundary on the map.</p><div class="links"><button class="btn primary small" type="button" data-sm="finish">Finish the boundary</button><button class="btn quiet small" type="button" data-sm="cancel">Cancel</button></div></div>`;
+  // turbines are moved here, on the map of the layout: the line over the map says at once what a move does
+  const moveTools = r => `<div class="smbar"><p class="note">${r ? 'Drag a turbine on the map to move it: an estimate shows at once, and only a run replaces the result.' : 'Turbines can be moved on the map once they are placed.'}</p>
+      <div class="links"><button class="btn small" type="button" data-sm="add">Add a turbine</button>${S.project.layout.positions_file ? '<button class="btn small" type="button" data-lay="design" title="The turbines stand where you or a draft put them. The program places them again, by the wind, the wakes and your rules">Let the program place them again</button>' : ''}</div></div>`;
+  const draftBar = () => `<div class="overline" id="sm-draft" hidden><p class="smline" id="sm-line" role="status"></p><div class="links"><button class="btn primary small" type="button" data-sm="save">Run updated layout</button><button class="btn small" type="button" data-sm="undo">Return to original</button><button class="btn small stop" type="button" data-act="halt" hidden>Stop</button></div></div>`;
   // ---------- optional 3D terrain (U9): MapLibre GL JS, loaded only when switched on; the 2D map is untouched ----------
   const D3 = { on: false, map: null, loading: null };
   function load3dLib() {
@@ -2510,50 +2574,54 @@
     m.on('error', e => { if (e && e.error) console.warn('3D view:', e.error.message); });
   }
 
-  const MAP_OF = { map: 'flow', layout: 'turbines', environment: 'environment', home: 'overview', sitemap: 'sitemap' };      // the module whose layers a page starts with
-  // earlier: the map as it was a moment ago, to look at until the one of now is ready. A place can be chosen on it for the site baseline, because
-  // a place is the same on both. No turbine is moved or added on it: the buttons for that wait with the map (smButtons)
-  function putMap(el, d, earlier) {
-    const full = view === 'sitemap', of = (el.closest('[data-map-of]') || {}).dataset, module = of ? of.mapOf : MAP_OF[view] || 'overview';
-    drawMap(el, d, view, { on: (d.defaults || {})[module] || [], small: view === 'home', open: view === 'home' ? () => { view = 'sitemap'; render(); } : null,
-      drag: full && !earlier ? () => smDragged() : null, press: full ? earlier ? null : smPress : view === 'baseline' ? BASE.press : null });
-    if (view === 'baseline') BASE.mapDrawn();
+  const MAP_OF = { map: 'flow', layout: 'turbines', environment: 'environment', home: 'overview', sitemap: 'sitemap', baseline: 'baseline' };      // the module whose layers a page starts with
+  // earlier: on the map of a moment ago a place can be chosen for the site baseline, because a place is the same on both; no turbine is moved or added
+  function pageOn(d, earlier) {
+    const module = view.startsWith('mod:') ? view.slice(4) : MAP_OF[view] || (inModule(view) || {}).key || 'overview';
+    return { on: (d.defaults || {})[module] || [], drag: view === 'layout' && !earlier ? one => { smDragged(); select('turbine', one.id, 'map', { layer: 'Turbine', lat: one.marker.getLatLng().lat, lon: one.marker.getLatLng().lng }); } : null, press: view === 'baseline' ? BASE.press : earlier ? null : smPress };
   }
   async function loadSiteMap() {
-    const full = view === 'sitemap', forView = view, hole = document.getElementById('sitemap');
-    SM.stamp = smStamp();
-    if (hole && !hole.children.length && window.L && SM.cache && SM.cacheFor !== SM.stamp && SM.cacheFor.startsWith(S.project.folder + '|')) {
-      putMap(hole, SM.cache, true); SM.sig = 'earlier';
-      hole.insertAdjacentHTML('beforeend', '<p class="map-wait" role="status">Bringing the map up to date ...</p>');
+    const forView = view, stamp = smStamp();
+    if (!$('#sitemap') || !window.L) return;
+    if (view !== 'home') {
+      // what the page is about shows there, also where it was switched off on another page
+      if (view === 'map' && LIVE.page.split('|')[0] !== 'map' && keptMap('').on) delete keptMap('').on.wind;
+      if (LIVE.m && !(SM.cacheFor === stamp && SM.cache)) { holdLive(pageOn(LIVE.data, true)); if (view === 'baseline') BASE.mapDrawn(); smButtons(); }
     }
+    SM.stamp = stamp;
     let d;
     try { d = await mapData(); } catch (e) {
-      const box = document.getElementById('sitemap');
+      const box = $('#sitemap');
       if (box) box.querySelectorAll('.map-wait').forEach(w => w.remove());
       if (box && view === forView && !box.children.length) box.innerHTML = `<p class="note">The map could not be drawn. ${esc(e.message)}</p>`;
       toast(e.message, true); return;
     }
-    const el = document.getElementById('sitemap');
-    if (!el || !window.L || view !== forView) return;
+    const el = $('#sitemap');
+    if (!el || view !== forView || isToolView()) return;
     if (!d) { loadSiteMap(); return; }                                     // ask for the map of now, or wait with the one who has
-    if (SM.m && SM.m.el === el && SM.sig === mapSig() && view !== 'sitemap') { applySelection('render'); return; }      // drawn already, by an earlier call for the same page
-    SM.moved = false;
-    putMap(el, d);
-    const note = document.getElementById('sm-note');
-    if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run Layout and energy to place them.' : '');
-    // A draft outlives the map being drawn again. A run that finishes clears it only when it was run for these very
-    // positions: after a later drag, the finished result is for the earlier edit and the newer one stays a draft.
-    if (full) {                                  // the map on a step's page leaves the draft alone
-      const ran = SM.runRev; SM.runRev = null;
-      if (SM.draft && (ran === null || SM.draft.rev > ran || (stepOf('layout') || {}).status !== 'done')) {
-        SM.late = ran !== null && SM.draft.rev > ran;
-        SM.markers.forEach(mk => { const q = SM.draft.pos[mk.id]; if (q && (Math.abs(q[0] - mk.lat) > 1e-7 || Math.abs(q[1] - mk.lon) > 1e-7)) { mk.marker.setLatLng(q); if (mk.circle) mk.circle.setLatLng(q); mk.marker.getElement().classList.add('moved'); SM.moved = true; } });
-        (SM.draft.added || []).forEach(a => { smAddMarker(a.id, a.lat, a.lon); SM.moved = true; });      // turbines added on the map stay a draft too
-        if (SM.moved) previewNow(); else { SM.draft = null; SM.preview = null; SM.late = false; }
-      } else { SM.draft = null; SM.preview = null; SM.late = false; }
+    if (view === 'home') {
+      if (!(SM.m && SM.m.el === el && SM.sig === mapSig())) drawMap(el, d, 'home', { on: (d.defaults || {}).overview || [], small: true, open: () => { view = 'sitemap'; render(); } });
+      applySelection('render'); return;
     }
+    const turned = putLive(d, view + '|' + stamp, pageOn(d));
+    if (turned && view === 'baseline') BASE.mapDrawn();
+    if (turned && view === 'layout') draftBack();
+    const note = $('#sm-note');
+    if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run Layout and energy to place them.' : '');
     smButtons(); drawPreview();
     applySelection('render');
+  }
+  // A draft outlives the map being drawn again, and stands only on the map of the layout: every other page shows the turbines of the completed run.
+  // A run that finishes clears it only when it was run for these very positions: after a later drag, the finished result is for the earlier edit
+  // and the newer one stays a draft.
+  function draftBack() {
+    const ran = SM.runRev; SM.runRev = null; SM.moved = false;
+    if (SM.draft && (ran === null || SM.draft.rev > ran || (stepOf('layout') || {}).status !== 'done')) {
+      SM.late = ran !== null && SM.draft.rev > ran;
+      SM.markers.forEach(mk => { const q = SM.draft.pos[mk.id]; if (q && (Math.abs(q[0] - mk.lat) > 1e-7 || Math.abs(q[1] - mk.lon) > 1e-7)) { mk.marker.setLatLng(q); if (mk.circle) mk.circle.setLatLng(q); mk.marker.getElement().classList.add('moved'); SM.moved = true; } });
+      (SM.draft.added || []).forEach(a => { smAddMarker(a.id, a.lat, a.lon); SM.moved = true; });      // turbines added on the map stay a draft too
+      if (SM.moved) { if (SM.preview && SM.previewOf === SM.stamp + SM.rev) markPreview(); else previewNow(); } else { SM.draft = null; SM.preview = null; SM.late = false; }
+    } else { SM.draft = null; SM.preview = null; SM.late = false; }
   }
   // a click on the site map while a turbine is being added or a boundary drawn; false when it means nothing special
   function smPress(q) {
@@ -2587,14 +2655,18 @@
     try { r = await api('/api/preview', { turbines: smPositions(), rev }); } catch (e) { if (rev === SM.rev) { SM.preview = { error: e.message }; drawPreview(); } return; }
     if (r.rev !== SM.rev || !SM.draft) return;          // an answer to an earlier edit never replaces a newer one
     r.shown_ms = Math.round(performance.now() - t0);
-    SM.preview = r;
+    SM.preview = r; SM.previewOf = SM.stamp + SM.rev;
+    markPreview(); drawPreview(); if (SEL && SEL.kind === 'turbine') renderInspector();
+  }
+  function markPreview() {                       // what the estimate says of each turbine, on the map
+    const r = SM.preview;
+    if (r.error || view !== 'layout') return;
     SM.markers.forEach(m => {
       const q = r.turbines.find(x => x.id === m.id), off = (r.ruled_out || []).includes(m.id), el = m.marker.getElement();
       if (el) el.classList.toggle('ruled', off);
       if (q && q.added) m.marker.setTooltipContent(`${m.id}: added, preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'}${off ? '. On land the last run\'s siting rules leave out' : ''}`);
       else if (q && q.moved_m >= 1) m.marker.setTooltipContent(`${m.id}: preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'} (completed run: ${num(q.completed_mwh, 0)})${off ? '. On land the last run\'s siting rules leave out' : ''}`);
     });
-    drawPreview();
   }
   function drawPreview() {
     const el = document.getElementById('sm-preview');
@@ -2612,34 +2684,28 @@
       const moved = P.turbines.filter(t => t.moved_m >= 1 || t.added);
       const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v), Math.abs(v) < 10 ? 2 : 1);
       h += `<section class="card smpreview"><h2><span class="chip prelim">Preliminary</span> Draft: ${moved.length} turbine${moved.length === 1 ? '' : 's'} moved, not yet calculated</h2>
-        <div class="tiles">
-          ${tile('Energy, preliminary', P.total_gwh === null ? 'not available' : `about ${num(P.total_gwh, 1)} <small>GWh a year</small>`, P.total_gwh === null ? 'a turbine is off the wind map' : `${sign(P.change_gwh)} GWh against the completed run (${num(P.completed_gwh, 1)})`, true)}
-          ${tile('Capacity', `${num(P.capacity_mw, 1)} <small>MW</small>`, (P.added || []).length || (P.removed || []).length ? `${P.turbines_left} turbines: ${[(P.added || []).length ? (P.added.length + ' added') : '', (P.removed || []).length ? (P.removed.length + ' removed') : ''].filter(Boolean).join(', ')}` : `${P.turbines.length} turbines, unchanged`)}
-          ${tile('Completed run', `${num(P.completed_gwh, 1)} <small>GWh a year</small>`, `of ${esc(when(P.based_on_run) || 'the last run')}; still the result in use`)}
-        </div>
+        <p class="note">${P.total_gwh === null ? 'No estimate: a turbine is off the wind map. ' : ''}The completed run of ${esc(when(P.based_on_run) || 'the last run')}, ${num(P.completed_gwh, 1)} GWh a year, is still the result in use.${(P.added || []).length || (P.removed || []).length ? ` The draft has ${P.turbines_left} turbines and ${num(P.capacity_mw, 1)} MW: ${[(P.added || []).length ? (P.added.length + ' added') : '', (P.removed || []).length ? (P.removed.length + ' removed') : ''].filter(Boolean).join(', ')}.` : ''}</p>
         ${SM.late ? '<p class="note warn"><b>The run that just finished was for your earlier positions.</b> Its result is kept as the completed run. These later moves are still a draft.</p>' : ''}
         ${busy ? '<p class="note">A run is going on for the positions you sent. Moves made since then stay a draft and will not be replaced by its result. It can be cancelled at any point: what it has written is put back.</p>' : ''}
-        ${table(['Turbine', 'Moved, m', 'Preliminary, MWh a year', 'Completed run', 'Change'], moved.map(t => [esc(t.id), t.added ? 'added' : num(t.moved_m, 0), t.preliminary_mwh === null ? 'not available' : num(t.preliminary_mwh, 0), t.added ? '–' : num(t.completed_mwh, 0), t.change_mwh === null ? '' : sign(t.change_mwh)]), [1, 2, 3, 4])}
+        ${table(['Turbine', 'Moved, m', 'MWh a year', 'Change'], moved.map(t => [esc(t.id), t.added ? 'added' : num(t.moved_m, 0), t.preliminary_mwh === null ? 'not available' : num(t.preliminary_mwh, 0), t.change_mwh === null ? '' : sign(t.change_mwh)]), [1, 2, 3])}
         ${(P.warnings || []).length ? `<ul class="plain warn">${P.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
         <p class="note"><b>Out of date for this draft:</b> ${P.out_of_date_for_draft.map(esc).join(', ')}. They show the completed run until you run the updated layout; noise and shadow flicker then need their own run.</p>
         <p class="hint">A preview is a screening aid, never a result: it is not saved, and no export, report or decision record reads it. ${esc(P.not_checked)} ${esc(P.method)} Shown in ${num(P.shown_ms, 0)} ms.</p></section>`;
     }
     el.innerHTML = h;
-    const line = document.getElementById('sm-line');       // one line above the map, so the map does not jump while it is being worked on
-    if (line) line.innerHTML = lastError && lastError.kind === 'cancelled' && !busy ? '<b class="warn">The run was cancelled: nothing was replaced.</b> Retry or return to the original, below the map.'
-      : P && !P.error && SM.moved ? `<span class="chip prelim">Preliminary</span> ${P.total_gwh === null ? 'No estimate: a turbine is off the wind map.' : `about <b>${num(P.total_gwh, 1)} GWh a year</b>, ${P.change_gwh > 0 ? '+' : P.change_gwh < 0 ? '−' : '±'}${num(Math.abs(P.change_gwh), 2)} against the completed run.`} ${SM.late ? 'The run that just finished was for your earlier positions. ' : ''}Details below the map.`
-      : P && P.error && SM.moved ? 'No estimate: the reason stands below the map.' : SM.moved && !P ? 'Working out the estimate ...'
-      : busy ? 'A run is going on.' : 'Drag a turbine: a preliminary estimate shows here at once.';
+    const line = document.getElementById('sm-line');       // over the map, where the turbine was moved
+    if (line) line.innerHTML = lastError && lastError.kind === 'cancelled' && !busy ? '<b class="warn">The run was cancelled: nothing was replaced.</b>'
+      : P && !P.error && SM.moved ? `<span class="chip prelim">Preliminary</span> ${P.total_gwh === null ? 'No estimate: a turbine is off the wind map.' : `about <b>${num(P.total_gwh, 1)} GWh a year</b>, ${P.change_gwh > 0 ? '+' : P.change_gwh < 0 ? '−' : '±'}${num(Math.abs(P.change_gwh), 2)} against the completed run.`}${SM.late ? ' The run that just finished was for your earlier positions.' : ''}`
+      : P && P.error && SM.moved ? `No estimate: ${esc(P.error)}` : SM.moved && !P ? 'Working out the estimate ...' : '';
   }
   function smButtons() {
-    const q = k => main.querySelector(`.smbar [data-sm="${k}"]`);
-    if (!q('save')) return;
+    const set = (k, f) => main.querySelectorAll(`[data-sm="${k}"]`).forEach(f), bar = (id, on) => { const x = document.getElementById(id); if (x) x.hidden = !on; };
     const busy = !!(job && job.status === 'running'), soon = !SM.map || SM.sig === 'earlier';      // nothing starts from the map of a moment ago
-    q('save').disabled = busy || soon || !SM.moved; q('undo').disabled = busy || soon || !SM.moved;
+    bar('sm-draft', SM.moved || !!(lastError && lastError.kind === 'cancelled' && !busy)); bar('sm-outline', !!SM.drawing);
+    set('save', b => { b.disabled = busy || soon || !SM.moved; }); set('undo', b => { b.disabled = busy || soon || !SM.moved; });
     freshStops();
-    q('draw').disabled = soon; q('draw').hidden = !!SM.drawing; q('finish').hidden = !SM.drawing; q('cancel').hidden = !SM.drawing;
-    if (q('add')) { q('add').disabled = busy || soon || !!SM.drawing || !SM.markers.length; q('add').textContent = SM.adding ? 'Click on the map ...' : 'Add a turbine'; }
-    q('finish').disabled = !SM.drawing || SM.drawing.pts.length < 3;
+    set('draw', b => { b.disabled = soon || !!SM.drawing; }); set('finish', b => { b.disabled = !SM.drawing || SM.drawing.pts.length < 3; });
+    set('add', b => { b.disabled = busy || soon || !SM.markers.length; b.textContent = SM.adding ? 'Click on the map ...' : 'Add a turbine'; });
   }
   async function smAct(act) {
     if (act === 'add') { SM.adding = !SM.adding; SM.map.getContainer().classList.toggle('adding', SM.adding); if (SM.adding) toast('Click on the map where the new turbine should stand.'); smButtons(); return; }
@@ -2694,13 +2760,15 @@
   // under the twelve modules: the latest runs and the models, which take a moment longer to find out
   function toolboxMore() {
     if (!TM) return '<p class="hint" role="status">The latest runs and the list of models are being read ...</p>';
-    const fams = [...new Set(TM.models.map(m => m.family_name))];
+    const q = toolQuery.trim().toLowerCase(), all = TM.models.filter(m => !q || [m.name, m.key, m.family_name, m.method, m.assumptions, m.conditions].join(' ').toLowerCase().includes(q));
+    if (!all.length) return '';
+    const fams = [...new Set(all.map(m => m.family_name))];
     const models = fams.map(f => `<h3 class="fam">${esc(f)}</h3>` + table(['Model', 'Tested how far', 'Licence', 'Version', 'On this computer'],
-      TM.models.filter(m => m.family_name === f).map(m => [`<span style="white-space:normal"><b>${esc(m.name)}</b>${m.default ? ' <small>(default)</small>' : m.file ? ` <small>(added with ${esc(m.file)})</small>` : ''}<br><small>${esc(m.method)} ${esc(m.assumptions)}</small></span>`,
+      all.filter(m => m.family_name === f).map(m => [`<span style="white-space:normal"><b>${esc(m.name)}</b>${m.default ? ' <small>(default)</small>' : m.file ? ` <small>(added with ${esc(m.file)})</small>` : ''}<br><small>${esc(m.method)} ${esc(m.assumptions)}</small></span>`,
         `<span style="white-space:normal">${labelChip(m.label)}<br><small>${esc(m.evidence || 'No evidence recorded yet.')} Independent review: ${esc(m.independent_review || 'none on record')}.${m.evidence_ref ? ' See ' + esc(m.evidence_ref) + '.' : ''}${m.conditions ? ' For: ' + esc(m.conditions) + '.' : ''}</small></span>`, `<span style="white-space:normal">${esc(m.licence)}</span>`, esc(m.version || ''), m.available ? 'ready' : `<span style="white-space:normal">${esc(m.not_available_because || 'not installed')}</span>`]))).join('');
-    const recent = (TM.recent || []).length ? card('Latest runs', table(['When', 'Tool', 'Result', ''], TM.recent.map(r => [esc(when(r.at)), esc(r.title || stepTitle('tool:' + r.tool)), `<span style="white-space:normal">${esc(r.headline)}</span>`, `<button class="btn quiet" type="button" data-toolrun="${esc(r.folder)}" data-tool="${esc(r.tool)}">Open</button>`]))) : '';
+    const recent = !q && (TM.recent || []).length ? card('Latest runs', table(['When', 'Tool', 'Result', ''], TM.recent.map(r => [esc(when(r.at)), esc(r.title || stepTitle('tool:' + r.tool)), `<span style="white-space:normal">${esc(r.headline)}</span>`, `<button class="btn quiet" type="button" data-toolrun="${esc(r.folder)}" data-tool="${esc(r.tool)}">Open</button>`]))) : '';
     return `${recent}
-      <details class="settings models-cat"><summary><b>The models behind the tools</b><small>${TM.models.length} models, each with its licence and how far it has been tested</small></summary><div class="card">${(TM.refused_models || []).map(x => `<p class="note warn"><b>${esc(x.file)}</b> could not be taken in: ${esc(x.why)}</p>`).join('')}${models}<p class="hint">The labels say how far a model has been tested. They never limit who may use it: every model is free to every user. A model that is added never replaces a default.</p></div></details>`;
+      <details class="settings models-cat"${q ? ' open' : ''}><summary><b>Every model</b><small>${q ? `${all.length} of ${TM.models.length} models` : `${all.length} models`}, each with its licence and how far it has been tested</small></summary><div class="card">${(TM.refused_models || []).map(x => `<p class="note warn"><b>${esc(x.file)}</b> could not be taken in: ${esc(x.why)}</p>`).join('')}${models}<p class="hint">The labels say how far a model has been tested. They never limit who may use it: every model is free to every user. A model that is added never replaces a default.</p></div></details>`;
   }
   const LABEL_TIP = { 'Experimental': 'Experimental: integrated and working, with documented assumptions and limits. Not yet checked against known answers.', 'Calculation-verified': 'Calculation-verified: checked against analytical solutions, published examples or independently calculated values. That proves the calculation, not that the method fits a given site.', 'Measurement-validated': 'Measurement-validated: tested against independent real measurements the model did not see, under the conditions named.', 'Recommended': 'Recommended for a defined application: enough evidence for use within the range of conditions named.' };
   const labelChip = l => l ? `<span class="chip ${l === 'Experimental' ? 'exp' : l === 'Calculation-verified' ? 'calc' : l === 'Measurement-validated' ? 'meas' : l === 'Recommended' ? 'rec' : ''}" data-tip="${esc(LABEL_TIP[l] || l)} A label says how far something has been tested; it never limits who may use it.">${esc(l)}</span>` : '';
@@ -2712,10 +2780,11 @@
       const whole = q && (m.title + ' ' + m.question).toLowerCase().includes(q);
       return !q ? modCard(m, i => S.project ? true : i.kind === 'tool' || !m.items.some(x => x.kind === 'tool')) : whole ? modCard(m, () => true) : m.items.some(hit) ? modCard(m, hit) : '';
     }).filter(x => x && ++found));
-    return `<div class="page toolbox-page modpage"><header><h1>Twelve modules</h1><p>Everything Bohemian Wind does, by the question it answers. Open any of them: none has to come before another, and every tool also runs on its own files. Each run is saved with its inputs and the versions used.</p></header>
-      <div class="field toolsearch"><label for="tool-q">Find a module or a tool</label><input id="tool-q" type="search" value="${esc(toolQuery)}" placeholder="For example: noise, mast, battery, tariff" autocomplete="off"></div>
-      ${found ? groups : '<p class="note">Nothing matches that.</p>'}
-      <div id="tb-more">${toolboxMore()}</div></div>`;
+    const tools = new Set(MODS().flatMap(m => m.items.filter(i => i.kind === 'tool').map(i => i.key))).size, more = toolboxMore();
+    return `<div class="page toolbox-page modpage"><header><h1>Expert toolbox</h1><p>All ${tools} tools, every calculation and every model, under the twelve modules. Each opens by itself, on this project or on files of its own.</p></header>
+      <div class="field toolsearch"><label for="tool-q">Find a tool, a module or a model</label><input id="tool-q" type="search" value="${esc(toolQuery)}" placeholder="For example: noise, mast, battery, Jensen" autocomplete="off"></div>
+      ${found ? groups : more ? '' : '<p class="note">Nothing matches that.</p>'}
+      <div id="tb-more">${more}</div></div>`;
   }
   const inWords = (p, v) => (p.words || {})[v] || v;       // what a choice is called, where its code alone says too little
   function toolField(t, p, vals) {
@@ -2738,29 +2807,21 @@
       : table(tb.head.map(esc), tb.rows.map(row => row.map(c => `<span style="white-space:normal">${esc(c ?? '')}</span>`)), tb.head.map((_, i) => i).slice(1))) + (tb.note ? `<p class="hint">${esc(tb.note)}</p>` : ''));
   };
   const toolImages = (rec, r) => (r.images || []).map(im => `<figure class="card mapcard"><a href="${toolFileUrl(rec, im.file)}" target="_blank" rel="noopener"><img src="${toolFileUrl(rec, im.file)}" alt="${esc(im.alt || '')}" loading="lazy"></a></figure>`).join('');
-  // Map, Table and Chart of the same result, the map first
-  function toolCanvas(rec, r) {
-    const key = 'tool:' + rec.tool, modes = ['map', ...((r.tables || []).length ? ['table'] : []), ...((r.images || []).length ? ['chart'] : [])], mode = modes.includes(canvasMode[key]) ? canvasMode[key] : 'map';
-    const body = mode === 'map' ? '<div id="sitemap" class="sitemap" role="application" aria-label="Map of the places of this run"></div>' : `<div class="canvas-cards">${mode === 'table' ? r.tables.map(toolTable).join('') : toolImages(rec, r)}</div>`;
-    return `<section class="canvas" id="canvas" data-canvas-of="${key}"><div class="canvas-bar"><div class="seg" role="tablist" aria-label="Show as">${modes.map(m => `<button type="button" role="tab" aria-selected="${m === mode}" data-canvas="${m}">${ICON[m]}${MODE_NAME[m]}</button>`).join('')}</div></div>
-      <div class="canvas-body">${body}</div></section>`;
-  }
-  function toolResultHtml(rec) {
-    const r = rec.result || {}, mapped = mayHaveMap(rec);
-    let h = r.headline ? `<p class="headline" role="status">${esc(r.headline)}</p>` : '';
-    if (rec.example) h = '<p class="note"><span class="chip">Invented data</span> An example run, to show what the tool gives. It is not part of any project.</p>' + h;
-    const old = standingOf(rec);
-    if (old.kind === 'stale') h = `<section class="card warnbox old-run"><h2>${ICON.warn}This result is out of date</h2><p class="note">${esc(old.why.join(' '))}</p><div class="links"><button class="btn" type="button" data-act="tool-again" data-tool="${esc(rec.tool)}"${job && job.status === 'running' ? ' disabled' : ''}>Run it again with the project as it stands</button></div></section>` + h;
-    if ((r.tiles || []).length) h += `<div class="tiles">${r.tiles.map((t, i) => tile(esc(t.k), esc(t.v), esc(t.s || ''), i === 0)).join('')}</div>`;
-    h += ownTerms(rec);
-    if ((r.cautions || []).length) h += card(`${ICON.warn}Check before relying on this`, list(r.cautions), 'warnbox');
-    if (mapped) h += toolCanvas(rec, r);
-    if ((r.findings || []).length) h += card('What the checks found', list(r.findings));
-    if (!mapped) h += toolImages(rec, r) + (r.tables || []).map(toolTable).join('');
-    if ((r.notes || []).length) h += card('What this rests on', list(r.notes));
-    if ((r.files || []).length) h += card('Files', `<div class="links">${r.files.map(f => `<a class="btn" href="${toolFileUrl(rec, f.file)}" target="_blank" rel="noopener">${esc(f.what)}</a>`).join('')}</div>
-      <p class="hint">Saved in ${esc(rec.folder)} with a record of this run (run.json): the inputs, a mark of every input file, and the versions used (Bohemian Wind ${esc((rec.versions || {}).bohemian_wind || '')}). <button class="btn quiet" type="button" data-act="reveal-tool" data-folder="${esc(rec.folder)}">Open the folder</button></p>`);
-    return h;
+  // what a run of a tool gave, in two: the figures with what to check before relying on them, and what stands behind them
+  function toolParts(rec, mapped) {
+    const r = rec.result || {}, old = standingOf(rec);
+    const drafts = rec.example ? [] : (((r.data || {}).drafts || []).filter(n => ((S.project || {}).scenarios || { drafts: [] }).drafts.some(d => d.name === n && !d.in_use)));
+    const take = drafts.length ? card('Kept as drafts', `<p class="note">Its turbines become the layout of the project, and its energy, wakes and homes are worked out in full. The layout of now stays under Scenarios if it was kept there.</p><div class="links">${drafts.map(n => `<button class="btn" type="button" data-lay="use" data-name="${esc(n)}" data-then="run"${job && job.status === 'running' ? ' disabled' : ''}>Work out “${esc(n)}”</button>`).join('')}</div>`) : '';
+    const head = (old.kind === 'stale' ? `<section class="card warnbox old-run"><h2>${ICON.warn}This result is out of date</h2><p class="note">${esc(old.why.join(' '))}</p><div class="links"><button class="btn" type="button" data-act="tool-again" data-tool="${esc(rec.tool)}"${job && job.status === 'running' ? ' disabled' : ''}>Run it again with the project as it stands</button></div></section>` : '')
+      + (rec.example ? '<p class="note"><span class="chip">Invented data</span> An example run, to show what the tool gives. It is not part of any project.</p>' : '')
+      + (r.headline ? `<p class="headline" role="status">${esc(r.headline)}</p>` : '')
+      + brief('tool:' + rec.tool, (r.cautions || []).length ? card(`${ICON.warn}Check before relying on this`, list(r.cautions), 'warnbox') : '')
+      + ((r.tiles || []).length ? `<div class="tiles">${r.tiles.map((t, i) => tile(esc(t.k), esc(t.v), esc(t.s || ''), i === 0)).join('')}</div>` : '') + take + ownTerms(rec);
+    const more = ((r.findings || []).length ? card('What the checks found', list(r.findings)) : '') + (mapped ? '' : toolImages(rec, r) + (r.tables || []).map(toolTable).join(''))
+      + ((r.notes || []).length ? card('What this rests on', list(r.notes)) : '')
+      + ((r.files || []).length ? card('Files', `<div class="links">${r.files.map(f => `<a class="btn" href="${toolFileUrl(rec, f.file)}" target="_blank" rel="noopener">${esc(f.what)}</a>`).join('')}</div>
+      <p class="hint">Saved in ${esc(rec.folder)} with a record of this run (run.json): the inputs, a mark of every input file, and the versions used (Bohemian Wind ${esc((rec.versions || {}).bohemian_wind || '')}). <button class="btn quiet" type="button" data-act="reveal-tool" data-folder="${esc(rec.folder)}">Open the folder</button></p>`) : '');
+    return { head, more };
   }
   // ---------- the map of a tool: the places in its files before it runs, and what it found after ----------
   const TMAP = { mark: '', data: null, names: null };
@@ -2772,26 +2833,30 @@
     if (TMAP.data && TMAP.mark === toolMark(rec.tool)) return TMAP.data.layers.length > 0;
     return placesOf(rec.tool) || ((rec.result || {}).files || []).some(f => /\.geojson$/.test(f.file));
   }
+  // A tool stands on the stage when something in it has a place: in a project at once, with files of its own as soon as they hold one
+  const onStage = (key, rec) => rec ? mayHaveMap(rec) || !!(S.project && placesOf(key)) : placesOf(key) && (!!S.project || !!(TMAP.data && TMAP.mark === toolMark(key) && TMAP.data.layers.length));
   async function loadToolMap() {
     if (!view.startsWith('tool:') || !TB || !window.L) return;
-    const key = view.slice(5), task = toolTask(key), mark = toolMark(key), of = view, hole = $('#tool-places');
-    if (!$('#sitemap') && !(hole && placesOf(key))) { applySelection('render'); return; }
+    const key = view.slice(5), task = toolTask(key), mark = toolMark(key), of = view, box = $('#tool-places');
+    if (!$('#sitemap') && !box) { applySelection('render'); return; }
     if (TMAP.mark !== mark || !TMAP.data) {
+      if (S.project && LIVE.m) holdLive({ on: LIVE.on || [] });                // the project's map as it was left, until the places of this page are known
       TMAP.mark = mark; TMAP.data = null; TMAP.names = null;
       let d;
       try { d = await api('/api/map/tool', task); if (!BG.read) await readBackground(); } catch (e) { d = { layers: [], turbines: [] }; }
       if (TMAP.mark !== mark || view !== of) return;
       TMAP.data = d; TMAP.names = new Set([...(d.turbines || []).map(t => String(t.id)), ...d.layers.flatMap(x => (x.points || []).map(q => String(q[2])))].filter(Boolean));
-      if (task.folder && !d.layers.length) { render(true); return; }              // nothing in this run has a place: its tables and pictures stand as they are
+      if (box ? d.layers.length : task.folder && !d.layers.length) { render(true); return; }              // places are there now, or nothing in this run has one: the page is laid out for it
     }
-    const d = TMAP.data, box = $('#tool-places');
-    if (box && SM.m && SM.sig === mapSig() && document.body.contains(SM.m.el)) return;
-    if (box) {
-      if (!d.layers.length) { dropMap(); box.innerHTML = ''; return; }
-      if (!$('#sitemap')) box.innerHTML = '<section class="canvas"><div class="canvas-bar"><b class="canvas-t">The places in your files</b></div><div class="canvas-body"><div id="sitemap" class="sitemap" role="application" aria-label="Map of the places in your files"></div></div></section>';
-    }
-    const el = $('#sitemap');
-    if (el && !(SM.m && SM.m.el === el && SM.sig === mapSig())) { const t = TB.tools.find(x => x.key === key); drawMap(el, d, of + (task.folder ? '|' + task.folder : ''), { on: d.on, title: t.title, pick: (kind, id, about) => select(d.own ? kind : 'place', id, 'map', { ...about, of }) }); }
+    const d = TMAP.data, el = $('#sitemap'), t = TB.tools.find(x => x.key === key);
+    if (!el) { applySelection('render'); return; }
+    const more = { on: d.on, title: t.title, pick: (kind, id, about) => select(d.own ? kind : 'place', id, 'map', { ...about, of }) };
+    if (S.project && d.own !== undefined) putLive(d, mapSig(), more);
+    else if (S.project && !d.layers.length) {                                  // nothing chosen yet that has a place: the project as it is
+      const base = await mapData();
+      if (!base || view !== of || !$('#sitemap')) return;
+      putLive(base, mapSig(), pageOn(base));
+    } else if (!(SM.m && SM.m !== LIVE.m && SM.m.el === el && SM.sig === mapSig())) drawMap(el, d, of + (task.folder ? '|' + task.folder : ''), more);
     applySelection('render');
   }
 
@@ -2819,21 +2884,36 @@
     FROM[key] = Object.fromEntries(Object.entries(from).filter(([k]) => String(vals[k] ?? '') === String(now[k])).map(([k, text]) => [k, { text, value: String(now[k]) }]));
     NOT_FILLED[key] = r.why_not || {};
     if (view !== 'tool:' + key) return;
-    if (n) toast(`Filled in from ${p.name}: ${n} input${n > 1 ? 's' : ''}. Change any of them before running.`);
     if (n || gone || Object.keys(NOT_FILLED[key]).length || Object.keys(FROM[key]).length) render(true);
+  }
+  // A tool that has run in this project opens with the run that counts there and with what it ran with: nothing has to be run again to be seen
+  const OPENING = { key: '', failed: new Set() };
+  const ranOf = key => Object.values((S.project || {}).modules || {}).map(m => (m.ran || {})[key]).find(Boolean);
+  async function newestRun(key) {
+    const ran = ranOf(key), shown = () => (toolResult && toolResult.tool === key) || (toolError && toolError.tool === key) || (job && job.status === 'running' && job.tool === key);
+    if (!ran || shown() || OPENING.key === key || OPENING.failed.has(ran.folder)) return;
+    OPENING.key = key;
+    try {
+      const rec = await api('/api/toolrun', { folder: ran.folder }), typed = Object.keys(toolValues[key] || {}).some(k => String(toolValues[key][k] ?? '') !== ((FILLED[key] || {})[k] ?? ''));
+      const a = typed ? null : await api('/api/again?tool=' + encodeURIComponent(key)).catch(() => null);
+      if (view !== 'tool:' + key || shown()) return;
+      if (a) toolValues[key] = { ...a.values };
+      toolResult = rec; render(true);
+    } catch (e) { OPENING.failed.add(ran.folder); } finally { OPENING.key = ''; }
   }
   function viewTool(key) {
     if (!TB) { const i = itemOf('tool:' + key); return `<div class="page step-page tool-page"><header><h1>${esc(i ? i.title : 'Tool')}</h1><p>${esc(i ? i.text : '')}</p></header><p class="loading">Opening its form ...</p></div>`; }
     const t = TB.tools.find(x => x.key === key);
     if (!t) return '<div class="page"><p class="note">That tool is not in this version.</p></div>';
-    setTimeout(() => prefillTool(key), 0);
+    setTimeout(() => { newestRun(key); prefillTool(key); }, 0);
     const vals = toolValues[key] || (toolValues[key] = {});
     const running = !!(job && job.status === 'running' && job.tool === key), busy = !!(job && job.status === 'running');
     const basic = t.params.filter(p => !p.advanced), adv = t.params.filter(p => p.advanced);
     const shown = !!(toolResult && toolResult.tool === key) && !running && !(toolError && toolError.tool === key), fold = 'tool:' + key;
     const given = shown ? toolResult.example ? 'the invented data of the example' : t.params.filter(p => !['', null, undefined, false].includes(toolResult.inputs[p.key])).slice(0, 4).map(p => ['file', 'folder', 'project'].includes(p.kind) ? fileName(String(toolResult.inputs[p.key])) : p.kind === 'bool' ? `${p.label}: yes` : `${p.label} ${inWords(p, toolResult.inputs[p.key])}${p.unit ? ' ' + p.unit : ''}`).join('; ') : '';
-    const fields = `<section class="card toolform" data-toolform="${esc(key)}">${basic.map(p => toolField(t, p, vals)).join('')}
-      ${adv.length ? `<details class="more"${adv.some(p => changed(p, vals[p.key])) ? ' open' : ''}><summary>More settings</summary>${adv.map(p => toolField(t, p, vals)).join('')}</details>` : ''}
+    const own = Object.keys(FILLED[key] || {}).filter(k => String(vals[k] ?? '') === FILLED[key][k]).length;
+    const fields = `<section class="card toolform" data-toolform="${esc(key)}">${own && !shown ? `<p class="hint from-run">Filled in from ${esc((S.project || {}).name || 'the project')}: ${own} input${own > 1 ? 's' : ''}. Change any of them before running.</p>` : ''}${basic.map(p => toolField(t, p, vals)).join('')}
+      ${further('tool:' + key, adv.map(p => toolField(t, p, vals)).join(''), 'More settings', adv.some(p => changed(p, vals[p.key])))}
       <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>${running ? 'Working ...' : 'Run'}</button>
       ${t.has_example ? `<button class="btn" type="button" data-act="tool-example" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>Try it with invented data</button>` : ''}</div></section>`;
     // once it has run, the result comes first and what it ran with folds to one line
@@ -2845,10 +2925,13 @@
           <div class="links"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}">${toolError.kind === 'cancelled' ? 'Run again' : 'Retry'}</button><button class="btn quiet" type="button" data-act="tool-dismiss">Dismiss</button></div></section>`;
     const blank = key === 'mast' && !running && !err && !(toolResult && toolResult.tool === key) ? `<div class="blank"><h2>Add a mast file to see wind speed and data quality.</h2>
         <p>One file, or a folder with the files of one mast. Nothing leaves this computer, and no project is needed.</p><div class="links"><button class="btn primary" type="button" data-act="tool-choose" data-tool="mast">Choose file</button><button class="btn" type="button" data-act="tool-choose" data-want="folder" data-tool="mast">Choose folder</button><button class="btn" type="button" data-act="tool-example" data-tool="mast">Try demo data</button></div></div>` : '';
-    const work = running ? workingPanel() : '';
-    const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
-    return `<div class="page step-page tool-page"><header>${crumb('tool:' + t.key)}<h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
-      ${err}${work}${form}${shown || running ? '' : '<div id="tool-places"></div>'}<div class="results" id="results">${blank}${res}</div></div>`;
+    const work = running ? workingPanel() : '', rec = toolResult && toolResult.tool === key && !running ? toolResult : null, on = onStage(key, rec), P = rec ? toolParts(rec, on) : null;
+    const head = `<header><h1 title="${esc(t.summary)}">${esc(t.title)} ${labelChip(t.label)}</h1>${rec ? '' : `<p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}`}</header>`;
+    if (!on) return `<div class="page step-page tool-page">${head}${S.project || rec ? '' : noProject()}
+      ${err}${work}${form}${placesOf(key) && !rec ? '<div id="tool-places" hidden></div>' : ''}<div class="results" id="results">${blank}${P ? P.head + P.more : ''}</div></div>`;
+    const r = rec ? rec.result || {} : {}, modes = ['map', ...((r.tables || []).length ? ['table'] : []), ...((r.images || []).length ? ['chart'] : []), ...(P && P.more ? ['all'] : [])];
+    return stage({ key: 'tool:' + key, cls: 'step-page tool-page', modes, mode: canvasMode['tool:' + key], column: `${head}${err}${work}${P ? `<div class="results" id="results">${P.head}</div>` : ''}${form}`,
+      inside: mode => `<div class="canvas-cards">${mode === 'table' ? r.tables.map(toolTable).join('') : mode === 'chart' ? toolImages(rec, r) : P.more}</div>` });
   }
   // a setting the user changed: the starting values of a form are no reason to spring open what was folded away
   const changed = (p, v) => !['', null, undefined].includes(v) && String(v) !== String(p.default ?? (p.kind === 'bool' ? false : ''));
@@ -2879,7 +2962,7 @@
   const painted = () => new Promise(done => { const t = setTimeout(done, 80); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); done(); }, 0)); });
   async function begin(ask, steps, tool = null) {
     const mine = job = { id: '', starting: true, status: 'running', steps, titles: null, tool, current: null, done: [], log: [] };
-    logLines = []; heard = Date.now(); freshStops(); render(true); main.scrollTop = 0;       // the work goes on at the top of the page
+    logLines = []; heard = Date.now(); freshStops(); render(true); column().scrollTop = 0;       // the work goes on at the top of the page
     await painted();
     let got;
     try { got = await ask(); } catch (e) { if (job === mine) job = null; SM.cancelAsked = false; freshStops(); quietBar(); render(true); throw e; }
@@ -2887,7 +2970,7 @@
     job = got;
     if (tool) toolResult = null;
     if (mine.stopping) { job.stopping = true; api('/api/stop', {}).catch(() => {}); }
-    poll(); render(true); main.scrollTop = 0;
+    poll(); render(true); column().scrollTop = 0;
   }
   // Turbines are about to be placed and no home is known: ask once for each project, before the run and not after it.
   const homesAsked = new Set();
@@ -2938,7 +3021,7 @@
       if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast(j.kind === 'cancelled' ? 'Stopped. Earlier runs are as they were.' : 'The tool did not finish.', j.kind !== 'cancelled'); }
       else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.${j.kept ? ' ' + j.kept : ''}`); loadMore(); }
       job = null; SM.cancelAsked = false; quietBar(); render(true);
-      if (view === 'tool:' + j.tool) main.scrollTop = 0;      // the result stands at the top now
+      if (view === 'tool:' + j.tool) column().scrollTop = 0;      // the result stands at the top now
       return;
     }
     if (j.update) {
@@ -3051,6 +3134,7 @@
   document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rd) { DET.draft = { ...(DET.draft || {}), [e.target.dataset.rd]: e.target.value }; DET.open = true; } });
   document.addEventListener('toggle', e => { if (e.target.id === 'rep-by') DET.open = e.target.open; }, true);
   document.addEventListener('click', e => {
+    if (WAY.click(e)) return;
     // the settings fold keeps the user's choice; untouched, it is open until the step has run and folds after
     const fold = e.target.closest('details[data-fold] > summary');
     if (fold) { settingsOpen[fold.parentElement.dataset.fold] = !fold.parentElement.open; return; }
@@ -3073,26 +3157,16 @@
       const what = tb.dataset.top;
       if (what === 'undo') { act(undo); return; }
       if (what.startsWith('ws:')) { menuOpen = menuOpen === what ? null : what; renderTop(); renderMenu(); if (menuOpen) { const f = menu.querySelector('button.mi'); if (f) f.focus(); } return; }
-      if (what === 'guide') { const on = UI.right && UI.tab === 'guide'; UI.right = true; UI.tab = on ? 'inspect' : 'guide'; renderInspector(); }
       if (what === 'theme') { UI.theme = UI.theme === 'auto' ? (isDark() ? 'light' : 'dark') : UI.theme === 'light' ? 'dark' : 'auto'; applyTheme(); keepUI(); render(true); return; }
       if (what === 'export' || what === 'settings') { menuOpen = menuOpen === what ? null : what; renderTop(); renderMenu(); if (menuOpen) { const f = menu.querySelector('a, button'); if (f) f.focus(); } return; }
       if (what === 'ask-model') { act(async () => { const r = await api('/api/assistant', { url: $('#ask-url').value.trim(), name: $('#ask-model').value.trim() }); S.app.assistant_model = r.assistant_model; toast(r.assistant_model ? 'Ask Bohemian will use the local model to recognise questions. Every figure still comes from the project.' : 'No local model: questions are recognised by their words.'); renderMenu(); }); return; }
       if (what === 'left' || what === 'right' || what === 'ask') { UI[what] = !UI[what]; if (what === 'ask') renderInspector(); }
-      if (what === 'reset-ui') { UI.left = UI.right = true; UI.lw = UI.rw = 0; }
-      keepUI(); applyUI(); renderTop(); renderMenu(); if (SM.m) SM.m.resized();
+      if (what === 'reset-ui') { UI.left = UI.right = false; UI.work = true; UI.lw = UI.rw = 0; }
+      keepUI(); applyUI(); renderTop(); WAY.bar(); renderMenu(); if (SM.m) SM.m.resized();
       return;
     }
     const wsb = e.target.closest('[data-ws]');
     if (wsb) { view = 'ws:' + wsb.dataset.ws; menuOpen = null; render(); main.focus({ preventScroll: true }); return; }
-    const task = e.target.closest('[data-task]');
-    if (task) {
-      const t = TASKS.find(x => x.key === task.dataset.task);
-      if (!t) { need = null; pendingView = null; render(true); return; }
-      if (t.go) { need = null; view = t.go; render(); if (view.startsWith('tool:') && !TB) loadToolbox(); main.focus({ preventScroll: true }); return; }
-      need = need === t.key ? null : t.key; pendingView = need && t.step ? t.step : null; startPanel = null; render(true);
-      const np = $('.need'); if (np) np.scrollIntoView({ block: 'nearest' });
-      return;
-    }
     // one selection, from the table, the chart or the right panel
     const pickSel = e.target.closest('[data-pick-sel]');
     if (pickSel) { const [k, ...id] = pickSel.dataset.pickSel.split(':'); select(k, id.join(':'), 'panel'); return; }
@@ -3102,8 +3176,6 @@
     if (gl) { gwList = !gl.parentElement.open; return; }
     const gm = e.target.closest('.gm > summary');
     if (gm) { const k = S.project.workflow.key, d = gm.parentElement; (GWO[k] = GWO[k] || {})[d.dataset.gm] = !d.open; return; }
-    const uf = e.target.closest('[data-unfold]');
-    if (uf) { const k = uf.dataset.unfold; if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); render(true); const b = main.querySelector(`[data-unfold="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }
     const cv = e.target.closest('[data-canvas]');
     if (cv) { canvasMode[$('#canvas').dataset.canvasOf] = cv.dataset.canvas; render(true); return; }
     const show = e.target.closest('[data-show]');
@@ -3118,7 +3190,7 @@
     if (go) {
       e.preventDefault();
       if (go.getAttribute('aria-disabled') === 'true') { toast('Open or create a project first.'); return; }
-      view = go.dataset.go; need = null; menuOpen = null;
+      view = go.dataset.go; menuOpen = null;
       if (view === 'baseline') BASE.state.part = go.dataset.part || 'there';
       if (view.startsWith('tool:') && !TB) { render(); loadToolbox(); return; }
       if (view.startsWith('tool:')) toolResult = (toolResult && toolResult.tool === view.slice(5)) ? toolResult : null;
@@ -3179,6 +3251,7 @@
       if (what === 'run') { runSteps(['layout', 'environment']); return; }
       if (what === 'restore') { act(() => restoreScenario(sc.dataset.name)); return; }
       if (what === 'delete') { act(() => deleteScenario(sc.dataset.name, !!sc.dataset.draft)); return; }
+      if (what === 'choose') { const on = sc.getAttribute('aria-pressed') !== 'true'; act(async () => { S = await api('/api/layout', { action: 'choose', name: sc.dataset.name, on }); toast(on ? `${sc.dataset.name} is marked as chosen by you. No figure changes.` : 'The mark is off.'); render(true); }); return; }
       const body = what === 'keep' ? { action: 'save', name: val('scn-keep') || ((S.project.scenarios || {}).scenarios.length ? 'Layout B' : 'Original layout') }
         : what === 'rename' ? { action: 'rename', name: sc.dataset.name, new: val('scn-rename') }
         : what === 'remove-selected' ? { action: 'keep_and_remove', new: `Without ${sc.dataset.id}`, remove: [sc.dataset.id] }
@@ -3197,8 +3270,7 @@
     if (ly) {
       const val = id => { const x = $('#' + id); return x ? x.value.trim() : ''; };
       const what = ly.dataset.lay;
-      const body = what === 'save' ? { action: 'save', name: val('ly-name') || 'Layout A' }
-        : what === 'duplicate' ? { action: 'duplicate', name: val('ly-from'), new: val('ly-new') || 'Layout B' }
+      const body = what === 'duplicate' ? { action: 'duplicate', name: val('ly-from'), new: val('ly-new') || 'Layout B' }
         : what === 'move' ? { action: 'move', name: val('ly-set'), turbine: val('ly-turbine'), east: Number(val('ly-east') || 0), north: Number(val('ly-north') || 0) }
         : what === 'use' ? { action: 'use', name: ly.dataset.name }
         : what === 'use-set' ? { action: 'use', name: val('ly-set') }
@@ -3206,8 +3278,9 @@
         : { action: 'compare', a: val('ly-a'), b: val('ly-b') };
       act(async () => {
         S = await api('/api/layout', body);
+        if (ly.dataset.then === 'run') { view = 'layout'; render(); runSteps(['layout', 'environment']); return; }      // a draft of a tool, worked out where it is seen
         if (what === 'duplicate') laySet = (S.project.layouts.sets.find(x => x.name === body.new || x.key === body.new.replace(/[^A-Za-z0-9_-]+/g, '-')) || {}).key || laySet;
-        toast(what === 'save' ? `Kept as ${body.name}.` : what === 'duplicate' ? `Copied as ${body.new}. Move its turbines, then use its positions for the layout.` : what === 'move' ? `${body.turbine} moved. Use these positions for the layout, then run Layout and energy, then Noise and shadow flicker.` : what === 'compare' ? 'Compared.' : what === 'design' ? 'The program places the turbines itself again. Run Layout and energy, then Noise and shadow flicker.' : 'The layout takes these positions as given. Run Layout and energy, then Noise and shadow flicker.');
+        toast(what === 'duplicate' ? `Copied as ${body.new}. Move its turbines, then use its positions for the layout.` : what === 'move' ? `${body.turbine} moved. Use these positions for the layout, then run Layout and energy, then Noise and shadow flicker.` : what === 'compare' ? 'Compared.' : what === 'design' ? 'The program places the turbines itself again. Run Layout and energy, then Noise and shadow flicker.' : 'The layout takes these positions as given. Run Layout and energy, then Noise and shadow flicker.');
         render(true);
       });
       return;
@@ -3229,8 +3302,8 @@
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const what = a.dataset.act;
-    const land = d => { const v = pendingView || d; pendingView = null; need = null; SEL = null; return v; };
-    if (what === 'demos-open') { demoPicker = !demoPicker || need !== null; need = null; startPanel = null; if (S.project) { view = 'home'; } render(true); const d = $('#demos'); if (d) d.scrollIntoView({ block: 'nearest' }); }
+    const land = d => { SEL = null; return d; };
+    if (what === 'demos-open') { demoPicker = !demoPicker; startPanel = null; if (S.project) { view = 'home'; } render(true); const d = $('#demos'); if (d) d.scrollIntoView({ block: 'nearest' }); }
     else if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demonstration: copying its public records.'); S = await api('/api/project', { action: 'demo', site: a.dataset.site || '' }); demoPicker = false; view = land('home'); lastError = null; if (isToolView() && !TB) { render(); loadToolbox(); return; } render(); });
     else if (what === 'retry') { const steps = lastError ? lastError.steps || [lastError.step] : []; if (steps.length) runSteps(steps); }
     else if (what === 'lineup') act(() => begin(() => api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }), ['tool:model_lineup'], 'model_lineup'));
@@ -3264,7 +3337,7 @@
       const f = main.querySelector('[data-s="environment"][data-k="sound_power_dba"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); }
     }
     else if (what === 'new') act(async () => { startPanel = null;
-      S = await api('/api/project', { action: 'new', name: $('#np-name').value, into: $('#np-folder').value, lat: $('#np-lat').value, lon: $('#np-lon').value, elevation_m: $('#np-elev').value, workflow: need || undefined });
+      S = await api('/api/project', { action: 'new', name: $('#np-name').value, into: $('#np-folder').value, lat: $('#np-lat').value, lon: $('#np-lon').value, elevation_m: $('#np-elev').value });
       view = land('data'); lastError = null; render();
     });
     else if (what === 'open') act(async () => {
@@ -3276,7 +3349,7 @@
       S = await api('/api/project', { action: 'open', folder: a.dataset.folder });
       view = land('home'); startPanel = null; lastError = null; render();
     });
-    else if (what === 'to-start') { view = 'home'; need = null; demoPicker = a.dataset.panel === 'demos'; startPanel = demoPicker ? null : a.dataset.panel; render(); const d = $(demoPicker ? '#demos' : '.start-form'); if (d) d.scrollIntoView({ block: 'nearest' }); }
+    else if (what === 'to-start') { view = 'home'; demoPicker = a.dataset.panel === 'demos'; startPanel = demoPicker ? null : a.dataset.panel; render(); const d = $(demoPicker ? '#demos' : '.start-form'); if (d) d.scrollIntoView({ block: 'nearest' }); }
     else if (what === 'start-panel') {
       startPanel = startPanel === a.dataset.panel ? null : (a.dataset.panel || null); render(true);
       const form = $('.start-form'), first = $(startPanel === 'new' ? '#np-name' : '#op-folder');
@@ -3313,6 +3386,8 @@
       try { S = await api('/api/hours', { fill: on }); toast(on ? 'Filled from the long-term reference, and marked as filled. There is a typical year now.' : 'The filled hours are out again.'); }
       finally { render(true); }
     });
+    else if (what === 'read-whole') { const k = a.closest('[data-brief]').dataset.brief; READ[k] = !READ[k]; render(true); }
+    else if (what === 'fold-work') { UI.work = !UI.work; keepUI(); render(true); }
     else if (what === 'left-seen') act(async () => { await api('/api/left', {}); S.left = []; render(true); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));
     else if (what === 'detach') act(async () => { S = await api('/api/settings', { section: 'layout', values: { [a.dataset.kind + '_file']: '' } }); render(true); });
@@ -3340,8 +3415,7 @@
   });
   main.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
-    const m = /^at-(\w+)$/.exec(e.target.id || '');
-    if (m && e.target.value.trim()) act(async () => { S = await api('/api/attach', { kind: m[1], path: e.target.value.trim() }); render(true); });
+    if (/^at-\w+$/.test(e.target.id || '')) e.target.blur();                 // leaving the field takes the file in
     if (e.target.id === 'op-folder') $('[data-act="open"]').click();
     if (/^np-/.test(e.target.id) && e.target.tagName === 'INPUT') $('[data-act="new"]').click();
   });
@@ -3349,7 +3423,7 @@
   main.addEventListener('change', e => {
     const el = e.target;
     if (el.closest('.sitemap')) return;          // the map's own controls (map.js)
-    if (el.dataset.tp && view.startsWith('tool:')) { EMPTIED[el.type !== 'checkbox' && !el.value.trim() ? 'add' : 'delete'](emptied(view.slice(5), el.dataset.tp)); (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); if ($('#tool-places')) loadToolMap(); }
+    if (el.dataset.tp && view.startsWith('tool:')) { EMPTIED[el.type !== 'checkbox' && !el.value.trim() ? 'add' : 'delete'](emptied(view.slice(5), el.dataset.tp)); (toolValues[view.slice(5)] = toolValues[view.slice(5)] || {})[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); if ($('#tool-places') || ($('#sitemap') && !(toolResult && toolResult.tool === view.slice(5)))) loadToolMap(); }
     if (el.id === 'watch-on' || el.id === 'watch-min' || el.id === 'watch-stale') {
       act(async () => {
         try { S = await api('/api/watch', { on: $('#watch-on').checked, minutes: $('#watch-min').value, stale_hours: $('#watch-stale').value }); }
@@ -3359,6 +3433,8 @@
       return;
     }
     if (el.dataset.basec) { BASE.change(el.dataset.basec, el); return; }
+    const at = /^at-(\w+)$/.exec(el.id || '');
+    if (at) { if (el.value.trim()) act(async () => { S = await api('/api/attach', { kind: at[1], path: el.value.trim() }); render(true); }); return; }      // a path that was typed, not picked
     if (el.dataset.blbuf) {
       act(async () => { S = await api('/api/baseline', { action: 'buffer', key: el.dataset.blbuf, value: el.value.trim() }); render(true); });
       return;
@@ -3384,6 +3460,7 @@
       return;
     }
     if (el.dataset.laySet) { laySet = el.value; render(true); return; }
+    if (el.id === 'side-base') { SIDE.base = el.value; askSide(); return; }
     if (el.id && el.id.startsWith('ly-')) return;
     if (el.dataset.sun) {
       const parts = el.value.split(/[,;\s]+/).filter(x => x !== '').map(Number);

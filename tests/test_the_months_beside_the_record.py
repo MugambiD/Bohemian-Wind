@@ -66,6 +66,7 @@ def test_on_the_pages(ten_months, tmp_path):
         said = page.evaluate("() => [...document.querySelectorAll('.kpi')].find(k => k.innerText.includes('Data recovery')).innerText.replace(/\\s+/g, ' ')")
         assert "Mast data over " in said and " months: " in said, said
         on_screen.go(page, "layout")
+        on_screen.show(page, "all")
         page.wait_for_function("() => document.querySelector('main').innerText.includes('This layout was made with version 0.8.0-dev, which did not keep what the hours are made from')", timeout=20_000)
         assert page.query_selector("[data-act='fill-hours']") is None
         assert not page.faults, page.faults

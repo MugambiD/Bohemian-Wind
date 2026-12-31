@@ -97,14 +97,16 @@ def test_the_last_map_stays_until_the_new_one_is_ready(window, program):
     page.wait_for_selector("#sitemap .map-wait", timeout=8000)
     assert page.query_selector("#sitemap .leaflet-pane canvas") and "up to date" in page.inner_text("#sitemap .map-wait")      # the earlier one is there to look at
     page.wait_for_function("() => !document.querySelector('#sitemap .map-wait') && document.querySelector('#sitemap .leaflet-pane canvas')", timeout=30_000)
-    # on the site map nothing starts from the earlier one: its buttons wait for the map of now
+    # on the map of the layout nothing starts from the earlier one: its buttons wait for the map of now
     page.fill("[data-k='rules.slope_max_pct']", "12")
     page.press("[data-k='rules.slope_max_pct']", "Tab")
     page.wait_for_selector("#sitemap .map-wait", timeout=8000)
-    on_screen.go(page, "sitemap")
-    page.wait_for_selector(".sitemap-page #sitemap .map-wait", timeout=8000)
-    assert page.is_disabled("[data-sm='draw']") and page.is_disabled("[data-sm='add']") and page.is_disabled("[data-sm='save']")
-    page.wait_for_function("() => !document.querySelector('#sitemap .map-wait') && !document.querySelector(\"[data-sm='draw']\").disabled", timeout=30_000)
+    on_screen.go(page, "layout")
+    page.wait_for_selector(".page.stage #sitemap .map-wait", timeout=8000)
+    assert page.is_disabled("[data-sm='add']") and page.is_disabled("[data-sm='save']")
+    on_screen.go(page, "mod:land")                                       # nor a boundary, which is drawn where the land is
+    assert page.is_disabled("[data-sm='draw']")
+    page.wait_for_function("() => { const b = document.querySelector(\"[data-sm='draw']\"); return b && !b.disabled; }", timeout=30_000)
     page.click("[data-sm='draw']")
     assert page.is_visible("[data-sm='finish']") and not page.faults
     page.context.close()

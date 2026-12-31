@@ -4,7 +4,7 @@
    Nothing is asked of the internet here: "Ask OpenStreetMap" starts a run of the program, at the user's request. */
 window.BWBaseline = (kit => {
   'use strict';
-  const { esc, num, km2, ok, card, tile, state, ICON, day, api, toast, crumb, labelChip } = kit;
+  const { esc, num, km2, ok, card, tile, state, ICON, day, api, toast, labelChip } = kit;
   const B = { data: null, stamp: '', asking: '', trouble: '', edit: null, say: null, out: null, draw: null, geo: null, layer: null, freed: null, adding: false, feats: null, find: { text: '', status: '', start: 0 }, marks: {}, files: null, record: null, writing: '',
     part: 'there', trial: null, rule: null, typed: null, works: [], settle: null, reword: '', regfiles: null };
   const PAGE = 10;           // features on one page of the list
@@ -41,22 +41,24 @@ window.BWBaseline = (kit => {
   }
 
   // ---------- the page ----------
+  const LISTS = ['ask', 'studies', 'rules', 'stops', 'standards'];      // the parts whose matter is a list
   function view() {
     const fresh = B.stamp === stamp();
     if (!fresh) load();
     const D = B.data && B.folder === S().project.folder ? B.data : null, A = D && D.assessment, E = kit.lastError();      // after a change the last figures stay, dimmed, until the new ones are there
     if (!D && B.folder !== S().project.folder) Object.assign(B, { out: null, draw: null, geo: null, marks: {}, files: null, record: null, edit: null, say: null, trial: null, rule: null, typed: null, works: [], settle: null, reword: '', regfiles: null });
     const parts = A && D.page ? D.page.parts : null, now = parts && (parts.find(p => p.key === B.part) || parts[0]);
-    const head = `<header>${crumb('baseline')}<h1>Environmental and social screening ${labelChip('Experimental')}</h1><p>What is there, what it rules out, who said so and on which paper, and the land that is left.</p></header>`;
+    const head = `<header><h1>Environmental and social screening ${labelChip('Experimental')}</h1><p>What is there, what it rules out, who said so and on which paper, and the land that is left.</p></header>`;
     const work = busy() && kit.job().steps.includes('desk') ? kit.workingPanel() : E && E.step === 'desk' ? kit.errorPanel() : '';
-    const map = kit.mapSide('baseline').replace('</aside>', `${B.draw ? drawing(B.draw) : ''}</aside>`);        // the buttons of a drawing stand under the map it is drawn on
-    if (!D) return `<div class="page modpage basepage">${head}${work}<div class="msplit"><div class="mside">${B.trouble && fresh ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : `<p class="note" role="status">${ICON.ring}Working out the land ...</p>`}</div>${map}</div></div>`;
-    if (!A) return `<div class="page modpage basepage">${head}${work}<div class="msplit"><div class="mside">${B.trouble ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : ''}${ways(D, null)}</div>${map}</div>${foot()}</div>`;
+    // the map takes the canvas, and the lists of a part stand on it too. A part that is a list opens with it. A drawing is made on the map, and what was open comes back after it
+    const at = 'baseline' + (now ? ':' + now.key : ''), first = B.draw ? 'map' : kit.mode(at) || (now && LISTS.includes(now.key) ? 'table' : 'map');
+    const page = (column, wide) => kit.stage({ key: at, wide: true, cls: `modpage basepage${now ? ' part-' + now.key : ''}${fresh ? '' : ' late'}`, modes: wide ? ['map', 'table'] : ['map'], mode: first,
+      over: B.draw ? `<div class="overline">${drawing(B.draw)}</div>` : '', column: head + column, inside: () => `<div class="canvas-cards mwide">${wide}</div>` });
+    if (!D) return page(`${work}${B.trouble && fresh ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : `<p class="note" role="status">${ICON.ring}Working out the land ...</p>`}`);
+    if (!A) return page(`${work}${B.trouble ? card('The baseline could not be read', `<p class="note">${esc(B.trouble)}</p>`, 'warnbox') : ''}${ways(D, null)}${foot()}`);
     const tabs = `<nav class="bparts" aria-label="The seven parts of this page">${parts.map(p => `<button type="button" data-base="part" data-key="${p.key}"${p.key === now.key ? ' aria-current="page"' : ''}>${esc(p.title)}</button>`).join('')}</nav><p class="partline">${esc(now.text)}${fresh ? '' : ' <span class="latenote" role="status">Working out the land with the change ...</span>'}</p>`;
     const P = now.key === 'there' ? { side: `${costly(A)}${ways(D, A)}`, wide: `${byCategory(D, A)}${openPoints(A)}${homes(D, A)}${tenure(D, A)}${absent(D, A)}` } : PARTS[now.key](D, A);
-    return `<div class="page modpage basepage part-${now.key}${fresh ? '' : ' late'}"${fresh ? '' : ' aria-busy="true"'}>${head}${tabs}${work}${standing(A)}${['there', 'layout'].includes(now.key) ? findings(A) : ''}${now.key === 'there' ? tiles(A) : ''}
-      <div class="msplit"><div class="mside">${without()}${PARTS.trial()}${P.side}</div>${map}</div>
-      <div class="mwide">${P.wide}${files(D, A)}</div>${foot()}</div>`;
+    return page(`${tabs}${work}${standing(A)}${['there', 'layout'].includes(now.key) ? findings(A) : ''}${now.key === 'there' ? tiles(A) : ''}<div class="mside">${without()}${PARTS.trial()}${P.side}</div>${foot()}`, `${P.wide}${files(D, A)}`);
   }
   const foot = () => '<p class="hint outside"><b>What this is:</b> a screening record prepared by you. It is not an environmental impact assessment, and it does not say that anything the law asks for has been done. The distances are provisional working values: local law comes first.</p>';
 
@@ -308,7 +310,9 @@ window.BWBaseline = (kit => {
     if (on) m.doubleClickZoom.disable();                         // while drawing, a double click ends the outline; the map's own zoom comes back once that click is over
     else setTimeout(() => { if (!B.draw && m.getContainer().isConnected) m.doubleClickZoom.enable(); }, 400);
   }
-  function mapDrawn() { B.layer = null; B.freed = null; pen(!!B.draw); sketch(); free(); }
+  const wipe = () => { [B.layer, B.freed].forEach(l => { if (l) l.remove(); }); B.layer = null; B.freed = null; };
+  function mapDrawn() { wipe(); pen(!!B.draw); sketch(); free(); }
+  function mapLeft() { wipe(); if (B.draw) pen(false); }                     // the map goes on to another page: what this one drew on it stays behind
   function press(q) {
     if (!B.draw) return false;
     const pts = B.draw.pts, last = pts[pts.length - 1], m = map(), now = performance.now(), quick = now - (B.at || 0) < 500;
@@ -337,7 +341,7 @@ window.BWBaseline = (kit => {
     B.geo = null; B.draw = { for: kind === 'area' ? 'area' : for_ || 'add', kind: kind === 'area' ? 'polygon' : kind, pts: [] };
     B.at = 0; pen(true); ['ba-coords', 'ba-ring', 'bt-at', 'rr-at'].forEach(k => kit.forget(k));         // a new drawing, not the numbers typed for the last one
     sketch(); kit.render(true);
-    see(document.querySelector('.mapside'));
+    see(document.getElementById('sitemap'));                               // in a narrow window the map stands above the column
   }
   const typed = text => text.split(';').map(p => p.split(',').map(v => Number(v.trim()))).filter(p => p.length === 2 && p.every(v => Number.isFinite(v)));
 
@@ -439,5 +443,5 @@ window.BWBaseline = (kit => {
     }
   }
   const PARTS = window.BWParts(kit, B, { val, opt, field, input, fold, pickFile, far, beside, n_, low, cap, called, places, drawing, typed, send, busy, statedForm, editRow, openPoints, views, costly, look, free, stamp, clean, sketch, chosen, leftSays });
-  return { view, click, change, press, mapDrawn, state: B };
+  return { view, click, change, press, mapDrawn, mapLeft, state: B };
 });

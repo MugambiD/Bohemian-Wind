@@ -265,8 +265,7 @@ def test_the_page_never_scrolls_as_a_whole(built, chrome, tmp_path):
     with on_screen.Program(tmp_path, shutil.copytree(built, tmp_path / "projects" / "ridge"), **CUT) as app:
         for w, h in ((1366, 731), (900, 700)):
             page = opened(chrome, app, "rules", width=w, height=h)
-            if not page.locator(".gm").count():
-                page.click('[data-top="guide"]')                                                          # the twelve modules of the guide, each with words for a screen reader, reach far below the window
+            on_screen.panel(page, "guide")                                                                # the twelve modules of the guide, each with words for a screen reader, reach far below the window
             page.wait_for_selector(".gm", state="attached")
             page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
             page.click('[data-base="rule-new"]')
@@ -345,35 +344,51 @@ def test_whom_to_ask_begins_with_whom_to_ask_and_the_land_left_says_what_is_stil
 
 
 @pytest.mark.screen
-def test_the_wheel_moves_the_page_and_zooms_the_map_only_when_asked(built, chrome, tmp_path):
+def test_the_wheel_zooms_a_map_that_fills_its_place_and_moves_a_page_that_can_move(built, chrome, tmp_path):
+    zoom = "() => window.__map.map.getZoom()"
+
+    def middle(page) -> tuple:
+        box = page.query_selector("#sitemap").bounding_box()
+        return box["x"] + box["width"] / 2, box["y"] + min(box["height"], 400) / 2
+
+    def wheel(page, d: int, at: str) -> tuple:
+        look = f"() => document.querySelector('{at}').scrollTop"
+        z, s = page.evaluate(zoom), page.evaluate(look)
+        page.mouse.wheel(0, d)
+        page.wait_for_timeout(600)
+        return page.evaluate(zoom) - z, page.evaluate(look) - s
     with on_screen.Program(tmp_path, shutil.copytree(built, tmp_path / "projects" / "ridge"), **CUT) as app:
+        # the map fills its place beside the column: over it the wheel zooms, as in a program for maps, and over the column the column moves
         page = opened(chrome, app)
         drawn(page, "baseline")
+        page.mouse.move(*middle(page))
+        z, s = wheel(page, -240, "#work")
+        assert z > 0 and s == 0 and not page.locator(".bm-wheel").is_visible()
+        box = page.query_selector("#work").bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        z, s = wheel(page, 240, "#work")
+        assert z == 0 and s > 0 and not page.faults
+        page.context.close()
+        # in a narrow window the map stands above the column and the page moves: the wheel moves it, and zooms the map only when asked
+        page = opened(chrome, app, width=820, height=700)
+        drawn(page, "baseline")
         page.locator("#sitemap").scroll_into_view_if_needed()
-        box = page.query_selector("#sitemap").bounding_box()
-        x, y = box["x"] + box["width"] / 2, box["y"] + min(box["height"], 400) / 2
-        zoom, at = "() => window.__map.map.getZoom()", "() => document.querySelector('#main').scrollTop"
-
-        def wheel(d: int) -> tuple:
-            z, s = page.evaluate(zoom), page.evaluate(at)
-            page.mouse.wheel(0, d)
-            page.wait_for_timeout(600)
-            return page.evaluate(zoom) - z, page.evaluate(at) - s
+        x, y = middle(page)
         page.mouse.move(x, y)
-        z, s = wheel(120)
+        z, s = wheel(page, 120, "#main")
         assert z == 0 and s > 0 and "hold Ctrl" in page.inner_text(".bm-wheel")
-        wheel(-120)
+        wheel(page, -120, "#main")
         page.mouse.move(x, y + 3)
         page.keyboard.down("Control")
-        z, s = wheel(-240)
+        z, s = wheel(page, -240, "#main")
         page.keyboard.up("Control")
         assert z > 0 and s == 0
         page.mouse.move(5, 300)                                                                             # out of the map and back: the page again
         page.mouse.move(x, y)
-        assert wheel(120)[0] == 0
-        wheel(-120)
+        assert wheel(page, 120, "#main")[0] == 0
+        wheel(page, -120, "#main")
         page.mouse.click(x, y)
-        z, s = wheel(-240)
+        z, s = wheel(page, -240, "#main")
         assert z > 0 and s == 0
         assert not page.faults
         page.context.close()

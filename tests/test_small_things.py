@@ -43,7 +43,7 @@ def test_a_result_says_which_version_made_it_and_an_old_one_stays_as_it_was(proj
     old = Project.open(tmp_path / "old")
     del old.s["results"]["map"]["made_with"]
     old.save()
-    assert Project.open(tmp_path / "old").stale_reason("map") is None and "with version 0.6.0 or earlier" in JS
+    assert Project.open(tmp_path / "old").stale_reason("map") is None and "version 0.6.0 or earlier" in JS
 
 
 def test_the_words_on_the_screens():

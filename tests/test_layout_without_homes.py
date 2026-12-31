@@ -92,7 +92,7 @@ def test_noise_without_homes_offers_the_buildings_and_not_the_same_run_again(bar
 def test_the_screens_never_claim_a_distance_when_there_are_no_homes():
     assert "homesLine()" in JS and JS.count("m from homes`") == 1                       # one place writes it, and only with homes
     assert "no homes loaded: no distance kept from any" in JS and "Get buildings, then run" in JS
-    page = JS[JS.index("  function viewStep(key)"):]
+    page = JS[JS.index("  function stepStage(key, st)"):]
     page = page[:page.index("\n  }\n")]
     assert page.index("alertsFor(") < page.index("homesNote()") < page.index("runBar(") and "${homesNote()}" in JS          # first on the page
 

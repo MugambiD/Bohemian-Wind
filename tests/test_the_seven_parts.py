@@ -77,7 +77,8 @@ def test_the_modules_page_leads_to_each_of_the_seven_parts(ridge, chrome, tmp_pa
             if k in ("studies", "stops"):
                 part(page, k)
                 assert {f"{i}" for i in items} <= {e.get_attribute("data-go") for e in page.locator(".basepage [data-go]").all()}, k
-        # the menu opens the page at its first part
+        # the list of tasks at the left opens the page at its first part
+        on_screen.rail(page)
         page.click("#rail [data-go='baseline']")
         new_figures(page)
         assert page.locator(".basepage.part-there").count() == 1 and not page.faults
@@ -115,6 +116,7 @@ def test_a_restriction_is_entered_drawn_changed_and_settled(ridge, chrome, tmp_p
         page.fill("#rr-height_m", "1450")
         page.select_option("#rr-datum", "sea")
         page.click('#rule-form [data-base="draw"][data-kind="polygon"]')                       # the map comes into view; the coordinates are typed
+        assert page.locator(".canvas-body.in-map").count() == 1 and page.locator("#rr-name").count() == 0      # the map stands where the list did
         page.click('[data-base="draw-type"]')
         assert page.input_value("#rr-name") == "Approach surface (invented)" and page.input_value("#rr-height_m") == "1450"      # nothing typed is lost
         page.fill("#rr-at", "; ".join(f"{q[0]:.6f}, {q[1]:.6f}" for q in ridge_register.around((first["lat"], first["lon"]), 500, 4)))
@@ -193,6 +195,7 @@ def test_a_distance_is_asked_held_left_open_or_tried(ridge, chrome, tmp_path):
         page.click('[data-base="try-close"]')
         # for a category with a starting distance the published values stand where its distance is changed
         part(page, "there")
+        on_screen.show(page, "table")
         page.click('tr[data-cat="house"] [data-base="edit"]')
         assert "Offered, not applied" in page.inner_text(".published") and "1.5 × tip height" in page.inner_text(".published")
         page.click('.published [data-base="try"]')
@@ -214,6 +217,7 @@ def test_stops_and_standards_say_what_is_known_and_give_no_verdict(ridge, chrome
         page = opened(chrome, app, "layout")
         text = page.inner_text(".basepage")
         assert "Turbines that stand where they are not wanted" in text and "Eagle nest on the cliff (invented)" in text
+        on_screen.show(page, "table")
         assert "holds no drawing of it: not checked" in page.inner_text('tr[data-works="roads"]')
         part(page, "stops")
         assert "Stops for bats in the warm months (invented)" in page.inner_text("[data-operating]") and "each step of time" in page.inner_text(".basepage")

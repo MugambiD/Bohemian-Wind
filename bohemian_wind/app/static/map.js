@@ -48,8 +48,9 @@
     cables: { line: '#6d28d9', width: 2, dash: [6, 4] }, line: { line: '#111111', width: 2, dash: [10, 4, 2, 4] }, flicker_reach: { line: '#7a3db8', width: 1.6, dash: [5, 5] },
     homes: { dot: '#1f5fbf', r: 3.2 }, candidates: { dot: '#c2410c', r: 7, shape: 'triangle', hollow: true, names: true }, masts: { dot: '#c2410c', r: 7, shape: 'triangle', names: true },
     neighbours: { dot: '#6b7280', r: 6, names: true }, viewpoints: { dot: '#0f766e', r: 6, shape: 'diamond', names: true }, place: { dot: '#c2410c', r: 7, shape: 'triangle' }, mast: { dot: '#c2410c', r: 8, shape: 'triangle' },
-    turbines: { dot: '#0F2742', r: 7 },
+    turbines: { dot: '#0F2742', r: 7 }, substation: { line: '#111111', width: 2.4, dash: [10, 4, 2, 4], dot: '#111111', r: 7, shape: 'square' },
   };
+  const OTHER = ['#b45309', '#7c3aed', '#0f766e', '#be185d', '#1d4ed8', '#4d7c0f'];            // the rings of the layouts that are not in use
   const FAMILY = { 'People': '#1f5fbf', 'Structures': '#5b4bb3', 'Roads and lines': '#5b4636', 'Water': '#1779b5', 'Nature and land': '#2f7d4f', 'Other': '#6b7280' };
   const WAY = { highway: [3.4], main_road: [2.6], minor_road: [1.8], track: [1.2, [5, 4]], railway: [2.6, [2, 4]], transmission_line: [2, [10, 4, 2, 4]], distribution_line: [1.4, [6, 3, 1, 3]], telecom_line: [1.2, [2, 3]],
     fuel_pipeline: [2, [8, 3]], water_pipeline: [1.4, [8, 3]], fence: [1, [1, 3]], river: [2.4], stream: [1.5], drainage: [1, [4, 3]], canal: [1.6, [8, 2]] };
@@ -62,6 +63,7 @@
   function lookOf(x) {
     if (LOOK[x.key]) return LOOK[x.key];
     if (x.kind === 'baseline') { const c = FAMILY[x.family] || FAMILY.Other, w = WAY[x.key.slice(9)] || [1.6]; return { line: c, width: w[0], dash: w[1], fill: 0.2, dot: c, r: x.key === 'baseline:house' || x.key === 'baseline:building_unknown' ? 3 : 7, hollow: x.key === 'baseline:building_unknown', code: x.key === 'baseline:house' || x.key === 'baseline:building_unknown' ? '' : x.code, shape: 'square' }; }
+    if (x.kind === 'kept') return { dot: OTHER[(x.hue || 0) % OTHER.length], r: 9, hollow: true };
     if (x.kind === 'result') return { line: RESULT[(x.hue || 0) % RESULT.length], width: 2.4, fill: 0.16 };
     if (x.kind === 'marks') return { dot: '#be185d', r: 6, names: true };
     if (x.kind === 'points') return { dot: '#1f5fbf', r: 3.2 };
@@ -145,7 +147,8 @@
     options: { interactive: false, stroke: false },
     initialize(items, options) { L.setOptions(this, options); this._items = items; this._llb = L.latLngBounds(items.map(i => [i[0], i[1]])); },
     getBounds() { return this._llb; },
-    _project() { this._p = this._items.map(i => this._map.latLngToLayerPoint([i[0], i[1]])); const b = L.bounds(this._p); b.min = b.min.subtract([90, 16]); b.max = b.max.add([90, 16]); this._pxBounds = b; },
+    _project() { this._p = this._items.map(i => this._map.latLngToLayerPoint([i[0], i[1]])); const b = L.bounds(this._p.length ? this._p : [[0, 0]]);      // a map on which nothing has a name
+      b.min = b.min.subtract([90, 16]); b.max = b.max.add([90, 16]); this._pxBounds = b; },
     _update() { if (this._map) this._updatePath(); },
     _updatePath() {
       const R = this._renderer; if (!R._drawing || this._map.getZoom() < (this.options.from || 0)) return;
@@ -171,7 +174,8 @@
   // ---------- the map ----------
   // o: { on, keep, url(layer), tiles, bg, setBackground(body), pick(kind, id, about), coords(words), drag(turbine), press(latlng), small, open(), title, notice, tip(turbine) }
   function create(el, d, o) {
-    const keep = o.keep || {}, on = keep.on || (keep.on = {}), start = new Set(o.on || []), X = d.layers || [];
+    const keep = o.keep || {}, on = keep.on || (keep.on = {});
+    let start = new Set(o.on || []), X = d.layers || [];                                     // both change when the same map goes on to another page (M.turn)
     const isOn = x => x.key in on ? on[x.key] : start.has(x.key) || (x.kind === 'baseline' && start.has('baseline') && !x.off);
     el.innerHTML = '';
     el.focus = p => HTMLElement.prototype.focus.call(el, { ...p, preventScroll: true });       // without this the page jumps when the map is first pressed, and the click misses
@@ -197,9 +201,13 @@
     const paper = L.canvas({ padding: 0.35, tolerance: 4 }), drawn = {}, M = { map, el, data: d, turbines: [], paper, opt: o, keep };
     // The picture of the ground has a rim, and beside it the map used to show grey bands. Its colour goes on beyond the rim (tone), and the
     // first look goes closer, as long as everything the page is about stays in it, until the picture reaches the edges of the map
-    const relief = X.find(x => x.key === 'relief'), tone = relief && /^#[0-9a-f]{6}$/i.test(relief.tone || '') ? relief.tone : '';
-    const darker = '#' + [1, 3, 5].map(i => Math.round(parseInt(tone.slice(i, i + 2), 16) * 0.86).toString(16).padStart(2, '0')).join('');
-    [['--ground', tone], ['--ground-dark', tone && darker]].forEach(([k, v]) => v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
+    let relief, tone;
+    const ground = () => {
+      relief = X.find(x => x.key === 'relief'); tone = relief && /^#[0-9a-f]{6}$/i.test(relief.tone || '') ? relief.tone : '';
+      const darker = '#' + [1, 3, 5].map(i => Math.round(parseInt(tone.slice(i, i + 2), 16) * 0.86).toString(16).padStart(2, '0')).join('');
+      [['--ground', tone], ['--ground-dark', tone && darker]].forEach(([k, v]) => v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
+    };
+    ground();
     let mine = false;                          // the map moves by itself: only where the user goes is kept
     const go = (c, z) => { mine = true; try { map.setView(c, z, { animate: false }); } finally { mine = false; } keep.at = null; };
     const closest = (about, z0) => {           // the look between z0 and the closest one that still holds everything, with the least ground without a picture
@@ -252,6 +260,11 @@
       picture(x) {
         const pane = x.key === 'relief' ? 'bwGround' : 'bwPictures', im = L.imageOverlay(url(x), x.bounds, { pane, interactive: false, className: 'bm-pic', alt: x.name });
         if (x.key === 'wind') im.on('load', swipe);
+        if (x.waits) {                             // worked out at this moment by the program: the map says so until it is there, or why it is not
+          const words = `Working out: ${x.name} ...`, late = setTimeout(() => M.said(words), 350), done = () => { clearTimeout(late); if (strip.textContent === words) M.said(''); };
+          im.on('load', done);
+          im.on('error', async () => { done(); try { const r = await fetch(url(x)), t = await r.text(); let e = ''; try { e = JSON.parse(t).error; } catch (z) { e = ''; } M.said(e || 'This layer could not be drawn.'); } catch (z) { /* the page has gone on */ } });
+        }
         return [im];
       },
       lines(x) {                                 // contour lines: fetched when they are first shown
@@ -307,20 +320,27 @@
       },
     };
     ['outline', 'area', 'baseline', 'result', 'levels', 'states_area'].forEach(k => { make[k] = make.shapes; }); make.marks = make.points;
+    make.kept = x => {                            // a second layout beside the one in use: a ring for every turbine, with its number where there is room
+      const c = lookOf(x).dot, p = new Dots(x.points, (g, a, b, q, chosen) => { g.beginPath(); g.arc(a, b, chosen ? 13 : 11, 0, 7); g.lineWidth = chosen ? 4.5 : 3; g.strokeStyle = c; g.stroke(); }, { renderer: paper, radius: 12 });
+      told(p, () => { const q = p.near(); return q ? `<b>${esc(q[2])}</b> in ${esc(q[3])}` : ''; }, () => { const q = p.near(); if (q && o.pick) o.pick('place', `${q[2]} · ${q[3]}`, about(x, { lat: q[0], lon: q[1], info: `Turbine ${q[2]} of a kept layout`, name: `${q[2]} in ${q[3]}` })); });
+      return [p];
+    };
+    const titleOf = t => o.drag ? `${t.id}: drag to move` : String(t.id);
     M.turbine = (t, circle) => {                 // one turbine: numbered, chosen with a click, dragged where the page allows it
-      const m = L.marker([t.lat, t.lon], { draggable: !!o.drag, title: o.drag ? `${t.id}: drag to move` : String(t.id), icon: L.divIcon({ className: 'sm-turbine' + (t.added ? ' added' : ''), html: `<b>${t.added ? '+' : esc(String(t.id).replace(/^T0?(?=\d)/, '').slice(0, 4))}</b>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
-      const words = o.tip ? o.tip(t) : String(t.id), one = { id: String(t.id), marker: m, lat: t.lat, lon: t.lon, tip: words, circle, added: !!t.added };
+      const m = L.marker([t.lat, t.lon], { draggable: !!o.drag, title: titleOf(t), icon: L.divIcon({ className: 'sm-turbine' + (t.added ? ' added' : ''), html: `<b>${t.added ? '+' : esc(String(t.id).replace(/^T0?(?=\d)/, '').slice(0, 4))}</b>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+      const words = o.tip ? o.tip(t) : String(t.id), one = { id: String(t.id), marker: m, lat: t.lat, lon: t.lon, tip: words, circle, added: !!t.added, of: t };
       m.bindTooltip(words, { className: 'bm-tip', direction: 'top', offset: [0, -12] });
       if (circle) m.on('drag', () => circle.setLatLng(m.getLatLng()));
-      if (o.drag) m.on('dragend', () => { m.getElement().classList.add('moved'); o.drag(one); });
+      m.on('dragend', () => { m.getElement().classList.add('moved'); if (o.drag) o.drag(one); });
       m.on('click', e => { if (M.busy && M.busy(m.getLatLng())) { L.DomEvent.stop(e); return; } if (o.pick) o.pick('turbine', one.id, { layer: 'Turbine', lat: m.getLatLng().lat, lon: m.getLatLng().lng }); });
       M.turbines.push(one);
       return m;
     };
 
     // ---------- on and off, in one order from the ground up ----------
-    const RANK = { picture: 0, lines: 1, area: 2, states_area: 2, outline: 6, baseline: 4, shapes: 5, result: 7, levels: 6, points: 8, states: 9, marks: 10, turbines: 11, mast: 12 };
-    const stack = X.slice().sort((a, b) => (RANK[a.kind] ?? 3) - (RANK[b.kind] ?? 3));
+    const RANK = { picture: 0, lines: 1, area: 2, states_area: 2, outline: 6, baseline: 4, shapes: 5, result: 7, levels: 6, points: 8, states: 9, marks: 10, kept: 10.5, turbines: 11, mast: 12 };
+    const sorted = () => X.slice().sort((a, b) => (RANK[a.kind] ?? 3) - (RANK[b.kind] ?? 3));
+    let stack = sorted();
     const order = () => stack.forEach(x => (drawn[x.key] || []).forEach(l => (l.eachLayer ? l.getLayers() : [l]).forEach(q => { if (q.bringToFront && !(q instanceof L.ImageOverlay)) q.bringToFront(); })));
     function show(x) {
       const want = isOn(x), have = drawn[x.key];
@@ -394,10 +414,22 @@
     }
 
     // ---------- the controls on the map ----------
+    const scale = L.DomUtil.create('button', 'bm-scale', el); scale.type = 'button'; scale.dataset.bm = 'layers'; L.DomEvent.disableClickPropagation(scale);
+    scale.addEventListener('click', e => act(e));
+    // the colours of the wind in one line, and those of the land's agreements, as long as the list with the whole legend is folded
+    function colours() {
+      const x = X.find(q => q.key === 'wind' && q.classes && isOn(q)), y = X.find(q => q.kind === 'states_area' && (q.features || []).length && isOn(q));
+      scale.hidden = o.small || (keep.open && !host) || !(x || y);
+      if (scale.hidden) return;
+      const has = y ? new Set(y.features.map(f => f.properties.state || 'unknown')) : [], order = Object.keys(AGREED), states = [...has].sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+      scale.title = `${[x && `${x.name}, m/s`, y && y.name].filter(Boolean).join('. ')}. Press for the whole legend.`;
+      scale.innerHTML = (y ? `<div>${states.map(s => `<em style="--c:${agreedColour(s)}">${esc(cap(s))}</em>`).join('')}</div>` : '')
+        + (x ? `<div><b>${num(x.low, 1)}</b><span>${x.classes.map(c => `<i style="background:${esc(c[1])};width:${100 / x.classes.length}%"></i>`).join('')}</span><b>${num(x.high, 1)} m/s</b></div>` : '');
+    }
     const bar = L.DomUtil.create('div', 'bm-bar', el), panel = L.DomUtil.create('div', 'bm-panel', el), read = L.DomUtil.create('div', 'bm-read', el);
     [bar, panel].forEach(q => { L.DomEvent.disableClickPropagation(q); L.DomEvent.disableScrollPropagation(q); });
-    const wide = el.clientWidth >= 900;
-    if (keep.open === undefined) keep.open = wide && !o.small;
+    let host = null;
+    if (keep.open === undefined) keep.open = false;                                          // the list starts folded: the map is what the page is about
     // short names where the full ones have no room beside the buttons: the credit line names the source on every map
     const tight = () => el.clientWidth < (o.bg.choice === 'own' ? 540 : 480);        // a source of one's own has one button more
     let shorter = tight();
@@ -410,16 +442,17 @@
         <button type="button" class="bm-btn" data-bm="whole" title="Whole site" aria-label="Whole site">${icon('whole')}</button>
         <button type="button" class="bm-btn" data-bm="ruler" title="Ruler: measure distances on the map" aria-label="Ruler" aria-pressed="${!!ruler.on}">${icon('ruler')}</button>
         <button type="button" class="bm-btn" data-bm="picture" title="Save the map as a picture, with its legend and credits" aria-label="Save the map as a picture">${icon('picture')}</button>
-        <button type="button" class="bm-btn" data-bm="layers" aria-expanded="${!!keep.open}">${icon('layers')}<span>Layers</span></button>`;
+        <button type="button" class="bm-btn" data-bm="layers" aria-expanded="${!!keep.open}"${host ? ' hidden' : ''}>${icon('layers')}<span>Layers</span></button>`;
     }
     function legend() {
-      panel.hidden = o.small || !keep.open;
+      colours();
+      panel.hidden = o.small || !(keep.open || host);
       if (panel.hidden) return;
       const groups = [...new Set(X.map(x => x.group))], y = panel.scrollTop;
       const sub = x => {
         if (!isOn(x)) return '';
-        if (x.classes) return `<div class="bm-sub">${x.classes.map((c, i) => `<span><canvas data-sw="${esc(x.key)}" data-i="${i}" width="28" height="14"></canvas>${esc(c[0])}</span>`).join('')}<em>m/s</em></div>
-          <label class="bm-swipe">Swipe over the ground <input type="range" data-bm="swipe" min="0" max="100" value="${keep.swipe ?? 100}"></label>`;
+        if (x.classes) return `<div class="bm-sub">${x.classes.map((c, i) => `<span><canvas data-sw="${esc(x.key)}" data-i="${i}" width="28" height="14"></canvas>${esc(c[0])}</span>`).join('')}${x.unit ? `<em>${esc(x.unit)}</em>` : ''}</div>${x.key === 'wind' ? `
+          <label class="bm-swipe">Swipe over the ground <input type="range" data-bm="swipe" min="0" max="100" value="${keep.swipe ?? 100}"></label>` : ''}`;
         if (x.kind === 'states') return `<div class="bm-sub wide">${STATE.map((s, i) => x.points.some(p => (p[4] || 0) === i) ? `<span><canvas data-sw="${esc(x.key)}" data-i="${i}" width="28" height="14"></canvas>${esc(stateWords(i, x))}</span>` : '').join('')}</div>`;
         if (x.kind === 'states_area') { const n = {}; x.features.forEach(f => { const s = f.properties.state || 'unknown'; n[s] = (n[s] || 0) + 1; }); return `<div class="bm-sub wide">${Object.keys(n).map(s => `<span><canvas data-sw="${esc(x.key)}" data-s="${esc(s)}" width="28" height="14"></canvas>${esc(cap(s))} (${n[s]})</span>`).join('')}</div>`; }
         if (x.key === 'visibility') return `<div class="bm-sub wide"><span>${num(x.low)} (light) to ${num(x.high)} (dark) ${esc(x.unit)}</span></div>`;
@@ -444,7 +477,7 @@
         else if (w === 'own') choose('own');
         else if (w === 'whole') whole();
         else if (w === 'ruler') { ruler.on ? ruler.stop() : ruler.start(); b.setAttribute('aria-pressed', ruler.on); }        // the bar is not drawn again while its own click is still under way: the map would take it for a click of its own
-        else if (w === 'layers') { keep.open = !keep.open; legend(); b.setAttribute('aria-expanded', keep.open); }
+        else if (w === 'layers') { keep.open = !keep.open; legend(); const l = bar.querySelector('[data-bm="layers"]'); if (l) l.setAttribute('aria-expanded', keep.open); }
         else if (w === 'picture') save();
         else if (w === 'open') o.open();
         else if (w === 'swipe') { keep.swipe = +b.value; swipe(); }
@@ -557,17 +590,44 @@
     }
 
     // ---------- the first drawing ----------
-    if (!X.some(x => x.key === 'relief' && isOn(x))) el.classList.add('bm-plain');
-    background(); stack.forEach(show); order(); credits(); tiny(); tools(); legend();
+    const plain = () => el.classList.toggle('bm-plain', !X.some(x => x.key === 'relief' && isOn(x)));
+    plain(); background(); stack.forEach(show); order(); credits(); tiny(); tools(); legend();
+
+    // The same map goes on to another page, or to a newer state of the project: where it looks, how close, what is chosen and every layer that the
+    // user switched stay as they are. The page adds the layers it is about, and says what a click and a drag mean there. It moves only where
+    // nothing of what the page is about could be seen.
+    M.turn = (now, more) => {
+      const other = now !== d;
+      Object.assign(o, { on: [], drag: null, press: null, pick: null, tip: null, open: null, title: '', notice: '' }, more);
+      start = new Set(o.on || []); tip.remove(); M.said(''); if (ruler.on) ruler.stop();
+      if (other) {
+        Object.keys(drawn).forEach(k => { drawn[k].forEach(l => l.remove()); delete drawn[k]; });
+        M.turbines = []; d = M.data = now; X = now.layers || []; stack = sorted(); ground();
+        const b = now.view ? L.latLngBounds(now.view) : now.bounds ? L.latLngBounds(now.bounds) : null;
+        if (el.clientWidth && (!b || !map.getBounds().intersects(b))) whole();
+      } else {
+        M.turbines.filter(t => t.added).forEach(M.drop);                                      // a draft stays with the page it was made on: the turbines stand where they were calculated
+        M.turbines.forEach(t => {
+          const e = t.marker.getElement();
+          t.marker.setLatLng([t.lat, t.lon]); if (t.circle) t.circle.setLatLng([t.lat, t.lon]);
+          t.tip = o.tip ? o.tip(t.of) : t.id; t.marker.setTooltipContent(t.tip);
+          if (t.marker.dragging) t.marker.dragging[o.drag ? 'enable' : 'disable']();
+          if (e) { e.title = titleOf(t); e.classList.remove('moved', 'ruled'); }
+        });
+      }
+      plain(); stack.forEach(show); order(); credits(); tiny(); tools(); legend();
+    };
     M.fit = whole;
+    // the list of layers in a place of the page (the site map has one), or over the map again
+    M.list = place => { host = place || null; panel.classList.toggle('placed', !!host); if (panel.parentElement !== (host || el)) (host || el).appendChild(panel); const l = bar.querySelector('[data-bm="layers"]'); if (l) l.hidden = !!host; legend(); };
     M.add = t => { const m = M.turbine({ ...t, added: true }, null); m.addTo(map); (drawn.turbines = drawn.turbines || []).push(m); return M.turbines[M.turbines.length - 1]; };
     M.drop = one => { one.marker.remove(); M.turbines = M.turbines.filter(t => t !== one); drawn.turbines = (drawn.turbines || []).filter(l => l !== one.marker); };
-    M.resized = () => { if (!el.clientWidth) return; if (shorter !== tight()) tools(); mine = true; try { map.invalidateSize({ pan: false }); } finally { mine = false; } if (!keep.at) whole(); };      // the first look fits the new size; one the user has chosen stays
+    M.resized = () => { if (!el.clientWidth) return; if (shorter !== tight()) tools(); mine = true; try { map.invalidateSize({ pan: false }); if (keep.at) map.setView(keep.at.c, keep.at.z, { animate: false }); } finally { mine = false; } if (!keep.at) whole(); };      // the first look fits the new size; where the user has gone stays in the middle
     const watch = window.ResizeObserver ? new ResizeObserver(() => M.resized()) : null;
     const line = map.attributionControl.getContainer(), lineWatch = window.ResizeObserver ? new ResizeObserver(() => el.style.setProperty('--credit', `${line.offsetHeight}px`)) : null;
     if (lineWatch) lineWatch.observe(line);
     if (watch) watch.observe(el);
-    M.remove = () => { [watch, lineWatch].forEach(w => w && w.disconnect()); map.remove(); el.innerHTML = ''; };
+    M.remove = () => { [watch, lineWatch].forEach(w => w && w.disconnect()); map.remove(); panel.remove(); el.innerHTML = ''; };
     return M;
   }
 

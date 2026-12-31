@@ -15,7 +15,7 @@ import pytest
 import on_screen
 from bohemian_wind import demos, review, workflows
 from test_map_background import TileServer
-from test_one_map_on_every_page import CUT, drawn
+from test_one_map_on_every_page import CUT, HOOK, drawn
 
 REPO = Path(__file__).resolve().parents[1]
 ORDER = "in any order"
@@ -81,7 +81,7 @@ def test_the_guide_keeps_to_the_chosen_task(sujawal, chrome, tmp_path):
     folder = shutil.copytree(sujawal.folder, tmp_path / "projects" / "s")
     with on_screen.Program(tmp_path, folder, **CUT) as app:
         page = on_screen.page_of(chrome, app.url)
-        page.click('[data-top="guide"]')
+        on_screen.panel(page, "guide")
         page.wait_for_selector(".gw-next")
         assert "shadow flicker" in page.inner_text(".gw-next") and ORDER in page.inner_text(".gw-intro")
         # the overview shows the modules itself: here they are one line, until the user opens it
@@ -119,7 +119,7 @@ def test_a_calculation_at_work_is_not_offered_again(chrome, tmp_path):
     job = {"id": 1, "steps": ["map", "layout"], "titles": ["Wind map", "Layout and energy"], "stop": "now", "stopping": False, "current": "map", "done": [], "status": "running", "tool": None, "log": [], "seconds": 3.0}
     with on_screen.Program(tmp_path, p.folder, **CUT) as app:
         page = on_screen.page_of(chrome, app.url)
-        page.click('[data-top="guide"]')
+        on_screen.panel(page, "guide")
         page.wait_for_selector(".gw-next")
         card = page.inner_text(".gw-next")
         assert "Not there yet" in card and "Wind map" in card and page.locator(".gw-next button").count() == 1
@@ -154,8 +154,8 @@ def test_the_controls_of_a_narrow_map_are_whole(sujawal, chrome, tmp_path):
             app.ask("background", {"choice": choice, "address": tiles.address + "/{z}/{x}/{y}", "credit": "© A survey office with a long name, licence 12 of 2026"} if choice == "own" else {"choice": choice})
             for width in (800, 1024, 1366):
                 page = on_screen.page_of(chrome, app.url, width, 800)
-                page.evaluate("() => { const make = window.BWMap.create; window.BWMap.create = (...a) => (window.__map = make(...a)); }")
-                for view in ("mod:land", "mod:environment", "sitemap"):
+                page.evaluate(HOOK)
+                for view in ("mod:land", "mod:environment", "layout", "sitemap"):
                     drawn(page, view)
                     at = page.locator("#sitemap").bounding_box()
                     page.mouse.move(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)

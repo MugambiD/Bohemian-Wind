@@ -42,7 +42,9 @@ SEEN = """() => { const el = document.querySelector('#sitemap'), M = window.__ma
   if (g && c.width) { const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4 * 7) if (d[i]) ink++; }
   return { pictures: [...el.querySelectorAll('img.bm-pic')].map(i => [i.alt, i.complete && i.naturalWidth > 0]), turbines: el.querySelectorAll('.sm-turbine').length, mast: el.querySelectorAll('.sm-mast').length,
     ink, tiles: el.querySelectorAll('.leaflet-tile').length, on: M.data.layers.filter(x => M.isOn(x.key)).map(x => x.key), size: [el.clientWidth, el.clientHeight] }; }"""
-HOOK = """() => { const make = window.BWMap.create; window.BWMap.create = (...a) => (window.__map = make(...a)); }"""
+# window.__map: the map that is on the screen. One map of the project goes from page to page; the overview, the start page and a tool's own files have maps of their own
+HOOK = """() => { const make = window.BWMap.create, all = []; window.BWMap.create = (...a) => { const m = make(...a); all.push(m); return m; };
+  Object.defineProperty(window, '__map', { configurable: true, get: () => all.filter(m => m.el.isConnected && m.el.offsetWidth).pop() || null, set: () => { all.length = 0; } }); }"""
 
 
 def drawn(page, view: str, seconds: float = 20) -> dict:
@@ -112,7 +114,7 @@ def test_every_other_page_with_a_map_has_the_same_one(finished, chrome, tmp_path
     with on_screen.Program(tmp_path, shutil.copytree(finished["demo-ridge"], tmp_path / "projects" / "ridge"), **CUT) as app:
         page = on_screen.page_of(chrome, app.url)
         page.evaluate(HOOK)
-        for view in ("home", "sitemap", "map", "layout", "environment", "mod:prospecting", "mod:infrastructure", "mod:grid", "mod:measurement", "mod:economics", "mod:reviews", "mod:reporting", "ws:Explore", "ws:Design"):
+        for view in ("home", "sitemap", "map", "layout", "environment", "mod:prospecting", "mod:infrastructure", "mod:grid", "mod:measurement", "mod:reviews", "mod:reporting"):
             seen = drawn(page, view)
             assert "relief" in seen["on"] and seen["ink"] > 0, view
             assert page.evaluate("() => document.querySelectorAll('.leaflet-container').length") == 1
@@ -120,12 +122,14 @@ def test_every_other_page_with_a_map_has_the_same_one(finished, chrome, tmp_path
         drawn(page, "home")
         page.click("#sitemap", position={"x": 60, "y": 60})
         page.wait_for_selector(".sitemap-page")
-        # what is switched off on one page stays off there, and the other pages keep their own layers
-        seen = drawn(page, "mod:flow")
-        page.click('[data-bm="layers"]')
-        page.click('.bm-row input[data-layer="wind"]')
-        assert "wind" not in page.evaluate(SEEN)["on"]
-        assert "wind" in drawn(page, "mod:turbines")["on"] and "wind" not in drawn(page, "mod:flow")["on"]
+        # what the user switches off stays off on every page, and what he switches on again comes back on every page
+        drawn(page, "mod:flow")
+        wind = lambda: page.locator('.bm-row input[data-layer="wind"]')      # noqa: E731
+        for on in (False, True):
+            if not wind().is_visible():
+                page.click('[data-bm="layers"]')
+            wind().click()
+            assert all(("wind" in seen["on"]) == on for seen in (page.evaluate(SEEN), drawn(page, "mod:turbines"), drawn(page, "layout"), drawn(page, "mod:flow"))), on
         assert not page.faults
         page.context.close()
 
@@ -338,12 +342,13 @@ def test_no_map_stays_empty_after_somebody_else_touched_the_project(finished, ch
         other.evaluate("""async f => { const h = { 'X-BW-Token': document.querySelector('meta[name=bw-token]').content, 'Content-Type': 'application/json', 'X-BW-Project': '' };
                           await fetch('/api/project', { method: 'POST', headers: h, body: JSON.stringify({ action: 'open', folder: f }) }); }""", str(second))
         page.bring_to_front()
-        page.evaluate("() => { window.__map = null; window.dispatchEvent(new Event('focus')); }")
+        page.evaluate("() => window.dispatchEvent(new Event('focus'))")
         page.wait_for_selector("#other:not([hidden])")
         page.click("[data-other=mine]")
         page.wait_for_selector("#other", state="hidden")
-        for view in ("sitemap", "home"):
+        for view in ("sitemap", "home", "layout"):
             assert drawn(page, view)["turbines"] == 10, view
+            assert page.evaluate("() => document.querySelector('#sitemap').contains(window.__map.el) && window.__map.el.clientHeight > 100"), view      # the one map of the project, in its place
         assert not page.faults
         other.context.close()
         page.context.close()

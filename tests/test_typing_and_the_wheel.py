@@ -58,6 +58,9 @@ def turn(page, field, times: int = 6) -> None:
         page.wait_for_timeout(60)
 
 
+MOVES = "(document.querySelector('#work') || document.querySelector('#main'))"          # what scrolls: the column beside a map, or the page
+
+
 def test_the_wheel_moves_the_page_and_no_figure(window, program):
     """In the settings of a step, in the form of a tool and in the form of a new project."""
     for view, field in (("data", '[data-k="elevation_m"]'), ("layout", '[data-k="hub_m"]'), ("tool:earthworks", 'input[type="number"][data-tp]'), ("tool:cash_flow", 'input[type="number"][data-tp]')):
@@ -71,13 +74,13 @@ def test_the_wheel_moves_the_page_and_no_figure(window, program):
         f.wait_for(state="visible")
         page.wait_for_timeout(700)                                   # the answers that come after the page has opened: some draw it again
         page.evaluate("() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })")
-        page.evaluate("() => { document.querySelector('#main').scrollTop = 0; }")
+        page.evaluate("() => { " + MOVES + ".scrollTop = 0; }")
         f.scroll_into_view_if_needed()
         f.click()
-        was, at = f.input_value(), page.evaluate("() => document.querySelector('#main').scrollTop")
+        was, at = f.input_value(), page.evaluate("() => " + MOVES + ".scrollTop")
         turn(page, f)
         assert f.input_value() == was, f"{view}: the wheel turned {was} into {f.input_value()}"
-        assert page.evaluate("() => document.querySelector('#main').scrollTop") > at, f"{view}: the page did not scroll"
+        assert page.evaluate("() => " + MOVES + ".scrollTop") > at, f"{view}: the page did not scroll"
         f.press("End")
         f.press_sequentially("1")                                    # the field takes what is typed, as before
         assert f.input_value() == was + "1"
@@ -182,7 +185,7 @@ def test_what_comes_late_from_the_project_never_mixes_with_what_is_typed(window,
     page.keyboard.type("D:/my ")
     on_screen.until(lambda: held, 10, "the question for the project's inputs")
     held.pop().fulfill(json={"values": {"project": "C:/of the project", "line_km": 5}})
-    page.wait_for_function("() => window.__said.some(t => t.includes('Filled in from'))")
+    page.wait_for_function("() => document.querySelector('[data-toolform]').innerText.includes('Filled in from')")
     page.keyboard.type("own")
     assert page.input_value("#tp-project") == "D:/my own"
     done(page)

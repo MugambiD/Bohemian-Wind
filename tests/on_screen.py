@@ -72,6 +72,28 @@ def go(page, view: str) -> None:
                      document.body.appendChild(a); a.click(); a.remove(); }""", view)
 
 
+def panel(page, tab: str = "inspect") -> None:
+    """Opens the panel at the right, which is folded at the start: "inspect" (what is chosen, evidence, questions) or "guide" (the workflow)."""
+    if page.get_attribute('[data-top="right"]', "aria-pressed") != "true":
+        page.click('[data-top="right"]')
+    if page.locator(f'#inspector [data-tab="{tab}"]').count():
+        page.click(f'#inspector [data-tab="{tab}"]')
+
+
+def rail(page) -> None:
+    """Opens the list of tasks at the left, which is folded at the start."""
+    if page.get_attribute('[data-top="left"]', "aria-pressed") != "true":
+        page.click('[data-top="left"]')
+
+
+def show(page, what: str) -> None:
+    """What the canvas of a page with a map shows: "map", "chart", "table" or "all"."""
+    b = page.locator(f'.canvas [data-canvas="{what}"]')
+    if b.get_attribute("aria-selected") != "true":
+        b.click()
+    page.wait_for_selector(f".canvas-body.in-{what}")
+
+
 # ---------- the program, started as a user starts it ----------
 
 class Program:
