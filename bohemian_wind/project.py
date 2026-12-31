@@ -1145,6 +1145,9 @@ class Project:
         if str(self.s["layout"].get("turbine") or "").endswith("]"):
             from .turbines import library  # noqa: PLC0415
             out["turbine_where"] = library.where(self.folder, self.s["layout"]["turbine"])
+            ref = self._reference_turbine()
+            if ref is not None:
+                out["turbine_where"]["reference"] = ref.turbine.name
         try:
             out["buildings_half_km"] = self.buildings_half_km()       # how far out "Get buildings" would fetch now
         except ProjectError:
@@ -1310,12 +1313,26 @@ class Project:
         return {"turbine": key, "rated_kw": t.rated_kw, "rotor_m": t.rotor_m}
 
     def adopt_turbine(self) -> str:
-        """The turbine that came with this project, put into the library on this computer as well."""
+        """The turbine that came with this project, put into the library on this computer as well. Where none came with it, the reference
+        turbine that it was copied from."""
         from .turbines import TurbineError, library  # noqa: PLC0415
+        key = self.s["layout"].get("turbine")
         try:
-            return library.adopt(self.folder, self.s["layout"].get("turbine")).ref
+            ref = self._reference_turbine()
+            if ref is None:
+                return library.adopt(self.folder, key).ref
+            e, _ = library.add(ref.turbine, note="a copy of the reference turbine")
+            library.keep_in(self.folder, key)
+            return e.ref
         except TurbineError as e:
             raise ProjectError(str(e)) from e
+
+    def _reference_turbine(self):
+        """The reference turbine that stands for the layout's turbine when neither this project nor the library here holds that one; or None."""
+        from .turbines import library  # noqa: PLC0415
+        key = self.s["layout"].get("turbine")
+        w = library.where(self.folder, key)
+        return None if not w or w["in_library"] or w["in_project"] else library.reference_like(key, (self.result("layout") or {}).get("turbine"))
 
     def turbine(self):
         from .energy.turbine import PRESETS, Turbine  # noqa: PLC0415
@@ -1332,9 +1349,10 @@ class Project:
             except TurbineError as e:
                 if "There is no turbine" not in str(e) and "has no version" not in str(e):
                     raise ProjectError(str(e)) from e
+                how = ("The program brings a reference turbine of the same name and size: take it under Layout and energy, Settings. " if self._reference_turbine() else
+                       "Ask for the turbine's file where the project comes from and import it here (Turbine library), or choose another turbine in Layout and energy. ")
                 raise ProjectError(f"This project's turbine, {library.where(self.folder, L['turbine'])['name']}, is not in the turbine library on this computer, and the project carries no copy of it. "
-                                   "Ask for the turbine's file where the project comes from and import it here (Turbine library), or choose another turbine in Layout and energy. "
-                                   f"({e})") from e
+                                   f"{how}({e})") from e
         rated, rotor = _num(L.get("rated_kw"), "Rated power", 500, 20000), _num(L.get("rotor_m"), "Rotor diameter", 40, 300)
         if hub < rotor / 2 + 15:
             raise ProjectError("The hub height leaves less than 15 m between the blade tip and the ground.")

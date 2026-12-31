@@ -281,6 +281,20 @@ def where(project_folder, key: str) -> dict:
     return out
 
 
+def reference_like(key: str, size: dict | None = None) -> Entry | None:
+    """The reference turbine whose first copy a project's turbine is, known by its name and by the size the finished layout kept. For a
+    project from before projects carried their turbine, on a computer whose library holds none by that name: every copy of the program
+    brings the reference turbines along."""
+    m = IN_PROJECT.search(str(key or ""))
+    if not m or int(m.group(2)) != 1 or versions(m.group(1)):
+        return None
+    for e in shipped():
+        own = {"rated_kw": e.turbine.rated_kw, "rotor_m": e.turbine.rotor_m}
+        if slug(e.turbine.name) == m.group(1) and all(abs(float(size[k]) - v) < 0.5 for k, v in own.items() if (size or {}).get(k)):
+            return e
+    return None
+
+
 def adopt(project_folder, key: str) -> Entry:
     """The turbine that came with a project, stored in the library on this computer as well."""
     m = IN_PROJECT.search(str(key or ""))

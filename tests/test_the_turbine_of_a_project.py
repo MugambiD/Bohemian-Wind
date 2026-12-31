@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 pytest.importorskip("py_wake")
 
-from bohemian_wind import demo, reporting, toolbox  # noqa: E402
+from bohemian_wind import demo, mapdata, reporting, toolbox  # noqa: E402
 from bohemian_wind.energy import budget  # noqa: E402
 from bohemian_wind.project import Project, ProjectError  # noqa: E402
 from bohemian_wind.turbines import invented, library  # noqa: E402
@@ -146,6 +146,36 @@ def test_a_project_from_before_without_its_turbine_says_what_to_do(made, tmp_pat
     with pytest.raises(ProjectError, match=re.escape(f"This project's turbine, {e.turbine.name}, is not in the turbine library on this computer, and the project carries no copy of it")):
         q.turbine()
     assert q.state()["turbine_where"]["in_project"] is False
+
+
+def test_a_project_from_before_takes_the_reference_turbine_it_was_made_with(made, tmp_path, monkeypatch):
+    """Found on 31 December 2026: a demonstration made on another computer with a copy of a reference turbine could not be run again on
+    the owner's own, although every copy of the program brings that turbine along."""
+    p, _, _ = made
+    ref = library.get("reference:nrel-6-170")
+    first = Path(shutil.copytree(p.folder, tmp_path / "first"))
+    monkeypatch.setenv(library.ENV, str(tmp_path / "library there"))
+    monkeypatch.setattr(library, "_CARRIED", {})
+    q = Project.open(first)
+    q.update("layout", {"turbine": library.add(ref.turbine)[0].turbine.name, "hub_m": 115})
+    q.run("layout", log=quiet)
+    shutil.rmtree(first / "turbines")
+    # on a computer whose library has nothing by that name
+    monkeypatch.setenv(library.ENV, str(tmp_path / "library here"))
+    monkeypatch.setattr(library, "_CARRIED", {})
+    q = Project.open(first)
+    assert q.state()["turbine_where"]["reference"] == ref.turbine.name
+    before = mapdata.mark(q)
+    with pytest.raises(ProjectError, match="reference turbine of the same name and size"):
+        q.turbine()
+    q.adopt_turbine()
+    assert library.get(q.s["layout"]["turbine"]).sha256 == ref.sha256 and list((first / "turbines").glob("*/v001.json")) and q.turbine().rotor_m == 170
+    assert q.status("layout") == "done" and "reference" not in q.state()["turbine_where"]
+    assert mapdata.mark(q) != before                                                          # the map is asked for again: its distances rest on the turbine
+    # a turbine of another size by that name is another turbine, and so is a second version
+    monkeypatch.setenv(library.ENV, str(tmp_path / "library elsewhere"))
+    assert library.reference_like(q.s["layout"]["turbine"], {"rated_kw": 6000.0, "rotor_m": 171.0}) is None
+    assert library.reference_like(q.s["layout"]["turbine"].replace("v1]", "v2]")) is None and library.reference_like("Generic 4.2 MW") is None
 
 
 def test_a_layout_of_an_earlier_version_names_its_turbine_too(made, tmp_path):

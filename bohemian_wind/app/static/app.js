@@ -1570,6 +1570,7 @@
       // a turbine that came with the project stands in the list although this computer's library does not hold it
       const opts = S.app.turbines.map(t => [t.key, t.key]).concat(W && !listed ? [[L.turbine, L.turbine + (W.in_project ? ' (came with this project)' : ' (not on this computer)')]] : []).concat([['custom', 'Another size']]);
       const own = !W || W.in_library ? '' : W.in_project ? `<p class="note">This turbine came with the project and is not in the turbine library on this computer. The project runs with its own copy.</p><div class="links"><button class="btn small" type="button" data-act="adopt-turbine">Add it to my library</button></div>`
+        : W.reference ? `<p class="note warn">This turbine is not in the turbine library on this computer, and the project carries no copy of it. The program brings a reference turbine of the same name and size.</p><div class="links"><button class="btn small" type="button" data-act="adopt-turbine">Take the reference turbine</button></div>`
         : `<p class="note warn">This turbine is not in the turbine library on this computer, and the project carries no copy of it. The layout cannot run until you import its file here, or choose another turbine.</p><div class="links"><button class="btn small" type="button" data-go="tool:turbine_import">Import a turbine</button></div>`;
       const fileRow = (kind, label, help, ph = 'GeoJSON, KML, KMZ, CSV or shapefile') => {
         const cur = L[kind + '_file'];

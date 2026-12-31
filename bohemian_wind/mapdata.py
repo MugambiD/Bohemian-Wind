@@ -1060,7 +1060,7 @@ INVENTED = "The places of an example are made up, so the map shows no real groun
 def mark(project) -> str:
     """What the map of a project depends on, in one word: it changes when the project does or a tool has run in it."""
     seen = []
-    for f in (project.folder / "project.json", project.folder / "tools", project.folder / "constraints"):
+    for f in (project.folder / "project.json", project.folder / "tools", project.folder / "constraints", project.folder / "turbines"):
         try:
             seen.append(f.stat().st_mtime_ns)
         except OSError:
