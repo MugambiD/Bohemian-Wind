@@ -41,7 +41,7 @@ def by_key(d) -> dict:
 def test_a_finished_project_shows_everything_it_holds(ridge):
     d = mapdata.project_map(ridge)
     L = by_key(d)
-    assert set(L) == {"relief", "contours", "wind", "turbines", "mast", "homes", "homes_noise", "homes_flicker", "noise_lines", "flicker_reach", "boundary", "zones", "land_left"}
+    assert set(L) == {"relief", "contours", "wind", "turbines", "mast", "homes", "homes_noise", "homes_flicker", "noise_lines", "flicker_reach", "boundary", "zones", "land_left", "slope", "wakes"}
     assert d["notes"] == [] and len(d["turbines"]) == 10 and d["rotor_m"] > 50 and d["point"]["label"] == "Met mast"
     for k in ("relief", "contours", "wind", "land_left"):
         assert L[k]["where"] == "scratch" and (mapdata.scratch_home() / L[k]["file"]).stat().st_size > 500 and L[k]["v"]      # on this computer, not in the project

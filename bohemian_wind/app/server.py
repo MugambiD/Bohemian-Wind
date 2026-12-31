@@ -1218,6 +1218,8 @@ class Handler(BaseHTTPRequestHandler):
             self._file(root / parts[4], root)
         elif path.startswith("/tiles/"):       # a picture of the background the user switched on: /tiles/<token>/<which>/<zoom>/<column>/<row>
             self._tile(path.split("/"))
+        elif path.startswith("/mapmade/"):     # a layer of the project's map that is worked out when it is switched on: /mapmade/<token>/<project>/<which>.png
+            self._made([p for p in path.split("/") if p][1:])
         elif path.startswith("/mapfiles/"):    # the ground under a tool's places: /mapfiles/<token>/<its folder>/<file>
             from .. import mapdata  # noqa: PLC0415
             parts = path.split("/", 3)
@@ -1291,6 +1293,22 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(404, "Not found.")
 
     do_HEAD = do_GET  # noqa: N815
+
+    def _made(self, parts: list) -> None:
+        """A layer of the open project's map that is worked out at the moment somebody switches it on."""
+        from .. import mapmade  # noqa: PLC0415
+        p, which = self.app.project, parts[2][:-4] if len(parts) == 3 and parts[2].endswith(".png") else ""
+        if len(parts) != 3 or not secrets.compare_digest(parts[0], self.app.token):
+            self._fail(403, "Not allowed.")
+        elif p is None or project_id(p.folder) != parts[1] or which not in mapmade.KEYS:
+            self._fail(404, "Not found.")
+        else:
+            try:
+                f = mapmade.make(p, which)
+            except Exception as e:  # noqa: BLE001  (a layer that cannot be made is said on the map; the page stays)
+                self._fail(503, f"This layer could not be drawn: {e}")
+            else:
+                self._file(f, f.parent)
 
     def _tile(self, parts: list) -> None:
         """One picture of the background map. Why there is none is said in words by /api/background."""

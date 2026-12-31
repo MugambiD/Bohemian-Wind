@@ -2,7 +2,7 @@
 
 One list of layers serves every map: the site map, the page of a module, a calculation's page and a tool's result. Each
 layer has a key, a name, a group and its shapes; the page draws them all in one way, with one legend (static/map.js).
-MODULE_LAYERS says which of them each module starts with; the user switches any of them on or off.
+MODULE_LAYERS says which of them each module starts with (TOOL_LAYERS where a tool is about one of them); the user switches any of them on or off.
 
 The map works with no connection. The ground is the relief and the contour lines of the terrain the project already
 holds, or, for a tool on its own files, of terrain tiles that are already on this computer. Nothing is downloaded here.
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import paths
+from . import mapmade, paths
 
 MOST_POINTS = 30000                # homes drawn on a map: more are counted, not drawn
 _LOCK = threading.RLock()          # one picture at a time: two windows may ask for the same one
@@ -36,28 +36,31 @@ _LOCK = threading.RLock()          # one picture at a time: two windows may ask 
 SIGNS = {"settlement": "V", "school": "S", "health": "+", "worship": "W", "lodge": "L", "workplace": "P", "building": "B", "ruin": "R", "farm_structure": "F", "water_point": "w", "tower": "T",
          "met_mast": "M", "survey_beacon": "x", "small_windmill": "m", "existing_turbine": "E", "substation": "U", "cemetery": "C", "sacred_site": "*", "heritage": "H", "water_body": "D",
          "biodiversity": "N", "viewpoint": "v", "quarry": "Q", "airfield": "A", "radar": "O", "public_facility": "I", "other": "?"}
-GROUPS = ("Ground", "Wind", "Design", "People", "Screening", "Land", "Site baseline", "Result")
+GROUPS = ("Ground", "Wind", "Design", "Other layouts", "People", "Screening", "Land", "Site baseline", "Result")
 OSM = "© OpenStreetMap contributors"
 MICROSOFT = "Microsoft building footprints (CDLA Permissive 2.0)"
 
 # the layers each module's map starts with; what a project does not hold is simply not in its list
 MODULE_LAYERS = {
     "prospecting": ("relief", "contours", "boundary", "zones", "mast", "baseline"),
-    "land": ("relief", "boundary", "parcels", "zones", "no_turbine", "no_build", "land_left", "baseline", "homes", "mast"),
+    "land": ("relief", "boundary", "zones", "no_turbine", "no_build", "land_left", "baseline", "homes", "mast"),
     "campaign": ("relief", "contours", "boundary", "turbines", "mast", "candidates"),
     "measurement": ("relief", "contours", "boundary", "mast", "candidates"),
     "flow": ("relief", "contours", "wind", "turbines", "mast", "boundary"),
     "turbines": ("relief", "wind", "boundary", "land_left", "turbines", "mast"),
     "environment": ("relief", "boundary", "turbines", "homes_noise", "homes", "noise_lines", "no_turbine", "baseline"),
     "baseline": ("relief", "boundary", "study_area", "no_turbine", "no_build", "study_left", "baseline", "stated", "stated_not_kept", "restrictions", "restrictions_not_kept", "restrictions_open", "turbines", "mast"),
-    "infrastructure": ("relief", "contours", "boundary", "turbines", "roads", "cables", "line", "mast"),
-    "grid": ("relief", "boundary", "turbines", "cables", "line", "baseline"),
-    "economics": ("relief", "boundary", "turbines", "roads", "cables", "line", "mast"),
+    "infrastructure": ("relief", "contours", "boundary", "turbines", "roads", "cables", "substation", "line", "mast"),
+    "grid": ("relief", "boundary", "turbines", "cables", "substation", "line", "baseline"),
+    "economics": ("relief", "boundary", "turbines", "roads", "cables", "substation", "line", "mast"),
     "reviews": ("relief", "boundary", "turbines", "mast", "homes"),
     "reporting": ("relief", "boundary", "turbines", "mast"),
     "sitemap": ("relief", "wind", "boundary", "zones", "homes", "turbines", "mast"),
     "overview": ("relief", "wind", "boundary", "turbines", "mast"),
 }
+# a tool whose subject is one of the layers starts with that one in full view, and not with what lies over it
+_AGREEMENTS = ("relief", "boundary", "parcels", "homes", "turbines", "mast")
+TOOL_LAYERS = {"parcels": _AGREEMENTS, "signed_land": _AGREEMENTS, "owner_change": _AGREEMENTS}
 
 
 # ---------- small helpers ----------
@@ -294,37 +297,79 @@ def _flat(features: list) -> list:
              "geometry": {"type": f["geometry"]["type"], "coordinates": two(f["geometry"]["coordinates"])}} for f in features if f["geometry"].get("coordinates")]
 
 
-def _works(project) -> list:
-    """Roads, cables and the line to the grid, from the newest runs of the tools that lay them out."""
-    out = []
+def works_files(project) -> dict:
+    """{"roads" | "collector" | "routes": (the map file, when it was made, the run's record)} of the newest runs of the tools that lay them out."""
     chain, folder = _last_run(project, "design_chain")
     made = {}
     if chain:
         for d in sorted(folder.glob("*")) if folder.is_dir() else []:
             for stem in ("roads", "collector"):
                 if d.is_dir() and (d / f"{stem}.geojson").is_file():
-                    made[stem] = (d / f"{stem}.geojson", chain.get("at"))
+                    made[stem] = (d / f"{stem}.geojson", chain.get("at"), chain)
     for tool, stem in (("access_roads", "roads"), ("collector_network", "collector"), ("lengths", "routes")):
         rec, folder = _last_run(project, tool)
         f = folder / f"{stem}.geojson" if rec else None
         if f is not None and f.is_file() and (stem not in made or str(rec.get("at") or "") > str(made[stem][1] or "")):
-            made[stem] = (f, rec.get("at"))
+            made[stem] = (f, rec.get("at"), rec)
+    return made
+
+
+def cables_of(path) -> tuple:
+    """(the stretches of the last cable layout that the tool compared, the substation as [lat, lon, name] or None) of a collector map."""
+    feats = _flat(_geojson(path))
+    points = [f for f in feats if f["geometry"]["type"] == "Point" and "ubstation" in str(f["properties"].get("name") or "")]
+    lines = [f for f in feats if f["geometry"]["type"] == "LineString"]
+    kinds = list(dict.fromkeys(str(f["properties"].get("layout") or "") for f in lines))
+    c = points[0]["geometry"]["coordinates"] if points else None
+    return [f for f in lines if str(f["properties"].get("layout") or "") == kinds[-1]] if kinds else [], [c[1], c[0], "Substation"] if c else None
+
+
+def _works(project) -> list:
+    """Roads, cables, the substation and the line to the grid, from the newest runs of the tools that lay them out."""
+    out, made = [], works_files(project)
     if "roads" in made:
         feats = [f for f in _flat(_geojson(made["roads"][0])) if f["geometry"]["type"] == "LineString"]
         if feats:
             out.append(layer("roads", "Design", "Roads", "shapes", feats, note=f"Run of {made['roads'][1]}"))
     if "collector" in made:
-        feats = _flat(_geojson(made["collector"][0]))
-        kinds = list(dict.fromkeys(str(f["properties"].get("layout") or "") for f in feats))
-        feats = [f for f in feats if str(f["properties"].get("layout") or "") == kinds[-1]] if kinds else feats      # the last of the layouts the tool compared
+        feats, station = cables_of(made["collector"][0])
         if feats:
             out.append(layer("cables", "Design", "Cables", "shapes", feats, note=f"Run of {made['collector'][1]}"))
+        if station:
+            out += _station(station, made["collector"])
     if "routes" in made:
         feats = _flat(_geojson(made["routes"][0]))
         for key, name, words in (("cables", "Cables between turbines", "between turbines"), ("roads", "Roads", "road|entrance"), ("line", "Line to the grid", "connection|grid|export")):
             part = [f for f in feats if re.search(words, " ".join(str(v) for v in f["properties"].values()), re.IGNORECASE)]
             if part and not any(x["key"] == key for x in out):
                 out.append(layer(key, "Design", name, "shapes", part, note=f"Run of {made['routes'][1]}"))
+    return out
+
+
+def _station(at: list, made: tuple) -> list:
+    """The substation, and the way from it to the grid where the run was given the place of the connection. Nobody has laid a route out: the line
+    is drawn straight and says so. Where only its length is known, the note says it."""
+    given = made[2].get("inputs") or {}
+    lat, lon, km = given.get("connection_lat"), given.get("connection_lon"), given.get("line_km")
+    feats = [{"type": "Feature", "properties": {"name": "Substation", "category": "Where the cables of the farm meet"}, "geometry": {"type": "Point", "coordinates": [at[1], at[0]]}}]
+    if lat is not None and lon is not None:
+        feats += [{"type": "Feature", "properties": {"name": "Line to the grid", "category": "Drawn straight: no route has been laid out"}, "geometry": {"type": "LineString", "coordinates": [[at[1], at[0]], [float(lon), float(lat)]]}},
+                  {"type": "Feature", "properties": {"name": "Connection to the grid", "category": "The place given in the run"}, "geometry": {"type": "Point", "coordinates": [float(lon), float(lat)]}}]
+        note = "The line is drawn straight: no route has been laid out."
+    else:
+        note = f"The line to the grid is {float(km):g} km long by the run; its way is not known." if km else "The way to the grid is not known."
+    return [layer("substation", "Design", "Substation" + (" and line to the grid" if len(feats) > 1 else ""), "shapes", feats, note=f"{note} Run of {made[1]}")]
+
+
+def _kept_layouts(project) -> list:
+    """Every kept scenario but the one in use, as rings beside the turbines of now: a second layout to compare with."""
+    from . import layouts  # noqa: PLC0415
+    now, out = layouts.current(project), []
+    for r in layouts.listing(project):
+        if r["name"] == now:
+            continue
+        pts = [[q["lat"], q["lon"], str(q["id"]), r["name"]] for q in layouts.kept(project, r["name"])["positions"]]
+        out.append(layer(f"kept:{r['name']}", "Other layouts", f"{r['name']} ({len(pts)})", "kept", n=len(pts), points=pts, hue=len(out)))
     return out
 
 
@@ -357,11 +402,13 @@ def _parcels(project) -> list:
     """The land parcels the project's tools worked with last, by the state of their agreement."""
     from . import land  # noqa: PLC0415
     got, _ = land.in_project(project)
-    if not got:
-        return []
+    return [_by_agreement(got)] if got else []
+
+
+def _by_agreement(parcels: list) -> dict:
     feats = [{"type": "Feature", "properties": {"name": p.id, "state": p.status}, "geometry":
-              {"type": "Polygon", "coordinates": [[[round(q[1], 6), round(q[0], 6)] for q in r] for r in part]}} for p in got for part in p.parts]
-    return [layer("parcels", "Land", f"Land parcels ({len(got)})", "states_area", feats, note="Your record of the agreements, not a title search.")]
+              {"type": "Polygon", "coordinates": [[[round(q[1], 6), round(q[0], 6)] for q in r] for r in part]}} for p in parcels for part in p.parts]
+    return layer("parcels", "Land", f"Land parcels ({len(parcels)})", "states_area", feats, note="Your record of the agreements, not a title search.")
 
 
 def _baseline_layers(project, out_=None) -> list:
@@ -684,6 +731,8 @@ def project_layers(project, grid, notes: list, seen: list | None = None, outward
         out.append({"key": "turbines", "group": "Design", "name": f"Turbines ({len(lay['positions'])})", "kind": "turbines", "n": len(lay["positions"])})
     add("The candidate masts", lambda: _candidates(project))
     add("Roads and cables", lambda: _works(project))
+    add("The other layouts", lambda: _kept_layouts(project))
+    add("The slope, the land cover and the wakes", lambda: mapmade.layers(project, grid))
 
     def land() -> list:
         got = []
@@ -772,6 +821,15 @@ def input_layers(values: dict, leave_out=()) -> tuple:
         if not v or key in used or not Path(str(v)).is_file():
             continue
         prefix = {"turbines": "T", "homes": "H", "candidates": "M", "viewpoints": "V", "neighbours": "N"}.get(k, "P")
+        if k == "parcels":                               # with the state of each agreement, as the project's own map shows them
+            from . import land  # noqa: PLC0415
+            try:
+                terms = values.get("terms")
+                out.append(_by_agreement(land.read(v, terms if terms and Path(str(terms)).is_file() else None, land.read_words(values.get("status_words")))))
+                used.add(key)
+                continue
+            except (land.LandError, OSError, ValueError):
+                pass                                     # the outlines at least
         try:
             feats = _read_places(v, prefix)
         except Exception:  # noqa: BLE001
@@ -1032,7 +1090,7 @@ def tool_map(key: str, values: dict, rec: dict | None = None, project=None) -> d
         taken = {x["key"] for x in new}
         here["layers"] = [x for x in here["layers"] if x["key"] not in taken] + new
         module = modules.of(f"tool:{key}")
-        here["on"] = [k for k in MODULE_LAYERS.get(module, MODULE_LAYERS["reporting"])] + [x["key"] for x in new if not x.get("off")]
+        here["on"] = [*TOOL_LAYERS.get(key, MODULE_LAYERS.get(module, MODULE_LAYERS["reporting"]))] + [x["key"] for x in new if not x.get("off")]
         here["view"] = extent(new, here["turbines"]) or here["view"]
         return here
     given, turbines = input_layers(inputs, {x["key"] for x in found})
