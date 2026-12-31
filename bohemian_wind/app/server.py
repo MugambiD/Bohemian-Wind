@@ -1234,6 +1234,10 @@ class Handler(BaseHTTPRequestHandler):
             from .. import comparison  # noqa: PLC0415
             base = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("base") or [""])[0]
             self._api(lambda: comparison.table(self.app.need_project(), base))
+        elif path == "/api/chosen":                                          # all that the project knows of the place of one turbine
+            from .. import chosen  # noqa: PLC0415
+            tid = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("turbine") or [""])[0]
+            self._api(lambda: chosen.turbine(self.app.need_project(), tid))
         elif path == "/api/sitemap/outward":                                # the map as it may be passed on, for a picture that is saved
             from .. import sitemap  # noqa: PLC0415
             self._api(lambda: sitemap.data(self.app.need_project(), True))
