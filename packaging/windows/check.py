@@ -16,6 +16,7 @@ except that the program is installed and removed again (it refuses to run where 
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -132,6 +133,39 @@ def registered() -> str | None:
         return None
 
 
+def start_times(python: Path, pythonw: Path, env: dict, target: Path, person: Path, n: int = 5) -> None:
+    """How long the installed program takes until it answers, n times: from the click to its first sign on the screen, and until the page can
+    be used. It is told and stops nothing: a build machine is no user's laptop, and the figure is there to be compared with the next build."""
+    state_file, first, ready = person / ".bohemian-wind" / "app.json", [], []
+    for _ in range(n):
+        with contextlib.suppress(OSError):
+            state_file.unlink()
+        t0 = time.time()
+        p = subprocess.Popen([str(pythonw), "-m", "bohemian_wind", "desktop", "--no-window"], env=env, cwd=target)  # noqa: S603
+        try:
+            def answers(whole: bool) -> bool:
+                try:
+                    port = json.loads(state_file.read_text(encoding="utf-8"))["port"] if state_file.is_file() else 8765      # the port it asks for first
+                    with LOCAL.open(f"http://127.0.0.1:{port}/ping", timeout=5) as r:
+                        got = json.loads(r.read())
+                    return got.get("app") == "bohemian-wind" and not (whole and got.get("starting"))
+                except (OSError, ValueError, KeyError):
+                    return False
+            if wait_for(lambda: answers(False), 60, 0.05):
+                first.append(time.time() - t0)
+            if wait_for(lambda: answers(True), 60, 0.05):
+                ready.append(time.time() - t0)
+        finally:
+            run([python, "-m", "bohemian_wind", "desktop", "--quit"], env=env, cwd=target, capture_output=True, text=True, timeout=120)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(timeout=60)
+            if p.poll() is None:
+                p.kill()
+    for what, took in (("the first sign", first), ("the page can be used", ready)):
+        if took:
+            say(f"   start of the installed program, {what}: {sorted(took)[len(took) // 2]:.1f} s, the middle one of {len(took)} ({min(took):.1f} to {max(took):.1f})")
+
+
 def installer(out: Path) -> None:
     exes = sorted(out.glob("BohemianWind-*-Setup.exe"))
     if len(exes) != 1:
@@ -187,6 +221,11 @@ def installer(out: Path) -> None:
         r = run([python, "-m", "bohemian_wind", "demo", demo], env=env, cwd=scratch)
         if r.returncode or not any((demo / "permitting").glob("pack_*/index.html")):
             raise CheckError("the demo project did not run every calculation and its permitting evidence in the installed copy.")
+
+        try:
+            start_times(python, pythonw, env, target, person)
+        except Exception as e:  # noqa: BLE001  (a time that could not be taken is no fault of the setup)
+            say(f"   the start was not timed: {type(e).__name__}: {e}")
 
         say("4. The installed start, as the Start-menu entry runs it (no console), then a second start, then stop")
         port = 8765
