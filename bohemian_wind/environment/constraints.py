@@ -211,15 +211,28 @@ NO_HOMES = ("No homes are loaded: no distance was kept from any, and a turbine m
 
 
 def homes_loaded(layout: dict) -> int:
-    """How many homes the project held when this layout was made, on the wind map and beyond its edge."""
+    """How many homes the project held when this layout was made, on the wind map and beyond its edge. A list that is all of another place
+    ("elsewhere_km", project.receptors) knows no home of this one."""
     o = layout.get("receptor_origin") or {}
+    if o.get("elsewhere_km"):
+        return 0
     return int(o.get("inside") or 0) + int(o.get("outside") or 0) if o else int(layout.get("receptors_in_area") or 0)
+
+
+def no_homes_words(origin: dict | None) -> str:
+    """The warning for a layout that knows of no home: none was given, or those that were given lie somewhere else."""
+    o = origin or {}
+    if not o.get("elsewhere_km"):
+        return NO_HOMES
+    return (f"The homes of this project are of another place: the nearest of {int(o.get('outside') or 0):,} lies {float(o['elsewhere_km']):,.0f} km from here. No distance was kept from any home at this site, "
+            "and a turbine may stand close to one. Get the buildings from open data or give a homes file of this place under 'Land and constraints', then place the turbines again.")
 
 
 def say_no_homes(layout: dict) -> None:
     """Put it first among a layout's warnings that no homes were loaded. A layout made by an earlier version gets it too."""
-    rest = [w for w in layout.get("warnings") or [] if w != NO_HOMES]
-    layout["warnings"] = ([] if homes_loaded(layout) else [NO_HOMES]) + rest
+    text = no_homes_words(layout.get("receptor_origin"))
+    rest = [w for w in layout.get("warnings") or [] if w not in (NO_HOMES, text)]
+    layout["warnings"] = ([] if homes_loaded(layout) else [text]) + rest
 
 
 def no_homes(features: list) -> str:

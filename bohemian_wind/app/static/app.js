@@ -1062,12 +1062,14 @@
   // the homes the project holds now, and those a layout was made with
   const noneMapped = () => !!S.project.buildings && !(S.project.buildings.n > 0);      // the open data were asked and hold no building here
   const homesGiven = () => { const L = S.project.layout; return !!((L.buildings_file && !noneMapped()) || L.receptors_file || L.baseline_file); };
-  const homesKnown = r => { const o = r && r.receptor_origin; return o ? (o.inside || 0) + (o.outside || 0) > 0 : !!(r && r.receptors_in_area); };
+  const homesKnown = r => { const o = r && r.receptor_origin; return o ? !o.elsewhere_km && (o.inside || 0) + (o.outside || 0) > 0 : !!(r && r.receptors_in_area); };
   const homesLine = () => homesGiven() ? `${num(S.project.layout.rules.receptor_setback_m, 0)} m from homes` : 'no homes loaded: no distance kept from any';
   // first on the page of the layout and of the land, as long as the project holds no homes
   function homesNote() {
     const r = stepOf('layout').result, given = homesGiven(), off = job && job.status === 'running' ? ' disabled' : '';
     if (given && (!r || homesKnown(r))) return '';
+    if (given && r.receptor_origin && r.receptor_origin.elsewhere_km && stepOf('layout').status === 'done') return `<section class="card warnbox homes-note"><h2>${ICON.warn}The homes are of another place</h2><p class="note">The nearest home of the list lies ${num(r.receptor_origin.elsewhere_km, 0)} km from here, so no distance was kept from any home at this site. Give a file of this place, or get the buildings from open data: the area is sent with the question.</p>
+      <div class="links"><button class="btn primary" type="button" data-run="buildings"${off}>Get buildings</button><button class="btn" type="button" data-go="mod:land">Use a homes file</button></div></section>`;
     if (given) return `<section class="card warnbox homes-note"><h2>${ICON.warn}This layout was made without homes</h2><p class="note">No distance was kept from any. The project holds homes now: place the turbines again.</p>
       <div class="links"><button class="btn primary" type="button" data-run="layout"${off}>Place the turbines again</button></div></section>`;
     if (noneMapped()) return `<section class="card warnbox homes-note"><h2>${ICON.warn}No homes are loaded</h2><p class="note">The open data hold no building in this area, and that does not mean that nobody lives there. Check on imagery or on site, and give a file with a point for each home.</p>

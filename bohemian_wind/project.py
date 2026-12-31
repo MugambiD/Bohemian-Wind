@@ -1460,6 +1460,10 @@ class Project:
             counts["baseline"], counts["in_baseline"] = len(mine), within
         inside = [r for r in rows if grid.inside(r["x"], r["y"])]
         counts["inside"], counts["outside"] = len(inside), len(rows) - len(inside)
+        if rows and not inside:                       # a list of another region is no knowledge of this one: three times as far out as the map reaches
+            near = float(min(np.hypot(float(r["x"]), float(r["y"])) for r in rows))
+            if near > 3.0 * float(max(abs(grid.x).max(), abs(grid.y).max())):
+                counts["elsewhere_km"] = round(near / 1000.0, 1)
         if outside is not None and len(inside) < len(rows):
             keep = {id(r) for r in inside}
             outside.extend(r for r in rows if id(r) not in keep)
@@ -2220,9 +2224,9 @@ class Project:
             from .environment.buildings import counted  # noqa: PLC0415
             n = origin["inside"] + origin["outside"]
             log(f"Homes: {n:,}" + (f": {counted(origin)}" if counted(origin) else " from the open data" if origin["fetched"] == n else "") + ("; " + " and ".join(did) if did else "") + ".")
-        if not receptors and not outside:
-            log(constraints.NO_HOMES)
-        if outside:
+        if not constraints.homes_loaded({"receptor_origin": origin}):
+            log(constraints.no_homes_words(origin))
+        elif outside:
             log(f"{_homes(len(receptors), 'is', 'are')} on the wind map and {len(outside):,} beyond its edge.")
         sb = rules.receptor_setback_m           # a home just beyond the wind map still keeps turbines away from its edge
         at_edge = [r for r in outside if grid.x[0] - sb <= r["x"] <= grid.x[-1] + sb and grid.y[0] - sb <= r["y"] <= grid.y[-1] + sb]

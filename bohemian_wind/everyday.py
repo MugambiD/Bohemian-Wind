@@ -188,7 +188,7 @@ def homes(project, q: str, ids=None) -> dict:
     lay, run, stale = _run(project, "layout")
     env, erun, eold = _run(project, "environment")
     if lay and not constraints.homes_loaded(lay):
-        return _answer("homes", f"{INSUFFICIENT}: {constraints.NO_HOMES[0].lower() + constraints.NO_HOMES[1:]}", insufficient=True, would_settle="The buildings from open data, or a homes file, then a new layout.")
+        return _answer("homes", f"{INSUFFICIENT}: {(told := constraints.no_homes_words(lay.get('receptor_origin')))[0].lower() + told[1:]}", insufficient=True, would_settle="The buildings from open data, or a homes file, then a new layout.")
     if not env:
         return _none("homes", "the homes have not been screened", "Noise and shadow flicker")
     nz, fl = env["noise"], env["flicker"]

@@ -107,3 +107,19 @@ def test_the_workflow_fetches_the_buildings_first_when_the_user_says_so(bare, mo
     app.run_workflow({"workflow": "farm", "again": True, "buildings": True})
     app.run_workflow({"workflow": "farm", "again": True})
     assert got[0][0] == "buildings" and got[0][1:] == got[1] and "layout" in got[1]
+
+
+def test_homes_of_another_region_are_no_homes_of_this_one(project, tmp_path):
+    """A list of buildings five degrees away silenced the warning: 0 homes on the map read as a site where nobody lives."""
+    import json
+    shutil.copytree(project.folder, tmp_path / "p")
+    p = Project.open(tmp_path / "p")
+    homes = [{"type": "Feature", "properties": {"name": f"H{i}"}, "geometry": {"type": "Point", "coordinates": [p.s["site"]["lon"] + 0.01 * i, p.s["site"]["lat"] + 5.0]}} for i in range(12)]
+    (tmp_path / "homes.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": homes}), encoding="utf-8")
+    p.update("layout", {"receptors_file": str(tmp_path / "homes.geojson"), "buildings_file": "", "baseline_file": ""})
+    said = []
+    p.run("layout", log=said.append)
+    lay = p.result("layout")
+    first = lay["warnings"][0]
+    assert first.startswith("The homes of this project are of another place: the nearest of 12 lies 55") and first in said and constraints.homes_loaded(lay) == 0
+    assert not constraints.homes_loaded({"receptor_origin": lay["receptor_origin"]}) and constraints.homes_loaded({"receptor_origin": {"inside": 0, "outside": 12}}) == 12      # near homes beyond the edge are homes
