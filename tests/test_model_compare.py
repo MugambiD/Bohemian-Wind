@@ -55,6 +55,32 @@ def test_two_wake_engines_read_the_same_wind_and_part_only_on_the_wakes(project,
     assert rec["models"]["wake:floris_jensen"] and rec["label"] == "Experimental"
 
 
+def test_the_comparison_opens_with_two_models_that_come_with_the_program(project, tmp_path, monkeypatch):
+    """Found on 31 December 2026 on a Windows laptop: the form opened with a FLORIS model, which the setup does not hold, and its own
+    example stopped at once."""
+    from bohemian_wind import models, workflows
+    for name in ("floris", "foxes"):
+        monkeypatch.setitem(sys.modules, name, None)                         # as on a computer where nobody has installed them
+    second = next(p for p in toolbox.get("wake_compare").params if p.key == "second")
+    assert models.get("wake", second.default).bundled and models.get("wake", second.default).available()[0]
+    r = toolbox.run("wake_compare", {}, out=tmp_path / "own", log=lambda m: None, example=True)["result"]
+    assert r["data"]["first"] == "niayifar" != r["data"]["second"] and r["data"]["wake_loss_second_pct"] != r["data"]["wake_loss_first_pct"]
+    assert all(("(not part of the setup)" in w) == (not models.get("wake", k).bundled) for k, w in second.words.items())
+    # a layout made with that very model is compared with another one, and the same model twice is said to be the same
+    assert "second" not in workflows.prefill(project, "wake_compare")
+    monkeypatch.setitem(project.result("layout"), "wake_model", "jensen075")
+    assert workflows.prefill(project, "wake_compare")["second"] == "niayifar"
+    same = toolbox.run("wake_compare", {"project": str(project.folder), "first": "jensen075"}, out=tmp_path / "same", log=lambda m: None)["result"]
+    assert same["data"]["wake_loss_first_pct"] == same["data"]["wake_loss_second_pct"] and "are the same one" in same["cautions"][0]
+
+
+def test_every_tool_opens_with_models_that_come_with_the_program():
+    from bohemian_wind import models
+    models._load()
+    outside = {k for (_, k), m in models._REGISTRY.items() if not m.bundled}
+    assert outside and not [(t["key"], p["key"]) for t in toolbox.listing() for p in t["params"] if str(p["default"]) in outside]
+
+
 def test_the_same_jensen_wake_in_both_engines_on_a_tight_row():
     pytest.importorskip("floris")
     pytest.importorskip("py_wake")

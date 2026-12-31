@@ -96,8 +96,9 @@ def _engines() -> tuple:
 
 
 def _names(family: str, keys) -> dict:
+    """What the form calls each model. One that does not come with the program says so: it runs only where the user has installed it."""
     from .. import models  # noqa: PLC0415
-    return {k: models.get(family, k).name for k in keys}
+    return {k: models.get(family, k).name + ("" if models.get(family, k).bundled else " (not part of the setup)") for k in keys}
 
 
 register(Tool(
@@ -150,7 +151,7 @@ def run_wake(a: dict, out: Path, log) -> dict:
     y = np.array([q["y"] for q in lay["positions"]], float)
     ids = [q["id"] for q in lay["positions"]]
     first = a["first"] or lay["wake_model"]
-    second = a["second"]
+    second = a["second"] or next(k for k in models.keys("wake") if k != first and models.get("wake", k).bundled)
     for key in (first, second):
         m = models.get("wake", key)
         ok, why = m.available() if m.available else (True, "")
@@ -188,8 +189,9 @@ def run_wake(a: dict, out: Path, log) -> dict:
                                                                  "After wakes first, MWh", "After wakes second, MWh"], "rows": rows,
                         "note": "Both engines were given the reference point's wind at every turbine (no terrain speed-up), "
                                 f"{curve_words(turbine)} and the same turbulence, so the figures differ from the layout's own, which gives each turbine its own wind."}],
-            "cautions": ["Two wake models agreeing does not prove either. The spread between them is a measure of what is not known "
-                         "about the wake loss of this layout."],
+            "cautions": (["The first model and the second are the same one: there is no difference, as it must be. Choose another to compare."] if first == second else []) + [
+                "Two wake models agreeing does not prove either. The spread between them is a measure of what is not known "
+                "about the wake loss of this layout."],
             "notes": [f"The layout's own result ({lay['wake_model_name']}, each turbine in its own wind): wake loss {lay['wake_loss_pct']:.2f} %."],
             "files": [{"file": "wake_by_turbine.csv", "what": "Every turbine under both models"}],
             "models_used": [f"wake:{first}", f"wake:{second}"],
@@ -206,10 +208,11 @@ def _wake_keys() -> tuple:
 
 register(Tool(
     "wake_compare", "Compare two wake models", "Design",
-    "A second opinion on a layout's wake loss: two wake models, or two engines (PyWake and FLORIS), on the same wind and layout.",
+    "A second opinion on a layout's wake loss: two wake models on the same wind and layout. FLORIS and FOXES, two other engines, can be chosen where they are installed.",
     [Param("project", "Project folder", "folder", required=True, help="A project with a layout."),
      Param("first", "First wake model", "choice", choices=_wake_keys(), words=_names("wake", _wake_keys()), help="Default: the one the layout was made with."),
-     Param("second", "Second wake model", "choice", default="floris_gauss", choices=_wake_keys(), words=_names("wake", _wake_keys()))],
+     Param("second", "Second wake model", "choice", default="jensen075", choices=_wake_keys(), words=_names("wake", _wake_keys()),
+           help="It opens with the plain top-hat wake of Jensen: it comes with the program, and it is built in another way than the Gaussian wake that layouts are made with.")],
     run_wake, gives="The wake loss under both models, turbine by turbine, and where they part most.", label="Experimental",
     example=_wake_example))
 

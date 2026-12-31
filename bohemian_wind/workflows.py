@@ -460,6 +460,8 @@ def _of_the_layout(project, tool_key: str) -> dict:
     if tool_key == "mcp_compare":                          # the references of the project's own long-term step
         refs = [q for q in (_file(project, (project.s.get("longterm") or {}).get(k)) for k in ("second_file", "daily_file")) if q]
         out.update({f"reference_{i + 1}": q for i, q in enumerate(refs)})
+    if tool_key == "wake_compare" and lay.get("wake_model") == "jensen075":      # the form opens with this one as the second: another then
+        out["second"] = "niayifar"
     if tool_key == "wildlife_stops":
         site = project.s.get("site") or {}
         out.update({"latitude": site.get("lat"), "longitude": site.get("lon")})
