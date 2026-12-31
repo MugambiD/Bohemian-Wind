@@ -18,7 +18,7 @@ import numpy as np
 
 from ..energy import A_YEAR
 from . import Param, Tool, ToolError, common, register
-from .demand import HOURS, _column, year_of
+from .demand import HOURS, _column, output_of, year_of
 from .demand import _example as demand_example
 
 SIZES = (0.25, 0.5, 1.0, 2.0, 4.0)
@@ -71,10 +71,7 @@ def _example(folder: Path) -> dict:
 
 
 def run(a: dict, out: Path, log) -> dict:
-    gen = _column(a["generation"], ("net_mw", "generation_mw", "mw"), "generation")
-    if gen.size != HOURS:
-        raise ToolError(f"{Path(a['generation']).name} holds {gen.size:,} hours; a year of 8,760 is needed (Layout and energy's "
-                        "hourly_output_typical_year.csv is one).")
+    gen = output_of(a["generation"])
     if a.get("demand"):
         dem = year_of(_column(a["demand"], ("demand_mw", "load_mw", "mw"), "demand"), Path(a["demand"]).name, "demand")
     else:

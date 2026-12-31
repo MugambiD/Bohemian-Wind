@@ -11,7 +11,11 @@ layout of 306 GWh. This finds the best the project has:
 
 2 and 3 are then weighted so that the year gives the layout's own energy. Hours of high output count a little more or a little
 less, as an exponential of the output (the change of the weights that says the least beyond the energy it has to meet). No
-hour's output is changed, so the farm never runs above its rated power and never below nought.
+hour's output is changed, so the farm never runs above its rated power and never below nought. A typical year that would pass
+the rated power when it is brought to the layout's energy is weighted the same way.
+
+Hours that never come up to the energy asked for cannot be weighted to it: the next of the three is taken then. Where none of
+them reaches it, the nearest is used and says by how much it falls short.
 
 It is the output that enters the cables: after the wakes and every other loss of the layout, and before its electrical loss. That loss is
 what the cables, the transformers and the line are worked out for, so what the layout assumes for it is not taken off here
@@ -31,6 +35,7 @@ import numpy as np
 HOURS_P50 = 8766.0            # the annual energy of a layout is per average year
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 LEAST_HOURS = 2000            # with fewer measured hours the wind climate says more
+REACHED = 1e-3                # of the capacity factor: hours that come this near to the energy of the layout have reached it
 
 
 @dataclass
@@ -39,6 +44,7 @@ class Spread:
     hours: np.ndarray             # hours a year at each; they add up to 8,766
     source: str                   # in words, for the notes and the first line of a tool
     own: bool = True              # from the project; False: a wind that somebody typed
+    short: str = ""               # what has to be said where the hours do not reach the energy of the layout
 
     @property
     def capacity_factor(self) -> float:
@@ -46,7 +52,8 @@ class Spread:
 
 
 def weighted(share: np.ndarray, weight: np.ndarray, target: float) -> np.ndarray:
-    """The weights changed by exp(a x output) so that the mean output is the target. They add up to 1."""
+    """The weights changed by exp(a x output) so that the mean output is the target. They add up to 1. A target that no weights can give, at
+    or beyond the lowest or the highest output, leaves them as they were: whoever asks has to look whether it was reached (of_project)."""
     x, w = np.asarray(share, dtype=float), np.asarray(weight, dtype=float)
     w = w / w.sum()
     if not x.min() < target < x.max():
@@ -70,7 +77,10 @@ def _typical(f: Path, mw: float, cf: float) -> Spread | None:
         x = np.array([float(r["net_mw"]) for r in csv.DictReader(fh)]) / mw
     if len(x) < 8000 or not x.mean() > 0:
         return None
-    return Spread(np.clip(x * cf / x.mean(), 0, 1), np.full(len(x), HOURS_P50 / len(x)), "the layout's typical year, hour by hour")
+    y, w, text = np.clip(x * cf / x.mean(), 0, 1), np.ones(len(x)), "the layout's typical year, hour by hour"
+    if abs(float(y.mean()) - cf) > REACHED * cf:                             # hours at the rated power cannot give more
+        w, text = weighted(y, w, cf), text + "; its hours of high output count a little more, because no hour can pass the rated power"
+    return Spread(y, HOURS_P50 * w / w.sum(), text)
 
 
 def _measured(f: Path, mw: float, cf: float, upon: float) -> Spread | None:
@@ -136,9 +146,19 @@ def of_project(project) -> Spread:
     mw, h, enters = float(lay["capacity_mw"]), lay.get("hourly") or {}, record.into_the_cables(lay)
     cf = enters * 1000.0 / HOURS_P50 / mw
     typical, measured = (project.folder / str(h.get(k) or "none") for k in ("typical_csv", "measured_csv"))
-    got = _typical(typical, mw, cf) if typical.is_file() else None
-    if got is None and measured.is_file():
-        got = _measured(measured, mw, cf, enters / float(lay["p50_gwh"]))
-    if got is None:
-        got = _climate(project, lay, cf)
+    ways = (lambda: _typical(typical, mw, cf) if typical.is_file() else None, lambda: _measured(measured, mw, cf, enters / float(lay["p50_gwh"])) if measured.is_file() else None,
+            lambda: _climate(project, lay, cf))
+    best = None
+    for way in ways:
+        got = way()
+        if got is None:
+            continue
+        off = abs(got.capacity_factor - cf)
+        if off <= REACHED * cf:
+            return got
+        if best is None or off < best[0]:
+            best = (off, got)
+    got = best[1]
+    got.short = (f"The hours of this project give {100 * got.capacity_factor:.1f} % of its full output over the year, and the energy of its layout asks for {100 * cf:.1f} %. No hour can pass the rated power, so the two "
+                 "cannot be brought together, and every loss over the year rests on the hours as they are. Check the power of the turbines, the losses and the wind of the layout.")
     return got

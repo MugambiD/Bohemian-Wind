@@ -10,18 +10,9 @@ from ..electrical import evacuation as ev
 from ..electrical import export as ex
 from ..energy import A_YEAR
 from . import Param, Tool, ToolError, civilkit, common, register
-from .demand import HOURS, MONTH_DAYS, MONTHS, _column
+from .demand import HOURS, MONTH_DAYS, MONTHS, output_of
 from .storage import dispatch, summary
 from .. import tables
-
-MW = ("net_mw", "generation_mw", "mw")
-
-
-def hourly(path, what: str) -> np.ndarray:
-    v = _column(path, MW, what)
-    if v.size != HOURS:
-        raise ToolError(f"{Path(path).name} holds {v.size:,} hours of {what}; a year of 8,760 is needed.")
-    return v
 
 
 def weather(path) -> dict:
@@ -74,7 +65,7 @@ def _rating_example(folder: Path) -> dict:
 
 
 def run_rating(a: dict, out: Path, log) -> dict:
-    p = hourly(a["generation"], "generation")
+    p = output_of(a["generation"])
     w = weather(a["weather"])
     kv, n, pf = float(a["voltage_kv"]), int(a["circuits"]), float(a["power_factor"])
     typed = [a.get(k) for k in ("r20_ohm_per_km", "diameter_mm")]
@@ -165,7 +156,7 @@ def _hybrid_example(folder: Path) -> dict:
 
 
 def run_hybrid(a: dict, out: Path, log) -> dict:
-    wind, solar = hourly(a["wind"], "wind generation"), hourly(a["solar"], "solar generation")
+    wind, solar = output_of(a["wind"], "wind generation"), output_of(a["solar"], "solar generation")
     shift = int(round(float(a["wind_utc_offset_h"]) - float(a["solar_utc_offset_h"])))
     if shift:                                                               # the sun is moved onto the wind's clock
         solar = np.roll(solar, shift)

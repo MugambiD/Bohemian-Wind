@@ -45,6 +45,12 @@ electrical loss that the layout assumes. That loss is what this tool works out, 
 8,766 hours, as the yearly energy of the layout has. With another power for the farm than the layout's, the tool stops and
 asks: *Bring the project's output to this power* scales it, and the result says so.
 
+No hour can pass the rated power. Where the hours of the typical year would, on the way to the energy of the layout, those
+of high output count a little more instead. Hours that never come up to that energy are passed over for the next source:
+the measured hours, then the wind climate. When none of them reaches it, the first caution says what the hours give and
+what the layout asks for, both as a share of the full output. A file of your own that never comes up to 60 % of the power
+of these turbines in the whole year is questioned: it may belong to a smaller wind farm.
+
 **Example cables.** Without a table of your own the program works out invented cables from the size of the conductor:
 aluminium, plastic insulation (XLPE), three single cores touching in the ground.
 

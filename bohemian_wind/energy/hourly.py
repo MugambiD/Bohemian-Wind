@@ -46,6 +46,7 @@ WD_CHUNK = 30                 # directions per PyWake call: memory grows with tu
 HOURS_YEAR = 8760
 HOURS_P50 = 8766.0            # the annual energy of step 4 is per average year (wakes.HOURS)
 FACTOR_CAUTION = 0.05         # a calibration factor further than this from 1 is called out
+SHORT = 0.005                 # hours that hold this much less or more than the P50 asks for were not brought to it
 FILLED_CAUTION_PCT = 10.0
 TIMESERIES = ("timeseries_by_height.csv", "timeseries_with_flags.csv")
 FILES = ("hourly_output_typical_year.csv", "hourly_output_measured.csv", "hourly_output_README.txt")
@@ -286,7 +287,11 @@ def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float
         s, e = calibrate(ty["ws"].to_numpy(), ty["wd"].to_numpy(), table, other, target)
         raw = float(output(ty["ws"].to_numpy(), ty["wd"].to_numpy(), table)[1].sum() * other)
         out["factor"], out["raw_gwh"] = float(s), raw / 1000.0
-        if abs(s - 1.0) > FACTOR_CAUTION:
+        if abs(e / target - 1.0) > SHORT:
+            out["short"] = (f"The hours cannot be brought to the P50: with every wind speed multiplied by {s:.2f}, as far as the program goes, they give {e / 1000:.1f} GWh a year and the P50 asks for {target / 1000:.1f} GWh. "
+                            "The tools that go from hour to hour refuse this file.")
+            cautions.append(out["short"])
+        elif abs(s - 1.0) > FACTOR_CAUTION:
             cautions.append(f"To give the P50, every hourly wind speed had to be multiplied by {s:.3f}: the hours "
                             f"alone give {raw / 1000:.1f} GWh a year against {target / 1000:.1f} GWh. The measured months "
                             "differ from the wind climate the energy rests on (a short or gappy record, or a fitted "

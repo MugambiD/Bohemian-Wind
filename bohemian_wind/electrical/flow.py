@@ -88,6 +88,7 @@ class Duration:
     hours: np.ndarray            # hours a year at each
     source: str
     typed: str = ""              # the wind that somebody typed, or that a form came with: it belongs to no project, and the first line of a result says so
+    short: str = ""              # what has to be said where the hours do not give the energy they stand for
 
     @property
     def capacity_factor(self) -> float:

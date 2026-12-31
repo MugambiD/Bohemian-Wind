@@ -42,6 +42,9 @@ def own_year(a: dict) -> str | None:
         return None
 
 
+SMALLER = 0.6                 # of the rated power: a year of hours that never comes up to it speaks of another wind farm
+
+
 def duration_of(a: dict, rated_mw: float) -> flow.Duration:
     home = own_year(a)
     if a.get("generation") and not home:
@@ -50,7 +53,11 @@ def duration_of(a: dict, rated_mw: float) -> flow.Duration:
             raise ToolError(f"{Path(a['generation']).name} holds {mw.size:,} hours; about a year (8,760) is needed.")
         if mw.max() > 1.02 * rated_mw:
             raise ToolError(f"{Path(a['generation']).name} goes up to {mw.max():.1f} MW, more than the {rated_mw:g} MW of these turbines: are the number and the rated power right?")
-        return flow.from_hours(mw, rated_mw)
+        got = flow.from_hours(mw, rated_mw)
+        if mw.max() < SMALLER * rated_mw:
+            got.short = (f"{Path(a['generation']).name} never passes {mw.max():.1f} MW in the whole year, and these turbines have {rated_mw:g} MW. It may be the output of a smaller wind farm: "
+                         "it is taken as it is, and brought to no other size.")
+        return got
     if home:                                                          # what the project itself knows of its output, before the electrical loss
         from ..energy import EnergyError, spread  # noqa: PLC0415
         from ..project import Project, ProjectError  # noqa: PLC0415
@@ -66,7 +73,9 @@ def duration_of(a: dict, rated_mw: float) -> flow.Duration:
                 raise ToolError(f"The project's layout has {mw:g} MW and {rated_mw:g} MW are given here. Its output is not brought to another size without your word: give the power of the layout, "
                                 f"or tick “{SCALE.label}” under More settings.")
             said += f"; brought from the layout's {mw:g} MW to {rated_mw:g} MW, as you asked: another wind farm has other wakes"
-        return flow.from_shares(s.share, s.hours, said, year_h=float(s.hours.sum()))
+        got = flow.from_shares(s.share, s.hours, said, year_h=float(s.hours.sum()))
+        got.short = s.short
+        return got
     return flow.from_weibull(float(a["weibull_a"]), float(a["weibull_k"]), rated=float(a["rated_speed_ms"]))
 
 
@@ -188,7 +197,7 @@ def run(a: dict, out: Path, log) -> dict:
     files = civilkit.write_map(out, "collector", "Collector network", feats)
     images = _pictures(out, b, xy, names, way)
     limit = float(a["voltage_limit_pct"])
-    cautions = []
+    cautions = [b["duration"].short] if b["duration"].short else []
     if not extra:
         cautions.append(f"No substation was given: it was put at {float(la):.5f}, {float(lo):.5f}, the point nearest to all the turbines together. The land, the ground and the grid company decide where it can stand.")
     for key, title in LAYOUTS:

@@ -36,6 +36,7 @@
 - The hourly output of a layout (`hourly_output_typical_year.csv`), or any table with an output in MW. The energy after wakes is used, so that nothing is taken off twice.
 - A table of losses: a file this tool wrote and you changed, a project's own table, or the program's starting values.
 - Limits, deratings and orders: always yours to give. No manufacturer's table comes with the program.
+- The capacity of the farm whose output this is. An output that goes more than 2 % above it is refused, and brought to no other size.
 
 ## Starting values
 

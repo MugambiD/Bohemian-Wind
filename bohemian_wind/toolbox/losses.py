@@ -141,6 +141,8 @@ def _run(a: dict, out: Path, log) -> dict:
     if s is not None:
         if not cap:
             raise ToolError("Give the capacity of the farm in MW: limits and deratings are shares of it.")
+        if np.nanmax(s.mw) > float(cap) * 1.02:
+            raise ToolError(f"The output goes up to {np.nanmax(s.mw):.1f} MW, above the capacity given ({float(cap):g} MW). It is not brought to another size without your word: give the capacity of the farm whose output this is.")
         if a.get("temperature"):
             s.temp = _numbers(a["temperature"], series.NAMES["temp"], "air temperature")
             if s.temp.size != s.mw.size:

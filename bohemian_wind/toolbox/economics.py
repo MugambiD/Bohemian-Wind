@@ -180,6 +180,8 @@ def run(a: dict, out: Path, log) -> dict:
         cautions.append("Nobody measured the wind here: the energy is an indication, and so is every figure that rests on it.")
     if p and own and p.status("layout") != "done":
         cautions.append("The layout is out of date with its settings: run Layout and energy again before using these figures.")
+    if lay and a.get("energy_gwh") is None and abs(mw / float(lay["capacity_mw"]) - 1.0) > 0.02:
+        cautions.append(f"The energy is that of the layout, which has {float(lay['capacity_mw']):g} MW, and {mw:g} MW were typed. It was not brought to another size: give the energy that goes with them.")
     return {"headline": head, "tiles": tiles, "tables": tables, "cautions": cautions,
             "notes": ["Every cost is yours: the program holds no price list. Costs and tariff stay level over the life, in today's money.",
                       f"Capital recovery factor {recovery(r, n):.5f} ({r:g} % over {n:g} years)."

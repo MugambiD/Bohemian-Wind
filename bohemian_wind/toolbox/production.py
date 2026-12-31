@@ -78,6 +78,8 @@ def _run(a: dict, out: Path, log) -> dict:
         raise ToolError("Give the capacity of the farm in MW: the capacity factors are shares of it.")
     if np.nanmax(s.mw) > cap * 1.001:
         raise ToolError(f"The output goes up to {np.nanmax(s.mw):.1f} MW, above the capacity given ({cap:g} MW).")
+    if lay.get("capacity_mw") and any(o and Path(str(gen)).resolve() == Path(o).resolve() for o in (own("typical_csv"), own("measured_csv"))) and abs(cap / float(lay["capacity_mw"]) - 1.0) > 0.02:
+        raise ToolError(f"The output is that of the project's layout, which has {float(lay['capacity_mw']):g} MW, and {cap:g} MW are given here. It is not brought to another size: leave the capacity empty.")
     n = int(a["sectors"])
     total = s.mwh() / 1000.0
     grid, months = production.month_by_hour(s), production.monthly(s, cap)

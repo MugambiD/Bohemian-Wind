@@ -24,6 +24,7 @@
 - The typical year is put together from measured months. Its hours are one possible year, not a forecast.
 - The table by turbine comes from the fitted wind climate, the farm's table from the hours. Their split over the directions can differ a little.
 - A project whose wind or settings changed since the layout ran gives other sums: the tool says so.
+- Another capacity than the layout's own is refused for the layout's own hours. The capacity factors would be those of no wind farm.
 
 ## How it was tested
 

@@ -137,7 +137,7 @@ def run(a: dict, out: Path, log) -> dict:
     q_idle, own = float(a["collector_mvar"]), farm * float(np.tan(np.arccos(float(a["turbine_pf"]))))
     allowed = ex.temperature_factor(float(a["mean_air_c"])) * (1 + float(a["overload_pct"]) / 100.0)
     value, lf, cur = a.get("loss_value"), collector.life(float(a["years"]), float(a["return_pct"])), str(a.get("currency") or "USD")[:8]
-    data, cautions, examples = {}, [], set()
+    data, cautions, examples = {}, [dur.short] if dur.short else [], set()
     for r in rows_in:
         try:
             c, said = connection(r, a, farm / pf, station)

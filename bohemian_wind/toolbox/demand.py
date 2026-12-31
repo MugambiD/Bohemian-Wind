@@ -1,6 +1,7 @@
 """Generation against a demand profile, hour by hour, with an export limit."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +40,61 @@ def _column(path, names: tuple, what: str) -> np.ndarray:
     return v
 
 
+OUTPUT = ("net_mw", "generation_mw", "mw")
+TIMES = ("time", "timestamp", "datetime", "date_time", "time_logger", "time_utc")
+OFF_PCT = 1.0                 # a layout's own hours that hold more or less than its energy by this much are no year of that layout
+
+
+def in_order(path) -> bool:
+    """Whether the hours of a file follow each other. Known by a column hour_of_year or by times written as 2025-01-01 00:00; True without either."""
+    rows = tables.cells(tables.text_of(Path(path)))
+    head = [c.strip().lower() for c in rows[0]] if rows else []
+    if "hour_of_year" in head:
+        k = head.index("hour_of_year")
+        try:
+            v = [float(r[k]) for r in rows[1:]]
+        except (ValueError, IndexError):
+            return True
+        return all(b > a for a, b in zip(v, v[1:]))
+    k = next((head.index(n) for n in TIMES if n in head), None)
+    t = [r[k].strip() for r in rows[1:]] if k is not None else []
+    return not (t and all(re.match(r"\d{4}-\d\d-\d\d", x) for x in t)) or all(b >= a for a, b in zip(t, t[1:]))
+
+
+def output_of(path, what: str = "generation") -> np.ndarray:
+    """A year of hourly output as it ran. What a demand, a battery or a line sees is the real order of the hours, so hours that were sorted are
+    refused, and so are those of a layout that could not be brought to its energy: nothing is put in order, filled or scaled here."""
+    name = Path(path).name
+    v = _column(path, OUTPUT, what)
+    if v.size != HOURS:
+        raise ToolError(f"{name} holds {v.size:,} hours of {what}; a year of 8,760 is needed (Layout and energy's hourly_output_typical_year.csv is one).")
+    steps = np.diff(v)
+    if v.max() > v.min() and (np.all(steps <= 0) or np.all(steps >= 0)) or not in_order(path):
+        raise ToolError(f"The hours of {name} do not stand in the order in which they ran" + (": they are sorted by size, as in a load duration curve." if np.all(steps <= 0) or np.all(steps >= 0) else ".")
+                        + " This tool goes from hour to hour, so it needs the series from 1 January 00:00 on.")
+    lay = _layout_of(path)
+    if lay:
+        there, asked = float(v.sum()) / 1000.0, float(lay["p50_gwh"]) * HOURS / 8766.0
+        if abs(there / asked - 1.0) * 100.0 > OFF_PCT:
+            raise ToolError(f"{name} holds {there:.1f} GWh a year, and the layout it was made for gives {asked:.1f} GWh in 8,760 hours: its hours could not be brought to the energy of the layout. "
+                            "Nothing is worked out on it, and it is not scaled without your word. Look at Layout and energy, which says why, or give an hourly series of your own.")
+    return v
+
+
+def _layout_of(path) -> dict | None:
+    """The layout whose typical year this file is; None for a file of somebody's own."""
+    from ..project import Project, ProjectError  # noqa: PLC0415
+    home = Path(path).resolve().parent.parent
+    if not (home / "project.json").is_file():
+        return None
+    try:
+        lay = Project.open(home).result("layout") or {}
+        own = (lay.get("hourly") or {}).get("typical_csv")
+        return lay if own and lay.get("p50_gwh") and (home / own).resolve() == Path(path).resolve() else None
+    except (ProjectError, OSError):
+        return None
+
+
 def year_of(v: np.ndarray, name: str, what: str) -> np.ndarray:
     """8,760 hourly values from 8,760, from 24 (a typical day, repeated) or from 12 x 24 (a typical day for each month)."""
     if v.size == HOURS:
@@ -75,10 +131,7 @@ def _example(folder: Path) -> dict:
 
 
 def run(a: dict, out: Path, log) -> dict:
-    gen = _column(a["generation"], ("net_mw", "generation_mw", "mw"), "generation")
-    if gen.size != HOURS:
-        raise ToolError(f"{Path(a['generation']).name} holds {gen.size:,} hours; a year of 8,760 is needed (Layout and energy's "
-                        "hourly_output_typical_year.csv is one).")
+    gen = output_of(a["generation"])
     if a.get("demand"):
         dem = year_of(_column(a["demand"], ("demand_mw", "load_mw", "mw"), "demand"), Path(a["demand"]).name, "demand")
     elif a.get("constant_demand_mw") is not None:
