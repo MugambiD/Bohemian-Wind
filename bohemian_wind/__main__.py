@@ -40,8 +40,6 @@ COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "valida
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    from . import pace
-    pace.full()
     if not argv:
         argv = ["app"]
     if argv[0] not in COMMANDS and not argv[0].startswith("-") and os.path.exists(argv[0]):
