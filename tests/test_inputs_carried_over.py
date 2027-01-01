@@ -90,6 +90,18 @@ def test_the_folder_of_the_wind_atlas_is_given_once(mine, tmp_path):
     assert workflows.prefill(p, "site_check")["atlas_dir"] == str(own)                  # the project's own comes first
 
 
+def test_the_comparison_of_the_models_takes_the_atlas_that_a_tool_was_given(mine, tmp_path):
+    """It asked for the folder in the settings of the wind map, where the field is there only while the map itself is made from the atlas."""
+    from test_resource import atlas_files
+    p = mine
+    assert carried.atlas_of(p) is None
+    m = p.s["site"]
+    ran(p, "compare_sites", "2099-01-02 10:00:00", {"boundaries": "sites.geojson", "atlas_dir": str(atlas_files(tmp_path / "atlas", m["lat"], m["lon"]))})
+    assert carried.atlas_of(p) == str(tmp_path / "atlas")
+    d = toolbox.run("model_lineup", {"project": str(p.folder)}, out=tmp_path / "lineup", log=lambda *a: None)["result"]["data"]
+    assert any(r["key"] == "atlas" for r in d["flow"]) and not any("Atlas" in s["model"] for s in d["skipped"])
+
+
 def test_a_design_of_an_earlier_layout_says_nothing_of_this_one(mine):
     p = mine
     ran(p, "design_chain", "2020-01-02 10:00:00", {"line_km": 21.0}, {"quantities.csv": "item,quantity,unit\nroad,9.1,km\n"})

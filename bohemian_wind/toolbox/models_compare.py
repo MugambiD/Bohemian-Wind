@@ -4,6 +4,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
+from .. import carried
 from ..definitions import setting
 from . import Param, Tool, ToolError, common, register
 
@@ -282,8 +283,8 @@ def run_lineup(a: dict, out: Path, log) -> dict:
         elif not ok:
             skipped.append({"model": mod.name, "why": why})
             continue
-        if key == "atlas" and not p.resolve(m.get("gwa_dir")):
-            skipped.append({"model": mod.name, "why": "needs the project's folder of Global Wind Atlas files (the wind map's settings)"})
+        if key == "atlas" and not (atlas := carried.atlas_of(p)):
+            skipped.append({"model": mod.name, "why": "needs a folder of Global Wind Atlas files: give it in the site check, or in the settings of the wind map"})
             continue
         if key == "several" and not p.resolve(m.get("masts_file")):
             skipped.append({"model": mod.name, "why": "needs a list of masts (the wind map's settings)"})
@@ -292,7 +293,7 @@ def run_lineup(a: dict, out: Path, log) -> dict:
         t0 = _time.perf_counter()
         try:
             wf = fields.wind_field(grid, clim, height, key, z0_m=float(m["z0_m"]), lt_factor=factor, alpha=alpha,
-                                   gwa_dir=p.resolve(m.get("gwa_dir")) if key == "atlas" else None,
+                                   gwa_dir=atlas if key == "atlas" else None,
                                    keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset, cfd_dir=p.folder / "cfd",
                                    settings=p.flow_settings(log, key, fetch=False))
         except fields.FlowError as e:

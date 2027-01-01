@@ -83,6 +83,14 @@ def _file(project, path: str) -> str | None:
         return None
 
 
+def atlas_of(project) -> str | None:
+    """The folder of the Global Wind Atlas that this project has: the one of its wind map or its wind without a mast, else the one that a tool was given last."""
+    s = project.s
+    own = [(s.get("map") or {}).get("gwa_dir"), (s.get("data") or {}).get("atlas_dir")]
+    given = sorted((r for r in _runs(project).values() if (r.get("inputs") or {}).get("atlas_dir")), key=lambda r: str(r.get("at") or ""), reverse=True)
+    return next((f for f in (_file(project, str(v)) for v in [*own, *(r["inputs"]["atlas_dir"] for r in given)] if v) if f), None)
+
+
 def _line_found(rec: dict) -> float | None:
     """The length of the line as the design worked it out along its route."""
     try:
