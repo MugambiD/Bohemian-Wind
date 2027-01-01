@@ -44,6 +44,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed
+- **Every screen follows every change.** A layout that you marked as chosen, renamed or deleted stood in the table of all layouts as before until the next calculation, and the list of reports and the overview kept their open points. They are asked for again now after any change of the project.
+- **After *Bring them up to date* a tool's page shows its new run.** It went on showing the run of before, as out of date, and its form kept the inputs of that run.
 - **The card of a turbine no longer lies over the list of what is out of date**, nor over a message or a notice.
 - **The open list of what is out of date stays as it is while the page behind it is drawn anew.** A click that had just begun could lose its button, and the keyboard its place.
 - **Two questions at the same moment cannot stop the program any more.** While results were brought up to date, two readers could wait for each other for ever: the page got no answer until the program was started again. Nothing was lost.

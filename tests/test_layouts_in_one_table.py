@@ -175,6 +175,17 @@ def test_an_empty_project_has_an_empty_table(tmp_path):
     assert t["layouts"] == [] and "no layout yet" in comparison.words(t)[0] and workflows.prefill(p, "compare_projects") is not None
 
 
+def test_the_stamp_of_a_project_follows_what_happens_to_its_layouts(project):
+    """The screens ask for the map and for the table again when this stamp changes, and only then."""
+    from bohemian_wind import mapdata
+    seen = [mapdata.mark(project)]
+    for do in (lambda: comparison.choose(project, A), lambda: comparison.choose(project, A, False), lambda: layouts.rename(project, A, "A, renamed"), lambda: layouts.delete(project, "A, renamed")):
+        do()
+        seen.append(mapdata.mark(project))
+    comparison.table(project)
+    assert len(set(seen)) == 5 and mapdata.mark(project) == seen[-1]                                 # and to look changes nothing
+
+
 @pytest.mark.screen
 def test_on_its_page(project, tmp_path):
     import on_screen
@@ -184,9 +195,35 @@ def test_on_its_page(project, tmp_path):
         page.wait_for_selector("table.side")
         table = lambda: page.inner_text("table.side")      # noqa: E731
         assert "Net energy, P50" in table() and "Cost of energy" in table() and "not screened" in table()
+        assert "Chosen by you" not in table()
         page.locator(f'[data-scn="choose"][data-name="{A}"]').click()
-        page.wait_for_function("n => [...document.querySelectorAll('table.side thead th')].some(h => h.innerText.includes(n) && /Chosen/i.test(h.innerText))", arg=A)
+        page.wait_for_function("n => [...document.querySelectorAll('table.side thead th')].some(h => h.innerText.includes(n) && h.innerText.includes('Chosen by you'))", arg=A)          # not the button, which says "Mark as chosen" before the click
         assert comparison.chosen(Project.open(project.folder))[0] == A
+        page.locator(f'[data-scn="choose"][data-name="{A}"]').click()                             # and off again: nothing else in the project has changed
+        page.wait_for_function("() => !document.querySelector('table.side').innerText.includes('Chosen by you')")
+        page.locator(f'[data-scn="rename-open"][data-name="{A}"]').click()
+        page.fill("#scn-rename", "A, renamed")
+        page.locator('[data-scn="rename"]').click()
+        page.wait_for_function("() => [...document.querySelectorAll('table.side thead th b')].some(h => h.innerText === 'A, renamed')")
         assert run.ask("layouts/table?base=" + B.replace(" ", "%20").replace(",", "%2C"))["base"] == B
         assert not page.faults
         page.context.close()
+
+
+@pytest.mark.screen
+def test_the_list_of_reports_follows_the_mark(project, tmp_path):
+    """The list was asked for again only after a calculation: a mark, a setting or a tool's run left its open points and its "up to date" as they had been."""
+    import on_screen
+    with on_screen.Program(tmp_path / "user", project.folder) as run, on_screen.browser() as b:
+        page = on_screen.page_of(b, run.url, 1536, 864)
+        on_screen.go(page, "reports")
+        page.wait_for_selector("table.reports tbody tr")
+        on_screen.go(page, "scenarios")
+        page.locator(f'[data-scn="choose"][data-name="{A}"]').click()
+        page.wait_for_function("() => document.querySelector('table.side').innerText.includes('Chosen by you')")
+        on_screen.go(page, "reports")
+        rows = [r for r in run.ask("reports")["reports"] if any("has chosen the layout" in p for p in r["open_points"])]
+        assert rows, "no report says that the layout in use is not the chosen one"
+        page.wait_for_function("([k, n]) => (document.querySelector('#rep-' + k) || { innerText: '' }).innerText.includes(n + ' point')", arg=[rows[0]["key"], str(rows[0]["open"])])
+        page.click(f'[data-rep-open="{rows[0]["key"]}"]')
+        assert "has chosen the layout" in page.inner_text("tr.rep-points") and not page.faults

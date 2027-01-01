@@ -1116,9 +1116,11 @@ INVENTED = "The places of an example are made up, so the map shows no real groun
 
 
 def mark(project) -> str:
-    """What the map of a project depends on, in one word: it changes when the project does or a tool has run in it."""
+    """What the map of a project and the table of its layouts depend on, in one word: it changes when the project does, when a tool has run in it, and when a
+    layout is kept, renamed, deleted or marked as chosen."""
+    from . import layouts  # noqa: PLC0415
     seen = []
-    for f in (project.folder / "project.json", project.folder / "tools", project.folder / "constraints", project.folder / "turbines"):
+    for f in (project.folder / "project.json", *(project.folder / n for n in ("tools", "constraints", "turbines")), project.folder / layouts.FOLDER / layouts.REGISTRY):
         try:
             seen.append(f.stat().st_mtime_ns)
         except OSError:

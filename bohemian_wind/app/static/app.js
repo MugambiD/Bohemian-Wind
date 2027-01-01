@@ -807,7 +807,7 @@
     // the calculation at work, or the one that is missing or out of date, or else the first open question of this goal
     const now = busy ? items[g.todo.find(runningNow)] : null, nx = now || (g.todo.length ? items[g.todo[0]] : null);
     const inv = !nx && OV.stamp === ovStamp() && OV.data ? OV.data.next_by_task[g.key] : null;
-    if (!busy && OV.stamp !== ovStamp()) loadOverview();
+    if (!busy) loadOverview();
     const why = nx && nx.kind === 'calc' ? (stepOf(nx.key).status === 'stale' ? stepOf(nx.key).why || 'Its inputs changed since it ran.' : STEP[nx.key].why) : 'Every wind map and wake model that can run here, side by side.';
     const look = now ? `<section class="gw-next"><h3>Being calculated</h3><p><b>${esc(now.title)}</b></p><p class="note">${esc(why)}</p></section>`
       : nx ? `<section class="gw-next"><h3>${nx.status === 'stale' ? 'Out of date' : 'Not there yet'}</h3><p><b>${esc(nx.title)}</b></p><p class="note">${esc(why)}</p><div class="links"><button class="btn quiet" type="button" data-go="${esc(nx.opens)}">Open</button></div></section>`
@@ -1090,7 +1090,7 @@
     const BL = S.project.baseline;
     const st = stepOf('layout'), r = st.result, L = S.project.layout, busy = !!(job && job.status === 'running');
     const o = OV.data && OV.stamp === ovStamp() ? OV.data : null;
-    if (!o) loadOverview();
+    loadOverview();
     const alerts = lastError && lastError.step === 'buildings' ? errorPanel() : '';
     // an up-to-date layout says what its rules left; without one the same is worked out for the rules as they stand
     const own = r && r.constraints && st.status === 'done' ? r : null;
@@ -1200,7 +1200,7 @@
   const signed = (v, d) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v), d);
   // ---------- Reports (doc 61, part 5): what can be written now, with what it rests on and what is still open ----------
   let REP = null;          // { folder, stamp, rows } from /api/reports, for the project open
-  const repStamp = () => S.project ? S.project.folder + '|' + ORDER.map(k => ((stepOf(k) || {}).result || {}).at || '').join('|') + '|' + ((S.project.scenarios || {}).scenarios || []).length : '';
+  const repStamp = () => smStamp();      // what a report can say follows every change of the project: a setting, a run, a tool, the layout that is chosen
   function loadReports(force) {
     if (!S.project || (!force && REP && REP.stamp === repStamp())) return;
     const stamp = repStamp(), folder = S.project.folder;
@@ -1549,9 +1549,16 @@
   const OV = { data: null, stamp: '' };
   const ovStamp = () => S.project ? S.project.folder + '|' + S.project.steps.map(x => x.status + (x.result || {}).at).join(',') + '|' + ((S.project.scenarios || {}).scenarios || []).length + '|' + ((S.project.workflow || {}).own_steps || []).join() : '';
   async function loadOverview() {
-    const stamp = ovStamp();
-    if (OV.stamp === stamp && OV.data) return;
-    try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (['home', 'mod:land'].includes(view) && S.project) renderMain(true); if (S.project && UI.right && UI.tab === 'guide') renderInspector(); } catch (e) { OV.data = null; }
+    const stamp = ovStamp(), mark = smStamp(), asks = stamp + '|' + mark;
+    if ((OV.stamp === stamp && OV.mark === mark && OV.data) || OV.asked === asks) return;
+    OV.asked = asks;
+    try {
+      const got = await api('/api/overview');
+      if (OV.asked !== asks) return;                       // the project has moved on meanwhile, and the next answer is on its way
+      OV.data = got; OV.stamp = stamp; OV.mark = mark;
+      if (['home', 'mod:land'].includes(view) && S.project) renderMain(true);
+      if (S.project && UI.right && UI.tab === 'guide') renderInspector();
+    } catch (e) { OV.data = null; } finally { if (OV.asked === asks) OV.asked = ''; }
   }
   // the land left by the rules as they stand, asked for once for each state of the rules, homes and files
   const LN = { data: null, stamp: '', asked: '', folder: '' };
@@ -1589,7 +1596,8 @@
   }
   function overviewCards() {
     const o = OV.data;
-    if (!o || OV.stamp !== ovStamp()) { loadOverview(); return '<p class="loading">Reading where the project stands ...</p>'; }
+    loadOverview();
+    if (!o || OV.stamp !== ovStamp()) { return '<p class="loading">Reading where the project stands ...</p>'; }
     const n = o.next, c = o.campaign, hm = o.homes;
     let h = n ? card('Next investigation', `<div class="next-inv"><p><b>${esc(n.what)}</b></p><p class="note">Why: ${esc(n.why)}</p>
         <p class="note">What would change it: ${esc(n.would_change_it)}</p><p class="ov-src">Rule ${n.rule_number} of the decision record's fixed list, tried in order. Not an AI suggestion.</p></div>
