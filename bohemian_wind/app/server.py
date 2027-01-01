@@ -480,6 +480,11 @@ class App:
         finally:
             self.tidied.set()
         self.background.tidy()                       # the kept pictures of the street map stay within their size
+        with contextlib.suppress(Exception):         # what the first page of a project needs is brought in while its user still looks for the project
+            import matplotlib.path  # noqa: PLC0415
+            from .. import comparison, landstates, mapdata  # noqa: F401, PLC0415
+            from ..economics import record  # noqa: F401, PLC0415
+            from ..environment import baseline  # noqa: F401, PLC0415
 
     def busy(self) -> bool:
         return self.running() is not None

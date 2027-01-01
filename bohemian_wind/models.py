@@ -331,9 +331,12 @@ def catalogue(family: str | None = None) -> list:
     return sorted(rows, key=lambda r: (order.index(r["family"]), not r["default"], r["name"].lower()))
 
 
-def versions() -> dict:
-    """Versions of every available model, for the record kept with a result."""
-    return {f"{r['family']}:{r['key']}": r["version"] for r in catalogue() if r["available"] and r["version"]}
+def versions(only=None) -> dict:
+    """Versions of the available models, for the record kept with a result: of all of them, or of those named ("family:key") and no other,
+    for to describe a model can mean to look for its program."""
+    _load()
+    rows = [m.describe() for (f, k), m in _REGISTRY.items() if only is None or f"{f}:{k}" in only]
+    return {f"{r['family']}:{r['key']}": r["version"] for r in rows if r["available"] and r["version"]}
 
 
 def text(rows: list | None = None) -> str:

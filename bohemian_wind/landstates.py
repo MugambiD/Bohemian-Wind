@@ -85,8 +85,7 @@ class Ground:
             near, _ = project.receptors(plain(project), far)
             at = np.array([[r["x"], r["y"]] for r in near + far if r.get("source") != "baseline"], dtype=float)           # those of a baseline have distances of their own
             if len(at):
-                from scipy.spatial import cKDTree  # noqa: PLC0415
-                self.homes = cKDTree(at)
+                self.homes = at
         self._done: dict = {}
 
     # ---------- one layout ----------
@@ -168,7 +167,7 @@ class Ground:
                     if m <= reach:
                         add(int(i), land.RESTRICTED, f"inside {name}" if m == 0 else f"{_km(m, reach)} from {name} ({_km(reach)} is kept)")
         if self.homes is not None:
-            for i, m in enumerate(self.homes.query(np.column_stack([x, y]))[0]):
+            for i, m in enumerate([float(np.hypot(self.homes[:, 0] - a, self.homes[:, 1] - b).min()) for a, b in zip(x, y)]):
                 if m <= self.setback:
                     add(i, land.RESTRICTED, f"{_km(float(m), self.setback)} from the nearest home ({_km(self.setback)} is kept)")
         for r in bs.check_edge(self.area, spots, self.to_xy, rotor):

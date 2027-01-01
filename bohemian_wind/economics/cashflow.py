@@ -215,25 +215,34 @@ def measures(f: Flow, c: Case) -> dict:
 
 # ---------- rates of return and paybacks ----------
 
+def _nothing(f, a: float, b: float) -> float:
+    """Where f goes through nothing between a and b, halved until no number lies between: the first page shows a return, and a library that is
+    loaded for one root would make every start of the program slower."""
+    up = f(b) > 0
+    while a < (m := (a + b) / 2) < b:
+        a, b = (a, m) if (f(m) > 0) == up else (m, b)
+    return a if abs(f(a)) < abs(f(b)) else b
+
+
 def rates(cash) -> list:
     """Every yearly rate between -90 % and 1,000 % at which the flows are worth nothing, in per cent."""
     cash = np.trim_zeros(np.asarray(cash, dtype=float))
     if cash.size < 2 or not (cash.min() < 0 < cash.max()):
         return []
-    from scipy.optimize import brentq, minimize_scalar  # noqa: PLC0415
     k = np.arange(cash.size) - cash.size / 2.0                              # centred, so that no power runs away
     worth = lambda g: float(np.sum(cash * np.exp(-g * k)))      # noqa: E731
     g = np.linspace(np.log1p(LOW_RATE), np.log1p(HIGH_RATE), 4001)
     v = np.exp(-np.outer(g, k)) @ cash
     found = [float(x) for x in g[v == 0.0]]
     for j in np.nonzero(v[:-1] * v[1:] < 0)[0]:
-        found.append(brentq(worth, g[j], g[j + 1], xtol=1e-14, rtol=1e-14))
+        found.append(_nothing(worth, float(g[j]), float(g[j + 1])))
     for j in range(1, g.size - 1):                                          # two rates closer together than the grid
         if v[j - 1] * v[j] > 0 and v[j] * v[j + 1] > 0 and abs(v[j]) < abs(v[j - 1]) and abs(v[j]) < abs(v[j + 1]):
+            from scipy.optimize import minimize_scalar  # noqa: PLC0415
             s = np.sign(v[j])
             low = minimize_scalar(lambda x: s * worth(x), bounds=(g[j - 1], g[j + 1]), method="bounded", options={"xatol": 1e-12})      # noqa: B023
             if s * worth(low.x) < 0:
-                found += [brentq(worth, g[j - 1], low.x, xtol=1e-14), brentq(worth, low.x, g[j + 1], xtol=1e-14)]
+                found += [_nothing(worth, float(g[j - 1]), float(low.x)), _nothing(worth, float(low.x), float(g[j + 1]))]
     return sorted(100.0 * float(np.expm1(x)) for x in found)
 
 

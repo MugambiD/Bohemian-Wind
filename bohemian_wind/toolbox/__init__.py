@@ -357,10 +357,11 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     if said:
         result["cautions"] = [*said, *(result.get("cautions") or [])]
     from .. import models  # noqa: PLC0415
-    used = result.pop("models_used", None)
+    used = result.pop("models_used", None) or []
+    found = models.versions(only=set(used)) if used else {}
     record = {"tool": tool.key, "title": tool.title, "method": methods.number(tool.key), "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
               "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "example": bool(example), "inputs": inputs, "input_files": marks,
-              "versions": _versions(), "models": {m: models.versions().get(m, "") for m in used} if used else {},
+              "versions": _versions(), "models": {m: found.get(m, "") for m in used},
               "label": tool.label, "notice": APP_NOTICE, **({standing.KEPT_AS: rests_on, "question": asked} if rests_on else {}), "result": _jsonable(result)}
     record["result_mark"] = standing.result_mark(record["result"])
     (out / "run.json").write_text(jsonout.dumps(record, indent=1, default=str), encoding="utf-8")
