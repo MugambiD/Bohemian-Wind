@@ -143,21 +143,21 @@ def test_the_setup_script_and_its_check_agree():
 
 
 def test_the_tests_of_the_bundle_run_side_by_side_and_none_is_lost(tmp_path, capfd):
-    check, out = load("check"), tmp_path / "out"
+    check, out, here = load("check"), tmp_path / "out", [str(Path(pytest.__file__).resolve().parents[1])]       # inside the bundle pytest lies in a folder of its own
     files = {"a": "def test_1(): pass\ndef test_2(): pass\n", "b": "import pytest\n@pytest.mark.skip(reason='not here')\ndef test_3(): pass\ndef test_4(): pass\n",
              "c": "import pytest\npytest.skip('nothing of this file', allow_module_level=True)\n"}
     for k, text in files.items():
         (tmp_path / f"test_{k}.py").write_text(text, encoding="utf-8")
     every = sorted(tmp_path.glob("test_*.py"))
-    assert check.side_by_side(sys.executable, every, [], dict(os.environ), out, workers=2) == (3, 2)
+    assert check.side_by_side(sys.executable, every, here, dict(os.environ), out, workers=2) == (3, 2)
     assert "not here" in capfd.readouterr().out                                             # what was left out is told
     (tmp_path / "test_d.py").write_text("def test_5(): assert 1 == 2, 'the reason'\n", encoding="utf-8")
     with pytest.raises(SystemExit, match="tests failed inside the bundle"):
-        check.side_by_side(sys.executable, sorted(tmp_path.glob("test_*.py")), [], dict(os.environ), out, workers=2)
+        check.side_by_side(sys.executable, sorted(tmp_path.glob("test_*.py")), here, dict(os.environ), out, workers=2)
     assert "the reason" in capfd.readouterr().out
     (tmp_path / "test_d.py").write_text("import os\ndef test_5(): os._exit(0)\n", encoding="utf-8")      # ended in the middle, with the code of success
     with pytest.raises(SystemExit, match="tests failed inside the bundle"):
-        check.side_by_side(sys.executable, sorted(tmp_path.glob("test_*.py")), [], dict(os.environ), out, workers=2)
+        check.side_by_side(sys.executable, sorted(tmp_path.glob("test_*.py")), here, dict(os.environ), out, workers=2)
 
 
 def test_the_setup_program_says_who_made_it_and_shows_its_logo():
