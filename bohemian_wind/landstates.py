@@ -21,12 +21,11 @@ kept one alike. It is never stored: a parcel that is signed today counts as sign
 from __future__ import annotations
 
 import json
-import threading
 from pathlib import Path
 
 import numpy as np
 
-from . import land
+from . import land, standing
 
 STATES = (land.SIGNED, land.TALKS, land.UNKNOWN, land.REFUSED, land.RESTRICTED, land.CHECK)
 WORST = (land.RESTRICTED, land.REFUSED, land.CHECK, land.UNKNOWN, land.TALKS, land.SIGNED)          # the first that holds is the one that counts
@@ -202,12 +201,12 @@ class _Flat:
 # ---------- the record ----------
 
 _HELD: dict = {}
-_ONE = threading.RLock()
+_ONE = standing._ONE          # noqa: SLF001   one lock for both: each asks the other, and with a lock of its own either could wait for the other for ever
 
 
 def ground(project) -> Ground:
     """The ground of a project as it stands now, made once for one state of its parcels, its register, its zones and its homes."""
-    from . import confidential, standing  # noqa: PLC0415
+    from . import confidential  # noqa: PLC0415
     now = standing.now(project)
     mark = json.dumps([now.part("parcels"), now.part("shut"), now.part("ground"), now.part("place"), project.foundation_m(), confidential.settings(project)], sort_keys=True, default=str)
     with _ONE:

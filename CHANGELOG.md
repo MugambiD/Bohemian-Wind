@@ -43,6 +43,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed
+- **Two questions at the same moment cannot stop the program any more.** While results were brought up to date, two readers could wait for each other for ever: the page got no answer until the program was started again. Nothing was lost.
+- **The long-term correction works in the first days of a year.** From 1 January until the reference held a day of the new year, *Long-term correction* stopped in every project that asked NASA POWER.
 - **The invented demonstration can be made on every day of the year.** From 1 to 5 January it stopped, and with it every tool that shows itself on it. The reference of the year that has just begun holds no day yet then.
 - **A demonstration shows the same shadow flicker in every year.** It took the year after the one in which it was opened, so its hours changed a little on 1 January.
 - **The hourly reference in the first weeks of a year.** NASA POWER gives its last weeks late. A year that was fetched before they were there is asked for again, and a year of which nothing is out yet is passed over and named. The first was kept as if it were whole, the second stopped *Long-term methods and references compared*.
