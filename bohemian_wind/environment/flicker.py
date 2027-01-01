@@ -79,6 +79,26 @@ def sun_hidden(grid: Grid, x: float, y: float, z: float, sun: np.ndarray) -> np.
     return hidden
 
 
+class _Steps:
+    """The sun's directions of a year, a few minutes together, so that only those are looked at that can lie behind a rotor. The sun moves slowly:
+    where the first direction of a block is further from the hub than the rotor's edge and the block's own spread together, none of its steps can be
+    behind the disc. Every step that is left is judged by itself, as all of them would be."""
+
+    def __init__(self, sun: np.ndarray, size: int = 12):
+        self.sun, self.size, n = sun, size, len(sun)
+        self.first = np.arange(0, n, size)
+        inside = np.clip((sun * sun[self.first].repeat(size, axis=0)[:n]).sum(axis=1), -1.0, 1.0)
+        self.spread = np.arccos(np.minimum.reduceat(inside, self.first)) + 1e-6 if n else np.zeros(0)      # a block that runs over a night spreads far, and is looked at every time
+        self.lead = sun[self.first]
+
+    def behind(self, towards: np.ndarray, sine: float) -> np.ndarray:
+        """The steps with the sun no further from this direction than the angle with this sine."""
+        near = np.flatnonzero(np.arccos(np.clip(self.lead @ towards, -1.0, 1.0)) <= np.arcsin(sine) + self.spread)
+        k = (self.first[near][:, None] + np.arange(self.size)[None, :]).ravel()
+        k = k[k < len(self.sun)]
+        return k[self.sun[k] @ towards >= np.sqrt(1.0 - sine ** 2)]
+
+
 def _expected_inputs(e: dict, n_turbines: int) -> dict:
     centres = np.asarray(e["centres"], dtype=float)
     n = len(centres)
@@ -138,6 +158,7 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
     ty = np.array([q["y"] for q in turbines], dtype=float)
     tz = grid.sample(tx, ty) + hub_m
     by_turbine = np.zeros((len(turbines), len(t)), bool)        # steps when a turbine shades any receptor
+    blocks = _Steps(sun)
     rows = []
     if ex:
         month = (t.astype("datetime64[M]").astype("int64") % 12)
@@ -162,41 +183,36 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
         shaded = np.zeros(len(t), bool)
         causes = []
         mine = []                                                # expected case: (turbine, steps, [step, sector] hit)
-        hits = []
-        for j in in_range:
-            cos_lim = np.sqrt(1.0 - (R / dist[j]) ** 2)
-            hits.append((j, sun @ (v[j] / dist[j]) >= cos_lim))
+        hits = [(j, blocks.behind(v[j] / dist[j], R / dist[j])) for j in in_range]          # the steps with the sun behind each rotor
         terrain_more = {}
         if terrain_hides:
             bare = np.zeros(len(t), bool)
-            for _, hit in hits:
-                bare |= hit
-            idx = np.flatnonzero(bare)
+            for _, idx in hits:
+                bare[idx] = True
+            all_ = np.flatnonzero(bare)
             in_view = np.ones(len(t), bool)
-            in_view[idx[sun_hidden(grid, rc["x"], rc["y"], ez, sun[idx])]] = False
-            hits = [(j, hit & in_view) for j, hit in hits]
-            bare_day = np.bincount(day_index, weights=bare.astype(float), minlength=len(day_ids)) * step_min
-            bare_h = float(bare.sum() * step_min / 60.0)
+            in_view[all_[sun_hidden(grid, rc["x"], rc["y"], ez, sun[all_])]] = False
+            hits = [(j, idx[in_view[idx]]) for j, idx in hits]
+            bare_day = np.bincount(day_index[all_], minlength=len(day_ids)) * float(step_min)
+            bare_h = float(len(all_) * step_min / 60.0)
             terrain_more = {"hours_per_year_without_terrain": round(bare_h, 1),
                             "over_limit_without_terrain": bool(bare_h > limit_hours_year
                                                                or (len(bare_day) and bare_day.max() > limit_min_day))}
-        for j, hit in hits:
-            if hit.any():
-                shaded |= hit
-                by_turbine[j] |= hit
-                causes.append((turbines[j].get("id", str(j + 1)), float(hit.sum() * step_min / 60.0)))
+        for j, idx in hits:
+            if len(idx):
+                shaded[idx] = by_turbine[j, idx] = True
+                causes.append((turbines[j].get("id", str(j + 1)), float(len(idx) * step_min / 60.0)))
                 if ex:
-                    idx = np.flatnonzero(hit)
                     mine.append((j, idx, _through_disc(sun[idx], v[j], ex["normals"], R)))
-        per_day = np.bincount(day_index, weights=shaded.astype(float), minlength=len(day_ids)) * step_min
-        full_hours = float(shaded.sum() * step_min / 60.0)               # judged at full precision, shown to 0.1 h
+        steps = np.flatnonzero(shaded)
+        per_day = np.bincount(day_index[steps], minlength=len(day_ids)) * float(step_min)
+        full_hours = float(len(steps) * step_min / 60.0)                 # judged at full precision, shown to 0.1 h
         hours = round(full_hours, 1)
         worst_day = round(float(per_day.max()), 0) if len(per_day) else 0.0
         causes.sort(key=lambda c: -c[1])
         more = {}
         if ex:
-            steps = np.flatnonzero(shaded)                       # only the steps of the worst case can count
-            chance = np.zeros((len(steps), ex["n"]))             # per step and sector: the chance a running rotor shades the home
+            chance = np.zeros((len(steps), ex["n"]))             # per step of the worst case (no other can count) and sector: the chance a running rotor shades the home
             for j, idx, disc in mine:
                 k = np.searchsorted(steps, idx)
                 chance[k] = np.maximum(chance[k], disc * ex["run"][j][None, :])
@@ -226,14 +242,16 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
             r.setdefault("expected_hours_per_year", 0.0)
             r.setdefault("over_budget", False if budget_hours is not None else None)
 
-        def turbine_hours(mask, a):                                          # expected hours a year each turbine shades a home
-            on = ((mask[a:a + 8, :, None] & bits[None, None, :]) != 0)
-            return (on * (ex["freq"] * ex["run"][a:a + 8])[:, None, :]).sum(axis=2) @ sun_share * step_min / 60.0
+        def turbine_hours(mask):                                             # expected hours a year each turbine shades a home
+            out = np.zeros(len(mask))
+            for j, row in enumerate(mask):
+                some = np.flatnonzero(row)
+                out[j] = (((row[some, None] & bits[None, :]) != 0) * (ex["freq"] * ex["run"][j])[None, :]).sum(axis=1) @ sun_share[some] * step_min / 60.0
+            return out
 
         if len(turbines):
             run_all = (ex["run"] @ ex["freq"])                               # share of the year each turbine runs
-            any_h = np.concatenate([turbine_hours(seen, a) for a in range(0, len(turbines), 8)])
-            over_h = np.concatenate([turbine_hours(seen_over, a) for a in range(0, len(turbines), 8)]) * stop_share
+            any_h, over_h = turbine_hours(seen), turbine_hours(seen_over) * stop_share
             hours_year = total_steps * step_min / 60.0
             running = np.maximum(run_all * hours_year, 1e-9)
             extra = {"expected": {
