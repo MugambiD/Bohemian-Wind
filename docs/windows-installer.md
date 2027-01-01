@@ -53,8 +53,8 @@ for every change to `main`:
    is compiled) and Bohemian Wind, and collects the licences. It stops if a package or a library file is not on the
    list in `notices.json`, if the Python programs are not signed by the Python Software Foundation, or if the
    bundle's own Python cannot import everything while being offered another Python's settings.
-2. **Every test of the repository, run by the bundle's own Python** (`check.py tests`), then the demo project
-   through every calculation and its permitting evidence.
+2. **Every test of the repository, run by the bundle's own Python** (`check.py tests`), some files side by side, then
+   the demo project through every calculation and its permitting evidence.
 3. **The setup program** (`build.py installer`, Inno Setup).
 4. **Install it, use it, remove it** (`check.py installer`): a silent installation; the demo project through every
    calculation from the installed copy; the installed start, as the Start-menu entry runs it; a second start; a stop on

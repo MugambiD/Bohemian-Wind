@@ -26,6 +26,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -50,6 +51,41 @@ def run(cmd: list, **kw) -> subprocess.CompletedProcess:
 
 # ---------- every test, inside the bundle ----------
 
+def side_by_side(python, files: list, also_on_path: list, env: dict, out: Path, workers: int | None = None) -> tuple:
+    """The tests of these files, a few files at a time, as many at once as the machine has processors (four at most). One after the other they took
+    from one to more than two hours on the build server. (passed, left out); CheckError when one fails or a part does not come to its end."""
+    workers = workers or max(1, min(4, os.cpu_count() or 1))
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    files = sorted(files, key=lambda f: (-f.stat().st_size, f.name))                      # the long ones first, so that none is left for the end
+    n = max(1, min(len(files), 6 * workers))
+    parts = [files[i::n] for i in range(n)]
+
+    def one(i: int) -> tuple:
+        code = (f"import sys; sys.path.extend({also_on_path!r}); import pytest; "
+                f"raise SystemExit(pytest.main([*{[str(f) for f in parts[i]]!r}, '-q', '-rs', '-p', 'no:cacheprovider', '--rootdir', {str(REPO)!r}]))")
+        said, t0 = out / f"part-{i + 1:02d}.txt", time.time()
+        with open(said, "w", encoding="utf-8") as f:
+            r = subprocess.run([str(python), "-X", "utf8", "-c", code], env=env, cwd=REPO, stdout=f, stderr=subprocess.STDOUT)  # noqa: S603
+        text = said.read_text(encoding="utf-8", errors="replace")
+        end = next((x for x in reversed(text.splitlines()) if re.search(r"\d+ (passed|failed|skipped|error)|no tests ran", x)), "")
+        say(f"  part {i + 1} of {n}, {len(parts[i])} files, {time.time() - t0:.0f} s: {end.strip('= ') or 'no end'}")
+        good = bool(end) and (r.returncode == 0 or (r.returncode == 5 and not re.search(r"\d+ (failed|error)", end)))      # 5: every test of it was left out
+        return good, text, *(int(m.group(1)) if (m := re.search(rf"(\d+) {w}", end)) else 0 for w in ("passed", "skipped"))
+    with ThreadPoolExecutor(workers) as pool:
+        got = list(pool.map(one, range(n)))
+    for good, text, _, _ in got:
+        for x in text.splitlines() if good else []:
+            if x.startswith("SKIPPED"):
+                say("  " + x)
+    bad = [i + 1 for i, g in enumerate(got) if not g[0]]
+    for i in bad:
+        say(f"---------- part {i} ----------\n{got[i - 1][1]}")
+    if bad:
+        raise CheckError(f"tests failed inside the bundle: part {', '.join(map(str, bad))} of {n}.")
+    return sum(g[2] for g in got), sum(g[3] for g in got)
+
+
 def tests(work: Path) -> None:
     python = work / "bundle" / "python" / "python.exe"
     if not python.is_file():
@@ -60,13 +96,9 @@ def tests(work: Path) -> None:
     if r.returncode:
         raise CheckError("pytest could not be fetched.")
     # pytest comes from a folder outside the bundle, put last on the path: every package the tests use is the bundle's.
-    code = (f"import sys; sys.path.append({str(tools)!r}); import pytest; "
-            f"raise SystemExit(pytest.main([{str(REPO / 'tests')!r}, '-q', '-rs', '-p', 'no:cacheprovider', '--rootdir', {str(REPO)!r}]))")
     env = {**os.environ, "BW_TEST_INSTALLED": "1", "MPLBACKEND": "Agg"}
-    r = run([python, "-c", code], env=env, cwd=REPO)
-    if r.returncode:
-        raise CheckError(f"the tests failed inside the bundle (exit {r.returncode}).")
-    say("Every test passed inside the bundle.")
+    passed, skipped = side_by_side(python, sorted((REPO / "tests").glob("test_*.py")), [str(tools)], env, work / "test-output")
+    say(f"Every test passed inside the bundle: {passed:,} passed, {skipped:,} left out.")
     demo = work / "demo-project"
     shutil.rmtree(demo, ignore_errors=True)
     r = run([python, "-m", "bohemian_wind", "demo", demo], cwd=work)
