@@ -3,6 +3,7 @@
 | Document | Read it to |
 |---|---|
 | [Bohemian Wind in full](about.md) | See everything the front page leaves out: each module, the models inside, how they are tested, what the program does not do |
+| [The handbook](handbook/01-begin-here.md) | Begin: the first hour, one project from the mast to the cost, how the numbers are made, the inside of the program and the words. `python tools/handbook.py` puts it, every method and every list from the program into one page to search and to read without the internet |
 | [How each step works](workflow.md) | Know the method, the defaults and the limits of every calculation, the uncertainty rules among them |
 | [Files you bring](files-you-bring.md) | Know which tables, separators, decimals and dates are read, and what happens with a row that cannot be |
 | [What you can do: sixteen tasks](tasks.md) | Find the shortest way to a piece of work, with every tool at its level |
