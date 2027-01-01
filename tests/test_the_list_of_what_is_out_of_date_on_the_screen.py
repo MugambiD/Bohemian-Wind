@@ -124,3 +124,20 @@ def test_the_card_of_a_turbine_does_not_lie_over_the_list(running, width):
     card, box = page.locator("#chosen").bounding_box(), page.locator("#behind").bounding_box()
     assert card["x"] + card["width"] > box["x"] and card["y"] + card["height"] > box["y"]            # they do share ground: else the test sees nothing
     assert page.evaluate(COVERED, "behind") == [] and not page.faults
+
+
+def test_a_tool_on_the_screen_shows_the_run_that_the_update_has_made(running):
+    b, app, folder = running
+    moved(folder, 120.0)
+    page = on_screen.page_of(b, app.url, 1366, 768)
+    on_screen.go(page, "tool:loss_budget")
+    page.wait_for_selector(".old-run")                                                               # the run of before, and it says so
+    had = len(list((folder / "tools").glob("loss_budget_*")))
+    page.click("#foot [data-behind]")
+    page.click('#behind [data-act="update-all"]')
+    page.wait_for_selector(".foot-stop")
+    page.wait_for_function("!document.querySelector('.foot-stop')", timeout=180_000)
+    page.wait_for_selector("#results .tiles")
+    assert len(list((folder / "tools").glob("loss_budget_*"))) == had + 1
+    said = page.inner_text("#main")
+    assert not page.locator(".old-run").count() and "An earlier run" not in said and not page.faults, said[:900]

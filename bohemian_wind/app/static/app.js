@@ -577,7 +577,7 @@
   const evidenceLine = e => e ? e.models.map(m => `${labelChip(m.label)} <b>${esc(m.name)}</b>`).concat([stateHtml(e.state)]).concat(e.source ? [`<span>${esc(e.source)}</span>`] : []).join(' ') : '';
 
   // ---------- what is out of date: one list for the calculations and the tools, each with its reason, and one button (standing.py) ----------
-  let behindOpen = false, behindSaid = '', behindDrawn = '';
+  let behindOpen = false, behindSaid = '', behindDrawn = '', counted = '';      // counted: the tool whose run that counts was on the screen when an update began
   const behindAlso = new Set();                      // the long ones that the user ticked
   const outdated = () => (S && S.project && S.project.behind) || { rows: [] };
   const behindCount = n => `${n} result${n === 1 ? ' is' : 's are'} out of date`;
@@ -619,6 +619,8 @@
     const also = [...behindAlso], steps = behindRuns().map(r => r.kind === 'calc' ? r.key : 'tool:' + r.key);
     if (!steps.length) return;
     behindOpen = false; behindSaid = ''; lastError = null;
+    const ran = toolResult && ranOf(toolResult.tool);
+    counted = ran && fileName(String(ran.folder)) === fileName(String(toolResult.folder || '')) ? toolResult.tool : '';
     try { await begin(() => api('/api/update', { also }), steps); } catch (e) { toast(e.message, true); }
   }
   // how the run of a tool that is on the screen stands in the project: the run that counts there, an earlier one, or one that is out of date
@@ -1546,8 +1548,9 @@
   }
 
   // ---------- the project overview (U7): every figure with its run, the next investigation with its reason ----------
-  const OV = { data: null, stamp: '' };
+  const OV = { data: null, stamp: '', mark: '', asked: '' };
   const ovStamp = () => S.project ? S.project.folder + '|' + S.project.steps.map(x => x.status + (x.result || {}).at).join(',') + '|' + ((S.project.scenarios || {}).scenarios || []).length + '|' + ((S.project.workflow || {}).own_steps || []).join() : '';
+  // It counts the open points and names the next one, and both follow every change of the project: it is asked for again then. What it said stays until the answer is there, as long as the calculations stand as they did.
   async function loadOverview() {
     const stamp = ovStamp(), mark = smStamp(), asks = stamp + '|' + mark;
     if ((OV.stamp === stamp && OV.mark === mark && OV.data) || OV.asked === asks) return;
@@ -2897,17 +2900,17 @@
     if (n || gone || Object.keys(NOT_FILLED[key]).length || Object.keys(FROM[key]).length) render(true);
   }
   // A tool that has run in this project opens with the run that counts there and with what it ran with: nothing has to be run again to be seen
-  const OPENING = { key: '', failed: new Set() };
+  const OPENING = { key: '', failed: new Set() }, GIVEN = {};      // GIVEN: what came into a form from the run that it shows. That is not typed: a newer run brings its own
   const ranOf = key => Object.values((S.project || {}).modules || {}).map(m => (m.ran || {})[key]).find(Boolean);
   async function newestRun(key) {
     const ran = ranOf(key), shown = () => (toolResult && toolResult.tool === key) || (toolError && toolError.tool === key) || (job && job.status === 'running' && job.tool === key);
     if (!ran || shown() || OPENING.key === key || OPENING.failed.has(ran.folder)) return;
     OPENING.key = key;
     try {
-      const rec = await api('/api/toolrun', { folder: ran.folder }), typed = Object.keys(toolValues[key] || {}).some(k => String(toolValues[key][k] ?? '') !== ((FILLED[key] || {})[k] ?? ''));
+      const rec = await api('/api/toolrun', { folder: ran.folder }), typed = Object.keys(toolValues[key] || {}).some(k => { const v = String(toolValues[key][k] ?? ''); return v !== ((FILLED[key] || {})[k] ?? '') && v !== String((GIVEN[key] || {})[k] ?? ''); });
       const a = typed ? null : await api('/api/again?tool=' + encodeURIComponent(key)).catch(() => null);
       if (view !== 'tool:' + key || shown()) return;
-      if (a) toolValues[key] = { ...a.values };
+      if (a) { toolValues[key] = { ...a.values }; GIVEN[key] = { ...a.values }; }
       toolResult = rec; render(true);
     } catch (e) { OPENING.failed.add(ran.folder); } finally { OPENING.key = ''; }
   }
@@ -2961,7 +2964,7 @@
     let got;
     try { got = await api('/api/again?tool=' + encodeURIComponent(key)); } catch (e) { toast(e.message, true); return; }
     if (!TB) await loadToolbox();
-    toolValues[key] = { ...got.values }; toolError = null; toolResult = null; delete settingsOpen['tool:' + key];
+    toolValues[key] = { ...got.values }; GIVEN[key] = { ...got.values }; toolError = null; toolResult = null; delete settingsOpen['tool:' + key];
     view = 'tool:' + key;
     try { await begin(() => api('/api/tool', { key, values: got.values }), ['tool:' + key], key); } catch (e) { toolError = { tool: key, message: e.message }; render(true); }
   }
@@ -3037,7 +3040,12 @@
     if (j.update) {
       behindSaid = j.status === 'error' ? j.error : ''; behindAlso.clear();
       toast(j.kind === 'cancelled' ? 'Stopped. What had finished is kept.' : j.status === 'error' ? 'Not everything could be brought up to date.' : `${new Set(j.steps).size} result${new Set(j.steps).size === 1 ? '' : 's'} brought up to date in ${num(j.seconds, 0)} s.`, j.status === 'error' && j.kind !== 'cancelled');
-      if (toolResult) { try { toolResult = await api('/api/toolrun', { folder: toolResult.folder }); } catch (e) { /* the page keeps the run it shows */ } }
+      if (toolResult) {
+        const now = ranOf(toolResult.tool);
+        if (counted === toolResult.tool && now && fileName(String(now.folder)) !== fileName(String(toolResult.folder || ''))) toolResult = null;      // its page opens the run that the update has made, and its form with it
+        else { try { toolResult = await api('/api/toolrun', { folder: toolResult.folder }); } catch (e) { /* the page keeps the run it shows */ } }
+      }
+      counted = '';
       job = null; SM.cancelAsked = false; quietBar(); render(true);
       return;
     }
