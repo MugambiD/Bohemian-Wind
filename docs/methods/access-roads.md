@@ -35,7 +35,8 @@ cheaper on an existing road. The balanced side cut of a formation B wide on grou
 n to 1, is B² t / (8 (1 − n t)) a metre. A metre with 5 m³ of it counts twice.
 
 **Network.** The turbine that takes the least effort is joined first. The next ones may leave from any road already placed.
-This is a good tree, not a proven best one.
+This is a good tree, not a proven best one. Round the roads, the ground is searched only as far as the turbine that comes next:
+what lies further off changes neither which one that is nor the way to it.
 
 **Line.** The staircase of the cells is pulled straight wherever the same limits allow it. Each corner becomes a curve of the
 least radius, or of the largest that fits; a tighter one is reported.

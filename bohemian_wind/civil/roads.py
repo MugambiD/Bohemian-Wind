@@ -43,6 +43,8 @@ MOST_CELLS = 40_000          # the search grid is made coarser above this
 JUNCTION_DEG = 45.0          # a side road leaves a road already placed within this angle of the way the trucks come (its first curve may add to it)
 SHARP_DEG = 100.0            # a side road that turns off by more than this needs a turning head
 BIG = 1e6
+FAR_M = 1e12                 # further than any way, and nearer than a way that is closed
+BLOCK = 1024                 # cells worked on at a time
 
 
 @dataclass
@@ -231,16 +233,21 @@ class Ground:
         out = np.zeros(self.shape, bool)
         if segs is None or not len(segs):
             return out
-        for ax, ay, bx, by in np.asarray(segs, dtype=float):
-            c0, c1 = (int(np.clip(np.floor((v - self.x[0]) / self.cell), 0, len(self.x))) for v in (min(ax, bx) - radius, max(ax, bx) + radius + 2 * self.cell))
-            r0, r1 = (int(np.clip(np.floor((v - self.y[0]) / self.cell), 0, len(self.y))) for v in (min(ay, by) - radius, max(ay, by) + radius + 2 * self.cell))
-            if c1 <= c0 or r1 <= r0:
+        ax, ay, bx, by = np.asarray(segs, dtype=float).T
+        at = lambda v, line: np.clip(np.floor((v - line[0]) / self.cell), 0, len(line)).astype(int)      # noqa: E731
+        c0, c1 = at(np.minimum(ax, bx) - radius, self.x), at(np.maximum(ax, bx) + radius + 2 * self.cell, self.x)
+        r0, r1 = at(np.minimum(ay, by) - radius, self.y), at(np.maximum(ay, by) + radius + 2 * self.cell, self.y)
+        size = np.column_stack([r1 - r0, c1 - c0])
+        for high, wide in np.unique(size, axis=0):                       # those with a window of one size together
+            if high <= 0 or wide <= 0:
                 continue
-            X, Y = np.meshgrid(self.x[c0:c1], self.y[r0:r1])
-            dx, dy = bx - ax, by - ay
+            k = np.flatnonzero((size == (high, wide)).all(axis=1))[:, None, None]
+            r, c = np.broadcast_arrays(r0[k] + np.arange(high)[None, :, None], c0[k] + np.arange(wide)[None, None, :])
+            X, Y, dx, dy = self.x[c] - ax[k], self.y[r] - ay[k], bx[k] - ax[k], by[k] - ay[k]
             L2 = dx * dx + dy * dy
-            t = np.clip(((X - ax) * dx + (Y - ay) * dy) / L2, 0, 1) if L2 > 0 else 0.0
-            out[r0:r1, c0:c1] |= np.hypot(X - ax - t * dx, Y - ay - t * dy) <= radius
+            t = np.clip((X * dx + Y * dy) / np.where(L2 > 0, L2, 1.0), 0, 1)
+            near = np.hypot(X - t * dx, Y - t * dy) <= radius
+            out[r[near], c[near]] = True
         return out
 
     def cell_of(self, px, py) -> np.ndarray:
@@ -343,40 +350,49 @@ class Network:
         turns = [[(h2, t) for h2 in range(H) if (t := turn_fits(h1, h2, cell, lim.radius_m)) is not None] for h1 in range(H)]
         if min(len(t) for t in turns) < 3:
             raise CivilError("The least radius is too large for the cells the ground is searched on.")
-        width = max(len(t) for t in turns) + (2 if lim.hairpins else 0)
-        data = np.full((N, H, width), np.inf)
-        to = np.zeros((N, H, width), np.int32)
+        # each state has the same number of ways on, one after the other in the graph; a way that is closed costs without end and is never taken
+        most = max(len(t) for t in turns)
+        width = most + (2 if lim.hairpins else 0)
+        ways = np.concatenate([cost, *(np.asarray(flip) for _ in range(bool(flip))), np.full((1, N), np.inf)])
+        which, turning, ahead = np.full((H, width), len(ways) - 1), np.zeros((H, width)), np.zeros((H, width), dtype=int)
         for h1 in range(H):
             for k, (h2, t) in enumerate(turns[h1]):
-                dy, dx = MOVES[h2]
-                data[:, h1, k] = cost[h2] + TURN_M * t / (np.pi / 4)
-                to[:, h1, k] = np.clip(cells + dy * nx + dx, 0, N - 1) * H + h2
-            if lim.hairpins:
-                for k in (0, 1):
-                    q = 2 * h1 + k
-                    data[:, h1, width - 2 + k] = flip[q]
-                    to[:, h1, width - 2 + k] = np.clip(cells + flip_to[q][0], 0, N - 1) * H + flip_to[q][1]
-        keep = np.isfinite(data)
-        ptr = np.concatenate([[0], np.cumsum(keep.reshape(N * H, width).sum(axis=1))])
-        self.graph = csr_matrix((data[keep], to[keep], ptr), shape=(N * H, N * H))
+                which[h1, k], turning[h1, k], ahead[h1, k] = h2, TURN_M * t / (np.pi / 4), (MOVES[h2][0] * nx + MOVES[h2][1]) * H + h2
+            for k in range(width - most):
+                which[h1, most + k], ahead[h1, most + k] = H + 2 * h1 + k, flip_to[2 * h1 + k][0] * H + flip_to[2 * h1 + k][1]
+        data, to = np.empty((N, H, width)), np.empty((N, H, width), np.int32)
+        for first in range(0, N, BLOCK):                                 # a block of cells at a time: what is read and written lies close together
+            some = slice(first, first + BLOCK)
+            data[some] = (ways[:, some][which] + turning[:, :, None]).transpose(2, 0, 1)
+            to[some] = np.clip(cells[some, None, None] * H + ahead, 0, N * H - 1)
+        self.graph = csr_matrix((data.ravel(), to.ravel(), np.arange(0, data.size + 1, width)), shape=(N * H, N * H))
         self.N, self.H = N, H
         self.dist = np.full(N * H, np.inf)
         self.pred = np.full(N * H, -1, np.int32)
 
-    def grow(self, cells, limit: float = np.inf, along=None) -> None:
-        """Add cells a road can be joined at and bring the effort to everywhere up to date. along: the direction (radians) the
-        trucks come at each cell, for a side road they can turn into; without it, any heading."""
-        from scipy.sparse.csgraph import dijkstra  # noqa: PLC0415
+    def states(self, cells, along=None) -> np.ndarray:
+        """The states a road can leave these cells in. along: the direction (radians) the trucks come at each cell, for a side road they
+        can turn into; without it, any heading."""
         src = (np.asarray(cells, dtype=int)[:, None] * self.H + np.arange(self.H)[None, :])
         if along is not None:
             way = np.array([np.arctan2(dy, dx) for dy, dx in MOVES])
             off = np.abs((way[None, :] - np.asarray(along)[:, None] + np.pi) % (2 * np.pi) - np.pi)
             src = src[off <= np.radians(JUNCTION_DEG)]
-        src = np.unique(src.ravel())
-        d, p, _ = dijkstra(self.graph, directed=True, indices=src, return_predecessors=True, min_only=True, limit=limit)
-        better = d < self.dist
+        return np.unique(src.ravel())
+
+    def spread(self, states, limit: float = np.inf) -> None:
+        """Let roads leave from these states too, and bring the effort up to date as far as this from them."""
+        from scipy.sparse.csgraph import dijkstra  # noqa: PLC0415
+        if not len(states):
+            return
+        d, p, _ = dijkstra(self.graph, directed=True, indices=states, return_predecessors=True, min_only=True, limit=min(limit, FAR_M))
+        better = np.flatnonzero(d < self.dist)
         self.dist[better] = d[better]
         self.pred[better] = np.where(p[better] < 0, -1, p[better])
+
+    def grow(self, cells, limit: float = np.inf, along=None) -> None:
+        """Add cells a road can be joined at and bring the effort to everywhere up to date."""
+        self.spread(self.states(cells, along), limit)
 
     def reach(self, cell: int) -> tuple:
         """(effort, state) of the best arrival at a cell."""
@@ -578,26 +594,52 @@ def routes(ground: Ground, targets: list, names: list, start: tuple | None = Non
     left = list(range(len(targets)))
     placed: list = []                                             # (x, y, name) of every road placed
     done: list = [None] * len(targets)
+    leave: list = []                                              # where roads can leave from: [states, the effort their surroundings are known to]
     if start is not None:
-        net.grow([int(g.cell_of(*start))])
+        leave.append([net.states([int(g.cell_of(*start))]), -1.0])
         placed.append((np.array([start[0]]), np.array([start[1]]), start_name))
     if g.road.any():
-        net.grow(np.flatnonzero((g.road & ~g.shut).ravel()))
+        leave.append([net.states(np.flatnonzero((g.road & ~g.shut).ravel())), -1.0])
     elif start is None:
-        net.grow([int(g.cell_of(*targets[0]))])
+        leave.append([net.states([int(g.cell_of(*targets[0]))]), -1.0])
         placed.append((np.array([targets[0][0]]), np.array([targets[0][1]]), names[0]))
         done[0] = Route(names[0], None, why="", joins="the roads start here")
         left.remove(0)
     cells = {i: int(g.cell_of(*targets[i])) for i in left}
     turned = False                                                # side roads may no longer be reached without turning round
+
+    def look(far: float) -> None:
+        """Bring the effort up to date as far as this from every road placed. A metre of road counts for one at least, so what lies further
+        than that from every target left leads to none of them."""
+        new = [w for w in leave if w[1] < far]
+        if new:
+            a = np.concatenate([w[0] for w in new])
+            net.spread(a[_apart(g, a // net.H, [cells[i] for i in left]) <= far], far)
+            for w in new:
+                w[1] = far
+
+    def nearest() -> tuple:
+        """(the target cheapest to reach, its effort). The surroundings of the roads are searched no further than that: what lies beyond the
+        nearest target changes neither which one it is nor the way to it."""
+        far = 1.5 * (min(float(_apart(g, w[0] // net.H, [cells[i] for i in left]).min()) for w in leave if len(w[0])) + 4.0 * g.cell)
+        while True:
+            effort = {i: net.reach(cells[i])[0] for i in left}
+            i = min(left, key=lambda q: effort[q])
+            looked = min(w[1] for w in leave)
+            if effort[i] <= looked or looked == np.inf:
+                return i, effort[i]
+            if np.isfinite(effort[i]):
+                look(effort[i])
+            else:
+                far = max(far, 2.0 * looked)
+                look(far if far < 10.0 * g.cell * max(g.shape) else np.inf)
     while left:
-        cost = {i: net.reach(cells[i])[0] for i in left}
-        i = min(left, key=lambda q: cost[q])
-        if not np.isfinite(cost[i]) and not turned and len(placed) > 1:
+        i, effort = nearest()
+        if not np.isfinite(effort) and not turned and len(placed) > 1:
             turned = True
-            net.grow(np.concatenate([g.cell_of(px, py) for px, py, _ in placed]))
+            leave.append([net.states(np.concatenate([g.cell_of(px, py) for px, py, _ in placed])), -1.0])
             continue
-        if not np.isfinite(cost[i]):
+        if not np.isfinite(effort):
             for q in left:
                 done[q] = Route(names[q], None, why="no route")
             break
@@ -618,7 +660,7 @@ def routes(ground: Ground, targets: list, names: list, start: tuple | None = Non
         else:
             line = to_line(net, states, start=p0, end=np.array(targets[i], dtype=float), came=came)
         side = joins not in ("the existing road", start_name)
-        done[i] = Route(names[i], line, joins=f"the road to {joins}" if side else joins, effort=cost[i])
+        done[i] = Route(names[i], line, joins=f"the road to {joins}" if side else joins, effort=effort)
         if side and came is not None:
             k = min(len(line.x) - 1, 3)
             goes = np.arctan2(line.y[k] - line.y[0], line.x[k] - line.x[0])
@@ -626,11 +668,15 @@ def routes(ground: Ground, targets: list, names: list, start: tuple | None = Non
         placed.append((line.x, line.y, names[i]))
         left.remove(i)
         log(f"Road to {names[i]}: {line.length:,.0f} m.")
-        if left:
-            known = [cost[q] for q in left]
-            along = None if turned else np.arctan2(np.gradient(line.y), np.gradient(line.x))
-            net.grow(g.cell_of(line.x, line.y), limit=max(known) if np.isfinite(known).all() else np.inf, along=along)
+        leave.append([net.states(g.cell_of(line.x, line.y), None if turned else np.arctan2(np.gradient(line.y), np.gradient(line.x))), -1.0])
     return done, net
+
+
+def _apart(g: Ground, cells: np.ndarray, others: list) -> np.ndarray:
+    """Straight metres from each of these cells to the nearest of the others."""
+    nx, b = g.shape[1], np.asarray(others)
+    one, back = np.unique(cells, return_inverse=True)
+    return g.cell * np.hypot((one // nx)[:, None] - (b // nx)[None, :], (one % nx)[:, None] - (b % nx)[None, :]).min(axis=1)[back]
 
 
 def why_not(grid, points: list, lim: Limits, start: tuple | None, targets: list, **kw) -> list:
