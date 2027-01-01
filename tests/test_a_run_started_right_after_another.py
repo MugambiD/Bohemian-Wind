@@ -1,6 +1,6 @@
 """One calculation has ended, the page reads the project again, and in that moment the next one is started. The last answer about the first one then took the second one off
-the page: no card, no "Stop" and no result, although it was calculated. Found on 1 and 2 January 2027: a test of the CFD tool failed twice on a busy computer.
-On a laptop the page reads a whole project in about a second, and that is how long the moment is.
+the page: no card, no "Stop" and no result, although it was calculated. Found on 1 and 2 January 2027: a test of the CFD tool failed now and then on a busy computer, in two
+ways, and each had its own cause. On a laptop the page reads a whole project in about a second, and that is how long the moment is.
 
 Run: python -m pytest tests/test_a_run_started_right_after_another.py -m screen -q"""
 import shutil
@@ -48,3 +48,22 @@ def test_the_page_follows_the_second_run_to_its_end(made, tmp_path, how):
         on_screen.until(lambda: over() or page.wait_for_timeout(100), 120, "the second run did not end")
         on_screen.appears(page, run, "() => !document.querySelector('.workcard') && /Noise and shadow flicker finished/.test(document.querySelector('#toast').innerText)", 15)
         assert "Up to date" in page.inner_text("#runbar") and not page.faults
+
+
+def test_a_tool_that_is_run_before_its_form_is_filled_waits_for_what_the_project_gives(made, tmp_path):
+    """The form of a tool is filled in from the project a moment after it opens. Run was pressed in that moment, and the tool answered "Project folder is needed"."""
+    shutil.copytree(made, tmp_path / "Demo Ridge")
+    with on_screen.Program(tmp_path / "user", tmp_path / "Demo Ridge") as run, on_screen.browser() as b:
+        page = on_screen.page_of(b, run.url, 1536, 864)
+        on_screen.go(page, "layout")
+        page.wait_for_load_state("networkidle")
+        held = []
+        page.route("**/api/prefill?*", lambda r: held.append(r) if not held else r.continue_())
+        on_screen.go(page, "tool:wake_compare")
+        page.click("[data-act='tool-run']")
+        page.wait_for_selector(".workcard", timeout=10_000)
+        page.wait_for_timeout(500)
+        assert held and page.locator(".workcard").count(), page.inner_text("#main")[:600]
+        held[0].continue_()
+        on_screen.appears(page, run, "() => /finished in/.test(document.querySelector('#toast').innerText) && document.querySelector('#results .tiles, #results table, .stage')", 90)
+        assert "is needed" not in page.inner_text("#main") and not page.faults

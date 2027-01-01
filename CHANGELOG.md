@@ -45,6 +45,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ### Fixed
 - **A calculation started right after another one stays on the page.** While the page was still reading the project after the first one, a second one lost its card, its *Stop* and its result, although it was calculated.
+- **A tool can be run as soon as its page is open.** Its form is filled in from the project a moment later, and a tool that was run before that said "Project folder is needed". It waits for the project now.
 - **A button pressed straight after a number was typed works at the first press.** The press ends the typing, and the page was drawn again while the button was still down, so that nothing happened and you had to press again. A run that is started this way takes the number you typed, and does not start when that number is refused.
 - **A number typed back is saved.** You changed a number, changed it back, and the page was drawn again before you left the field: the field then showed the one number while the project kept the other.
 - **A calculation runs also when another program is looking at its last result.** A virus scan or the search of Windows often has a file open that was just written, and the program then said that the earlier result could not be set aside. It asks again for some seconds now. The same holds for downloads, baseline files and stored CFD runs.

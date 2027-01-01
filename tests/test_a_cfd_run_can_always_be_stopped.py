@@ -102,7 +102,10 @@ def test_stop_on_the_page_ends_every_solver_and_keeps_the_last_result(user):
         on_screen.go(page, "tool:cfd_cell_check")                                                  # a tool that starts solvers
         page.wait_for_selector('[data-act="tool-run"]')
         page.click('[data-act="tool-run"]')
-        solvers, folder = app.solvers(1)
+        try:
+            solvers, folder = app.solvers(1)
+        except AssertionError as e:
+            raise AssertionError(f"{e}\n--- the page:\n{page.inner_text('#main')[:1500]}") from e
         page.wait_for_selector(".workcard .stop")
         assert "Working: " in shown() and "tool:" not in shown() and "cfd_cell_check" not in shown()
         page.click(".workcard .stop")

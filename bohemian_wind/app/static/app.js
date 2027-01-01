@@ -2895,7 +2895,11 @@
   // A value that still stands as it was filled in follows the project: another data folder, a newer run, another project. One that was typed stays.
   const PREFILLED = {}, FILLED = {}, NOT_FILLED = {}, FROM = {}, EMPTIED = new Set();      // for which state each form was filled; with what; what a project could not give, with the reason; what came from an earlier run; what the user has emptied
   const emptied = (key, k) => [(S.project || {}).folder || '', key, k].join('|');
-  async function prefillTool(key) {
+  const FILLING = {};                            // the forms that are being filled: a run asked for meanwhile waits for what the project gives
+  function prefillTool(key) {
+    const all = FILLING[key] = Promise.all([FILLING[key], fillTool(key)]).catch(() => {}).then(() => { if (FILLING[key] === all) delete FILLING[key]; });
+  }
+  async function fillTool(key) {
     const p = S.project, mark = p ? [p.folder, p.map_mark].join('|') : '';      // asked again once the project has more to give: a step or a tool has run since
     if (PREFILLED[key] === mark || (!p && !FILLED[key])) return;
     PREFILLED[key] = mark;
@@ -2972,7 +2976,7 @@
   async function runTool(key, example) {
     const values = example ? {} : readToolForm(key);
     toolError = null; delete settingsOpen['tool:' + key];
-    try { await begin(() => api('/api/tool', { key, values, example }), ['tool:' + key], key); } catch (e) { toolError = { tool: key, message: e.message }; render(true); }
+    try { await begin(async () => { if (!example) await FILLING[key]; return api('/api/tool', { key, values, example }); }, ['tool:' + key], key); } catch (e) { toolError = { tool: key, message: e.message }; render(true); }
   }
 
   // Once more with the inputs of its newest run in this project: the project's own as they stand now, the files where they are now.
