@@ -223,6 +223,8 @@ def test_the_streets_show_when_they_are_switched_on_and_a_refusal_is_said_in_wor
         page.reload()
         page.wait_for_selector("#main .page, #main .home")
         page.evaluate(HOOK)
+        loaded = "() => { const t = [...document.querySelectorAll('.bm-tile .leaflet-tile')]; return t.length >= 4 && t.every(i => i.complete && i.naturalWidth); }"
+        on_screen.until(lambda: page.evaluate(loaded), 20, "the street pictures of the overview")      # it has a small map of its own, which asks for pictures of its own
         n = len(tiles.asked)
         drawn(page, "mod:land")
         page.evaluate("a => window.__map.map.setView([a[0], a[1]], a[2], { animate: false })", at)
