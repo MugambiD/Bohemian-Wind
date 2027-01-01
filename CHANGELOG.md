@@ -45,7 +45,11 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed
+- **A button pressed straight after a number was typed works at the first press.** The press ends the typing, and the page was drawn again while the button was still down, so that nothing happened and you had to press again. A run that is started this way takes the number you typed, and does not start when that number is refused.
+- **A number typed back is saved.** You changed a number, changed it back, and the page was drawn again before you left the field: the field then showed the one number while the project kept the other.
 - **A calculation runs also when another program is looking at its last result.** A virus scan or the search of Windows often has a file open that was just written, and the program then said that the earlier result could not be set aside. It asks again for some seconds now. The same holds for downloads, baseline files and stored CFD runs.
+- **The marks in the bar above a page follow what you type.** A page could stand there as out of date, or as up to date, until another one was opened.
+- **Undo brings a loss back into its field too,** and a loss that is refused does not stay in the field.
 - **The quick estimate on the map names a setting it cannot use,** such as a roughness of 0, by the name of its field.
 - **The page *Costs* follows what you type on it.** A changed tariff, return or amount left the cost of energy and the return above it as they were until another page was opened.
 - **A turbine that you have moved stays where you put it while the new layout is worked out.** It went back to its old place until the result came, as if the move had been lost.

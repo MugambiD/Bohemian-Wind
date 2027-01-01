@@ -1206,7 +1206,7 @@
   function loadReports(force) {
     if (!S.project || (!force && REP && REP.stamp === repStamp())) return;
     const stamp = repStamp(), folder = S.project.folder;
-    api('/api/reports').then(d => { REP = { folder, stamp, rows: d.reports, by: d.details }; if (view === 'reports') renderMain(true); }).catch(e => toast(e.message, true));
+    api('/api/reports').then(d => { REP = { folder, stamp, rows: d.reports, by: d.details }; if (view === 'reports') mainAgain(); }).catch(e => toast(e.message, true));
   }
   // Report details: who the reports are from. Optional, kept in the project and on this computer, never sent anywhere.
   const DET = { open: false, draft: null };
@@ -1254,7 +1254,7 @@
     if (REPQ.folder !== S.project.folder) { REPQ.wait = []; REPQ.folder = S.project.folder; }
     const at = REPQ.wait.indexOf(key);
     if (at >= 0) REPQ.wait.splice(at, 1); else REPQ.wait.push(key);
-    if (REPQ.on) { if (view === 'reports') renderMain(true); return; }
+    if (REPQ.on) { if (view === 'reports') mainAgain(); return; }
     REPQ.on = true;
     writeReports().finally(() => { REPQ.on = false; REPQ.now = ''; });
   }
@@ -1266,7 +1266,7 @@
       if (job && job.status === 'running') { line = true; await new Promise(r => setTimeout(r, 700)); continue; }      // a calculation was started meanwhile: the line waits for it
       const key = REPQ.now = REPQ.wait.shift();
       line = line || many();
-      if (view === 'reports') renderMain(true);
+      if (view === 'reports') mainAgain();
       let made = null;
       try {
         const d = await api('/api/report', { key });
@@ -1297,7 +1297,7 @@
     try { d = await api('/api/layouts/table?base=' + encodeURIComponent(SIDE.base)); } catch (e) { d = { trouble: e.message, layouts: [], rows: [] }; }
     if (SIDE.asked !== of) return;
     SIDE.data = d; SIDE.of = of; SIDE.asked = ''; SIDE.folder = S.project ? S.project.folder : '';
-    if (view === 'scenarios') renderMain(true);
+    if (view === 'scenarios') mainAgain();
   }
   function sideTable(R) {
     const of = smStamp() + '|' + SIDE.base, d = SIDE.data && SIDE.folder === S.project.folder ? SIDE.data : null;
@@ -1367,7 +1367,7 @@
     if (SC.for === d.key && SC.key === key) return;
     const ids = new Set(d.turbines), turbines = lay.result.positions.filter(q => ids.has(q.id)).map(q => ({ id: q.id, lat: q.lat, lon: q.lon }));
     if (d.changes.some(x => / moved /.test(x)) || !turbines.length) return;     // moves are previewed on the site map
-    try { SC.preview = await api('/api/preview', { turbines }); SC.for = d.key; SC.key = key; if (view === 'scenarios') renderMain(true); } catch (e) { SC.preview = null; }
+    try { SC.preview = await api('/api/preview', { turbines }); SC.for = d.key; SC.key = key; if (view === 'scenarios') mainAgain(); } catch (e) { SC.preview = null; }
   }
 
   // A kept run comes back with the settings it was made with. What that changes is said before it happens, and so is a layout that is not kept
@@ -1560,8 +1560,8 @@
       const got = await api('/api/overview');
       if (OV.asked !== asks) return;                       // the project has moved on meanwhile, and the next answer is on its way
       OV.data = got; OV.stamp = stamp; OV.mark = mark;
-      if (['home', 'mod:land'].includes(view) && S.project) renderMain(true);
-      if (S.project && UI.right && UI.tab === 'guide') renderInspector();
+      if (['home', 'mod:land'].includes(view) && S.project) mainAgain();
+      if (S.project && UI.right && UI.tab === 'guide') sideAgain();
     } catch (e) { OV.data = null; } finally { if (OV.asked === asks) OV.asked = ''; }
   }
   // the land left by the rules as they stand, asked for once for each state of the rules, homes and files
@@ -1576,7 +1576,7 @@
     try { got = await api('/api/land'); } catch (e) { got = { land: null, why: e.message }; }
     if (LN.asked !== stamp) return;                 // the rules changed meanwhile: the newer question answers
     LN.data = got; LN.stamp = stamp; LN.asked = ''; LN.folder = S.project ? S.project.folder : '';
-    if (view === 'mod:land' && S.project && lnStamp() === stamp) renderMain(true);
+    if (view === 'mod:land' && S.project && lnStamp() === stamp) mainAgain();
   }
   const ASM = { rows: null, open: false };
   async function loadAssumptions(box) {
@@ -2335,6 +2335,7 @@
   const fieldMark = el => el.tagName + '|' + [...el.attributes].filter(a => (a.name === 'id' && !/^f\d+$/.test(a.value)) || ['name', 'type', 'aria-label'].includes(a.name) || a.name.startsWith('data-')).map(a => `${a.name}=${a.value}`).sort().join('|');
   const alike = mark => [...main.querySelectorAll('input, select, textarea')].filter(x => fieldMark(x) === mark);
   let typedOver = null;                          // the field put back with something typed and not saved: leaving it saves it, as leaving a field does
+  const unsaved = el => !!el.dataset.s && (DRAFT[view] || {})[draftKey(el)] !== undefined;      // also the value that the field began with, typed back before the page knew of the one between
   function cursorIn() {
     const el = document.activeElement;
     if (!el || !main.contains(el) || !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) || el.closest('.sitemap')) return null;
@@ -2342,7 +2343,7 @@
     let from = null, to = null;
     try { from = el.selectionStart; to = el.selectionEnd; } catch (e) { /* a number field does not tell */ }
     const all = text && from === null && !!el.value && String(window.getSelection()) === el.value;      // but the page knows when the whole number is selected, to be typed over
-    return { mark, n: alike(mark).indexOf(el), view, folder: S && S.project ? S.project.folder : '', text, value: el.value, typed: text && (el === typedOver || el.value !== el.defaultValue), from, to, all };
+    return { mark, n: alike(mark).indexOf(el), view, folder: S && S.project ? S.project.folder : '', text, value: el.value, typed: text && (el === typedOver || el.value !== el.defaultValue || unsaved(el)), from, to, all };
   }
   function cursorBack(c) {
     if (!c || c.view !== view || c.folder !== (S && S.project ? S.project.folder : '')) return;
@@ -2404,12 +2405,22 @@
   let sentView = '';
   // An answer that arrives between the press and the release of a button would draw the page again and take the button away under
   // the finger: the browser then gives no click. So a page waits with that until the button is up again, a second and a half at most.
-  let pressed = 0, waiting = null;
+  // That holds for every drawing that an answer brings, also for the one after a value that was typed: the press itself ends the typing and sends it.
+  let pressed = 0, lastPress = 0, keepAll = true;
+  const waiting = new Map();
   const released = () => {
     pressed = 0;
-    if (waiting) setTimeout(() => { const w = waiting; waiting = null; if (w) render(w.keep); }, 0);      // after the click itself
+    if (waiting.size) setTimeout(() => { const all = waiting.has('page') ? [waiting.get('page')] : [...waiting.values()]; waiting.clear(); all.forEach(draw => draw()); }, 0);      // after the click itself
   };
-  document.addEventListener('pointerdown', () => { pressed = Date.now(); }, true);
+  function waits(name, draw) {
+    if (!pressed || Date.now() - pressed >= 1500) return false;
+    if (!waiting.size) setTimeout(() => { if (waiting.size && pressed) released(); }, 1500);
+    waiting.set(name, draw);
+    return true;
+  }
+  const mainAgain = () => { if (!waits('main', () => renderMain(true))) renderMain(true); }, sideAgain = () => { if (!waits('side', renderInspector)) renderInspector(); };
+  document.addEventListener('pointerdown', () => { pressed = lastPress = Date.now(); }, true);
+  document.addEventListener('keydown', () => { lastPress = Date.now(); }, true);
   ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => { if (pressed) released(); }, true));
   window.addEventListener('blur', e => { if (pressed && e.target === window) released(); });                 // the window itself, not a field in it
   document.addEventListener('pointermove', e => { if (pressed && !e.buttons) released(); }, true);           // let go outside the window
@@ -2422,11 +2433,7 @@
   }, { capture: true, passive: true });
   function render(keepScroll) {
     if (!S) return;                                 // nothing to draw yet: the start draws the page
-    if (pressed && Date.now() - pressed < 1500) {
-      if (!waiting) setTimeout(() => { if (waiting && pressed) released(); }, 1500);
-      waiting = { keep: waiting ? waiting.keep && keepScroll : keepScroll };
-      return;
-    }
+    if (waits('page', () => { const keep = keepAll; keepAll = true; render(keep); })) { keepAll = keepAll && !!keepScroll; return; }
     if (!S.project && !isToolView() && !view.startsWith('ws:') && !view.startsWith('mod:')) view = 'home';
     ws = wsOf(view);
     // each part by itself: a fault in one of them is told, and the others are there all the same
@@ -2678,7 +2685,7 @@
     if (r.rev !== SM.rev || !SM.draft) return;          // an answer to an earlier edit never replaces a newer one
     r.shown_ms = Math.round(performance.now() - t0);
     SM.preview = r; SM.previewOf = SM.stamp + SM.rev;
-    markPreview(); drawPreview(); if (SEL && SEL.kind === 'turbine') renderInspector();
+    markPreview(); drawPreview(); if (SEL && SEL.kind === 'turbine') sideAgain();
   }
   function markPreview() {                       // what the estimate says of each turbine, on the map
     const r = SM.preview;
@@ -2987,7 +2994,7 @@
     logLines = []; heard = Date.now(); freshStops(); render(true); column().scrollTop = 0;       // the work goes on at the top of the page
     await painted();
     let got;
-    try { got = await ask(); } catch (e) { if (job === mine) job = null; SM.cancelAsked = false; freshStops(); quietBar(); render(true); throw e; }
+    try { const no = saving ? await saving : refused.at >= lastPress ? refused.said : ''; if (no) throw new Error(no); got = await ask(); } catch (e) { if (job === mine) job = null; SM.cancelAsked = false; freshStops(); quietBar(); render(true); throw e; }
     if (job !== mine) return;                                                        // the program ended meanwhile
     job = got;
     if (tool) toolResult = null;
@@ -3074,7 +3081,10 @@
   // A setting can put this step and the later ones out of date. The fields are left alone, so typing is not
   // interrupted; the status, the run button and the results are drawn again.
   function refreshStatus() {
-    renderRail(); renderTop(); renderFoot(); renderInspector();
+    if (waits('status', refreshStatus)) return;
+    const at = document.activeElement, named = at && at.closest('#topbar, #taskbar, #rail') && ['data-top', 'data-item', 'data-level', 'data-go'].find(k => at.hasAttribute(k));
+    renderRail(); renderTop(); WAY.bar(); renderFoot(); renderInspector();
+    if (named && !document.contains(at)) { const b = document.querySelector(`#topbar [${named}="${CSS.escape(at.getAttribute(named))}"], #taskbar [${named}="${CSS.escape(at.getAttribute(named))}"], #rail [${named}="${CSS.escape(at.getAttribute(named))}"]`); if (b) b.focus({ preventScroll: true }); }
     const cev = $('#canvas-ev'); if (cev && $('#canvas')) cev.innerHTML = evidenceLine(evidenceFor($('#canvas').dataset.canvasOf));
     if (S.project && view.startsWith('mod:')) { renderMain(true); return; }      // the land left, the map and the cost follow at once; what is being typed stays
     if (!S.project || !STEP[view] || view === 'buildings' || view === 'home') return;
@@ -3109,12 +3119,19 @@
     const paths = Object.keys(values).flatMap(k => values[k] && typeof values[k] === 'object' && !Array.isArray(values[k]) ? [k, ...Object.keys(values[k]).map(j => `${k}.${j}`)] : [k]), d = DRAFT[view] || {};
     return paths.map(k => { const sel = `[data-s="${section}"][data-k="${k}"]`; delete d[sel]; return sel; });
   }
+  // A value that was typed is sent by the press on the next button. A run that this button starts waits for it, and does not start with the old value when it is refused.
+  let saving = null, refused = { at: -1, said: '' };
   async function saveSettings(section, values, redraw, undoing) {
+    const mine = saving = Promise.all([saving, putSettings(section, values, redraw, undoing)]).then(said => said.find(x => x) || '');
+    try { await mine; } finally { if (saving === mine) saving = null; }
+  }
+  async function putSettings(section, values, redraw, undoing) {
     const was = S.project && !undoing ? before(section, values) : null;
     try { S = await api('/api/settings', { section, values }); }
     catch (e) {                                                       // the field shows what is stored again
       saved(section, values).forEach(sel => { const el = document.activeElement; if (el && el.matches && el.matches(sel)) el.value = el.defaultValue; });
-      toast(e.message, true); render(true); return;
+      refused = { at: Date.now(), said: e.message };
+      toast(e.message, true); render(true); return e.message;
     }
     saved(section, values);
     if (was && JSON.stringify(was) !== JSON.stringify(values)) { UNDO.push({ folder: S.project.folder, section, values: was }); if (UNDO.length > 40) UNDO.shift(); }
@@ -3504,6 +3521,7 @@
       return;
     }
     if (el.dataset.loss !== undefined) {
+      delete (DRAFT[view] || {})['#' + el.id];       // sent now: when it is refused or undone, the field shows what is stored
       const losses = (S.project.layout.losses || []).map((x, i) => i === Number(el.dataset.loss) ? { ...x, pct: el.value === '' ? 0 : Number(el.value) } : x);
       saveSettings('layout', { losses }, true);
       return;

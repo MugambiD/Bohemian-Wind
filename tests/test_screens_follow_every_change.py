@@ -115,3 +115,51 @@ def test_the_page_on_which_a_cost_is_typed_shows_what_it_gives(made, tmp_path):
         assert said[0] != said[1]
         assert page.evaluate("() => document.activeElement.matches('main input')"), "the next field has lost the cursor"
         assert not page.faults
+
+
+def test_the_bar_of_the_task_follows_a_value_that_is_typed(made, tmp_path):
+    """Each page of a task has a mark in the bar above: run, out of date. On 1 January 2027 a tariff was typed and typed back, and the yearly cash flow stood there as out of
+    date until another page was opened."""
+    shutil.copytree(made, tmp_path / "Demo Ridge")
+    with on_screen.Program(tmp_path / "user", tmp_path / "Demo Ridge") as run, on_screen.browser() as b:
+        page = on_screen.page_of(b, run.url, 1536, 864)
+        on_screen.go(page, "layout")
+        page.wait_for_selector("#runbar button")
+        page.evaluate("() => document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+        mark = lambda: page.locator("#taskbar [data-item='layout'] .dot").get_attribute("class")          # noqa: E731
+        box, was = page.locator("main [data-k='n_turbines']").first, mark()
+        kept = box.input_value()
+        for n, now in (("3", "dot stale"), (kept, was)):
+            box.fill(n)
+            box.press("Tab")
+            page.wait_for_function("v => document.querySelector(\"#taskbar [data-item='layout'] .dot\").className === v", arg=now, timeout=10_000)
+            assert page.evaluate("() => document.activeElement.matches('main input, main select, main button, main summary')"), "the next field has lost the cursor"
+        assert was == "dot done" and not page.faults
+
+
+def test_a_value_typed_back_is_saved_when_the_page_is_drawn_anew_before_the_field_is_left(made, tmp_path):
+    """5 turbines, then 3, then 5 again, and before the field is left an answer draws the page anew (here: the computer goes from light to dark). The field showed 5 and the
+    project kept 3: the page took the 5 for the value the field had begun with, and nothing was sent."""
+    shutil.copytree(made, tmp_path / "Demo Ridge")
+    with on_screen.Program(tmp_path / "user", tmp_path / "Demo Ridge") as run, on_screen.browser() as b:
+        page = on_screen.page_of(b, run.url, 1536, 864)
+        on_screen.go(page, "layout")
+        page.wait_for_selector("#runbar button")
+        page.wait_for_load_state("networkidle")                  # the page is drawn anew when the last of its answers comes
+        page.wait_for_timeout(500)
+        page.evaluate("() => document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+        box, asked = page.locator("main [data-k='n_turbines']").first, lambda: run.ask("state")["project"]["layout"]["n_turbines"]
+        kept = box.input_value()
+        box.fill("3")
+        box.press("Tab")
+        on_screen.until(lambda: asked() == 3 or page.wait_for_timeout(50), 10, "the number was not saved")
+        page.wait_for_timeout(1000)
+        assert box.evaluate("e => e.defaultValue") == kept, "the page was drawn anew already: this test shows nothing"
+        box.fill(kept)
+        page.evaluate("() => { document.querySelector(\"main [data-k='n_turbines']\").before_ = true; }")
+        page.emulate_media(color_scheme="dark")
+        page.wait_for_function("() => !document.querySelector(\"main [data-k='n_turbines']\").before_", timeout=10_000)
+        assert box.input_value() == kept and box.evaluate("e => e === document.activeElement")
+        box.press("Tab")
+        on_screen.until(lambda: str(asked()) == kept or page.wait_for_timeout(50), 10, "the field shows one number, and the project has another")
+        assert not page.faults
