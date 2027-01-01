@@ -38,6 +38,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - ***Alternatives side by side* takes the lengths of the roads and cables that were laid out** for a layout, where *From the layout to its cost* has run for it. Where nobody has laid them out the table says "rough lengths". **This changes the costs of these alternatives.**
 - **A cost that changes puts no energy out of date.** The first cost of energy beside a layout follows a changed amount, life or return at once. The layout used to ask for a new run.
 - **The project file of an earlier version is kept** beside the new one, as `project as 0.8.0-dev left it.json`, before the first change is written.
+- ***From the layout to its cost* takes less than half the time.** The roads are searched only as far as the turbine that comes next, a crane pad is looked at only where its slopes run, and the bill of quantities takes the volumes that the earthworks have just worked out. The cells, the checks and the figures are the same. *Noise and shadow flicker* takes about half the time too, because it looks only at the minutes when the sun can stand behind a rotor.
 - **After a small change, *From the layout to its cost* is quick.** It takes from its last run every stage that is asked the very same: a new cost or tariff needs no new search for the roads. The record of a stage says from which run it was taken.
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 

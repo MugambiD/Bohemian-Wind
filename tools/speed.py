@@ -67,11 +67,20 @@ def part_open(p: Path, n: int) -> None:
         say("Saving a project", s=s)
 
 
+def nothing_kept() -> None:
+    """A stage that was asked the very same before is taken from there, and so are the volumes worked out last. What is timed here is the work itself."""
+    from bohemian_wind import standing
+    from bohemian_wind.toolbox import earthworks
+    standing.answered = lambda *a, **k: None
+    earthworks._LAST.clear()
+
+
 def part_chain(p: Path, n: int) -> None:
     from bohemian_wind import toolbox, workflows
     from bohemian_wind.project import Project
     inputs = workflows.again(Project.open(p), "design_chain")
     for i in range(n):
+        nothing_kept()
         c0 = processor_s()
         t, rec = timed(lambda: toolbox.run("design_chain", inputs, out=p / "tools" / f"design_chain_20990101-{i:06d}", log=quiet))
         say("From the layout to its cost", s=t, processor_s=processor_s() - c0, peak_mb=peak_mb(), headline=rec["result"]["headline"],
@@ -106,6 +115,7 @@ def part_update(p: Path, n: int) -> None:
         for s in STEPS:
             if project.status(s) != "done":
                 each[s] = timed(lambda: project.run(s, log=quiet))[0]                                                # noqa: B023
+        nothing_kept()
         inputs = workflows.again(project, "design_chain")
         each["design_chain"] = timed(lambda: toolbox.run("design_chain", inputs, out=p / "tools" / f"design_chain_20990201-{i:06d}", log=quiet))[0]    # noqa: B023
         say("Update after one change", s=time.perf_counter() - t0, each={k: round(v, 1) for k, v in each.items()}, peak_mb=peak_mb())
