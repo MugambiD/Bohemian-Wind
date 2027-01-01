@@ -331,29 +331,29 @@
     const drafts = LY.sets;
     const rows = LY.kept.map(k => [`${esc(k.name)}${k.screened ? '' : ' <small>(kept without the screening)</small>'}<br><button class="btn" type="button" data-lay="use" data-name="${esc(k.name)}">Use its positions</button>`, num(k.turbines, 0), num(k.p50_gwh, 1)]);
     const c = LY.compare;
-    const cmp = c ? `<div class="compare"><p class="note"><strong>${esc(c.headline)}</strong></p>
+    const cmp = c ? card(`Comparison <small>${esc(c.a)} and ${esc(c.b)}</small>`, `<div class="compare"><p class="note"><strong>${esc(c.headline)}</strong></p>
         ${(c.warnings || []).map(w => `<p class="note">${ICON.warn}${esc(w)}</p>`).join('')}
         ${table(['', esc(c.a), esc(c.b), 'Change', 'Change, %'], Object.entries(c.rows).map(([k, r]) => [esc(k), r.a == null && r.instead && r.instead[0] ? esc(r.instead[0]) : num(r.a, 2), r.b == null && r.instead && r.instead[1] ? esc(r.instead[1]) : num(r.b, 2), r.change == null ? '–' : (r.change > 0 ? '+' : '') + num(r.change, 2), r.change_pct == null ? '–' : (r.change_pct > 0 ? '+' : '') + num(r.change_pct, 2)]), [1, 2, 3, 4])}
         ${table(['Turbine', 'Moved, m', `Wake loss, %: ${esc(c.a)}`, esc(c.b), `Net, MWh: ${esc(c.a)}`, esc(c.b), 'Change, MWh'], c.turbines.map(t => [esc(t.id), t.in !== 'both' ? esc(t.in) : (t.moved ? num(t.moved_m, 0) : '–'), num(t.wake_loss_pct.a, 2), num(t.wake_loss_pct.b, 2), num(t.p50_mwh.a, 0), num(t.p50_mwh.b, 0), t.p50_mwh.change == null ? '–' : (t.p50_mwh.change > 0 ? '+' : '') + num(t.p50_mwh.change, 0)]), [1, 2, 3, 4, 5, 6])}
-        <div class="links" style="margin-top:12px">${(c.files || []).map(f => `<a class="btn" href="${fileUrl(f)}">${f.endsWith('.csv') ? 'Download the table' : 'Download the one-page comparison'}</a>`).join('')}</div></div>` : '';
+        <div class="links" style="margin-top:12px">${(c.files || []).map(f => `<a class="btn" href="${fileUrl(f)}">${f.endsWith('.csv') ? 'Download the table' : 'Download the one-page comparison'}</a>`).join('')}</div></div>`) : '';
     return card('Alternative layouts', `<p class="hint">Keep the layout you have, copy it, move turbines, run Layout and energy, then Noise and shadow flicker again, and set the two side by side. The earlier layout stays as it was.</p>
       ${used ? `<p class="note">The layout now takes the positions of <strong>${esc(used.name)}</strong> as given. <button class="btn" type="button" data-lay="design">Let the program place the turbines again</button></p>` : ''}
       <div class="field"><label for="ly-name">Name</label><div class="with-btn"><input id="ly-name" type="text" placeholder="Layout A" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-lay="save"${done ? '' : ' disabled'}>Keep this layout</button></div>
         <small>${done ? 'Keeps the positions, the energy and the screening as they stand now.' : 'Run Layout and energy first: there is no up-to-date layout to keep.'}</small></div>
       ${LY.kept.length ? table(['Kept layout', 'Turbines', 'Net P50, GWh'], rows, [1, 2]) : ''}
       ${drafts.length ? `<details class="more"${drafts.some(x => !x.kept) ? ' open' : ''}><summary>Copy a layout and move turbines</summary>
-        <div class="row2"><div class="field"><label for="ly-from">Copy</label><select id="ly-from">${opt(drafts)}</select></div>
+        <div class="row2 lay-row"><div class="field"><label for="ly-from">Copy</label><select id="ly-from">${opt(drafts)}</select></div>
           <div class="field"><label for="ly-new">as</label><div class="with-btn"><input id="ly-new" type="text" placeholder="Layout B" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-lay="duplicate">Copy</button></div></div></div>
-        <div class="row2"><div class="field"><label for="ly-set">Move a turbine of</label><select id="ly-set" data-lay-set="1">${opt(drafts, laySet)}</select></div>
+        <div class="row2 lay-row"><div class="field"><label for="ly-set">Move a turbine of</label><select id="ly-set" data-lay-set="1">${opt(drafts, laySet)}</select></div>
           <div class="field"><label for="ly-turbine">Turbine</label><select id="ly-turbine">${((drafts.find(x => x.key === laySet) || drafts[0]).turbines).map(t => `<option>${esc(t)}</option>`).join('')}</select></div></div>
-        <div class="row2"><div class="field"><label for="ly-east">To the east, m</label><input id="ly-east" type="number" step="any" placeholder="0"><small>Negative is to the west.</small></div>
+        <div class="row2 lay-row"><div class="field"><label for="ly-east">To the east, m</label><input id="ly-east" type="number" step="any" placeholder="0"><small>Negative is to the west.</small></div>
           <div class="field"><label for="ly-north">To the north, m</label><input id="ly-north" type="number" step="any" placeholder="0"><small>Negative is to the south.</small></div></div>
         <div class="links"><button class="btn" type="button" data-lay="move">Move it</button><button class="btn" type="button" data-lay="use-set">Use these positions for the layout</button></div>
         <small>The positions are a GeoJSON file of points in the project's layouts folder: a GIS program can move them too.</small></details>` : ''}
-      ${LY.kept.length >= 2 ? `<div class="row2"><div class="field"><label for="ly-a">Compare</label><select id="ly-a">${opt(LY.kept, LY.kept[0].name)}</select></div>
+      ${LY.kept.length >= 2 ? `<div class="row2 lay-row lay-compare-pick"><div class="field"><label for="ly-a">Compare</label><select id="ly-a">${opt(LY.kept, LY.kept[0].name)}</select></div>
           <div class="field"><label for="ly-b">with</label><select id="ly-b">${opt(LY.kept, LY.kept[LY.kept.length - 1].name)}</select></div></div>
-        <div class="links"><button class="btn" type="button" data-lay="compare">Compare the two</button></div>` : ''}
-      ${cmp}`);
+        <div class="links"><button class="btn" type="button" data-lay="compare">Compare the two</button></div>` : ''}`)
+      + cmp;
   }
   function expectedCard() {
     const E = S.project.environment, sun = E.sunshine_share;
