@@ -207,7 +207,8 @@ def test_the_streets_show_when_they_are_switched_on_and_a_refusal_is_said_in_wor
         said = page.inner_text(".bm-sheet")
         assert "the OpenStreetMap Foundation (tile.openstreetmap.org)" in said and "the area you look at" in said and tiles.asked == []      # nothing goes out before the word is given
         page.click('.bm-sheet [type="submit"]')
-        on_screen.until(lambda: page.evaluate("() => [...document.querySelectorAll('.bm-tile .leaflet-tile')].filter(i => i.complete && i.naturalWidth).length") >= 4, 20, "the street pictures")
+        loaded = "() => { const t = [...document.querySelectorAll('.bm-tile .leaflet-tile')]; return t.length >= 4 && t.every(i => i.complete && i.naturalWidth); }"
+        on_screen.until(lambda: page.evaluate(loaded), 30, "the street pictures")                     # all of them: one that is not there yet when the page is left is asked for later
         n = len(tiles.asked)
         assert n >= 4 and all(a["headers"]["user-agent"] == f"Bohemian-Wind/{__version__} (+https://github.com/MugambiD/Bohemian-Wind)" for a in tiles.asked)
         shown = page.evaluate("() => document.querySelectorAll('.bm-tile .leaflet-tile').length")
@@ -223,7 +224,6 @@ def test_the_streets_show_when_they_are_switched_on_and_a_refusal_is_said_in_wor
         page.reload()
         page.wait_for_selector("#main .page, #main .home")
         page.evaluate(HOOK)
-        loaded = "() => { const t = [...document.querySelectorAll('.bm-tile .leaflet-tile')]; return t.length >= 4 && t.every(i => i.complete && i.naturalWidth); }"
         on_screen.until(lambda: page.evaluate(loaded), 20, "the street pictures of the overview")      # it has a small map of its own, which asks for pictures of its own
         n = len(tiles.asked)
         drawn(page, "mod:land")

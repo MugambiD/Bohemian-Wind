@@ -108,7 +108,8 @@ def test_it_is_searched_and_read_on_a_screen_and_on_a_phone(page, tmp_path):
             p.fill("#q", "break-even tariff")
             assert p.locator("#found li").count() >= 3
             p.locator("#found a", has_text="Cost of energy and break-even tariff").first.click()
-            assert p.locator("#tool-project_economics").is_visible() and p.locator("article:visible").count() == 1 and p.input_value("#q") == ""
+            p.wait_for_selector("#tool-project_economics", state="visible")                      # the page turns a moment after the click
+            assert p.locator("article:visible").count() == 1 and p.input_value("#q") == ""
             p.fill("#q", "zzzz")
             assert "Nothing found" in p.locator("#found").inner_text()
             p.goto(f.as_uri() + "#workflow")
