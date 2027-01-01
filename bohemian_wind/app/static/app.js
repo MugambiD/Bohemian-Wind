@@ -2991,6 +2991,7 @@
   const painted = () => new Promise(done => { const t = setTimeout(done, 80); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); done(); }, 0)); });
   async function begin(ask, steps, tool = null) {
     const mine = job = { id: '', starting: true, status: 'running', steps, titles: null, tool, current: null, done: [], log: [] };
+    SM.cancelAsked = false;                                                          // a stop was for the run before
     logLines = []; heard = Date.now(); freshStops(); render(true); column().scrollTop = 0;       // the work goes on at the top of the page
     await painted();
     let got;
@@ -3021,14 +3022,17 @@
     try { await begin(() => api('/api/run', { steps }), steps); } catch (e) { toast(e.message, true); }
   }
 
-  async function poll() {
-    if (!job) return;
+  // Follows one run to its end. Another one may have been started before the last answer about this one is here: that one has its own follower, and is left alone.
+  let follower = 0;
+  async function poll(me = ++follower) {
+    const asked = job, again = ms => setTimeout(() => poll(me), ms);
+    if (!asked || !asked.id || me !== follower) return;
     let j;
     try { j = await api(`/api/job?id=${job.id}&since=${logLines.length}`, undefined, 15000); } catch (e) {
-      if (!e.other) setTimeout(poll, 3000);                    // a computer at full work can leave a question unanswered: ask again (one that has ended: whoIsThere)
+      if (!e.other) again(3000);                               // a computer at full work can leave a question unanswered: ask again (one that has ended: whoIsThere)
       return;
     }
-    if (!job) return;                                          // the program ended meanwhile
+    if (job !== asked || me !== follower) return;              // the program ended meanwhile, or another run has begun
     if (j.status === 'gone') { job = null; S = await api('/api/state'); render(true); return; }
     logLines.push(...j.log);
     const moved = j.current !== job.current || j.done.length !== job.done.length;
@@ -3041,11 +3045,12 @@
           const box = $('#w-log');
           if (box) { box.innerHTML = logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join(''); box.scrollTop = box.scrollHeight; }
         }
-      } finally { setTimeout(poll, 600); }
+      } finally { again(600); }
       return;
     }
-    try { S = await api('/api/state'); } catch (e) { if (!e.other) setTimeout(poll, 3000); return; }       // it has ended, and the window has to hear how
+    try { S = await api('/api/state'); } catch (e) { if (!e.other) again(3000); return; }       // it has ended, and the window has to hear how
     if (REP) REP.stamp = '';                        // a run can make a report possible (a site check, a model comparison): read the list again
+    if (job !== j) { if (j.status === 'error' && j.kind !== 'cancelled') toast(j.error, true); if (j.tool) loadMore(); render(true); return; }      // another run was started while that answer was on its way
     if (j.tool) {
       if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, kind: j.kind || '', log: logLines.slice(-14) }; toast(j.kind === 'cancelled' ? 'Stopped. Earlier runs are as they were.' : 'The tool did not finish.', j.kind !== 'cancelled'); }
       else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.${j.kept ? ' ' + j.kept : ''}`); loadMore(); }
@@ -3062,7 +3067,8 @@
         else { try { toolResult = await api('/api/toolrun', { folder: toolResult.folder }); } catch (e) { /* the page keeps the run it shows */ } }
       }
       counted = '';
-      job = null; SM.cancelAsked = false; quietBar(); render(true);
+      if (job === j) job = null;
+      SM.cancelAsked = false; quietBar(); render(true);
       return;
     }
     if (j.status === 'error') {
