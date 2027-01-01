@@ -263,6 +263,15 @@ def keep_in(project_folder, key: str) -> str:
     return "kept"
 
 
+def file_of(project_folder, key: str) -> Path | None:
+    """The file that holds the library turbine of a project's layout: the project's own copy, or the one in the library on this computer."""
+    m = IN_PROJECT.search(str(key or ""))
+    if not m:
+        return None
+    name = f"v{int(m.group(2)):03d}.json"
+    return next((f for f in (Path(project_folder) / CARRIED / m.group(1) / name, home() / m.group(1) / name) if f.is_file()), None)
+
+
 def where(project_folder, key: str) -> dict:
     """Where the turbine of a project's layout is found: {"in_library", "in_project", "private", "name"}, for the screen."""
     m = IN_PROJECT.search(str(key or ""))

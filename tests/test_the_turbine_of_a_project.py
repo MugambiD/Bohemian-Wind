@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 pytest.importorskip("py_wake")
 
-from bohemian_wind import demo, mapdata, reporting, toolbox  # noqa: E402
+from bohemian_wind import demo, mapdata, reporting, standing, toolbox  # noqa: E402
 from bohemian_wind.energy import budget  # noqa: E402
 from bohemian_wind.project import Project, ProjectError  # noqa: E402
 from bohemian_wind.turbines import invented, library  # noqa: E402
@@ -206,3 +206,19 @@ def test_a_layout_of_an_earlier_version_names_its_turbine_too(made, tmp_path):
     got = Project.open(copy).result("layout")
     assert got["warnings"][0] == f"This layout was worked out with {e.turbine.name} from the turbine library on this computer (version 1, Normal mode; source: public). It runs up to 30 m/s."
     assert budget.GENERIC_CURVE not in got["uncertainty"]["terms_energy_pct"] and list(got["uncertainty"]["terms_energy_pct"].values()) == list(lay["uncertainty"]["terms_energy_pct"].values())
+
+
+def test_a_project_that_gets_its_copy_of_the_turbine_has_the_same_turbine_as_before(made, tmp_path, monkeypatch):
+    """A project from before projects carried their turbine gets its copy with the next run. What was worked out before it was then out of date because "the turbine and its
+    hub height has changed", and nobody had changed it."""
+    p, e, root = made
+    monkeypatch.setenv(library.ENV, str(root / "library"))
+    shutil.copytree(p.folder, tmp_path / "older")
+    q = Project.open(tmp_path / "older")
+    carried = standing.Now(q).part("turbine")
+    shutil.rmtree(q.folder / library.CARRIED)
+    library._CARRIED.clear()
+    assert carried and standing.Now(Project.open(q.folder)).part("turbine") == carried
+    assert standing.has_changed("turbine") == "The turbine and its hub height have changed since."
+    monkeypatch.setenv(library.ENV, str(tmp_path / "another library"))
+    assert standing.Now(Project.open(q.folder)).part("turbine") != carried, "a turbine that nobody holds cannot be called the same"

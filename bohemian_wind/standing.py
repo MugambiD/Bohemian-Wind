@@ -142,9 +142,9 @@ def _turbine(p, lay) -> dict | None:
     t = (lay or {}).get("turbine")
     if not isinstance(t, dict):
         return None
-    own = p.folder / "turbines"
-    curve = [file_mark(f) for f in sorted(own.rglob("*.json"))] if t.get("library") and own.is_dir() else None
-    return {**{k: t.get(k) for k in ("name", "rated_kw", "rotor_m", "hub_m", "cut_in", "cut_out", "library")}, "curve": curve}
+    from .turbines import library  # noqa: PLC0415
+    f = library.file_of(p.folder, t.get("library"))                    # the same turbine, whether the project carries its copy yet or not
+    return {**{k: t.get(k) for k in ("name", "rated_kw", "rotor_m", "hub_m", "cut_in", "cut_out", "library")}, "curve": [file_mark(f)] if f else None}
 
 
 def _positions(p, lay) -> list | None:
@@ -757,7 +757,7 @@ def _name(rec: dict) -> str:
     return f"{rec.get('folder')}|{rec.get('at')}|{rec.get('tool')}"
 
 
-PLURAL = ("records", "positions", "homes", "parcels", "pricing", "noise_rules", "scenarios", "siting", "money", "map_settings", "terms", "lengths")
+PLURAL = ("turbine", "records", "positions", "homes", "parcels", "pricing", "noise_rules", "scenarios", "siting", "money", "map_settings", "terms", "lengths")
 NOT_BY_THE_CLOCK = ("land_left", "money", "pricing", "cost", "under", "terms", "lengths", "evidence", "homes", "closed", "shut", "parcels", "siting", "noise_rules", "register", "scenarios", "ground", "place", "map_settings")
 CHAIN_STEP = ("layout",)
 # the files that the chain writes itself, and the stages they come from
