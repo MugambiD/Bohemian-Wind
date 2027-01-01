@@ -49,6 +49,13 @@ def _of(project, lay: dict, name: str, screening: dict | None, k: dict | None) -
     if p90 is None:
         says["p90_gwh"] = instead or "not worked out"
     c = record.figure(project, lay if k or name != IN_USE else None, name if k else "") or {}
+    if not c.get("km") or "road" not in c["km"]:                  # nobody has given a cost table: the lengths are there all the same
+        try:
+            q, how, _ = record.quantities(project, lay, own=not k and name == IN_USE)
+            on = {"on": f"{c['on']}, on {c['lengths']}"} if c.get("km") else {}
+            c = {**c, **on, "lengths": how, "km": {n: float(q[n].value) for n in ("road", "cable", "line") if n in q}}
+        except (ValueError, OSError, KeyError):
+            pass
     for q, label in (("road", "road_km"), ("cable", "cable_km"), ("line", "line_km")):
         v[label] = (c.get("km") or {}).get(q)
     v.update(capital=c.get("capital"), cost_of_energy=c.get("cost_of_energy"), irr_pct=c.get("irr_pct"))
@@ -147,7 +154,7 @@ def _mind(a: dict, b: dict, A: dict, B: dict, name_a: str) -> list:
     if A["electrical"] != B["electrical"]:
         out.append(f"One of the two holds the electrical loss of its own cables and line, the other the one that the table assumes. That is part of the difference to {name_a}.")
     if A["lengths"] and B["lengths"] and A["lengths"] != B["lengths"]:
-        out.append(f"Its costs stand on {B['lengths']} of roads and cables, those of {name_a} on {A['lengths']}.")
+        out.append(f"Its roads and cables are {B['lengths']}, those of {name_a} are {A['lengths']}.")
     if A["noise_limit_dba"] and B["noise_limit_dba"] and A["noise_limit_dba"] != B["noise_limit_dba"]:
         out.append(f"Its homes were screened at {B['noise_limit_dba']:g} dB(A), those of {name_a} at {A['noise_limit_dba']:g}.")
     return out

@@ -92,6 +92,18 @@ def test_the_parts_of_a_change_add_up_to_it(project):
     assert t[A]["why"] == t[A]["changed"] == [] and t[B]["changed"]
 
 
+def test_the_lengths_are_there_without_a_cost_table(project):
+    """Until the consolidation of January 2027 roads, cables and line had no figure before somebody had given prices."""
+    with_costs = by_name(comparison.table(project))
+    project.update("economics", {"costs": None})
+    project.save()
+    without = by_name(comparison.table(Project.open(project.folder)))
+    for name in (A, B):
+        assert without[name]["values"]["cost_of_energy"] is None and without[name]["lengths"] == with_costs[name]["lengths"] == record.ROUGH
+        for km in ("road_km", "cable_km"):
+            assert without[name]["values"][km] == with_costs[name]["values"][km] > 0
+
+
 def test_nothing_is_ranked_and_no_layout_is_recommended(project):
     t = comparison.table(project)
     said = json.dumps(t) + " ".join(comparison.words(t))
