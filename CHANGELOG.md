@@ -47,6 +47,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **The page *Costs* follows what you type on it.** A changed tariff, return or amount left the cost of energy and the return above it as they were until another page was opened.
 - **A turbine that you have moved stays where you put it while the new layout is worked out.** It went back to its old place until the result came, as if the move had been lost.
 - **The turbine is no longer named as changed when nobody changed it.** In a project of an earlier version the first new run of the layout put the results that rest on it out of date for that reason too.
+- **`bohemian-wind bench` says how much memory it took on Windows too.**
 - **The words of a tick box stand below it** in the narrow column beside a map. They were squeezed into half of it.
 - **The overview opens for every task when something is out of date.** For a task with a comparison or a tool on its list, such as the one of the demonstration in Nepal, it stopped with an error after the first changed setting, and the window did not come back when it was opened again.
 - **A page that cannot be drawn says so,** and every other page opens. One such page used to leave the whole window empty.

@@ -44,7 +44,9 @@ def peak_memory_mb() -> float | None:
                             ("PeakPagefileUsage", ctypes.c_size_t)]
             pmc = PMC()
             pmc.cb = ctypes.sizeof(PMC)
-            ok = ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb)
+            me, ask = ctypes.WinDLL("kernel32").GetCurrentProcess, ctypes.WinDLL("psapi").GetProcessMemoryInfo
+            me.restype, ask.argtypes = wintypes.HANDLE, (wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD)      # a handle is as wide as an address: without this Windows refuses it
+            ok = ask(me(), ctypes.byref(pmc), pmc.cb)
             return round(pmc.PeakWorkingSetSize / 2 ** 20, 1) if ok else None
         import resource  # noqa: PLC0415
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 
 from bohemian_wind import bench
 
@@ -12,7 +13,7 @@ def test_the_quick_bench_times_start_up_and_the_measurement_step_and_says_what_i
     assert 0 < s["start_to_first_page"] <= s["start_to_first_state"] < 60
     assert s["make_demo_project"] > 0 and s["step_data"] > 0 and "step_map" not in s
     assert rec["records_per_second"] > 0 and rec["computer"]["cores"] >= 1 and rec["computer"]["python"]
-    assert rec["peak_memory_mb"] is None or rec["peak_memory_mb"] > 10
+    assert (rec["peak_memory_mb"] or 0) > 10 or sys.platform not in ("win32", "linux", "darwin"), "the system knows it, and the program did not ask it rightly (on Windows until 1 January 2027)"
     assert any("Quick" in n for n in rec["notes"]) and "bankable" in rec["notice"]
     out = bench.text(rec)
     assert "start to first page" in out and "mast records per second" in out
