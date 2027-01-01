@@ -1313,7 +1313,7 @@
           <button class="btn quiet small" type="button" data-scn="choose" data-name="${esc(r.name)}" aria-pressed="${x.chosen}" title="A mark of your own: no figure changes, and the reports name it as chosen by you">${x.chosen ? 'Take the mark off' : 'Mark as chosen'}</button>
           <button class="btn quiet small" type="button" data-scn="rename-open" data-name="${esc(r.name)}">Rename</button>${r.current ? '' : `<button class="btn quiet small" type="button" data-scn="delete" data-name="${esc(r.name)}">Delete</button>`}</div>
           ${SC.rename === r.name ? `<div class="with-btn"><input id="scn-rename" type="text" value="${esc(r.name)}" aria-label="New name for ${esc(r.name)}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="rename" data-name="${esc(r.name)}">Save name</button></div>` : ''}`
-          : '<small>Not kept yet: keep it below to have it here for good.</small>'}</th>`; }).join('');
+          : '<small>Not kept yet: keep it above to have it here for good.</small>'}</th>`; }).join('');
     const cell = (x, r) => { const v = x.values[r.key], w = x.says[r.key], b = base.values[r.key], land = r.key.startsWith('land:');
       if (v == null) return `<td class="num"><small>${esc(w || '–')}</small></td>`;
       const diff = x === base || b == null || Math.abs(v - b) < 0.5 * 10 ** -r.digits ? '' : `<small class="diff">${signed(v - b, r.digits)}</small>`;
@@ -2491,7 +2491,7 @@
     if (!LIVE.m || !hole) return;
     if (hole !== LIVE.m.el) hole.replaceWith(LIVE.m.el);
     if (SM.m !== LIVE.m) { if (SM.m) dropMap(); SM.m = LIVE.m; SM.map = LIVE.m.map; SM.data = LIVE.data; }
-    if (more && LIVE.page !== view + '|earlier') { left(view); LIVE.m.turn(LIVE.data, { ...mapSays(), ...more }); LIVE.page = view + '|earlier'; }
+    if (more && LIVE.page !== view + '|earlier') { left(view); LIVE.m.turn(LIVE.data, { ...mapSays(), ...more }); LIVE.page = view + '|earlier'; if (view === 'layout' && SM.draft) pulled(); }
     SM.sig = 'earlier'; LIVE.m.list($('#sm-layers'));
     if (!LIVE.m.el.querySelector('.map-wait')) LIVE.m.el.insertAdjacentHTML('beforeend', '<p class="map-wait" role="status">Bringing the map up to date ...</p>');
   }
@@ -2631,6 +2631,8 @@
     smButtons(); drawPreview();
     applySelection('render');
   }
+  // the turbines that were pulled stand where the user put them, also on the map of a moment ago: a run of some minutes must not look as if the move was lost
+  const pulled = () => SM.markers.filter(mk => { const q = SM.draft.pos[mk.id]; if (!q || (Math.abs(q[0] - mk.lat) <= 1e-7 && Math.abs(q[1] - mk.lon) <= 1e-7)) return false; mk.marker.setLatLng(q); if (mk.circle) mk.circle.setLatLng(q); const e = mk.marker.getElement(); if (e) e.classList.add('moved'); return true; }).length > 0;
   // A draft outlives the map being drawn again, and stands only on the map of the layout: every other page shows the turbines of the completed run.
   // A run that finishes clears it only when it was run for these very positions: after a later drag, the finished result is for the earlier edit
   // and the newer one stays a draft.
@@ -2638,7 +2640,7 @@
     const ran = SM.runRev; SM.runRev = null; SM.moved = false;
     if (SM.draft && (ran === null || SM.draft.rev > ran || (stepOf('layout') || {}).status !== 'done')) {
       SM.late = ran !== null && SM.draft.rev > ran;
-      SM.markers.forEach(mk => { const q = SM.draft.pos[mk.id]; if (q && (Math.abs(q[0] - mk.lat) > 1e-7 || Math.abs(q[1] - mk.lon) > 1e-7)) { mk.marker.setLatLng(q); if (mk.circle) mk.circle.setLatLng(q); mk.marker.getElement().classList.add('moved'); SM.moved = true; } });
+      SM.moved = pulled();
       (SM.draft.added || []).forEach(a => { smAddMarker(a.id, a.lat, a.lon); SM.moved = true; });      // turbines added on the map stay a draft too
       if (SM.moved) { if (SM.preview && SM.previewOf === SM.stamp + SM.rev) markPreview(); else previewNow(); } else { SM.draft = null; SM.preview = null; SM.late = false; }
     } else { SM.draft = null; SM.preview = null; SM.late = false; }
@@ -3074,7 +3076,7 @@
   function refreshStatus() {
     renderRail(); renderTop(); renderFoot(); renderInspector();
     const cev = $('#canvas-ev'); if (cev && $('#canvas')) cev.innerHTML = evidenceLine(evidenceFor($('#canvas').dataset.canvasOf));
-    if (S.project && view === 'mod:land') { renderMain(true); return; }      // the land left and the map follow a rule at once; what is being typed stays
+    if (S.project && view.startsWith('mod:')) { renderMain(true); return; }      // the land left, the map and the cost follow at once; what is being typed stays
     if (!S.project || !STEP[view] || view === 'buildings' || view === 'home') return;
     const st = stepOf(view), bar = $('#runbar'), sum = $('#settings-sum'), res = $('#results');
     if (bar) {      // the status line is updated in place, so that a screen reader announces the change

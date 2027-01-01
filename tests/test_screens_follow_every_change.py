@@ -93,3 +93,25 @@ def test_every_screen_says_the_same_as_when_it_is_loaded_anew(made, tmp_path, ch
         wrong = {v: [x for x in difflib.ndiff(after[v], anew[v]) if x[0] in "+-"] for v in VIEWS}
         assert after != before and not {v: x for v, x in wrong.items() if x}, wrong
         assert not page.faults
+
+
+def test_the_page_on_which_a_cost_is_typed_shows_what_it_gives(made, tmp_path):
+    """The test above leaves the page and comes back to it. On the laptop, on 1 January 2027, the tariff was typed under Costs, and the return above it stayed the old one
+    until another page was opened."""
+    shutil.copytree(made, tmp_path / "Demo Ridge")
+    with on_screen.Program(tmp_path / "user", tmp_path / "Demo Ridge") as run, on_screen.browser() as b:
+        page = on_screen.page_of(b, run.url, 1536, 864)
+        on_screen.go(page, "mod:economics")
+        page.wait_for_selector("main [data-fold='costs']")
+        if not page.locator("main [data-fold='costs']").evaluate("e => e.open"):
+            page.click("main [data-fold='costs'] > summary")
+        said = []
+        for cost in ("1000000", "1500000"):
+            box = page.locator("main [data-k='costs.capex_per_mw']").first
+            box.fill(cost)
+            box.press("Tab")
+            on_screen.appears(page, run, "w => { const t = document.querySelector('main .tiles'); return t && /Cost of energy/.test(t.innerText) && t.innerText !== w; }", 30, arg=said[-1] if said else "")
+            said.append(page.inner_text("main .tiles"))
+        assert said[0] != said[1]
+        assert page.evaluate("() => document.activeElement.matches('main input')"), "the next field has lost the cursor"
+        assert not page.faults

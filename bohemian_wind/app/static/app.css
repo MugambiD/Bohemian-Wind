@@ -553,7 +553,10 @@ ol.steps li strong { color: var(--ink); }
 .tool-page header .step a { color: inherit; }
 .toolform, .toolwork, .tool-page > .workcard { max-width: 760px; margin-bottom: 14px; }
 .toolform .field { margin-bottom: 12px; }
-.field.check label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+.field.check { display: block; }                /* its words below it, also in the narrow column beside a map */
+.field.check label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+.field.check input { flex: none; margin-top: 3px; }
+.field.check small { display: block; margin: 2px 0 0 31px; }
 .headline { font-size: 17px; font-weight: 700; margin: 4px 0 2px; max-width: 80ch; }
 .models-cat { margin-top: 18px; }
 .models-cat h3.fam { font-size: 14px; margin: 16px 0 8px; }

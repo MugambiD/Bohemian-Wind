@@ -107,6 +107,35 @@ def test_turbines_are_moved_on_the_map_of_the_layout_and_only_there(finished, ch
         page.context.close()
 
 
+def test_a_turbine_that_was_pulled_stands_where_it_was_put_while_the_new_layout_is_worked_out(finished, chrome, tmp_path):  # noqa: F811
+    """Once the move is saved the page asks for the map of now, and shows the one of a moment ago until it has come. On a laptop that is at full work that takes most of
+    the run, and the turbine stood at its old place again as if the move had been lost."""
+    app, page = at_work(finished, chrome, tmp_path)
+    with app:
+        drawn(page, "layout")
+        q = page.locator(".sm-turbine").nth(4).bounding_box()
+        a, b = q["x"] + q["width"] / 2, q["y"] + q["height"] / 2
+        page.mouse.move(a, b)
+        page.mouse.down()
+        page.mouse.move(a + 40, b + 20, steps=8)
+        page.mouse.up()
+        page.wait_for_selector("[data-sm='save']:not([disabled])")
+        put = page.evaluate("() => { const m = window.__map.turbines[4].marker.getLatLng(); return [m.lat, m.lng]; }")
+        page.evaluate("""() => { const real = window.fetch; window.__late = []; window.fetch = (u, o) => String(u).endsWith('/api/sitemap') && !(o && o.method === 'POST')
+            ? new Promise(ok => window.__late.push(() => ok(real(u, o)))) : real(u, o); }""")                 # the map of now lets the page wait
+        page.click("[data-sm='save']")
+        page.wait_for_function("() => window.__late.length > 0", timeout=60_000)
+        page.wait_for_selector("#sitemap .map-wait")
+        now = page.evaluate("() => { const t = window.__map.turbines[4]; return [t.marker.getLatLng().lat, t.marker.getLatLng().lng, t.marker.getElement().classList.contains('moved')]; }")
+        assert now[:2] == put and now[2], (now, put)
+        page.evaluate("() => { window.__late.forEach(f => f()); window.__late = { push: f => f() }; }")
+        page.wait_for_selector("#sm-draft", state="hidden", timeout=240_000)
+        last = page.evaluate("() => { const t = window.__map.turbines[4]; return [t.lat, t.lon]; }")
+        assert all(abs(x - y) < 1e-5 for x, y in zip(last, put)), (last, put)
+        assert not page.faults
+        page.context.close()
+
+
 def test_a_tool_with_places_of_its_own_leaves_the_map_of_the_project_whole(finished, chrome, tmp_path):  # noqa: F811
     """Found on 31 December 2026 on a new project: after a tool on files of its own the map of the layout stayed empty."""
     app, page = at_work(finished, chrome, tmp_path)

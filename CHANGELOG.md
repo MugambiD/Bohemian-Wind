@@ -44,6 +44,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed
+- **The page *Costs* follows what you type on it.** A changed tariff, return or amount left the cost of energy and the return above it as they were until another page was opened.
+- **A turbine that you have moved stays where you put it while the new layout is worked out.** It went back to its old place until the result came, as if the move had been lost.
+- **The words of a tick box stand below it** in the narrow column beside a map. They were squeezed into half of it.
 - **The overview opens for every task when something is out of date.** For a task with a comparison or a tool on its list, such as the one of the demonstration in Nepal, it stopped with an error after the first changed setting, and the window did not come back when it was opened again.
 - **A page that cannot be drawn says so,** and every other page opens. One such page used to leave the whole window empty.
 - **Every screen follows every change.** A layout that you marked as chosen, renamed or deleted stood in the table of all layouts as before until the next calculation, and the list of reports and the overview kept their open points. They are asked for again now after any change of the project.
