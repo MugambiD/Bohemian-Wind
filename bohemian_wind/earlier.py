@@ -29,7 +29,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import jsonout
+from . import jsonout, paths
 
 FOLDER = "earlier"
 WRITES = {"longterm": "longterm", "map": "maps", "layout": "layout", "environment": "environment"}      # the folder each step writes
@@ -85,7 +85,7 @@ def _set_aside(project, step: str) -> Path | None:
              "note": "An earlier result, kept because the calculation was run again. No calculation reads it."}
     (tmp / "result.json").write_text(jsonout.dumps(r, indent=1, default=str), encoding="utf-8")
     (tmp / "about.json").write_text(jsonout.dumps(about, indent=1, default=str), encoding="utf-8")
-    tmp.rename(place)
+    paths.last_name(tmp, place)
     return place
 
 

@@ -159,7 +159,7 @@ def download(url: str, dest, *, log=print, label: str = "", timeout: float = 60.
             r = _open(url, headers={"Range": f"bytes={have}-"} if have else None, timeout=timeout)
         except urllib.error.HTTPError as e:
             if e.code == 416 and have:           # nothing left to send: what arrived earlier is the whole file
-                part.replace(dest)
+                paths.last_name(part, dest)
                 return dest
             raise
         with r:
@@ -191,7 +191,7 @@ def download(url: str, dest, *, log=print, label: str = "", timeout: float = 60.
     if whole is not None and size != whole:
         raise BuildingsError(f"The download of {what} came {whole - size:,} bytes short. Get the buildings again to "
                              "carry on from there.")
-    part.replace(dest)
+    paths.last_name(part, dest)
     return dest
 
 
@@ -251,7 +251,7 @@ def manifest(cache_dir, *, log=print, today: date | None = None) -> tuple:
             except (BuildingsError, OSError, csv.Error, UnicodeDecodeError) as e:
                 failure = e
                 continue
-            new.replace(path)
+            paths.last_name(new, path)
             meta = {"url": url, "fetched": today.isoformat()}
             meta_path.write_text(json.dumps(meta), encoding="utf-8")
             break

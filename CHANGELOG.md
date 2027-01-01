@@ -45,6 +45,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed
+- **A calculation runs also when another program is looking at its last result.** A virus scan or the search of Windows often has a file open that was just written, and the program then said that the earlier result could not be set aside. It asks again for some seconds now. The same holds for downloads, baseline files and stored CFD runs.
 - **The page *Costs* follows what you type on it.** A changed tariff, return or amount left the cost of energy and the return above it as they were until another page was opened.
 - **A turbine that you have moved stays where you put it while the new layout is worked out.** It went back to its old place until the result came, as if the move had been lost.
 - **The turbine is no longer named as changed when nobody changed it.** In a project of an earlier version the first new run of the layout put the results that rest on it out of date for that reason too.

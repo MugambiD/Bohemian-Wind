@@ -225,3 +225,86 @@ def test_the_page_is_told_and_told_when_it_is_over(site, tmp_path, monkeypatch):
         assert "Another program has the project file open" in app.state()["project"]["held"]
     st = app.state()                                                  # the page asks again: the file is free, and it is put in
     assert st["project"]["held"] == "" and st["project"]["name"] == "Told" and on_disk(site)["name"] == "Told"
+
+
+# ---------- a folder that was just written, and another program looks into it (1 January 2027) ----------
+# The result a calculation has is copied aside first, under a name for the time being, and then gets its last name. A virus scan or the search index had a file of that
+# copy open, Windows answered "Access is denied", and the calculation did not run at all.
+
+@contextlib.contextmanager
+def looked_into(monkeypatch, which):
+    """Another program reads a file in the folder that is to get its last name. which: a function of its path."""
+    hands, free = [], threading.Event()
+
+    def watched(real):
+        def call(a, b, **kw):
+            if which(Path(a)) and not free.is_set():
+                if not WINDOWS:
+                    raise PermissionError(13, "Access is denied", str(a))
+                if not hands:                                       # as Python opens a file, others may read it, and not rename it or its folder
+                    hands.append(open(next(q for q in sorted(Path(a).rglob("*")) if q.is_file()) if Path(a).is_dir() else a, "rb"))
+            return real(a, b, **kw)
+        return call
+
+    def let_go():
+        free.set()
+        for h in hands:
+            h.close()
+    for name in ("replace", "rename"):
+        monkeypatch.setattr(os, name, watched(getattr(os, name)))
+    yield let_go
+    let_go()
+
+
+def _folder(tmp_path) -> Path:
+    part = tmp_path / "20270101-215520.part"
+    (part / "files").mkdir(parents=True)
+    (part / "files" / "a.csv").write_text("1,2", encoding="utf-8")
+    (part / "about.json").write_text("{}", encoding="utf-8")
+    return part
+
+
+def test_a_short_look_into_a_folder_only_costs_a_moment(tmp_path, monkeypatch):
+    part, place = _folder(tmp_path), tmp_path / "20270101-215520"
+    with looked_into(monkeypatch, lambda q: q == part) as free:
+        t = threading.Timer(0.4, free)
+        t.start()
+        t0 = time.monotonic()
+        paths.last_name(part, place, 5.0)
+        assert 0.2 < time.monotonic() - t0 < 4.0
+        t.join()
+    assert (place / "files" / "a.csv").read_text(encoding="utf-8") == "1,2" and (place / "about.json").is_file() and not part.exists()
+
+
+@pytest.mark.parametrize("kind", ["folder", "file"])
+def test_a_long_look_is_got_round_with_a_copy(tmp_path, monkeypatch, kind):
+    part, place = _folder(tmp_path), tmp_path / "20270101-215520"
+    if kind == "file":
+        part, place = part / "files" / "a.csv", tmp_path / "a.csv"
+    with looked_into(monkeypatch, lambda q: q == part):
+        paths.last_name(part, place, 0.3)
+        assert (place / "files" / "a.csv" if kind == "folder" else place).read_text(encoding="utf-8") == "1,2"
+
+
+def test_a_file_in_place_is_replaced_and_a_folder_never(tmp_path):
+    (tmp_path / "new").write_text("new", encoding="utf-8")
+    (tmp_path / "old").write_text("old", encoding="utf-8")
+    paths.last_name(tmp_path / "new", tmp_path / "old")
+    assert (tmp_path / "old").read_text(encoding="utf-8") == "new" and not (tmp_path / "new").exists()
+    part, place = _folder(tmp_path), tmp_path / "20270101-215520"
+    (place / "kept").mkdir(parents=True)
+    with pytest.raises(OSError):
+        paths.last_name(part, place, 0.1)
+    assert (place / "kept").is_dir() and not (place / "files").exists() and (part / "about.json").is_file()
+
+
+def test_a_calculation_runs_while_another_program_looks_at_the_result_it_replaces(site, monkeypatch):
+    p = Project.open(site)
+    was = p.run("longterm", log=quiet)["at"]
+    p.update("longterm", {"min_r2": 0.1})
+    monkeypatch.setattr(paths, "LOOKED_AT_S", 0.3)
+    with looked_into(monkeypatch, lambda q: q.name.endswith(".part") and q.parent.name == "longterm"):
+        now = p.run("longterm", log=quiet)
+    assert now["settings_used"]["min_r2"] == 0.1 and p.result("longterm")["at"] == now["at"]
+    kept = [f for f in (site / "earlier" / "longterm").glob("*/about.json") if not f.parent.name.endswith(".part")]
+    assert len(kept) == 1 and json.loads(kept[0].read_text(encoding="utf-8"))["ran_at"] == was

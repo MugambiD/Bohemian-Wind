@@ -1864,7 +1864,7 @@ class Project:
             aside.mkdir(parents=True, exist_ok=True)
             for f in parts:
                 if f.is_file():
-                    f.replace(aside / f.name)
+                    paths.last_name(f, aside / f.name)
             log(f"CFD: the settings or the terrain have changed, so the run is made again. The earlier one is kept in {self.rel(aside)}.")
             self._cfd_aside_note(aside)
         kfile.unlink(missing_ok=True)
@@ -1891,7 +1891,7 @@ class Project:
         """The stored CFD run back in its place, as it was before a run that did not finish."""
         for name in ("cfd.npz", "cfd.json", "cfd_key.json"):
             if (aside / name).is_file():
-                (aside / name).replace(self.folder / "cfd" / name)
+                paths.last_name(aside / name, self.folder / "cfd" / name)
         shutil.rmtree(aside, ignore_errors=True)
         (self.folder / "cfd" / CFD_ASIDE).unlink(missing_ok=True)
 

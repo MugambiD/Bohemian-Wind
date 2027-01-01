@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import stopping, tables
+from .. import paths, stopping, tables
 from . import SPEED_NAMES, TIME_NAMES, checked_speed, checked_speed_or_component, mcp, one_record_per_time, parsed_times, power_url
 
 ERA5_CREDIT = ("Copernicus Climate Change Service (2025): ERA5 hourly time-series data on single levels from 1940 to present. Climate Data Store. "
@@ -320,7 +320,7 @@ def fetch_power(lat: float, lon: float, first_year: int, last_year: int, dest, l
             part = path.with_suffix(".part")
             stopping.check()
             part.write_bytes(body)
-            part.replace(path)
+            paths.last_name(part, path)
         tables.append(got.table)
         last = got
         log(f"NASA POWER hourly, {y} ({y - first_year + 1} of {last_year - first_year + 1})")

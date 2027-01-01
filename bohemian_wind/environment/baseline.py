@@ -43,7 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import gis
+from .. import gis, paths
 from ..terrain import metres_per_degree
 
 FORMAT_VERSION = "2"         # what the program writes. Format 1 is read as it always was, its starting distances included
@@ -1672,7 +1672,7 @@ def write(b: Baseline, path, sources: str = "") -> Path:
             add(ABOUT, json.dumps({**b.about, "baseline_format": 2}, indent=1, sort_keys=True, ensure_ascii=False))
             if sources:
                 add("SOURCES.txt", sources)
-        tmp_zip.replace(path)
+        paths.last_name(tmp_zip, path)
     return path
 
 

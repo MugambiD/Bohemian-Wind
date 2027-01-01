@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -81,6 +82,52 @@ def too_long(p) -> str:
         return (f" (its path has {n} characters, and Windows allows {WINDOWS_PATH_LIMIT}: move the folder nearer to the "
                 "top of the drive, or switch on long paths in Windows)")
     return ""
+
+
+LOOKED_AT_S = 6.0           # how long a finished file or folder asks again for its last name
+
+
+def last_name(part, place, wait_s: float | None = None) -> None:
+    """The finished file or folder `part` gets its last name `place`.
+
+    Windows refuses that for as long as another program has the file open, or any file in the folder: a virus scan or the
+    search index looks at every file that was just written. It is asked again for wait_s seconds (LOOKED_AT_S when none is
+    given). After that a copy gets the name, which a program that only reads lets through. An OSError when that is refused
+    too: then nothing stands at `place` that did not stand there before, and `part` is whole.
+    """
+    part, place = Path(part), Path(place)
+    until, pause = time.monotonic() + (LOOKED_AT_S if wait_s is None else wait_s), 0.02
+    while True:
+        try:
+            os.replace(part, place)
+            return
+        except PermissionError:
+            if time.monotonic() >= until:
+                break
+            time.sleep(pause)
+            pause = min(0.25, pause * 1.6)
+    if place.exists():
+        if part.is_dir() or place.is_dir():
+            raise PermissionError(13, "Access is denied", str(place))
+        put_in_place(part, place, 0.0)
+        return
+    try:
+        if part.is_dir():
+            shutil.copytree(part, place)
+        else:
+            shutil.copy2(part, place)
+    except OSError:
+        if place.is_dir():
+            shutil.rmtree(place, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                place.unlink()
+        raise
+    if part.is_dir():
+        shutil.rmtree(part, ignore_errors=True)
+    else:
+        with contextlib.suppress(OSError):
+            part.unlink()
 
 
 def put_in_place(part, path, wait_s: float = 2.0) -> None:
