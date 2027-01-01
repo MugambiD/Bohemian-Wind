@@ -485,7 +485,7 @@
 
   // ---------- the left panel: the sixteen tasks, each with where the project stands in it, and the kept scenarios ----------
   const STATUS_WORD = { done: 'Up to date', stale: 'Out of date', ready: 'Ready to run', blocked: 'Waiting for inputs', running: 'Calculating' };
-  const stepState = key => (job && job.status === 'running' && (job.current || job.steps[0]) === key) ? 'running' : stepOf(key).status;
+  const stepState = key => (job && job.status === 'running' && (job.current || job.steps[0]) === key) ? 'running' : (stepOf(key) || {}).status;       // what is no calculation (a comparison, a tool) has none
   function renderRail() {
     const p = S.project;
     if (!p) { rail.innerHTML = ''; return; }
@@ -1532,7 +1532,8 @@
     const kind = p.demo_site ? 'Demonstration on public World Bank data' : p.demo ? 'Invented demonstration' : 'Project';
     const g = p.workflow, prog = g ? g.progress : null;
     // what has to run again is said in the card below, with its button; "Run workflow" is for what has not run yet
-    const mainBtn = outdated().rows.length && g && g.todo.every(k => stepState(k) === 'stale') && !running ? '' : g && !g.todo.length ? '<button class="btn primary" type="button" data-act="create-report">Create a report</button>'
+    const old = new Set(outdated().rows.map(r => r.kind === 'calc' ? r.key : 'tool:' + r.key));
+    const mainBtn = old.size && g && g.todo.every(k => old.has(k)) && !running ? '' : g && !g.todo.length ? '<button class="btn primary" type="button" data-act="create-report">Create a report</button>'
       : `<button class="btn primary" type="button" data-act="run-workflow"${running ? ' disabled' : ''}>Run workflow</button>`;
     let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)}${g ? ' · ' + esc(g.title) : ''}${prog && prog.total ? ` · ${prog.up_to_date === prog.total ? (prog.total === 1 ? 'its calculation up to date' : `all ${prog.total} calculations up to date`) : `${prog.up_to_date} of ${prog.total} calculation${prog.total === 1 ? '' : 's'} up to date`}` : ''}${OV.data && OV.stamp === ovStamp() ? ` · <a href="#still-open" data-act="open-points">${OV.data.open_count} point${OV.data.open_count === 1 ? '' : 's'} open</a>` : ''}</p></div>
       <div class="acts">${mainBtn}
@@ -2365,6 +2366,7 @@
     try { drawMain(); cursorBack(cursor); } finally { drawing = false; }
     column().scrollTop = keepScroll ? y : 0;
   }
+  const pageHtml = () => view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'sitemap' ? viewSiteMap() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
   function drawMain() {
     uid = 0;
     if (SEL && SEL.about && SEL.about.of && SEL.about.of !== view) SEL = null;      // a place of one tool's own files means nothing elsewhere
@@ -2376,7 +2378,11 @@
     if (LIVE.m) LIVE.m.el.remove();
     if (own) own.el.remove(); else if (SM.m && SM.m !== LIVE.m) dropMap();
     if (three) three.remove(); else { if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false; }
-    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'sitemap' ? viewSiteMap() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);
+    try { main.innerHTML = pageHtml(); } catch (e) {          // a fault in one page must not leave a window in which nothing can be opened any more
+      setTimeout(() => { throw e; }, 0);
+      main.innerHTML = `<div class="page"><section class="card warnbox notice" role="alert"><div><h2>${ICON.warn}This page could not be drawn</h2><p class="note">Your project and its results are as they were. Open another page above, or load this one again. If it comes back, please tell us these words: <code>${esc(e.message)}</code></p></div>
+        <div class="links"><button class="btn" type="button" data-act="load-again">Load it again</button></div></section></div>`;
+    }
     main.classList.toggle('staged', !!main.querySelector(':scope > .stage'));
     const said = leftCard() + heldCard() + goneCard(), top = main.querySelector('.ov-head');      // on the overview under the name of the project, elsewhere first
     if (top) top.insertAdjacentHTML('afterend', said); else column().insertAdjacentHTML('afterbegin', said);
@@ -2423,7 +2429,8 @@
     }
     if (!S.project && !isToolView() && !view.startsWith('ws:') && !view.startsWith('mod:')) view = 'home';
     ws = wsOf(view);
-    applyUI(); renderTop(); WAY.bar(); renderRail(); renderFoot(); renderMain(keepScroll); renderInspector(); renderMenu();
+    // each part by itself: a fault in one of them is told, and the others are there all the same
+    [applyUI, renderTop, () => WAY.bar(), renderRail, renderFoot, () => renderMain(keepScroll), renderInspector, renderMenu].forEach(draw => { try { draw(); } catch (e) { setTimeout(() => { throw e; }, 0); } });
     document.title = (S.project ? S.project.name + ' – ' : '') + 'Bohemian Wind';
     const here = S.project && !isToolView() && !view.startsWith('ws:') ? S.project.folder + '|' + view : '';     // remembered, so that the next opening lands here
     if (here && here !== sentView) { sentView = here; api('/api/view', { view }).catch(() => {}); }
@@ -3377,6 +3384,7 @@
     else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; SEL = null; render(); });
     else if (what === 'runall') runSteps(ORDER);
     else if (what === 'update-all') updateAll();
+    else if (what === 'load-again') location.reload();
     else if (what === 'run-workflow' || what === 'run-workflow-again') {
       const go = buildings => act(() => {
         const W = S.project.workflow, again = what === 'run-workflow-again', todo = again || !W.todo.length ? W.items.filter(i => i.kind === 'calc').map(i => i.key) : W.todo;

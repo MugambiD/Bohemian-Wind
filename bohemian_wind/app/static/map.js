@@ -627,7 +627,8 @@
     const line = map.attributionControl.getContainer(), lineWatch = window.ResizeObserver ? new ResizeObserver(() => el.style.setProperty('--credit', `${line.offsetHeight}px`)) : null;
     if (lineWatch) lineWatch.observe(line);
     if (watch) watch.observe(el);
-    M.remove = () => { [watch, lineWatch].forEach(w => w && w.disconnect()); map.remove(); panel.remove(); el.innerHTML = ''; };
+    // a map that goes in the middle of a zoom: its library would come back to it a quarter of a second later, and it is no longer there
+    M.remove = () => { [watch, lineWatch].forEach(w => w && w.disconnect()); map._animatingZoom = false; map.remove(); panel.remove(); el.innerHTML = ''; };
     return M;
   }
 
