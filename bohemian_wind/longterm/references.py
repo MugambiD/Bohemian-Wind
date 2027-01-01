@@ -302,14 +302,20 @@ def fetch_power(lat: float, lon: float, first_year: int, last_year: int, dest, l
                 got = _power_json(json.loads(path.read_text(encoding="utf-8")), path.name)
             except ValueError:
                 got = None                                                       # a broken or half-written file: ask again
+            if got is not None and got.table.index[-1] < pd.Timestamp(y, 12, 31) and date.fromtimestamp(path.stat().st_mtime) < date(y + 1, 4, 1):
+                got = None                                                       # fetched while its last weeks were not out yet
         if got is None:
             end = f"{y}1231" if y < today.year else f"{today:%Y%m%d}"
             url = power_url(lat, lon, "hourly", f"{y}0101", end, "WS50M,WD50M,T2M,PS") + "&time-standard=UTC"
             try:
                 with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bohemian-wind"}), timeout=timeout) as r:  # noqa: S310 (fixed https host)
                     body = r.read()
-                got = _power_json(json.loads(body), path.name)
-            except (urllib.error.URLError, OSError, ValueError) as e:
+                j = json.loads(body)
+                if y == today.year and tables and sum(v > -900 for v in j["properties"]["parameter"]["WS50M"].values()) < 48:
+                    log(f"NASA POWER has nothing of {y} yet: its hours come some weeks late.")
+                    continue
+                got = _power_json(j, path.name)
+            except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
                 raise ValueError(f"NASA POWER did not give {y} ({e}). {len(tables)} years are kept in {dest}: run again and it goes on from there.") from e
             part = path.with_suffix(".part")
             stopping.check()

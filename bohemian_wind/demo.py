@@ -156,9 +156,8 @@ def reference(df: pd.DataFrame, today: date) -> tuple:
         daily[f"{d:%Y%m%d}"] = round(vals[pd.Period(f"{d.year}-{d.month:02d}", "M")] * (1 + 0.22 * rng.standard_normal()), 2)
         d += timedelta(days=1)
     # keep each complete month's mean equal to its monthly value
-    s = pd.Series(daily)
-    key = s.index.str[:6]
-    for m, grp in s.groupby(key):
+    s = pd.Series(daily, dtype=float)
+    for m, grp in s.groupby(np.array([k[:6] for k in daily])) if daily else ():        # none in the first days of a year: the series comes four days late
         p = pd.Period(f"{m[:4]}-{m[4:]}", "M")
         scale = vals[p] / grp.mean()
         for k in grp.index:

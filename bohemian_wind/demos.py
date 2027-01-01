@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .project import Project, ProjectError
 
+YEAR = 2027                                             # the year of the shadow flicker: a project takes the next one, and a demonstration shows the same figures whenever it is opened
 DATA = Path(__file__).resolve().parent / "demo_sites"
 CREDIT = ("Mast data: World Bank via ENERGYDATA.info, under a project funded by the Energy Sector Management "
           "Assistance Program (ESMAP), CC BY 4.0; cut to twelve months, turbulence-intensity columns left out. "
@@ -116,6 +117,7 @@ def create(key: str, folder, log=lambda m: None) -> Project:
                     s[section][k] = v
     if m.get("buildings"):
         s["results"]["buildings"] = m["buildings"]
+    s["environment"]["year"] = YEAR
     s["demo_site"] = key
     s["workflow"] = meta.get("workflow") or "farm"          # it opens on what it was made to show
     (folder / "README.txt").write_text(

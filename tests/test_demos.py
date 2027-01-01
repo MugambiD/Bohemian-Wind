@@ -114,6 +114,21 @@ def test_a_demonstration_runs_all_six_steps_offline_and_keeps_two_scenarios_to_c
     assert "stored_run_s" not in rows[p.s["map"]["engine"]]
 
 
+def test_a_demonstration_shows_the_same_figures_in_every_year(tmp_path, monkeypatch):
+    """A new project takes the next year for its shadow flicker. Opened on 1 January 2027, the demonstrations gave other hours than the day before."""
+    from datetime import date
+
+    from bohemian_wind import project
+
+    class Later(date):
+        @classmethod
+        def today(cls):
+            return cls(2031, 6, 1)
+    monkeypatch.setattr(project, "date", Later)
+    assert project.Project.create(tmp_path / "new", "New").s["environment"]["year"] == 2032
+    assert demos.create("ethiopia-adigala", tmp_path / "demo").s["environment"]["year"] == demos.YEAR == 2027
+
+
 def test_the_application_opens_a_demonstration_by_its_key(tmp_path, monkeypatch, offline):
     from bohemian_wind.app import server
     monkeypatch.setattr(server, "projects_home", lambda: tmp_path / "projects")

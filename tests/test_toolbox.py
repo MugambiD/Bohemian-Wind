@@ -109,7 +109,7 @@ def test_the_mast_tool_finds_the_planted_faults_without_a_project(tmp_path):
     assert "WD 58 m: dead or fixed" in found and "WS 40 m: dead or fixed" in found   # the stuck vane and the dead cup
     assert "outside the physical limits" in found and "WS 80 m (1)" in found and "WS 60 m (1)" in found   # gust and deviation
     d = r["data"]
-    assert d["top_height_m"] == 80.0 and d["momm_ws"] and abs(d["momm_ws"] - d["mean_ws"]) < 0.1
+    assert d["top_height_m"] == 80.0 and d["momm_ws"] and abs(d["momm_ws"] - d["mean_ws"]) < 0.2      # the example ends with the last whole month: two months are in it twice, others each time
     assert [t["k"] for t in r["tiles"][:2]] == ["Mean wind speed", "Mean of monthly means"]
     assert all((tmp_path / "m" / f["file"]).is_file() for f in r["files"]) and rec["input_files"]["data"]["files"] == 14
 

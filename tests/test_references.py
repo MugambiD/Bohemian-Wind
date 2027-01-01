@@ -2,10 +2,11 @@
 Run: python -m pytest tests/test_references.py -q"""
 import io
 import json
+import os
 import sys
 import urllib.error
 import zipfile
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -190,3 +191,29 @@ def test_the_download_keeps_what_it_has_and_goes_on_from_there(tmp_path, monkeyp
 def test_no_gpl_reader_is_imported():
     text = (Path(rf.__file__)).read_text(encoding="utf-8")
     assert "omfiles" not in text and "Copernicus" in rf.ERA5_HOW and "100m u-component of wind" in rf.ERA5_HOW
+
+
+def test_the_first_days_of_a_year(tmp_path, monkeypatch):
+    """On 1 January 2027 NASA POWER answered with no hour of 2027 and with the last weeks of 2026 empty. The year that had just ended was then kept as
+    if it were whole, and the year that had just begun stopped the tool."""
+    asked, late = [], [True]
+
+    def answer(req, timeout=0):
+        y = int(req.full_url.split("start=")[1][:4])
+        asked.append(y)
+        t = pd.date_range(f"{y}-01-01", f"{y}-12-31 23:00", freq="h")
+        ws = {k: -999.0 if late[0] and y == 2026 and k >= "20261210" else 6.0 for k in t.strftime("%Y%m%d%H")} if y < 2027 else {}
+        return io.BytesIO(json.dumps({"geometry": {"coordinates": [42.8, 9.7, 1747.0]}, "header": {"time_standard": "UTC"}, "properties": {"parameter": {"WS50M": ws}}}).encode())
+    monkeypatch.setattr(rf.urllib.request, "urlopen", answer)
+    said = []
+    r = rf.fetch_power(9.7, 42.8, 2025, 2027, tmp_path, today=date(2027, 1, 1), log=said.append)
+    assert r.table.index[-1] == pd.Timestamp("2026-12-09 23:00") and any("nothing of 2027 yet" in s for s in said)
+    asked.clear()
+    late[0] = False
+    for f in tmp_path.glob("*.json"):
+        os.utime(f, (datetime(2027, 1, 1, 12).timestamp(),) * 2)
+    r = rf.fetch_power(9.7, 42.8, 2025, 2026, tmp_path, today=date(2027, 3, 1))
+    assert asked == [2026] and r.table.index[-1] == pd.Timestamp("2026-12-31 23:00")            # the whole year is not asked for again, the other one is
+    asked.clear()
+    rf.fetch_power(9.7, 42.8, 2025, 2026, tmp_path, today=date(2027, 3, 2))
+    assert asked == []

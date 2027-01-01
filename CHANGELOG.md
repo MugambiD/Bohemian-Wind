@@ -42,6 +42,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A new project gets a folder of its own name** inside the folder chosen under *Save in*, and the form says where before it is made. It used to go straight into that folder.
 
 ### Fixed
+- **The invented demonstration can be made on every day of the year.** From 1 to 5 January it stopped, and with it every tool that shows itself on it. The reference of the year that has just begun holds no day yet then.
+- **A demonstration shows the same shadow flicker in every year.** It took the year after the one in which it was opened, so its hours changed a little on 1 January.
+- **The hourly reference in the first weeks of a year.** NASA POWER gives its last weeks late. A year that was fetched before they were there is asked for again, and a year of which nothing is out yet is passed over and named. The first was kept as if it were whole, the second stopped *Long-term methods and references compared*.
+- **Roads, cables and line stand in the table of all layouts without a cost table too.** They used to appear only when prices had been given.
 - **The land tools show the parcels by the state of their agreement.** On their own pages the parcels were drawn in one colour. The map now names its colours too: signed, in negotiation, refused, unknown.
 - **The cables of a design stand on the map.** After *Cables between the turbines* or *From the layout to its cost* only their substation was drawn.
 - **A run that gives the same again is the same layout.** A kept scenario was no longer shown as the one in use after *Layout and energy* had run once more without a change.

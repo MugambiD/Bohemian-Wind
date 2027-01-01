@@ -184,10 +184,11 @@ def read_power(monthly_path, daily_path=None) -> pd.Series:
         d = json.loads(Path(daily_path).read_text(encoding="utf-8"))["properties"]["parameter"]["WS50M"]
         dd = pd.Series({pd.Timestamp(f"{k[:4]}-{k[4:6]}-{k[6:]}"): float(x) for k, x in d.items()}, dtype=float)
         dd = dd[dd > -900]
-        g = dd.groupby(dd.index.to_period("M"))
-        full = g.count() == pd.Series({p: p.days_in_month for p in g.groups}, dtype=float)
-        extra = g.mean()[full]
-        s = pd.concat([s, extra[~extra.index.isin(s.index)]]).sort_index()
+        if len(dd):                                                          # empty in the first days of a year
+            g = dd.groupby(dd.index.to_period("M"))
+            full = g.count() == pd.Series({p: p.days_in_month for p in g.groups}, dtype=float)
+            extra = g.mean()[full]
+            s = pd.concat([s, extra[~extra.index.isin(s.index)]]).sort_index()
     return s
 
 
