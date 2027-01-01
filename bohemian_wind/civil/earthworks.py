@@ -23,6 +23,7 @@ one published for the public heights. The spread is the least one can expect; wh
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -157,21 +158,70 @@ class Pad:
         return np.column_stack([x + p[:, 0] * c - p[:, 1] * s, y + p[:, 0] * s + p[:, 1] * c])
 
 
-def _pad_volumes(z: np.ndarray, r: np.ndarray, level: float, cell: float, soil: Soil) -> tuple:
-    """(cut, fill, area touched, cut off at the window) of a level surface with side slopes on the ground z."""
-    dig = z - (level + r / max(soil.side_cut, 1e-6))
-    put = (level - r / soil.side_fill) - z
-    inside = r <= 0
-    # a rise further off that stands above the cut slope again is not dug: only ground joined to the pad counts
+NEAR_M = 12.0                # side slopes are looked for this close to the pad first, and in the whole window where they run on further
+
+
+@lru_cache(maxsize=96)
+def _shape(length: float, width: float, platform: float, turn: float, cell: float, half: float) -> dict:
+    """What does not change from one ground to the next: the distance of every cell from the pad's edge, the part of the window close to
+    the pad, and for each cell the neighbour next nearer to it. A pad is laid on hundreds of grounds and levels; its shape is one."""
+    ax = np.arange(-half + cell / 2, half, cell)
+    X, Y = np.meshgrid(ax, ax)
+    r = Pad(length, width, platform).distance(X, Y, turn)
+    if not (r <= 0).any():
+        raise CivilError("The pad has no area.")
+    rows, cols = (np.flatnonzero((r <= NEAR_M).any(axis=k)) for k in (1, 0))
+    parts = []
+    for cut in ((slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1)), (slice(None), slice(None))):
+        q = r[cut]
+        wide = np.pad(q, 1, constant_values=np.inf)
+        beside = np.stack([wide[2:, 1:-1], wide[:-2, 1:-1], wide[1:-1, 2:], wide[1:-1, :-2]]).reshape(4, -1)
+        step = np.array([q.shape[1], -q.shape[1], 1, -1])
+        k = beside.argmin(axis=0)
+        nearer = np.arange(q.size) + np.where(beside[k, np.arange(q.size)] < q.ravel(), step[k], 0)
+        edge = np.zeros(q.shape, bool)
+        edge[[0, -1], :] = edge[:, [0, -1]] = True
+        parts.append({"cut": cut, "r": q, "inside": q <= 0, "nearer": nearer, "edge": edge})
+    return {"near": parts[0], "all": parts[1]}
+
+
+def _joined(m: np.ndarray, part: dict) -> np.ndarray:
+    """The cells of m that are joined to the pad: a rise further off that stands above the cut slope again is not dug. Where every cell has
+    its next nearer neighbour in m or on the pad, all of them are, and nothing has to be counted."""
+    with_pad = m | part["inside"]
+    flat = m.ravel()
+    if with_pad.ravel()[part["nearer"][flat]].all() and not (flat & (part["nearer"] == np.arange(flat.size)) & ~part["inside"].ravel()).any():
+        return m
     from scipy.ndimage import label  # noqa: PLC0415
-    out = []
-    for m in ((dig > 0), (put > 0)):
-        lab, n = label(m | inside)
-        out.append(m & (lab == lab[inside][0]) if n > 1 else m)
-    used = out[0] | out[1] | inside
-    edge = bool((used[0] | used[-1]).any() or (used[:, 0] | used[:, -1]).any())
-    a = cell * cell
-    return float(np.where(out[0], dig, 0.0).sum() * a), float(np.where(out[1], put, 0.0).sum() * a), float(used.sum() * a), edge
+    lab, n = label(with_pad)
+    return m & (lab == lab[part["inside"]][0]) if n > 1 else m
+
+
+class _Laid:
+    """A pad laid on a ground: what is dug and filled at any level, with side slopes that run out to the ground."""
+
+    def __init__(self, z: np.ndarray, shape: dict, cell: float, soil: Soil):
+        self.shape, self.cell2 = shape, cell * cell
+        self.grounds = {}
+        self.z, self.up, self.down = z, 1.0 / max(soil.side_cut, 1e-6), 1.0 / soil.side_fill
+
+    def _lines(self, which: str) -> tuple:
+        if which not in self.grounds:
+            part = self.shape[which]
+            z = self.z[part["cut"]]
+            self.grounds[which] = (z - part["r"] * self.up, z + part["r"] * self.down)          # dug where the first stands above the level, filled where the second lies below it
+        return self.grounds[which]
+
+    def at(self, level: float) -> tuple:
+        """(cut, fill, area touched, cut off at the window)."""
+        for which in ("near", "all"):
+            part, (over, under) = self.shape[which], self._lines(which)
+            dug, filled = _joined(over > level, part), _joined(under < level, part)
+            used = dug | filled | part["inside"]
+            ends = bool((used & part["edge"]).any())
+            if not ends:
+                break
+        return float((over[dug] - level).sum() * self.cell2), float((level - under[filled]).sum() * self.cell2), float(used.sum() * self.cell2), ends
 
 
 def pad_works(ground, pad: Pad, soil: Soil, *, turns=None, cell: float = 1.0, level: float | None = None, margin_m: float = 40.0) -> dict:
@@ -185,21 +235,21 @@ def pad_works(ground, pad: Pad, soil: Soil, *, turns=None, cell: float = 1.0, le
     turns = np.arange(24) * np.pi / 12 if turns is None else np.atleast_1d(turns)
     rows = []
     for turn in turns:
-        r = pad.distance(X, Y, float(turn))
-        if not (r <= 0).any():
-            raise CivilError("The pad has no area.")
+        shape = _shape(pad.length_m, pad.width_m, pad.platform_m, float(turn), float(cell), float(half))
+        laid = _Laid(z, shape, cell, soil)
         if level is None:
-            lo, hi = float(z[r <= 0].min()), float(z[r <= 0].max())
+            under = z[shape["all"]["inside"]]
+            lo, hi = float(under.min()), float(under.max())
             for _ in range(24):
                 mid = (lo + hi) / 2
-                c, f, _, _ = _pad_volumes(z, r, mid, cell, soil)
+                c, f, _, _ = laid.at(mid)
                 lo, hi = (mid, hi) if c > f / (1.0 - soil.shrink) else (lo, mid)
                 if hi - lo < 0.005:
                     break
             H = (lo + hi) / 2
         else:
             H = float(level)
-        c, f, area, edge = _pad_volumes(z, r, H, cell, soil)
+        c, f, area, edge = laid.at(H)
         rows.append({"turn": float(turn), "level": H, "cut": c, "fill": f, "area_m2": area, "strip": area * soil.topsoil_m, "cut_off": edge})
     best = min(rows, key=lambda q: q["cut"] + q["fill"])
     return {**best, "worst": max(q["cut"] + q["fill"] for q in rows), "all": rows}

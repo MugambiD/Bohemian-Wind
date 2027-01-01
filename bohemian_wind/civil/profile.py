@@ -24,13 +24,35 @@ def _prices(width: float, side: float) -> list:
     return [1.0 + 2.0 * side * d / width for d in mids]
 
 
+def _least(c, A, low, high, lo, hi, direct: bool = True):
+    """The x with the least c x where low <= A x <= high and lo <= x <= hi, None where there is none. HiGHS, the solver inside scipy, is asked
+    directly: a road's level line is a small problem that is solved some hundred times, and scipy's own door looks at every option anew each
+    time, which takes as long as the solving. Where another version of scipy keeps the solver elsewhere, that door is taken. Both give the same x."""
+    try:
+        from scipy.optimize._highspy import _core as h  # noqa: PLC0415
+        if not direct:
+            raise ImportError
+        lp, options, solver = h.HighsLp(), h.HighsOptions(), h._Highs()      # noqa: SLF001
+        lp.num_col_, lp.num_row_ = lp.a_matrix_.num_col_, lp.a_matrix_.num_row_ = len(c), len(low)
+        lp.a_matrix_.format_ = h.MatrixFormat.kColwise
+        lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = A.indptr, A.indices, A.data
+        lp.col_cost_, lp.col_lower_, lp.col_upper_, lp.row_lower_, lp.row_upper_ = c, lo, hi, low, high
+        options.output_flag = options.log_to_console = False
+        solver.passOptions(options)
+        solver.passModel(lp)
+        solver.run()
+        return np.array(solver.getSolution().col_value) if solver.getModelStatus() == h.HighsModelStatus.kOptimal else None
+    except (ImportError, AttributeError, TypeError):
+        from scipy.optimize import Bounds, LinearConstraint, milp  # noqa: PLC0415
+        return milp(c, constraints=LinearConstraint(A, low, high), bounds=Bounds(lo, hi)).x
+
+
 def grade_line(s, ground, max_grade: float, *, width: float = 5.0, side_cut: float = 1.0, side_fill: float = 1.5, vertical_radius_m: float = 450.0,
                start: float | None = None, end: float | None = None, cut_weight: float = 0.5) -> np.ndarray:
     """Levels of the road at the stations s (m along it) over the ground levels there. max_grade: as a ratio (0.12).
     start, end: levels the ends must meet (default: the ground there, as near as the gradient allows).
     cut_weight: 0 to 1, what cut costs against fill (0.5: the same)."""
-    from scipy.optimize import linprog  # noqa: PLC0415
-    from scipy.sparse import coo_matrix  # noqa: PLC0415
+    from scipy.sparse import csc_matrix  # noqa: PLC0415
     s, z = np.asarray(s, dtype=float), np.asarray(ground, dtype=float)
     n = len(s)
     if n < 2:
@@ -38,7 +60,7 @@ def grade_line(s, ground, max_grade: float, *, width: float = 5.0, side_cut: flo
     ds = np.diff(s)
     k = len(STEPS)
     zero = float(z.mean())
-    # unknowns: h (n), then cut pieces (k x n), then fill pieces (k x n): h - z = fill - cut
+    # unknowns: h (n), then cut pieces (k x n), then fill pieces (k x n)
     c = np.zeros(n * (1 + 2 * k))
     tail = np.ones(n)
     tail[0] = tail[-1] = 50.0                                        # the ends tie in with the ground where they can
@@ -49,33 +71,33 @@ def grade_line(s, ground, max_grade: float, *, width: float = 5.0, side_cut: flo
     for j in range(k):
         c[n * (1 + j):n * (2 + j)] = 2 * w * _prices(width, side_cut)[j] * dl * tail
         c[n * (1 + k + j):n * (2 + k + j)] = 2 * (1 - w) * _prices(width, side_fill)[j] * dl * tail
-    i = np.arange(n)
-    rows = np.concatenate([i] * (1 + 2 * k))
-    cols = np.concatenate([i + n * j for j in range(1 + 2 * k)])
-    vals = np.concatenate([np.ones(n)] + [np.ones(n)] * k + [-np.ones(n)] * k)
-    A_eq = coo_matrix((vals, (rows, cols)), shape=(n, len(c))).tocsr()
-    m = np.arange(n - 1)
-    up = coo_matrix((np.concatenate([np.ones(n - 1), -np.ones(n - 1)]), (np.concatenate([m, m]), np.concatenate([m + 1, m]))), shape=(n - 1, len(c)))
-    A, b = [up, -up], [max_grade * ds, max_grade * ds]
+    # rows: h - z = fill - cut at each station, the rise of each stretch, the change of gradient at each station between two
+    i, m = np.arange(n), np.arange(n - 1)
+    rows = [i] * (1 + 2 * k) + [n + m] * 2
+    cols = [i + n * j for j in range(1 + 2 * k)] + [m + 1, m]
+    vals = [np.ones(n)] * (1 + k) + [-np.ones(n)] * k + [np.ones(n - 1), -np.ones(n - 1)]
+    low, high = [z - zero, -max_grade * ds], [z - zero, max_grade * ds]
     if n > 2 and vertical_radius_m > 0:
         q = np.arange(n - 2)
         a1, a2 = 1.0 / ds[:-1], 1.0 / ds[1:]
-        bend = coo_matrix((np.concatenate([a1, -(a1 + a2), a2]), (np.concatenate([q, q, q]), np.concatenate([q, q + 1, q + 2]))), shape=(n - 2, len(c)))
+        rows += [2 * n - 1 + q] * 3
+        cols += [q, q + 1, q + 2]
+        vals += [a1, -(a1 + a2), a2]
         lim = (ds[:-1] + ds[1:]) / 2 / vertical_radius_m
-        A += [bend, -bend]
-        b += [lim, lim]
-    from scipy.sparse import vstack  # noqa: PLC0415
+        low.append(-lim)
+        high.append(lim)
+    A = csc_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(sum(len(v) for v in low), len(c)))
     lo = np.concatenate([np.full(n, -np.inf)] + [np.zeros(n)] * (2 * k))
     hi = np.concatenate([np.full(n, np.inf)] + [np.full(n, np.inf if t is None else t - f) for f, t in STEPS] * 2)
     for at, level in ((0, start), (n - 1, end)):
         if level is not None:
             lo[at] = hi[at] = float(level) - zero
-    r = linprog(c, A_ub=vstack(A).tocsr(), b_ub=np.concatenate(b), A_eq=A_eq, b_eq=z - zero, bounds=np.column_stack([lo, hi]), method="highs")
-    if r.x is None:                                                  # both ends held at levels no legal gradient joins
+    x = _least(c, A, np.concatenate(low), np.concatenate(high), lo, hi)
+    if x is None:                                                    # both ends held at levels no legal gradient joins
         if end is not None:
             return grade_line(s, z, max_grade, width=width, side_cut=side_cut, side_fill=side_fill, vertical_radius_m=vertical_radius_m, start=start, cut_weight=cut_weight)
-        raise ValueError(f"No level line was found: {r.message}")
-    return r.x[:n] + zero
+        raise ValueError("No level line was found within the gradient and the curves asked for.")
+    return x[:n] + zero
 
 
 def gradients(s, level) -> np.ndarray:

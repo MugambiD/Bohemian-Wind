@@ -21,7 +21,7 @@ cost (input "Bill of the civil works").
 | Road formation and drainage | length of the roads, less the stretch that lies on a pad |
 | Road stone | length × running width × thickness |
 | Pad stone | level area of the crane pad and the circle round the turbine × thickness |
-| Cut, fill, topsoil | from the [earthworks](earthworks.md) calculation, run again with the inputs given |
+| Cut, fill, topsoil | from the [earthworks](earthworks.md) calculation, with the inputs given. Right after *Earthworks of roads and crane pads* with the same inputs, its volumes are taken and not worked out again |
 | Foundation: pit, concrete, steel, backfill | from the [foundation](foundations.md) calculation, or the concrete and steel you type |
 | Soil taken away or brought in | all cut and pits, less what fill and backfill need after shrinkage |
 | Crossings | those marked in the roads file, or the number you type |

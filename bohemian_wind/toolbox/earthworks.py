@@ -1,6 +1,7 @@
 """Cut and fill of the access roads and of a crane pad at every turbine (civil/earthworks.py)."""
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,10 @@ from . import Param, Tool, ToolError, civilkit, common, register
 
 STEP_M = 10.0
 PAD_CELL_M = 2.0
+RESTS_ON = ("terrain", "pad_length_m", "pad_width_m", "platform_m", "pad_direction_deg", "width_m", "max_gradient_pct", "topsoil_m", "swell_pct", "shrink_pct", "side_cut", "side_fill",
+            "height_error_m", "error_length_m")          # with the turbines, the roads and the ground: all that the volumes rest on
+VERTICAL_M = 450.0           # radius of the road's crests and hollows
+_LAST: dict = {}             # the volumes worked out last: the tool for quantities asks for the very same after this one
 
 
 def assumptions(a: dict) -> dict:
@@ -87,31 +92,66 @@ def road_works(roads: list, grid, pads: dict, soil: ew.Soil, grade: float, width
     return out
 
 
+def _mark(a: dict, turbines: list, grid) -> str:
+    """One mark for all that the volumes rest on: the same mark, the same volumes."""
+    h = hashlib.sha256(repr([[a.get(k) for k in RESTS_ON], [(t["name"], t["x"], t["y"]) for t in turbines], grid.res, float(grid.x[0]), float(grid.y[0]), grid.elev.shape]).encode())
+    h.update(np.ascontiguousarray(grid.elev).tobytes())
+    h.update(Path(a["roads"]).read_bytes() if a.get("roads") else b"")
+    return h.hexdigest()
+
+
 def compute(a: dict, turbines: list, grid, log) -> dict:
-    """Pads, roads and the band the terrain's error gives: shared with the tool for quantities."""
-    soil = soil_of(a)
-    pad = ew.Pad(float(a["pad_length_m"]), float(a["pad_width_m"]), float(a["platform_m"]))
+    """Pads, roads and the band the terrain's error gives: shared with the tool for quantities. What was worked out last is kept, so that the
+    bill after the earthworks does not work out the same once more; the first ten redraws of twenty are the ten it would draw itself."""
+    n, mark = int(a["redraws"]) if a["terrain"] != "flat" else 0, _mark(a, turbines, grid)
+    got = _LAST.get(mark)
+    if got is None:
+        got = _volumes(a, turbines, grid, log)
+    elif n <= len(got["draws"]):
+        log("The roads and pads were worked out a moment ago on the very same inputs: taken from there.")
+    if n > len(got["draws"]):
+        log(f"Repeating the sum on {n} redraws of the terrain with a random error of {float(a['height_error_m']):g} m ...")
+        got = {**got, "draws": _redrawn(a, turbines, grid, got, n)}
+    _LAST.clear()
+    _LAST[mark] = got
+    return {**got, "draws": got["draws"][:n]}
+
+
+def _pad(a: dict) -> ew.Pad:
+    return ew.Pad(float(a["pad_length_m"]), float(a["pad_width_m"]), float(a["platform_m"]))
+
+
+def _volumes(a: dict, turbines: list, grid, log) -> dict:
+    """The pads and the roads on the heights as given."""
+    soil, pad = soil_of(a), _pad(a)
     turns = None if a.get("pad_direction_deg") is None else [np.radians(90.0 - float(a["pad_direction_deg"]))]
-    here = lambda t, values=None: (lambda x, y: grid.sample(t["x"] + x, t["y"] + y, values))      # noqa: E731
-    pads = {t["name"]: ew.pad_works(here(t), pad, soil, turns=turns, cell=PAD_CELL_M) for t in turbines}
-    grade, width, vertical = float(a["max_gradient_pct"]) / 100.0, float(a["width_m"]), 450.0
+    pads = {t["name"]: ew.pad_works(_under(grid, t), pad, soil, turns=turns, cell=PAD_CELL_M) for t in turbines}
     roads, works = [], []
     if a.get("roads"):
         roads = read_roads(a["roads"], turbines, grid, pads, pad)
         log(f"Level lines of {len(roads)} roads ...")
-        works = road_works(roads, grid, pads, soil, grade, width, vertical)
-    draws = []
-    n = int(a["redraws"]) if a["terrain"] != "flat" else 0
-    if n:
-        log(f"Repeating the sum on {n} redraws of the terrain with a random error of {float(a['height_error_m']):g} m ...")
-        rng = np.random.default_rng(20261)
-        for _ in range(n):
-            z = grid.elev + ew.random_error(grid.shape, grid.res, rng, float(a["height_error_m"]), float(a["error_length_m"]))
-            p2 = {t["name"]: ew.pad_works(here(t, z), pad, soil, turns=[pads[t["name"]]["turn"]], cell=2 * PAD_CELL_M) for t in turbines}
-            w2 = road_works(roads, grid, p2, soil, grade, width, vertical, values=z, weights={w["road"]["id"]: w["weight"] for w in works})
-            draws.append([sum(w["cut"].sum() for w in w2), sum(w["fill"].sum() for w in w2), sum(p["cut"] for p in p2.values()), sum(p["fill"] for p in p2.values()),
-                          sum(w["strip"].sum() for w in w2) + sum(p["strip"] for p in p2.values()), sum(w["area_m2"] for w in w2) + sum(p["area_m2"] for p in p2.values())])
-    return {"soil": soil, "pad": pad, "pads": pads, "works": works, "draws": np.array(draws).reshape(-1, 6)}
+        works = road_works(roads, grid, pads, soil, float(a["max_gradient_pct"]) / 100.0, float(a["width_m"]), VERTICAL_M)
+    return {"soil": soil, "pad": pad, "pads": pads, "roads": roads, "works": works, "draws": np.zeros((0, 6))}
+
+
+def _under(grid, t: dict, values=None):
+    """The ground round a turbine, seen from the turbine."""
+    return lambda x, y: grid.sample(t["x"] + x, t["y"] + y, values)
+
+
+def _redrawn(a: dict, turbines: list, grid, got: dict, n: int) -> np.ndarray:
+    """The sums on n redraws of the heights, those that are there already kept: cut and fill of the roads and of the pads, topsoil, ground opened."""
+    soil, pad, pads, works, have = got["soil"], got["pad"], got["pads"], got["works"], got["draws"]
+    rng, rows = np.random.default_rng(20261), list(have)
+    for i in range(n):
+        z = grid.elev + ew.random_error(grid.shape, grid.res, rng, float(a["height_error_m"]), float(a["error_length_m"]))
+        if i < len(have):
+            continue
+        p2 = {t["name"]: ew.pad_works(_under(grid, t, z), pad, soil, turns=[pads[t["name"]]["turn"]], cell=2 * PAD_CELL_M) for t in turbines}
+        w2 = road_works(got["roads"], grid, p2, soil, float(a["max_gradient_pct"]) / 100.0, float(a["width_m"]), VERTICAL_M, values=z, weights={w["road"]["id"]: w["weight"] for w in works})
+        rows.append([sum(w["cut"].sum() for w in w2), sum(w["fill"].sum() for w in w2), sum(p["cut"] for p in p2.values()), sum(p["fill"] for p in p2.values()),
+                     sum(w["strip"].sum() for w in w2) + sum(p["strip"] for p in p2.values()), sum(w["area_m2"] for w in w2) + sum(p["area_m2"] for p in p2.values())])
+    return np.array(rows).reshape(-1, 6)
 
 
 def bands_of(draws, given: dict, soil) -> dict:
