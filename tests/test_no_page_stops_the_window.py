@@ -54,7 +54,11 @@ def test_a_page_that_cannot_be_drawn_says_so_and_the_others_open(running, tmp_pa
     page.route("**/api/state", broken)
     page.reload()
     page.wait_for_function("() => document.querySelector('#main').innerText.includes('This page could not be drawn')")
-    on_screen.until(lambda: page.faults, 10, "the word of the fault")
+    for _ in range(50):
+        page.wait_for_timeout(100)                                                    # the browser's own words come in while the page is waited for, and only then
+        if page.faults:
+            break
+    assert page.faults
     assert page.locator("#topbar").inner_text().strip()               # it is told, and the way out is there
     page.unroute("**/api/state")
     page.click('[data-act="load-again"]')
