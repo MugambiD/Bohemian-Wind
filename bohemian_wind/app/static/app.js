@@ -577,7 +577,7 @@
   const evidenceLine = e => e ? e.models.map(m => `${labelChip(m.label)} <b>${esc(m.name)}</b>`).concat([stateHtml(e.state)]).concat(e.source ? [`<span>${esc(e.source)}</span>`] : []).join(' ') : '';
 
   // ---------- what is out of date: one list for the calculations and the tools, each with its reason, and one button (standing.py) ----------
-  let behindOpen = false, behindSaid = '';
+  let behindOpen = false, behindSaid = '', behindDrawn = '';
   const behindAlso = new Set();                      // the long ones that the user ticked
   const outdated = () => (S && S.project && S.project.behind) || { rows: [] };
   const behindCount = n => `${n} result${n === 1 ? ' is' : 's are'} out of date`;
@@ -596,14 +596,16 @@
     if (!box) return;
     if (!rows.length) behindOpen = false;
     box.hidden = !behindOpen;
-    if (!behindOpen) { box.innerHTML = ''; return; }
-    const kept = box.querySelector('.bh') ? box.querySelector('.bh').scrollTop : 0;
-    box.innerHTML = `<h2 id="behind-h">${behindCount(rows.length)}</h2><p class="note">Something that each was worked out from has changed since. A new run brings it up to date; its earlier run is kept.</p>
+    if (!behindOpen) { box.innerHTML = behindDrawn = ''; return; }
+    const html = `<h2 id="behind-h">${behindCount(rows.length)}</h2><p class="note">Something that each was worked out from has changed since. A new run brings it up to date; its earlier run is kept.</p>
       ${behindSaid ? `<p class="note warn">${esc(behindSaid)}</p>` : ''}
       <ul class="bh">${rows.map(r => `<li>${r.long ? `<label class="check"><input type="checkbox" data-behind-also="${esc(r.key)}"${behindAlso.has(r.key) ? ' checked' : ''}${busy ? ' disabled' : ''}> ${esc(r.title)}</label>` : `<button type="button" data-go="${r.kind === 'calc' ? r.key : 'tool:' + esc(r.key)}">${esc(r.title)}</button>`}
         <small>${esc(r.why.join(' '))}${r.long ? ` <b>${esc(r.seconds ? `It took ${Math.round(r.seconds / 60)} minutes the last time.` : 'It solves the wind by CFD: minutes to hours.')} Tick it to run it too.</b>` : runs.includes(r) || busy ? '' : ' <b>It waits for one that is not ticked.</b>'}</small></li>`).join('')}</ul>
       <div class="links"><button class="btn primary" type="button" data-act="update-all"${busy || !runs.length ? ' disabled' : ''}>${runs.length === rows.length ? 'Bring them up to date' : `Bring ${runs.length} up to date`}</button><button class="btn" type="button" data-behind>Close</button></div>
       <p class="hint">${esc(behindTime(runs))}</p>`;
+    if (html === behindDrawn) return;                                     // the page is drawn anew under an open list: a click that has begun and the focus stay
+    const kept = box.querySelector('.bh') ? box.querySelector('.bh').scrollTop : 0;
+    box.innerHTML = behindDrawn = html;
     box.querySelector('.bh').scrollTop = kept;
   }
   // the overview says it on top, with the same button

@@ -85,6 +85,42 @@ def test_the_list_fits_every_window(running, width, theme):
     page.click("#foot [data-behind]")
     page.wait_for_selector("#behind .bh")
     wrong += page.evaluate(FAULTS, keys())
-    box = page.locator("#behind").bounding_box()
-    button = page.locator('#behind [data-act="update-all"]').bounding_box()
-    assert not wrong and box["y"] >= 0 and button["y"] + button["height"] <= HEIGHT[width], json.dumps(wrong, indent=1)
+    top, foot = page.evaluate("""() => [document.querySelector('#behind').getBoundingClientRect().top, document.querySelector('#behind [data-act="update-all"]').getBoundingClientRect().bottom]""")
+    assert not wrong and top >= 0 and foot <= HEIGHT[width], json.dumps(wrong, indent=1)
+
+
+def test_an_open_list_stays_as_it_is_while_the_page_is_drawn_anew(running):
+    """The tools of the page come in a moment after it, and then it is drawn once more: a click that has begun must not lose its button."""
+    b, app, folder = running
+    if not standing.plan(Project.open(folder)):
+        moved(folder, 100.0)
+    page = on_screen.page_of(b, app.url, 1366, 768)
+    page.wait_for_selector(".behind-card")
+    page.click("#foot [data-behind]")
+    page.evaluate("() => { document.querySelector('#behind [data-act=\"update-all\"]').mine = true; document.querySelector('.behind-card').mine = true; }")
+    page.emulate_media(color_scheme="dark")                                                          # the theme follows the computer: the whole page is drawn anew
+    page.wait_for_function("() => !document.querySelector('.behind-card').mine", timeout=20_000)
+    assert page.evaluate("() => document.activeElement.mine === true && document.activeElement.dataset.act === 'update-all'") and not page.faults
+
+
+# what lies over a box that is open: nothing of the map, and no card of a turbine
+COVERED = r"""id => { const box = document.getElementById(id), b = box.getBoundingClientRect(), by = new Set();
+  for (let x = b.left + 8; x < b.right - 4; x += 12) for (let y = b.top + 8; y < b.bottom - 4; y += 12) {
+    const e = document.elementFromPoint(x, y); if (e && !box.contains(e)) by.add(e.closest('[id]').id + ' .' + e.className); }
+  return [...by]; }"""
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_the_card_of_a_turbine_does_not_lie_over_the_list(running, width):
+    b, app, folder = running
+    if not standing.plan(Project.open(folder)):
+        moved(folder, 100.0)
+    page = on_screen.page_of(b, app.url, width, HEIGHT[width])
+    on_screen.go(page, "layout")
+    page.locator(".sm-turbine").first.click()
+    page.wait_for_selector("#chosen:not([hidden]) h3")
+    page.click("#foot [data-behind]")
+    page.wait_for_selector("#behind .bh")
+    card, box = page.locator("#chosen").bounding_box(), page.locator("#behind").bounding_box()
+    assert card["x"] + card["width"] > box["x"] and card["y"] + card["height"] > box["y"]            # they do share ground: else the test sees nothing
+    assert page.evaluate(COVERED, "behind") == [] and not page.faults
