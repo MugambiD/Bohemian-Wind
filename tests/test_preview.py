@@ -346,3 +346,16 @@ def test_a_turbine_added_on_the_map_against_the_full_run(project, tmp_path):
     print("ADD-RECORD " + json.dumps(record))
     assert abs(record["farm_difference_pct"]) <= 2.0, record
     assert abs(record["added_difference_pct"]) <= 5.0, record
+
+
+@pytest.mark.parametrize("key, value, said", [("z0_m", 0, "Roughness length must be between"), ("half_km", 0, "Area half-width must be between"), ("z0_m", None, "Roughness length is missing")])
+def test_a_setting_no_map_can_be_made_with_is_named_in_the_words_of_its_field(project, tmp_path, key, value, said):
+    """It was typed for the next wind map, and a turbine is moved before that one is run: the estimate answered with "index 1 is out of bounds"."""
+    import shutil  # noqa: PLC0415
+    from bohemian_wind.project import Project, ProjectError  # noqa: PLC0415
+    p = Project.open(shutil.copytree(project.folder, tmp_path / "site"))
+    p.update("map", {key: value})
+    with pytest.raises(ProjectError, match=said):
+        preview.Context(p)
+    p.update("map", {key: project.s["map"][key], "height_m": None})            # the height of the map is no part of the estimate
+    preview.Context(p)

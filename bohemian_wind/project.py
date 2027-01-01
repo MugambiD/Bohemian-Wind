@@ -2243,20 +2243,26 @@ class Project:
 
     # ---------- step 3: terrain and wind map ----------
 
+    def area_sizes(self) -> tuple:
+        """(half the width of the area in km, cell in m), when they and the roughness length are figures that a wind field can be made with;
+        a ProjectError says which is not. Whatever makes a wind field from these settings asks here first."""
+        m = self.s["map"]
+        half, res_m = _num(m.get("half_km"), "Area half-width", 2, 30), _num(m.get("res_m"), "Grid cell size", 30, 500)
+        _num(m.get("z0_m"), "Roughness length", 0.0002, 2.0)
+        return half, res_m
+
     def run_map(self, log=print) -> dict:
         from . import maps, terrain  # noqa: PLC0415
         from .flow import fields  # noqa: PLC0415
         self._guard("map")
         m = self.s["map"]
         height = _num(m.get("height_m"), "Map height", 10, 300)
-        half = _num(m.get("half_km"), "Area half-width", 2, 30)
-        res_m = _num(m.get("res_m"), "Grid cell size", 30, 500)
+        half, res_m = self.area_sizes()
         cells = (2 * half * 1.25 * 1000.0 / res_m) ** 2
         if cells > MAX_CELLS:
             fit = int(np.ceil(2 * half * 1.25 * 1000.0 / np.sqrt(MAX_CELLS) / 10.0) * 10)
             raise ProjectError(f"{half:g} km each way in {res_m:g} m cells is {cells / 1e6:.1f} million cells, more than this "
                                f"computer should be asked to hold. Use cells of {fit} m or more, or map a smaller area.")
-        _num(m.get("z0_m"), "Roughness length", 0.0002, 2.0)
         clim = self.climate()
         grid = self.terrain_grid(log)
         wf = self.wind_field(height, log)

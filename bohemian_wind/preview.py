@@ -43,6 +43,7 @@ class Context:
         lay = project.result("layout")
         if not lay or not lay.get("positions"):
             raise PreviewError("There is no completed layout yet: run Layout and energy first, then move its turbines.")
+        project.area_sizes()                        # a setting that no map can be made with is named in the words of its field
         self.at = lay.get("at") or ""
         self.folder = str(project.folder)
         turbine = project.turbine()
