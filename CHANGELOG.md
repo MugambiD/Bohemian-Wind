@@ -6,6 +6,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+- **After a turbine was moved, the results come about a quarter sooner.** *From the layout to its cost*, the longest of them, is worked out by a second copy of the program while the noise, the view, the uncertainty and the comparison of models run in the first. It is the same calculation with the same figures. The second copy has no window, takes about 450 MB while it works, and ends with the update. It starts only where the computer has 2 GB of memory free, and *Stop* ends both.
+
 ## [0.9.0-dev] - 2027-01-02
 
 ### In short

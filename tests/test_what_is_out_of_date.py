@@ -168,7 +168,8 @@ def test_the_plan_names_every_result_with_its_reason_in_the_order_they_rest_on_e
     assert standing.in_words(rows).startswith(f"{len(rows)} results are out of date: Layout and energy, ")
 
 
-def test_one_update_brings_all_of_it_up_to_date_and_keeps_every_earlier_run(project):
+def test_one_update_brings_all_of_it_up_to_date_and_keeps_every_earlier_run(project, monkeypatch):
+    monkeypatch.setenv("BW_ONE_BY_ONE", "1")                      # in the order of the plan; with a second copy beside it: test_a_second_copy_beside_the_others.py
     before = {f.name for f in (project.folder / "tools").iterdir()}
     roads = json.loads((project.folder / "tools" / "access_roads_20260102-000000" / "run.json").read_text(encoding="utf-8"))["result"]["data"]
     move(project)
