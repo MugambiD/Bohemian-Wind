@@ -28,6 +28,9 @@ no landscape and visual assessment.
 """
 from __future__ import annotations
 
+import hashlib
+from collections import OrderedDict
+
 import numpy as np
 
 EARTH_M = 6_367_000.0
@@ -90,6 +93,34 @@ def seen_from_cells(grid, x0: float, y0: float, heights, radius_m: float, eye_m:
     return rs, cs, seen, s
 
 
+_KEPT: OrderedDict = OrderedDict()        # what each turbine was seen from, for the turbines worked out last
+KEPT_MB = 64.0
+
+
+def _ground_mark(grid, cover) -> str:
+    h = hashlib.sha1()  # noqa: S324 (a change mark, not a secret)
+    for v in (grid.x, grid.y, grid.elev, *([cover] if cover is not None else [])):
+        h.update(np.ascontiguousarray(v).tobytes())
+    return h.hexdigest()
+
+
+def _seen_once(ground: str, grid, x0: float, y0: float, heights, radius_m: float, eye_m: float, k: float, cover) -> tuple:
+    """seen_from_cells, taken from the last time when this very turbine stood there already: after one turbine of a farm was moved, the view of most of
+    the others is what it was. One byte a cell is kept, and no more than KEPT_MB in all."""
+    key = (ground, float(x0), float(y0), tuple(float(h) for h in heights), float(radius_m), float(eye_m), float(k))
+    hit = _KEPT.pop(key, None)
+    if hit is None:
+        rs, cs, seen, s = seen_from_cells(grid, x0, y0, heights, radius_m, eye_m, k, cover)
+        if len(heights) > 8:
+            return rs, cs, seen, s
+        hit = (rs, cs, np.packbits(seen, axis=0)[0], len(heights))
+    _KEPT[key] = hit
+    while len(_KEPT) > 1 and sum(v[2].nbytes for v in _KEPT.values()) > KEPT_MB * 2 ** 20:
+        _KEPT.popitem(last=False)
+    rs, cs, bits, n = hit
+    return rs, cs, np.unpackbits(bits[None], axis=0, count=n).astype(bool), np.hypot(grid.x[cs][None, :] - x0, grid.y[rs][:, None] - y0)
+
+
 def zone(grid, turbines: list, radius_m: float, eye_m: float = EYE_M, k: float = REFRACTION, cover=None, levels: int = LEVELS, log=None) -> dict:
     """turbines: x, y, hub_m, rotor_m and own. The land within radius_m of the user's own turbines is judged, and from every
     cell of it every turbine is looked for, however far. Returns maps on the grid: reach (the cells judged), distance (m to
@@ -102,11 +133,12 @@ def zone(grid, turbines: list, radius_m: float, eye_m: float = EYE_M, k: float =
     for q in mine:
         near = np.minimum(near, np.hypot(X - q["x"], Y - q["y"]))
     reach = near <= radius_m
+    ground = _ground_mark(grid, cover)
     out = {"reach": reach, "distance": near, "hubs": np.zeros(shape, np.int16), "tips": np.zeros(shape, np.int16), "own_tips": np.zeros(shape, np.int16), "angle": np.zeros(shape)}
     for i, q in enumerate(turbines):
         h = _heights(q["hub_m"], q["rotor_m"], levels)
         far = radius_m + max(float(np.hypot(q["x"] - o["x"], q["y"] - o["y"])) for o in mine)
-        rs, cs, seen, s = seen_from_cells(grid, q["x"], q["y"], h, far, eye_m, k, cover)
+        rs, cs, seen, s = _seen_once(ground, grid, q["x"], q["y"], h, far, eye_m, k, cover)
         seen &= reach[rs, cs]
         tip, hub = seen[-1], seen[levels - 3]
         out["tips"][rs, cs] += tip

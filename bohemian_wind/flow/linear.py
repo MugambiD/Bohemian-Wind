@@ -73,6 +73,20 @@ def _amplification(kappa, z: float, z0: float, variant: str):
     return amp
 
 
+_LAST: list = []                     # (what it was worked out for, the amplification) of the last map
+
+
+def _amplification_of(shape: tuple, dx: float, dy: float, kappa, z: float, z0: float, variant: str):
+    """The amplification for a map of this size. It is the slow part, and the same for every direction of the wind, so that of the last map is kept."""
+    key = (shape, float(dx), float(dy), float(z), float(z0), variant)
+    held = _LAST[0] if _LAST else None
+    if held is None or held[0] != key:
+        held = (key, _amplification(kappa, z, z0, variant))
+        held[1].flags.writeable = False
+        _LAST[:] = [held]
+    return held[1]
+
+
 def _taper(h: np.ndarray, share: float) -> np.ndarray:
     """Removes the mean and fades the edges to zero, so the Fourier transform's wrap-around does not put a cliff
     between opposite edges of the map."""
@@ -115,7 +129,7 @@ def _perturbation(h, dx: float, dy: float, direction_deg: float, height_m: float
     with np.errstate(divide="ignore", invalid="ignore"):
         base = np.where(kappa > 0, np.exp(-kappa * height_m) / kappa, 0.0)
     if amp is None:
-        amp = _amplification(kappa, height_m, z0_m, variant) if inner_layer else 1.0
+        amp = _amplification_of(work.shape, dx, dy, kappa, height_m, z0_m, variant) if inner_layer else 1.0
     hh = np.fft.fft2(work)
     du = np.real(np.fft.ifft2(ks * ks * base * amp * hh))
     dv = np.real(np.fft.ifft2(ks * kn * base * amp * hh))   # across-wind perturbation, anticlockwise positive
