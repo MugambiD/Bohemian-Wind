@@ -2,7 +2,7 @@
 
 Everything the [front page](../README.md) leaves out: what each module does, which models are inside, how they are tested, and what the program does not do.
 
-[Why](#why-bohemian-wind) · [What you can do](#what-you-can-do) · [Open models](#open-models-side-by-side) · [How it is checked](#how-it-is-checked) · [Download](#download) · [Your data](#your-data-stays-yours) · [Honest status](#honest-status-in-full-080-dev) · [For developers](#for-developers) · [Licence and credits](#licence-credits-and-citing)
+[Why](#why-bohemian-wind) · [What you can do](#what-you-can-do) · [Open models](#open-models-side-by-side) · [How it is checked](#how-it-is-checked) · [Download](#download) · [Your data](#your-data-stays-yours) · [Honest status](#honest-status-in-full-090-dev) · [For developers](#for-developers) · [Licence and credits](#licence-credits-and-citing)
 
 ## Why Bohemian Wind
 
@@ -26,7 +26,7 @@ Commercial wind software costs a licence fee and months of learning. The open-so
 | | | Environmental and social screening | Development stage reviews |
 | | | Preliminary civil and electrical works | Reporting and handover |
 
-New in this version:
+New in 0.8.0-dev:
 
 - **Environmental and social screening on one page,** in seven parts, from what is there to the conditions you promised to keep.
 - **A register of every restriction:** what is limited, who set it, on which paper and until when. The layout keeps every active one it can work out.
@@ -107,7 +107,7 @@ Bohemian Wind runs on your computer. Your measurements and results stay there, a
 > [!IMPORTANT]
 > **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.
 
-## Honest status in full (0.8.0-dev)
+## Honest status in full (0.9.0-dev)
 
 Bohemian Wind is for the work before an independent assessment: finding sites, checking measurements, testing layouts and deciding what to investigate next. When a lender needs an energy yield assessment, that comes from an accredited assessor; Bohemian Wind prepares you for it.
 

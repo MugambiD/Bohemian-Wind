@@ -6,6 +6,23 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.9.0-dev] - 2027-01-02
+
+### In short
+The energy of a layout, its cost of energy and the ground under its turbines each have one record, and every page, tool and report reads it. What is out of date is named with its reason, and one button brings it up to date. One map for the whole project takes most of the window, and sixteen tasks are the way in.
+
+**What can change a figure you have.** A project of an earlier version opens with its figures as they are. They can change when you bring it up to date:
+
+1. **The losses in the cables, the transformers and the line** rest on the project's own output, and are taken off once. The energy that *From the layout to its cost* brings to the grid is about 2 % larger with the starting values. The yearly energy of the layout stays as it is.
+2. **The cost of energy** has the same terms and the same lengths in every tool. In a project where one tool was given an ageing or several years of construction, the others count them too, and their cost goes up. *Alternatives side by side* and *Layouts and land side by side* take the roads and cables that were laid out, and your costs of today.
+3. ***Site check from a boundary* and *Several sites side by side*** ask two sources for buildings, give no capacity while only one has answered, and leave out the holes of a boundary.
+4. **A road can become longer, or be refused,** because none runs through ground that the site baseline closes.
+5. ***Mast data*** reads only the logger files that are in the data folder now. A project whose files were replaced or taken away can give another result.
+
+A result that an earlier version worked out in one of these ways is named as out of date, with what that version did. The older result stays in the project.
+
+**Before you go back to an older version:** 0.8.0-dev opens such a project, may ask for *Layout and energy* once more, and says nothing about tools that are out of date. The project file as 0.8.0-dev left it is kept beside the new one.
+
 ### Added
 - **Sixteen tasks, the shortest way in.** What a wind developer comes to do, from *Assess a potential site* to *Prepare reports*, each with its calculations, screens and tools at three levels: guided, advanced and the expert toolbox. A task says where your project stands in it and with which method it starts, and why. A task is a door and no step: any of them opens first. The twelve modules stay underneath, and every one of the 74 tools is reached from exactly one task. `bohemian-wind tasks` lists them, and an AI assistant finds them too.
 - **Four jobs begin on the first page,** without a project and without another step before them: analyse a met mast, calculate noise, make a wind map, assess an existing layout. The last two ask for the wind, the positions and the turbine in one short form, run what is needed, and keep the result in a small project that can grow into a full one.
@@ -705,6 +722,7 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
 [Unreleased]: https://github.com/MugambiD/bohemian-wind/commits/main
+[0.9.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.9.0-dev
 [0.8.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.8.0-dev
 [0.7.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.7.0-dev
 [0.6.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.6.0-dev
