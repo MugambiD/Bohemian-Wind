@@ -31,7 +31,7 @@ def shown(made, tmp_path):
     shutil.copytree(made, tmp_path / "Demo Ridge")
     with on_screen.Program(tmp_path / "user", tmp_path / "Demo Ridge") as run, on_screen.browser() as b:
         page = on_screen.page_of(b, run.url, 1536, 864)
-        yield page, tmp_path / "Demo Ridge"
+        yield page, tmp_path / "Demo Ridge", run
         assert not page.faults
 
 
@@ -48,6 +48,8 @@ def press(page, button, ms: int) -> None:
 def turbines(page, n: str):
     on_screen.go(page, "layout")
     page.wait_for_selector("#runbar button")
+    page.wait_for_load_state("networkidle")                  # the last answer draws the page anew, and nothing moves after that
+    page.wait_for_timeout(300)
     page.evaluate("() => document.querySelectorAll('main details').forEach(d => { d.open = true; })")
     page.locator("main [data-k='n_turbines']").first.fill(n)
     return page.locator("#runbar button[data-run='layout']").first
@@ -59,17 +61,21 @@ def layout(folder) -> dict:
 
 @pytest.mark.parametrize("ms", HELD_MS)
 def test_run_pressed_after_a_number_was_typed_runs_with_that_number(shown, ms):
-    page, folder = shown
+    page, folder, app = shown
     was = layout(folder)["at"]
     button = turbines(page, "4")
+    page.evaluate("() => { window.__pressed = []; ['pointerdown', 'click'].forEach(t => document.addEventListener(t, e => window.__pressed.push(t + ' on ' + e.target.outerHTML.slice(0, 120)), true)); }")
     press(page, button, ms)
-    page.wait_for_selector(".workcard", timeout=10_000)
+    try:
+        on_screen.appears(page, app, "() => document.querySelector('.workcard')", 10)
+    except AssertionError as e:
+        raise AssertionError(f"{e}\n--- pressed: {page.evaluate('() => window.__pressed')}") from e
     on_screen.until(lambda: layout(folder)["at"] != was or page.wait_for_timeout(200), 120, "the layout was not calculated")
     assert layout(folder)["capacity_mw"] / json.loads((folder / "project.json").read_text(encoding="utf-8"))["layout"]["rated_kw"] * 1000 == pytest.approx(4)
 
 
 def test_a_number_that_is_refused_starts_no_run(shown):
-    page, folder = shown
+    page, folder, _ = shown
     was = layout(folder)["at"]
     button = turbines(page, "4")
     box = page.locator("main [data-loss]").first
@@ -84,7 +90,7 @@ def test_a_number_that_is_refused_starts_no_run(shown):
 
 @pytest.mark.parametrize("ms", HELD_MS)
 def test_another_page_opened_after_a_cost_was_typed(shown, ms):
-    page, _ = shown
+    page, *_ = shown
     on_screen.go(page, "mod:economics")
     page.wait_for_selector("main [data-fold='costs']")
     if not page.locator("main [data-fold='costs']").evaluate("e => e.open"):
@@ -100,7 +106,7 @@ def test_another_page_opened_after_a_cost_was_typed(shown, ms):
 
 
 def test_undo_gives_a_loss_back_to_its_field(shown):
-    page, _ = shown
+    page, *_ = shown
     turbines(page, "6")
     box = page.locator("main [data-loss]").first
     kept = box.input_value()

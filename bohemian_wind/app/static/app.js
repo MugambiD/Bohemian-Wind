@@ -2361,10 +2361,20 @@
   document.addEventListener('change', e => { if (drawing) e.stopImmediatePropagation(); else if (e.target === typedOver) typedOver = null; }, true);
   main.addEventListener('focusout', e => { if (!drawing && e.target === typedOver) { const el = typedOver; typedOver = null; el.dispatchEvent(new Event('change', { bubbles: true })); } });
 
+  // What the user has unfolded, or folded, stays so when the same page is drawn again. The numbers in the line that is clicked may have changed meanwhile. A fold
+  // that nobody has touched opens or not as the page draws it: some open by themselves once they hold something.
+  const foldsOf = () => [...main.querySelectorAll('details.more:not([data-fold])')].map(d => ({ d, name: view + '|' + ((d.querySelector('summary') || {}).textContent || '').replace(/[\d.,\s]+/g, ' ') }));
+  function foldsBack(was) {
+    foldsOf().forEach(now => {
+      const i = was.findIndex(w => w.name === now.name), old = i < 0 ? null : was.splice(i, 1)[0].d;
+      now.d.drawnOpen = now.d.open;
+      if (old && old.drawnOpen !== undefined && old.open !== old.drawnOpen) now.d.open = old.open;
+    });
+  }
   function renderMain(keepScroll) {
-    const y = column().scrollTop, cursor = keepScroll ? cursorIn() : null;
+    const y = column().scrollTop, cursor = keepScroll ? cursorIn() : null, folds = keepScroll ? foldsOf() : [];
     drawing = true;
-    try { drawMain(); cursorBack(cursor); } finally { drawing = false; }
+    try { drawMain(); foldsBack(folds); cursorBack(cursor); } finally { drawing = false; }
     column().scrollTop = keepScroll ? y : 0;
   }
   const pageHtml = () => view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : view.startsWith('mod:') ? viewModule(view.slice(4)) : !S.project ? viewStart() : view === 'baseline' ? BASE.view() : view === 'home' ? viewHome() : view === 'sitemap' ? viewSiteMap() : view === 'scenarios' ? viewScenarios() : view === 'reports' ? viewReports() : view === 'compare' ? viewCompare() : viewStep(view);

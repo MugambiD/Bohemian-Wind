@@ -49,6 +49,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - **A button pressed straight after a number was typed works at the first press.** The press ends the typing, and the page was drawn again while the button was still down, so that nothing happened and you had to press again. A run that is started this way takes the number you typed, and does not start when that number is refused.
 - **A number typed back is saved.** You changed a number, changed it back, and the page was drawn again before you left the field: the field then showed the one number while the project kept the other.
 - **A calculation runs also when another program is looking at its last result.** A virus scan or the search of Windows often has a file open that was just written, and the program then said that the earlier result could not be set aside. It asks again for some seconds now. The same holds for downloads, baseline files and stored CFD runs.
+- **What you have unfolded stays unfolded** when the page is brought up to date. *Losses other than wakes*, *More terms* and some others folded away again after each change.
 - **The marks in the bar above a page follow what you type.** A page could stand there as out of date, or as up to date, until another one was opened.
 - **Undo brings a loss back into its field too,** and a loss that is refused does not stay in the field.
 - **The quick estimate on the map names a setting it cannot use,** such as a roughness of 0, by the name of its field.

@@ -163,3 +163,31 @@ def test_a_value_typed_back_is_saved_when_the_page_is_drawn_anew_before_the_fiel
         box.press("Tab")
         on_screen.until(lambda: str(asked()) == kept or page.wait_for_timeout(50), 10, "the field shows one number, and the project has another")
         assert not page.faults
+
+
+def test_what_was_unfolded_stays_so_when_the_page_is_drawn_anew(made, tmp_path):
+    """A loss was typed under "Losses other than wakes", or a late answer came, and the page folded it away again under the hand."""
+    shutil.copytree(made, tmp_path / "Demo Ridge")
+    with on_screen.Program(tmp_path / "user", tmp_path / "Demo Ridge") as run, on_screen.browser() as b:
+        page = on_screen.page_of(b, run.url, 1536, 864)
+        on_screen.go(page, "layout")
+        page.wait_for_selector("#runbar button")
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(500)
+        fold = page.locator("main details.more:not([data-fold]):has([data-loss])")
+        page.evaluate("""() => { const up = []; for (let d = document.querySelector('main [data-loss]').closest('details').parentElement.closest('details'); d; d = d.parentElement.closest('details')) up.unshift(d);
+            up.forEach(d => { if (!d.open) d.querySelector('summary').click(); }); }""")                      # the folds round it remember it already
+        assert not fold.evaluate("e => e.open")
+        fold.locator("> summary").click()
+        said = fold.locator("> summary").inner_text()
+        page.locator("main [data-loss]").first.fill("5.5")
+        page.locator("main [data-loss]").first.press("Tab")
+        page.wait_for_function("w => document.querySelector('main details.more:not([data-fold]):has([data-loss]) > summary').innerText !== w", arg=said, timeout=10_000)
+        page.evaluate("() => document.activeElement.blur()")
+        page.emulate_media(color_scheme="dark")                                # drawn anew once more, and the cursor stands nowhere in the fold
+        page.wait_for_timeout(500)
+        assert fold.evaluate("e => e.open")
+        fold.locator("> summary").click()
+        page.emulate_media(color_scheme="light")
+        page.wait_for_timeout(500)
+        assert not fold.evaluate("e => e.open") and not page.faults
