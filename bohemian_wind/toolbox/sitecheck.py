@@ -10,7 +10,7 @@ from .. import evidence as ev
 from .. import issuer, sitecheck
 from ..project import APP_NOTICE
 from ..definitions import ASKED, setting
-from . import Param, Tool, ToolError, common, register
+from . import Param, Tool, ToolError, common, file_mark, register, remark
 
 
 def example_answer(lat0: float = -5.0, lon0: float = 35.0) -> dict:
@@ -91,6 +91,22 @@ def _for_here(obj: dict, layers: dict, grid, name: str) -> str:
     return "" if here or not points else f"{name} holds nothing in this area: what stands nearest in it is {_km(away)} away, so it is taken to be the map's answer for another place."
 
 
+def _kept_answer(out: Path, boundary) -> tuple:
+    """(the map's answer, its day) that the newest earlier check of this very boundary kept in the same project, for a day on which no map
+    server can be reached. (None, "") without one."""
+    home = next((p for p in out.resolve().parents if p.name == "tools"), None)
+    here = file_mark(Path(boundary)).get("sha256")
+    for f in sorted([*home.glob("site_check_*/map_answer.json"), *home.glob("compare_sites_*/*/map_answer.json")], key=lambda f: f.stat().st_mtime, reverse=True) if home and here else ():
+        try:
+            rec, own = f.parent / "run.json", f.parent / "boundary_given.geojson"
+            was = file_mark(own) if own.is_file() else (json.loads(rec.read_text(encoding="utf-8")).get("input_files") or {}).get("boundary")
+            if f.parent != out.resolve() and (was or {}).get("sha256") == here:
+                return json.loads(f.read_text(encoding="utf-8")), f"{datetime.fromtimestamp(f.stat().st_mtime):%d %B %Y}".lstrip("0")
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None, ""
+
+
 def _second_source(a: dict, layers: dict | None, grid, out: Path, log) -> tuple:
     """(layers, what the second source of buildings said or None, why it was not asked, its credit)."""
     from ..environment import buildings  # noqa: PLC0415
@@ -167,7 +183,15 @@ def run(a: dict, out: Path, log) -> dict:
                 (out / "map_answer.json").write_text(json.dumps(obj), encoding="utf-8")
                 layers, asked, meta = sitecheck.parse(obj), True, sitecheck.answer_meta(obj)
             except sitecheck.SiteCheckError as e:
-                log(f"  {e} The check goes on without the map: those topics are 'unknown'.")
+                obj, day = _kept_answer(out, a["boundary"])
+                if obj is None:
+                    log(f"  {e} The check goes on without the map: those topics are 'unknown'.")
+                else:
+                    log(f"  {e} The answer of {day}, kept with an earlier check of this boundary, stands in.")
+                    (out / "map_answer.json").write_text(json.dumps(obj), encoding="utf-8")
+                    layers, asked, meta = sitecheck.parse(obj), True, sitecheck.answer_meta(obj)
+                    source = f"{sitecheck.OSM_NAME} (its answer of {day})"
+                    remark(f"OpenStreetMap could not be reached. Its answer of {day} stands in, kept with an earlier check of the same boundary: what was mapped since is not in it.")
         layers, second, not_asked, credit = _second_source(a, layers, grid, out, log)
         settings = {**numbers, "slope_exclude": bool(a.get("slope_exclude")), "road_classes": a.get("road_classes") or None,
                     "rotor_diameter_m": a.get("rotor_diameter_m"), "turbine_mw": a.get("turbine_mw"), "prevailing_deg": a.get("prevailing_deg")}

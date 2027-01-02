@@ -433,7 +433,7 @@ def again(project, tool_key: str) -> dict:
     """The inputs of a tool's run in this project, to run it once more: what the project gave it as it stands now, a file that another run made
     from the run that counts now, the files of the user's own where they are now. What was typed for this run stays. An input that this version
     does not know, or a file that is gone, is left out."""
-    from . import places, toolbox  # noqa: PLC0415
+    from . import carried, land, places, toolbox  # noqa: PLC0415
     now = standing.now(project)
     got = now.run_of(tool_key)
     if not got:
@@ -452,11 +452,20 @@ def again(project, tool_key: str) -> dict:
         elif made and k != "turbines":
             tool, rest = (made["tool"], made["file"]) if isinstance(made, dict) else (made[0], made[2])
             by = now.run_of(tool, True)
+            if tool_key in carried.MADE and by and carried.no_road_in(by[0]):        # its lengths would price the roads too low
+                continue
             v = str(by[0] / rest) if by and (by[0] / rest).is_file() else str(v) if Path(str(v)).is_file() else ""
         elif kinds[k] in ("file", "folder"):
             v = str(v) if Path(str(v)).exists() else str(places.look(project, str(v)) or "")
         if v != "":
             out[k] = v
+    if tool_key in carried.MADE and "project" in out and not any(out.get(k) for k in carried.LENGTHS_IN):          # the roads and cables have been laid out since
+        out.update(carried.made(project, tool_key)[0])
+    new = [k for k in standing.KEPT_CLEAR if k in kinds and k in given and k not in out and (marks is None or k in (marks.get("given") or {}))]
+    out.update({k: given[k] for k in new})                                                               # where nothing may stand or run: the project has had it since
+    if out.get("parcels") and "terms" in kinds and "terms" not in (rec.get("inputs") or {}):             # a version that did not ask for the agreements: those that the same parcels came with
+        one = next((q for q in land.given(project) if standing.file_mark(q["path"]) == standing.file_mark(out["parcels"])), None)
+        out.update({k: str(one[q]) for k, q in (("terms", "terms"), ("status_words", "words")) if one and one[q] and k in kinds})
     out.update({k: given[k] for k in terms.of_tool(tool_key) if k in given and k in kinds})             # its costs stand for the project on all of the project's terms
     if marks is None or "turbines" in (marks.get("given") or {}):
         if kinds.get("turbines") == "file" and "turbines" in out and "turbines" in given:

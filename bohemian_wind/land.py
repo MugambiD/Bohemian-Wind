@@ -140,7 +140,8 @@ def given(project) -> list:
     one that can be read is the project's. Where the file itself is not on this computer, or its table of agreements is not, the copy that
     the tool Land parcels and owners left in the project speaks for it. lost: the table that is gone, where nothing can speak for it."""
     from . import carried, standing  # noqa: PLC0415
-    rows = [(f, r["inputs"]) for f, r in standing.runs(project) if r["tool"] in carried.LAND and (r.get("inputs") or {}).get("parcels")]
+    ran = [(f, r) for f, r in standing.runs(project) if r["tool"] in carried.LAND and (r.get("inputs") or {}).get("parcels")]
+    rows = [(f, r["inputs"]) for f, r in sorted(ran, key=lambda q: standing.given_at(q[1]), reverse=True)]
     out = []
     for _, a in rows:
         if "terms" not in a:                            # a version of the tool that did not ask for the table: the one another run had with the same file

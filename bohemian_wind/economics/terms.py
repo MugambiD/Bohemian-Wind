@@ -149,7 +149,7 @@ def filled(tool: str, values: dict) -> dict:
     except (ProjectError, OSError, ValueError):
         return values                                      # the tool itself says what is wrong with it
     out = {k: v for k, v in of(project).items() if k in names and not (k in FILES and not Path(v).is_file())}
-    if not any(values.get(k) for k in ("quantities", "civil_bill", "collector", "grid")):
+    if not any(values.get(k) for k in carried.LENGTHS_IN):
         out.update(carried.made(project, tool)[0])
     return {**out, **{k: v for k, v in values.items() if v not in (None, "")}}
 

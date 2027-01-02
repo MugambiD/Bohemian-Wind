@@ -26,10 +26,36 @@ def _loss_taken_twice(rec: dict) -> str:
     return "started from an energy that had lost the electrical loss of the layout already, and took the loss off once more" if own else ""
 
 
+def _before(does: str, when=lambda i: True):
+    """A change that the record of a run does not name: one of today keeps the marks of what it rests on (standing.py), one from before has none.
+    when: whether the change touches a run with these inputs."""
+    return lambda rec: does if not isinstance(rec.get("rests_on"), dict) and when(rec.get("inputs") or {}) else ""
+
+
+def _without(key: str, does: str, when=lambda i: True):
+    """A change that came with an input of its own: a record that has the input is of today."""
+    return lambda rec: does if key not in (rec.get("inputs") or {}) and when(rec.get("inputs") or {}) else ""
+
+
+ONE_SOURCE = "gave a capacity on the buildings of one source alone"
+STRAIGHT = "priced the roads and the cables of a kept layout on the shortest straight tree between its turbines, where a design had laid them out too"
+LAND = "read the land rights in another way, left out the ground that is closed to turbines, and took the lengths of a straight tree"
+TOPICS = "had not read the restrictions register and the land parcels before it said what is known"
+AGEING = "worked out the cost of energy without the ageing and the years of construction of the project"
+CLOSED = "could lay a road through a place that the site baseline keeps clear"
+
 # tool: ((number, what a run before it did, or "" for one that the change does not touch), ...)
 CHANGES = {
     "collector_network": ((2, _losses_on_a_typed_wind), (3, _loss_taken_twice)),
     "grid_connection": ((2, _losses_on_a_typed_wind), (3, _loss_taken_twice)),
+    "site_check": ((2, _without("buildings", ONE_SOURCE)),),
+    "compare_sites": ((2, _without("buildings", ONE_SOURCE)),),
+    "scenarios": ((2, _without("status_words", LAND)),),
+    "compare_projects": ((2, _without("line_km", STRAIGHT, lambda i: bool(i.get("project")))),),
+    "decision_record": ((2, _before(TOPICS)),),
+    "project_report": ((2, _before(TOPICS)),),
+    **{t: ((2, _before(AGEING, lambda i: bool(i.get("capex_per_mw")))),) for t in ("layout_search", "turbine_count", "owner_change", "signed_land")},
+    **{t: ((2, _before(CLOSED, lambda i: bool(i.get("baseline")))),) for t in ("access_roads", "lengths")},
 }
 
 

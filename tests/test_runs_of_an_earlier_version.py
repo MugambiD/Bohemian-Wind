@@ -61,7 +61,7 @@ def project(made):
 def test_every_run_keeps_the_number_of_its_method(made):
     now, older, earlier = works.runs(made)
     assert {CABLES, LINE} <= set(now) and not older and not earlier
-    assert now[CABLES][1]["method"] == methods.number(CABLES) == 3 and now["access_roads"][1]["method"] == 1
+    assert now[CABLES][1]["method"] == methods.number(CABLES) == 3 and all(r["method"] == methods.number(t) for t, (_, r) in now.items()) and now["foundations"][1]["method"] == 1
 
 
 def test_the_report_names_the_run_says_why_and_leaves_its_figures_out(project, tmp_path):

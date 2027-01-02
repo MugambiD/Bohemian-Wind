@@ -15,6 +15,7 @@ import re
 import shutil
 from datetime import datetime
 from html import escape
+from pathlib import Path
 
 from . import APP_NOTICE, issuer, notices
 
@@ -161,6 +162,9 @@ def status(project, key: str | None = None):
                "Out of date: run " + ", ".join(stale) + " again first (Run workflow). Nothing out of date goes into a report." if stale and k != "full" else "")
         if k == "site_check" and not _site_check(project):
             why = "Needs a site check run in this project: open Site check in Explore and run it from the site's boundary."
+        behind = _behind(project, "site_check") if k == "site_check" and not why else None
+        if behind:
+            why = f"Out of date. {' '.join(behind['why'])} Run “{behind['title']}” again first: nothing out of date goes into a report."
         if k in ("site_baseline", "restrictions_record") and not project.s["layout"].get("baseline_file"):
             why = "Needs a site baseline in this project: open Baseline assessment in Design and start one from open data, from a file or on the map."
         if k == "measurements" and project.result("data") and not project.result("data").get("report"):
@@ -188,19 +192,38 @@ def status(project, key: str | None = None):
             based = f"Model comparison of {rec.get('at', '')}" if rec else ""
         rows.append({"key": k, "title": title, "holds": holds, "calculations": calcs, "based_on": based,
                      "up_to_date": all(c["state"] == "done" for c in calcs), "open": len(pts), "open_points": [p for _, p in pts],
-                     "files": made, "older": older, "can_create": not why, "why_not": why, "again": _again(works[2])})
+                     "files": made, "older": older, "can_create": not why, "why_not": why,
+                     "again": {"text": " ".join(behind["why"]), "tools": [{k_: behind[k_] for k_ in ("key", "title")}]} if behind else _again(works[2])})
     return rows[0] if key else rows
 
 
 def _older(project, key: str, calcs: list, written: list, tools: tuple) -> bool:
     """Whether a report was written from other results than those of today. One that an earlier version wrote says only when: it is older when
-    a calculation it holds ran after it."""
+    a calculation or a run it holds was made after it or is out of date, and when the cost table has changed since."""
     from . import standing  # noqa: PLC0415
     kept = (project.s.get("reports_made") or {}).get(key)
     if kept:
         return kept.get(standing.KEPT_AS) != standing.report_marks(project, key, [c["key"] for c in calcs], tools)
-    newest = max((str((project.result(c["key"]) or {}).get("at") or "") for c in calcs), default="")
-    return bool(newest and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in written).strftime("%Y-%m-%d %H:%M:%S") < newest)
+    from .economics import terms  # noqa: PLC0415
+    from .reports import works  # noqa: PLC0415
+    now, steps = standing.now(project), [c["key"] for c in calcs]
+    newest = [str((project.result(q) or {}).get("at") or "") for q in steps]
+    for t in (*standing.REPORT_RUNS.get(key, ()), *(works.TOOLS if key == "works_costs" else ())):
+        got = now.run_of(t, True)
+        if got and got[2]:                                                # it was written from a run that is out of date, or from one before that
+            return True
+        newest.append(str(got[1].get("at") or "") if got else "")
+    table = terms.of(project).get("costs")
+    if table and any("cost" in standing.STEP_GIVES.get(q, ()) for q in steps) and Path(table).is_file():
+        newest.append(datetime.fromtimestamp(Path(table).stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"))      # the cost beside the layout is that of the table as it stands
+    return bool(max(newest, default="") and min(datetime.fromtimestamp((project.folder / x).stat().st_mtime) for x in written).strftime("%Y-%m-%d %H:%M:%S") < max(newest))
+
+
+def _behind(project, tool: str) -> dict | None:
+    """The run of a tool that a report is written from, when it no longer stands: {"key", "title", "why"}."""
+    from . import standing, toolbox  # noqa: PLC0415
+    got = standing.now(project).run_of(tool)
+    return {"key": tool, "title": toolbox.title(tool), "why": got[2]} if got and got[2] else None
 
 
 def _at(run_json) -> str:

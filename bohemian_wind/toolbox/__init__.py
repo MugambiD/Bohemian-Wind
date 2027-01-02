@@ -281,12 +281,13 @@ def _out_of_reach(e: OSError) -> ToolError | None:
     return None
 
 
-def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None, reuse: bool = False, fill: bool = True) -> dict:
+def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False, stop=None, reuse: bool = False, fill: bool = True, given: str = "") -> dict:
     """Run a tool. Returns the record that is also written to <out>/run.json. stop: a function that says whether the
     user asked for a stop; solver programs then end at once, any other tool at the next line it writes to the log, and
     the folder of the run is taken away. reuse: a run of the project that was asked the very same serves again (standing.py):
     its record then says from which folder it was taken. fill: a cost tool in a project takes the project's own terms for what was not typed
-    (economics/terms.py); a form on the screen has shown them already, and what stands empty there is empty.
+    (economics/terms.py); a form on the screen has shown them already, and what stands empty there is empty. given: when somebody gave these
+    inputs, for a run that an update makes anew.
 
     The tool's function gets (inputs, out_folder, log) and returns a dict that may hold: "headline" (one sentence),
     "tiles" [{"k", "v", "s"}], "tables" [{"title", "head", "rows", "note"}], "notes", "cautions", "files"
@@ -325,7 +326,7 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     before = standing.answered(tool.key, asked, out) if reuse else None
     if before is not None:
         log(f"  {tool.title}: worked out before with the very same inputs, taken from there.")
-        record = {**before, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "inputs": inputs, "input_files": marks, standing.KEPT_AS: rests_on}
+        record = {**{k: v for k, v in before.items() if k != "given_at"}, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), **({"given_at": given} if given else {}), "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "inputs": inputs, "input_files": marks, standing.KEPT_AS: rests_on}
         (out / "run.json").write_text(jsonout.dumps(record, indent=1, default=str), encoding="utf-8")
         return record
     said: list = []
@@ -359,7 +360,7 @@ def run(key: str, values: dict | None = None, out=None, log=print, example: bool
     from .. import models  # noqa: PLC0415
     used = result.pop("models_used", None) or []
     found = models.versions(only=set(used)) if used else {}
-    record = {"tool": tool.key, "title": tool.title, "method": methods.number(tool.key), "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    record = {"tool": tool.key, "title": tool.title, "method": methods.number(tool.key), "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), **({"given_at": given} if given else {}),
               "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "example": bool(example), "inputs": inputs, "input_files": marks,
               "versions": _versions(), "models": {m: found.get(m, "") for m in used},
               "label": tool.label, "notice": APP_NOTICE, **({standing.KEPT_AS: rests_on, "question": asked} if rests_on else {}), "result": _jsonable(result)}

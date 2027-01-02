@@ -34,6 +34,8 @@ The P50 belongs to an average year of {{energy.wakes.HOURS|thousands}} hours. A 
 
 A result remembers what it was made from: the places of the turbines, the wind, the land, a file, a setting. It stands as long as each of these is the same. The clock plays no part. Move a turbine and move it back, and the earlier results stand again.
 
+Results of version 0.8.0-dev and before did not note this. They kept a fingerprint of each input file, and the program compares it with the file of today. A result that an earlier version worked out in another way is named, with what that version did, and is not used. An older result never stands before a later one that says what it rests on. *Bring them up to date* makes each of them anew, and the older one stays in its folder.
+
 | You change | Out of date then |
 |---|---|
 | One turbine, or the hub height | Energy, noise, flicker, roads, cables, line, costs, cash flow |

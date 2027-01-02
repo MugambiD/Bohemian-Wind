@@ -44,6 +44,7 @@ FAMILIES = {
 }
 # what a run leaves behind that another tool takes as an input: {tool: {input: (the tool that made it, its file)}}
 MADE = {t: {"quantities": ("design_chain", "quantities.csv"), "civil_bill": ("design_chain", "4 Civil quantities/bill_of_quantities.csv")} for t in ("cost_table", "cash_flow", "economics_study")}
+LENGTHS_IN = ("quantities", "civil_bill", "collector", "grid")          # the inputs by which a cost tool is given lengths and quantities
 # the clock of a series goes with the series, and with no other
 CLOCK_OF = {"generation_utc_offset_h": "generation", "demand_utc_offset_h": "demand", "solar_utc_offset_h": "solar"}
 MADE_HERE = ("tools", "layout", "layouts", "environment", "maps", "runs", "reports", "longterm", "converted", "permitting", "decision", "terrain", ".set-aside")      # folders the program fills
@@ -85,9 +86,10 @@ def _file(project, path: str) -> str | None:
 
 def atlas_of(project) -> str | None:
     """The folder of the Global Wind Atlas that this project has: the one of its wind map or its wind without a mast, else the one that a tool was given last."""
+    from . import standing  # noqa: PLC0415
     s = project.s
     own = [(s.get("map") or {}).get("gwa_dir"), (s.get("data") or {}).get("atlas_dir")]
-    given = sorted((r for r in _runs(project).values() if (r.get("inputs") or {}).get("atlas_dir")), key=lambda r: str(r.get("at") or ""), reverse=True)
+    given = sorted((r for r in _runs(project).values() if (r.get("inputs") or {}).get("atlas_dir")), key=standing.given_at, reverse=True)
     return next((f for f in (_file(project, str(v)) for v in [*own, *(r["inputs"]["atlas_dir"] for r in given)] if v) if f), None)
 
 
@@ -103,7 +105,7 @@ def _line_found(rec: dict) -> float | None:
 def of(project, tool: str, own=()) -> tuple:
     """({input: value}, {input: where it is from}) that earlier runs in this project have for a tool. own: the inputs that the project
     itself gives this tool."""
-    from . import toolbox  # noqa: PLC0415
+    from . import standing, toolbox  # noqa: PLC0415
     params = {p["key"]: p for t in toolbox.listing() if t["key"] == tool for p in t["params"]}
     mine = {fam: names[tool] for fam, names in FAMILIES.items() if tool in names and names[tool] in params}
     made_there = {k: v for k, v in MADE.get(tool, {}).items() if k in params}
@@ -121,7 +123,7 @@ def of(project, tool: str, own=()) -> tuple:
             v = (rec.get("inputs") or {}).get(name) if rec else None
             if rec and fam == "line_km" and t == "design_chain":
                 v = _line_found(rec) or v                      # along the route, where a place was given and no length
-            if v in (None, "") or (best and str(rec.get("at") or "") <= str(best[1].get("at") or "")):
+            if v in (None, "") or (best and standing.given_at(rec) <= standing.given_at(best[1])):
                 continue
             kind = params[key]["kind"]
             if kind in ("file", "folder"):
@@ -155,6 +157,12 @@ def without_a_road(rec: dict | None) -> list:
         return list(data_of(Path(str(rec["folder"]))).get("unreached") or []) if rec else []
     except (OSError, ValueError, KeyError):
         return []
+
+
+def no_road_in(folder) -> list:
+    """The same for a file that lies in the folder of a design or of one of its stages."""
+    at = next((f for f in (Path(folder), Path(folder).parent) if f.name.startswith("design_chain_")), None)
+    return without_a_road({"folder": str(at)}) if at else []
 
 
 def not_whole(project, tool: str) -> str:
