@@ -40,6 +40,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import stopping, tables
+from ..paths import last_name
 
 KARMAN = 0.4
 __version__ = "0.2.0-dev"
@@ -433,7 +434,7 @@ def fetch_trees(lat0: float, lon0: float, half_km: float, dest_dir, log=print, s
             stopping.check()
             with rasterio.open(tmp, "w", **meta) as dst:
                 dst.write(data[0], 1)
-            tmp.replace(out)
+            last_name(tmp, out)
     except rasterio.errors.RasterioError as err:
         raise RoughnessError(f"The tree heights could not be downloaded ({err}). Try again later, or go on without them.") from err
     finally:
@@ -484,7 +485,7 @@ def fetch_worldcover(lat0: float, lon0: float, half_km: float, dest_dir, log=pri
             stopping.check()
             with rasterio.open(tmp, "w", **meta) as dst:
                 dst.write(data[0], 1)
-            tmp.replace(out)
+            last_name(tmp, out)
     except rasterio.errors.RasterioError as err:
         raise RoughnessError(f"The land cover could not be downloaded ({err}). Try again later, or give your own land-cover GeoTIFF.") from err
     finally:
