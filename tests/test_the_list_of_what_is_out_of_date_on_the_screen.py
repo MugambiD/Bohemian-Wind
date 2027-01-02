@@ -121,8 +121,8 @@ def test_the_card_of_a_turbine_does_not_lie_over_the_list(running, width):
     page.wait_for_selector("#chosen:not([hidden]) h3")
     page.click("#foot [data-behind]")
     page.wait_for_selector("#behind .bh")
-    card, box = page.locator("#chosen").bounding_box(), page.locator("#behind").bounding_box()
-    assert card["x"] + card["width"] > box["x"] and card["y"] + card["height"] > box["y"]            # they do share ground: else the test sees nothing
+    page.wait_for_function("""() => { const [card, box] = ['chosen', 'behind'].map(i => document.getElementById(i).getBoundingClientRect());
+      return card.right > box.left && card.bottom > box.top; }""", timeout=20_000)                     # they do share ground once the card is filled in: else the test sees nothing
     assert page.evaluate(COVERED, "behind") == [] and not page.faults
 
 
