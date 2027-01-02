@@ -79,7 +79,7 @@ A tool is a function that takes a dictionary of inputs and gives back a dictiona
 
 ## Speed
 
-`python tools/speed.py PROJECT` measures the calculations, the screens, the reports and the memory on your computer. The program works out nothing twice where the inputs are the same. A tool that finds an earlier run with the same question takes it over and says so.
+`python tools/speed.py PROJECT` measures the calculations, the screens, the reports and the memory on your computer. For each part it says how many runs were expected, completed and failed. A figure with a run missing is marked as incomplete and is not one to compare. The program works out nothing twice where the inputs are the same. A tool that finds an earlier run with the same question takes it over and says so.
 
 ## This handbook
 
