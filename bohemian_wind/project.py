@@ -43,6 +43,7 @@ HELD_WAIT_S = 6.0                       # how long a save asks again for a proje
 CFD_ASIDE = "run-in-progress.json"      # in the cfd folder: a CFD run is being made in place of the one that is stored
 SET_ASIDE = ".set-aside"                # in the project folder while a calculation works: what it may replace, as it was before
 RUN_NOTE = "calculation.json"           # in it: which calculation, begun when, by which copy of the program, and what was there before
+RUN_DONE = "finished"                    # beside that note once the calculation has left its whole result, or nothing: the note then asks for nothing any more
 SIGN_EVERY_S = 2.0                      # how often a calculation at work leaves a sign of life on that note
 STRANGER_AFTER_S = 60.0                 # what appears in its folders later than this after its last sign of life is not the calculation's
 STEPS = ("data", "longterm", "map", "layout", "environment", "pack")
@@ -364,6 +365,40 @@ def _read_file(folder: Path) -> tuple:
     return raw, seen, False, said
 
 
+def _over(side: Path, note: dict) -> bool:
+    """Whether the calculation of this note had come to its end, and only the note could not be taken away, because another program was
+    looking at it in that moment. It says so beside the note; a version before 0.9.0-dev did not, and there a copy that is gone says it: the
+    copies go only when a calculation has finished, or has been put back."""
+    was = note.get("was") if isinstance(note.get("was"), dict) else {}
+    there = {"folder": Path.is_dir, "file": Path.is_file}
+    return (side / RUN_DONE).exists() or not (side / FILE).is_file() or any(not there[k](side / n) for n, k in was.items() if isinstance(k, str) and k in there)
+
+
+def _clear(side: Path, wait_s: float = 1.0) -> bool:
+    """What was set aside goes: the copies first and the note last, and beside it stands that the calculation is over. So a note that another
+    program holds open is never taken for a calculation that was broken off. Whether all of it is gone."""
+    with contextlib.suppress(OSError):
+        (side / RUN_DONE).touch()
+    for q in side.iterdir() if side.is_dir() else ():
+        if q.name not in (RUN_NOTE, RUN_DONE):
+            shutil.rmtree(q, ignore_errors=True) if q.is_dir() else _gone(q)
+    until = time.monotonic() + wait_s
+    while not _gone(side / RUN_NOTE):
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.05)
+    shutil.rmtree(side, ignore_errors=True)
+    return not side.exists()
+
+
+def _gone(f: Path) -> bool:
+    try:
+        f.unlink(missing_ok=True)
+    except OSError:
+        return False
+    return True
+
+
 def after_a_sudden_end(folder, mine: bool = False) -> str | None:
     """The program ended in the middle of a calculation (ended from outside, a crash, the power gone), and its note is still in
     the project: the files it had written are taken away, those it replaced are put back with their times, and project.json is
@@ -377,6 +412,9 @@ def after_a_sudden_end(folder, mine: bool = False) -> str | None:
     folder = Path(folder)
     side = folder / SET_ASIDE
     note = procs.read(side / RUN_NOTE)
+    if note is not None and note.get("step") in RUN_WRITES and not (_at_work(note) and str(folder.resolve()) in _AT_WORK) and _over(side, note):
+        _clear(side)                                               # it had finished: its result is the present one
+        return None
     if note is None or note.get("step") not in RUN_WRITES or (_at_work(note) and not (mine and int(note.get("pid") or 0) == os.getpid())):
         return None
     try:
@@ -406,7 +444,7 @@ def after_a_sudden_end(folder, mine: bool = False) -> str | None:
     if failed:
         return (said + "Not all of its files could be put back as they were, most likely because another program has them open: " + "; ".join(failed)
                 + ". Close them and open the project again.")
-    shutil.rmtree(side, ignore_errors=True)
+    _clear(side)
     said += "What it had written was taken away, and the last completed result and its files are as they were."
     if strangers:
         names = ", ".join(Path(q).relative_to(folder).as_posix() for q in strangers[:3])
@@ -1083,12 +1121,12 @@ class Project:
                 if isinstance(e, Exception):
                     raise ProjectError(f"{e} Also, {trouble}") from e
                 raise
-            shutil.rmtree(side, ignore_errors=True)
+            _clear(side)
             raise
         else:
             _AT_WORK.discard(mark)
             self._sign = None
-            shutil.rmtree(side, ignore_errors=True)
+            _clear(side)
 
     def settle_before_a_run(self, log=print) -> None:
         """Before a calculation sets anything aside: no other copy of the program may be at work on this project, and a calculation
@@ -1103,6 +1141,9 @@ class Project:
                                "Wait until it has finished, or stop it there." if int(there.get("pid") or 0) != os.getpid() else
                                f"A calculation is still at work on this project: {_calculation(there)}, since {str(there.get('began'))[:16]}. Wait until it has finished.")
         said = after_a_sudden_end(self.folder, mine=True)
+        if (side / RUN_NOTE).is_file() and (side / RUN_DONE).exists() and not _clear(side, HELD_WAIT_S):
+            raise ProjectError(f"Another program has a file of this project open that the next calculation needs: {side / RUN_NOTE}. Close it there and run this again. "
+                               "The last completed result and its files are whole.")
         if (side / RUN_NOTE).is_file():
             raise ProjectError(said or "An earlier calculation could not be put back as it was. Close the files of this project that are open in other programs and run it again.")
         if said:
