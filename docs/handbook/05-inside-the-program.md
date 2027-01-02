@@ -25,7 +25,7 @@ The rule that holds it together: **an engine never knows who asks.** The screen,
 3. You press *Run updated layout*. `Project.run_layout` calls `energy.assess.design` with the new places.
 4. The result goes into `project.json`, with a mark of everything it was made from.
 5. `standing.Now` compares the marks of every other result with what is there now. Noise, roads and costs no longer match, so they are named.
-6. *Bring them up to date* calls `standing.update`. It runs them in the order in which one rests on the other.
+6. *Bring them up to date* calls `standing.update`. It runs them in the order in which one rests on the other. The longest one, *From the layout to its cost*, is given to a second copy of the program where that saves time (`aside.py`): the same calculation, and a *Stop* ends both.
 7. A report reads the results. If one is out of date, it says so or holds back.
 
 ## The files of a project
