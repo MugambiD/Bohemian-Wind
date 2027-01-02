@@ -8,12 +8,14 @@ inputs, the same folder for its result. Only the place where it runs is another 
   not when       the computer has less than FREE_MB of memory left, or one processor: then one comes after the other, as before
   the helper     starts while the layout is worked out, so its start costs no time. It is asked once the layout stands, and ends with the update
   a stop         reaches it too: it takes its half-made folder away, as a tool does that is stopped
-  when it fails  by itself (ended from outside, no memory): the result is worked out here, and the working log says so
+  when it fails  by itself (ended from outside, no memory), or takes far longer than the last time: it is ended, the result is worked out
+                 here, and the working log says so
 
 Nothing listens on the network: the two copies talk through a pipe.
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import json
 import os
@@ -22,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from . import stopping
@@ -31,6 +34,8 @@ KEY = "design_chain"
 WORTH_S = 2.0                    # seconds of other results beside it, by what each took the last time: below it a second copy gains nothing
 FREE_MB = 2000                   # the second copy takes about 450 MB, and the computer keeps the rest
 END_S = 20.0                     # how long a helper that was stopped may take to clear up after itself
+BEGIN_S = 120.0                  # how long it may take to load and to read the project; then the result is worked out here
+TIMES = 10                       # and how many times as long as the last time it may calculate, on top of BEGIN_S
 START = "import os, sys; sys.path.insert(0, sys.argv[1]); from bohemian_wind import aside; aside.serve(sys.argv[2]); os._exit(0)"       # at once: a thread still listens
 
 
@@ -72,7 +77,8 @@ def begin(project, rows: list) -> tuple:
     if not worth_it(rows):
         return rows, None
     try:
-        helper = Helper(project.folder, next(r for r in rows if r["key"] == KEY)["after"])
+        mine = next(r for r in rows if r["key"] == KEY)
+        helper = Helper(project.folder, mine["after"], BEGIN_S + TIMES * (mine["seconds"] or 0.0))
     except OSError:                                                # no second copy can be started here: one after the other, as before
         return rows, None
     on = _rest_on_it(rows)
@@ -82,8 +88,9 @@ def begin(project, rows: list) -> tuple:
 class Helper:
     """A second copy of the program that works out one result of a project."""
 
-    def __init__(self, folder, after=()):
+    def __init__(self, folder, after=(), limit_s: float = 600.0):
         self.folder, self.after, self.said, self.kept, self.asked, self.end, self.out = Path(folder), set(after), queue.Queue(), [], False, None, None
+        self.limit_s, self.until = limit_s, None
         flags = {"creationflags": procs.NO_WINDOW} if os.name == "nt" else {}
         self.p = subprocess.Popen(procs.tied([sys.executable, "-c", START, str(Path(__file__).resolve().parents[1]), str(self.folder)]),      # noqa: S603
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **flags)
@@ -113,12 +120,15 @@ class Helper:
         return True
 
     def _next(self, log, stop) -> dict:
-        """The next word of the helper that is no line for the log. A stop is handed on once."""
+        """The next word of the helper that is no line for the log. A stop is handed on once. A helper that is over its time is ended."""
         told = False
         while True:
             try:
                 m = self.said.get(timeout=stopping.EVERY_S)
             except queue.Empty:
+                if self.until is not None and time.monotonic() > self.until:
+                    self.p.kill()
+                    return {"gone": True}
                 if not told and stop is not None and stop():
                     told = self._tell("stop")
                 continue
@@ -132,9 +142,10 @@ class Helper:
         next may change the project."""
         if self.asked or not self.after <= set(done):
             return
-        self.asked = True
+        self.asked, self.until = True, time.monotonic() + BEGIN_S
         if self._tell("go"):
             m = self._next(self.kept.append, None)
+            self.until = time.monotonic() + self.limit_s
             self.out = m.get("out")
             if "out" not in m:
                 self.end = m
@@ -156,8 +167,10 @@ class Helper:
             raise toolbox.ToolError(end["error"])
         if "ran" in end:
             return end["ran"]
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            self.p.wait(END_S)
         self._clear()
-        log("  The second copy of the program that worked on this ended by itself. It is worked out here once more.")
+        log("  The second copy of the program that worked on this ended without a result. It is worked out here once more.")
         return standing.bring(project, KEY, log, stop)
 
     def _clear(self) -> None:
@@ -180,10 +193,26 @@ class Helper:
         self._clear()
 
 
+def _own_words():
+    """What the program that asked says, to be read by a thread of its own, and nothing left at the place where everything else looks for it.
+    On Windows a thread that waits at the standard input holds up whoever only asks what that input is, and nearly every library does so in
+    the moment it is loaded: the calculation would stand still at its first import."""
+    words = open(os.dup(0), "rb", buffering=0)  # noqa: SIM115
+    nothing = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    os.close(nothing)
+    if os.name == "nt":
+        import msvcrt  # noqa: PLC0415
+        k = ctypes.windll.kernel32
+        k.SetStdHandle.argtypes = (ctypes.c_ulong, ctypes.c_void_p)
+        k.SetStdHandle(ctypes.c_ulong(-10 & 0xFFFFFFFF), msvcrt.get_osfhandle(0))
+    return words
+
+
 def serve(folder) -> None:
     """The helper's own side: it loads what the calculation needs, waits for "go", and says every line of the log and the end on its output."""
     say_to, sys.stdout = sys.stdout.buffer, sys.stderr or open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115  (nothing else may write into the pipe)
-    lock = threading.Lock()
+    asks, lock = _own_words(), threading.Lock()
 
     def tell(**m) -> None:
         with lock:
@@ -196,7 +225,7 @@ def serve(folder) -> None:
     halt = threading.Event()
 
     def listen() -> None:
-        for line in sys.stdin.buffer:
+        for line in iter(asks.readline, b""):
             words.put(line.strip())
             if line.strip() == b"stop":
                 halt.set()

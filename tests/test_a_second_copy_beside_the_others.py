@@ -2,11 +2,12 @@
 
 It changes nothing but the time: the same figures, the same folders, a stop that ends both, and the result also when the second copy is ended
 from outside. Everything here is invented."""
-import contextlib
 import json
 import os
 import shutil
+import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bohemian_wind import aside, demo, sitemap, standing, toolbox, workflows  # noqa: E402
 from bohemian_wind.app import server as srv  # noqa: E402
-from bohemian_wind.project import Project, RunCancelled  # noqa: E402
+from bohemian_wind.project import Project  # noqa: E402
 from test_twenty_moves_out_and_back import figures  # noqa: E402
 from test_works_report import chain_run  # noqa: E402
 
@@ -82,7 +83,7 @@ def test_the_figures_are_those_of_one_after_the_other(project, helpers, tmp_path
         moved(p)
         log = []
         done = standing.update(p, log=log.append)
-        assert not done["failed"] and not standing.plan(p) and "ended by itself" not in " ".join(log)
+        assert not done["failed"] and not standing.plan(p) and "ended without a result" not in " ".join(log)
         assert any("From the layout to its cost" in m for m in log)
     assert len(helpers) == 1 and helpers[0].asked and helpers[0].end == {"ran": True} and helpers[0].p.poll() == 0
     assert result_of(project) == result_of(alone) and sum(map(len, result_of(project).values())) > 200
@@ -128,7 +129,7 @@ def test_a_second_copy_that_is_ended_from_outside_costs_no_result(project, helpe
     assert not done["failed"] and not standing.plan(project)
     new = [c for c in chains(project) if c not in had]
     assert len(new) == 1 and (new[0] / "run.json").is_file()
-    assert "ended by itself" in " ".join(log) or helpers[0].end == {"ran": True}     # killed before its end, or just after it
+    assert "ended without a result" in " ".join(log) or helpers[0].end == {"ran": True}     # killed before its end, or just after it
 
 
 def test_what_the_tool_says_it_cannot_do_is_said_as_before(project, helpers):
@@ -140,6 +141,38 @@ def test_what_the_tool_says_it_cannot_do_is_said_as_before(project, helpers):
     done = standing.update(project, log=quiet)
     assert "From the layout to its cost in one go" in [f["title"] for f in done["failed"]] and helpers[0].p.poll() == 0
     assert all("Traceback" not in f["why"] for f in done["failed"])
+
+
+def test_a_second_copy_that_stands_still_holds_nobody_up(project, helpers, monkeypatch):
+    """Over its time it is ended, and the result is worked out in the first copy. Nothing half made stays."""
+    monkeypatch.setattr(aside, "START", "import sys, json, time; sys.stdin.readline(); print(json.dumps({'log': '--- it began ---'}), flush=True); time.sleep(600)")
+    monkeypatch.setattr(aside, "BEGIN_S", 3.0)
+    moved(project)
+    had, log = chains(project), []
+    done = standing.update(project, log=log.append)
+    assert not done["failed"] and not standing.plan(project) and "ended without a result" in " ".join(log)
+    assert len(chains(project)) == len(had) + 1 and helpers[0].p.poll() is not None
+
+
+def test_what_is_loaded_while_a_word_is_waited_for_does_not_wait_too():
+    """The place where a library looks for the standard input is empty, and the words still come. On Windows the calculation stood still there."""
+    code = ("import os, sys, threading; sys.path.insert(0, sys.argv[1]); from bohemian_wind import aside\n"
+            "words, got = aside._own_words(), []\n"
+            "t = threading.Thread(target=lambda: got.append(words.readline())); t.start()\n"
+            "import scipy.optimize, scipy.spatial, shapely\n"
+            "free = os.read(0, 1) == b'' and os.fstat(0) is not None\n"
+            "print('loaded', free, flush=True); t.join(); print(got[0].decode().strip(), flush=True)")
+    p = subprocess.Popen([sys.executable, "-c", code, str(Path(aside.__file__).resolve().parents[1])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    watch = threading.Timer(120, p.kill)
+    watch.start()
+    try:
+        assert p.stdout.readline().split() == ["loaded", "True"]
+        p.stdin.write("go\n")
+        p.stdin.flush()
+        assert p.stdout.readline().strip() == "go" and p.wait(60) == 0
+    finally:
+        watch.cancel()
+        p.kill()
 
 
 @pytest.mark.parametrize("why, how", [("little memory", {"FREE_MB": 10**9}), ("nothing beside it", {"WORTH_S": 10**9})])

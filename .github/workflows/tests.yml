@@ -76,7 +76,7 @@ jobs:
           BW_DEMO_CSV: ${{ matrix.demo }}
           BW_OPENFOAM_DIR: ${{ matrix.openfoam }}
         # one worker a core; a file stays with one worker, so what its tests share is made once. A test that hangs says where
-        timeout-minutes: 60
+        timeout-minutes: 90
         run: python -m pytest tests -q -rs -n auto --dist loadfile --durations=15 -m "not screen" -o faulthandler_timeout=900
       # The program itself in the browser of this machine, with the real solver. They are timed, so they run alone, and
       # nothing is skipped: a missing browser or solver fails the step. They also run when a test above has failed: both answers are wanted.
@@ -86,7 +86,7 @@ jobs:
         env:
           BW_TEST_NEEDS: browser,openfoam
           BW_OPENFOAM_DIR: ${{ matrix.openfoam }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: |
           screen=""; if [ "$RUNNER_OS" = "Linux" ]; then screen="xvfb-run -a"; fi
           $screen python -m pytest tests -q -rs -m screen --durations=10 -o faulthandler_timeout=600
