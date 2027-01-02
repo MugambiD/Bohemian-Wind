@@ -1135,9 +1135,9 @@ def behind(project, now: Now | None = None) -> dict:
     return {"rows": rows, "says": in_words(rows), "seconds": round(sum(known)) if known else None}
 
 
-def bring(project, key: str, log=print, stop=None) -> bool:
+def bring(project, key: str, log=print, stop=None, begins=None) -> bool:
     """Brings one result up to date: a calculation of the project, or a tool with the inputs of its run that counts. False when it stands after
-    all: a calculation before it gave the same again. The run it replaces stays in its folder."""
+    all: a calculation before it gave the same again. The run it replaces stays in its folder. begins: see toolbox.run."""
     from . import toolbox, workflows  # noqa: PLC0415
     from .project import CANCELLED, RunCancelled  # noqa: PLC0415
     now = Now(project)
@@ -1155,7 +1155,7 @@ def bring(project, key: str, log=print, stop=None) -> bool:
         time.sleep(0.2)
         out = project.folder / "tools" / f"{key}_{datetime.now():%Y%m%d-%H%M%S}"
     try:
-        toolbox.run(key, workflows.again(project, key), out=out, log=log, stop=stop or project.halt, reuse=True, fill=False, given=given_at(now.run_of(key)[1]))
+        toolbox.run(key, workflows.again(project, key), out=out, log=log, stop=stop or project.halt, reuse=True, fill=False, given=given_at(now.run_of(key)[1]), begins=begins)
     except toolbox.Stopped as e:
         raise RunCancelled(CANCELLED) from e
     return True
@@ -1171,17 +1171,20 @@ def once_more(project, ran: list, only=None, also=()) -> list:
 def update(project, log=print, only: list | None = None, stop=None) -> dict:
     """Brings what is out of date up to date, in the order in which one rests on the other. After each result the project is looked at again:
     what stands after all is not run. only: the keys to run, None for all that do not take long. Returns {"ran", "stood", "failed", "left"}."""
-    from . import toolbox, workflows  # noqa: PLC0415
+    from . import aside, toolbox, workflows  # noqa: PLC0415
     from .project import ProjectError, RunCancelled  # noqa: PLC0415
     rows = plan(project)
     todo = chosen(rows, only=only)
     done: dict = {"ran": [], "stood": [], "failed": [], "left": [r["title"] for r in rows if r not in todo and (only is None or r["key"] in only)]}
     ran: list = []
-    with project.reports_at_end(log):
+    todo, helper = aside.begin(project, todo)
+    with project.reports_at_end(log), helper or contextlib.nullcontext():
         for go in (0, 1):
-            for r in todo:
+            for n, r in enumerate(todo):
                 try:
-                    if bring(project, r["key"], log, stop):
+                    if helper and not go:
+                        helper.when(q["key"] for q in todo[:n])
+                    if helper.bring(project, log, stop) if helper and not go and r["key"] == aside.KEY else bring(project, r["key"], log, stop):
                         ran.append(r["key"])
                         done["ran"].append(r["title"])
                     elif not go:
